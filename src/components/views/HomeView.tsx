@@ -3,14 +3,11 @@ import {
   ArrowRight,
   ArrowUpLeft,
   ArrowUpRight,
-  Check,
-  CheckCircle2,
   ChevronDown,
   FileCheck2,
   FileText,
   Layers,
   LayoutTemplate,
-  Rocket,
   Target,
 } from 'lucide-react';
 import {
@@ -29,51 +26,43 @@ import { DossierAdmissionSection } from '../sections/DossierAdmissionSection';
 const WORKFLOW_STEPS = [
   {
     step: 1,
+    index: '01',
     title: 'Format A4 structuré',
     description:
       'Rédigez directement votre CV ou importez votre ancien document PDF/Word dans une mise en page A4 nette.',
+    actionLabel: 'Ouvrir l’éditeur',
     target: 'editor' as const,
     Icon: LayoutTemplate,
-    iconColor: 'text-[#0057B8]',
-    nodeBg: 'bg-[#0057B8]',
-    medallionBg: 'bg-[#EAF2F8] border-[#DCE7F0]',
-    phaseColor: 'text-[#0057B8]',
   },
   {
     step: 2,
+    index: '02',
     title: '13 blocs modulables',
     description:
       'Complétez profil, expériences, formations, compétences ou projets et réordonnez chaque rubrique.',
+    actionLabel: 'Organiser les blocs',
     target: 'editor' as const,
     Icon: Layers,
-    iconColor: 'text-[#00B8D9]',
-    nodeBg: 'bg-[#00B8D9]',
-    medallionBg: 'bg-[#EAF2F8] border-[#DCE7F0]',
-    phaseColor: 'text-[#0057B8]',
   },
   {
     step: 3,
+    index: '03',
     title: 'Analyse ATS ciblée',
     description:
       'Comparez votre CV à une offre réelle et identifiez immédiatement les mots-clés attendus.',
+    actionLabel: 'Tester une offre',
     target: 'ats' as const,
     Icon: Target,
-    iconColor: 'text-[#6C4CE6]',
-    nodeBg: 'bg-[#6C4CE6]',
-    medallionBg: 'bg-[#F4F8FC] border-[#DCE7F0]',
-    phaseColor: 'text-[#6C4CE6]',
   },
   {
     step: 4,
+    index: '04',
     title: 'Export PDF & entretien',
     description:
       'Imprimez un PDF A4 fidèle à l’aperçu et préparez vos réponses d’entretien avec le studio.',
+    actionLabel: 'Préparer l’entretien',
     target: 'interview' as const,
     Icon: FileCheck2,
-    iconColor: 'text-white',
-    nodeBg: 'bg-gradient-to-r from-[#0057B8] to-[#063B73]',
-    medallionBg: 'bg-[#063B73] border-white/40',
-    phaseColor: 'text-white/90',
   },
 ];
 
@@ -108,7 +97,6 @@ const FAQ_ITEMS = [
 export function HomeView() {
   const { openStudioTab, openImportModal, setRoute } = useWemantche();
   const [hoveredCard, setHoveredCard] = useState<Card3DVariant | null>(null);
-  const [hoveredPhase, setHoveredPhase] = useState<number | null>(null);
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
 
   // Shared preview & 3D dossier admission state
@@ -421,210 +409,132 @@ export function HomeView() {
         </div>
       </section>
 
-      {/* SECTION 3: PARCOURS CV (4 ELEVATED CARDS + PROGRESS RAIL + PINCHING HAND) */}
-      <section className="relative overflow-hidden py-16 lg:py-24 bg-gradient-to-br from-[#F4F8FC] via-white to-[#EAF2F8] border-b border-[#DCE7F0]">
-        {/* Ambient Corner Glows */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[#0057B8]/10 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-28 -right-20 w-[440px] h-[440px] rounded-full bg-[#00B8D9]/12 blur-3xl"
-        />
-
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 relative z-10">
-          {/* Header Row */}
-          <div className="mb-10 lg:mb-12">
-            <div className="space-y-2">
-              <h2 className="text-3xl sm:text-4xl lg:text-[2.65rem] font-extrabold tracking-[-0.03em] leading-none text-[#0B1F33]">
-                Parcours{' '}
-                <span className="bg-gradient-to-r from-[#0057B8] to-[#6C4CE6] bg-clip-text text-transparent">
-                  CV
-                </span>
-              </h2>
-              <p className="text-xs sm:text-sm text-[#5B7083] leading-relaxed max-w-md">
-                Passez de l&apos;import ou de la saisie à l&apos;export PDF A4{' '}
-                <strong className="font-semibold text-[#0B1F33]">
-                  et préparez vos entretiens.
-                </strong>
+      {/* SECTION 3: PARCOURS CV (MODERN PRO ARCHITECTURAL WORKFLOW) */}
+      <section className="py-16 lg:py-24 bg-[#F8FAFC] border-b border-[#E2E8F0]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-12">
+          {/* Clean Editorial Header */}
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+            <div className="max-w-2xl space-y-2.5">
+              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#0057B8]">
+                Méthode guidée
               </p>
-              <div
-                aria-hidden="true"
-                className="w-14 h-1 rounded-full bg-gradient-to-r from-[#0057B8] to-[#00B8D9] pt-0.5"
-              />
+              <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-[#0B1F33] leading-[1.12] text-balance">
+                Un parcours CV structuré, de la saisie à l&apos;entretien
+              </h2>
+              <p className="text-sm sm:text-base text-[#475569] leading-relaxed">
+                Quatre étapes claires pour concevoir un CV A4 soigné, passer les filtres ATS et exporter votre document final.
+              </p>
             </div>
+
+            <button
+              type="button"
+              onClick={() => openStudioTab('editor')}
+              className="self-start md:self-auto inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white hover:bg-[#F1F5F9] text-[#0B1F33] border border-[#CBD5E1] text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0057B8]"
+            >
+              <span>Ouvrir le Studio</span>
+              <ArrowUpRight size={15} className="text-[#0057B8]" />
+            </button>
           </div>
 
-          {/* Workflow Track + 4 Elevated Cards */}
-          <div className="relative w-full">
-            {/* Desktop Horizontal Connector & Step Nodes */}
-            <div className="hidden lg:grid grid-cols-4 gap-4 items-center relative mb-6">
-              <div
-                aria-hidden="true"
-                className="absolute top-1/2 left-[12.5%] right-[12.5%] h-[2.5px] -translate-y-1/2 rounded-full bg-gradient-to-r from-[#0057B8] via-[#00B8D9] to-[#6C4CE6] overflow-hidden"
-              >
-                <motion.div
-                  initial={{ x: '-100%' }}
-                  animate={{ x: '220%' }}
-                  transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut', repeatDelay: 0.7 }}
-                  className="h-full w-1/3 bg-gradient-to-r from-transparent via-white to-transparent opacity-85"
-                />
-              </div>
+          {/* 4-Step Modern Bento Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
+            {WORKFLOW_STEPS.map((phase, idx) => {
+              const isLast = phase.step === 4;
+              const StepIcon = phase.Icon;
 
-              {WORKFLOW_STEPS.map((phase) => {
-                const isLast = phase.step === 4;
-                const isActive = hoveredPhase === phase.step;
-                return (
-                  <div key={phase.step} className="flex justify-center relative z-10">
-                    {isLast ? (
-                      <div className="relative flex items-center justify-center">
-                        {/* Celebratory Spark Marks above-left of final node */}
-                        <svg
-                          aria-hidden="true"
-                          viewBox="0 0 28 24"
-                          className="w-6 h-5 absolute -top-5 -left-6 text-[#0057B8]"
-                          fill="none"
-                        >
-                          <path
-                            d="M6 16 L2 9 M14 11 L13 3"
-                            stroke="currentColor"
-                            strokeWidth="2.4"
-                            strokeLinecap="round"
-                          />
-                        </svg>
+              const handlePhaseAction = () => {
+                openStudioTab(phase.target);
+              };
 
-                        <motion.span
-                          animate={{ scale: isActive ? 1.12 : 1 }}
-                          transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                          className="relative z-10 w-11 h-11 rounded-full bg-gradient-to-br from-[#0057B8] to-[#063B73] text-white text-sm font-bold font-mono tabular-nums flex items-center justify-center ring-4 ring-[#0057B8]/20 shadow-[0_0_24px_rgba(0,87,184,0.35)]"
-                        >
-                          {phase.step}
-                        </motion.span>
-
-                        {/* Hand pinching the right rim of Step 4 from the right viewport edge */}
-                        <img
-                          src="/assets/aistudio/Main_noire_en_geste_de_pincement_68f8345e.png"
-                          alt=""
-                          aria-hidden="true"
-                          loading="lazy"
-                          referrerPolicy="no-referrer"
-                          className="hidden lg:block pointer-events-none select-none absolute z-20 max-w-none h-auto lg:w-[410px] lg:left-[28px] lg:top-[18px] xl:w-[475px] xl:left-[44px] xl:top-[16px] 2xl:w-[535px] 2xl:left-[38px] 2xl:top-[12px] drop-shadow-[0_18px_32px_rgba(11,31,51,0.18)]"
-                        />
-                      </div>
-                    ) : (
-                      <motion.span
-                        animate={{ scale: isActive ? 1.18 : 1 }}
-                        transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                        className={`w-7 h-7 rounded-full ${phase.nodeBg} text-white flex items-center justify-center shadow-[0_4px_12px_rgba(0,87,184,0.22)] ring-2 ring-white`}
-                      >
-                        <Check size={13} strokeWidth={2.8} />
-                      </motion.span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* 4 Step Cards with Floating Top Icon Medallions */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-y-14 gap-x-5 lg:gap-4 items-stretch pt-2">
-              {WORKFLOW_STEPS.map((phase, idx) => {
-                const isLast = phase.step === 4;
-                const StepIcon = phase.Icon;
-
-                const handlePhaseAction = () => {
-                  openStudioTab(phase.target);
-                };
-
-                return (
-                  <motion.article
-                    key={phase.step}
-                    initial={{ opacity: 0, y: 16 }}
-                    whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true, amount: 0.2 }}
-                    transition={{ duration: 0.35, delay: idx * 0.07, ease: [0.16, 1, 0.3, 1] }}
-                    onMouseEnter={() => setHoveredPhase(phase.step)}
-                    onMouseLeave={() => setHoveredPhase(null)}
-                    onClick={handlePhaseAction}
-                    className={`group relative rounded-[24px] px-5 pb-6 pt-13 text-center flex flex-col justify-between transition-all duration-200 hover:-translate-y-1 cursor-pointer ${
-                      isLast
-                        ? 'bg-gradient-to-br from-[#0057B8] via-[#0057B8] to-[#063B73] text-white shadow-[0_22px_50px_rgba(6,59,115,0.28)]'
-                        : 'bg-white border border-[#DCE7F0] text-[#0B1F33] shadow-[0_12px_32px_rgba(11,31,51,0.06)] hover:border-[#0057B8]/40 hover:shadow-[0_18px_40px_rgba(0,87,184,0.12)]'
-                    }`}
-                  >
-                    {/* Overlapping Circular Icon Medallion */}
+              return (
+                <motion.article
+                  key={phase.step}
+                  initial={{ opacity: 0, y: 12 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.2 }}
+                  transition={{ duration: 0.28, delay: idx * 0.05, ease: [0.16, 1, 0.3, 1] }}
+                  onClick={handlePhaseAction}
+                  className={`group relative overflow-hidden rounded-2xl p-6 sm:p-7 flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 cursor-pointer ${
+                    isLast
+                      ? 'bg-[#0B1F33] text-white border border-[#1E3A5F] shadow-[0_18px_40px_rgba(11,31,51,0.16)]'
+                      : 'bg-white text-[#0B1F33] border border-[#E2E8F0] hover:border-[#0057B8]/45 hover:shadow-[0_14px_32px_rgba(11,31,51,0.06)]'
+                  }`}
+                >
+                  {isLast && (
                     <div
-                      className={`-mt-21 mx-auto mb-3 w-18 h-18 rounded-full border flex items-center justify-center relative transition-transform duration-200 group-hover:scale-105 ${
-                        isLast
-                          ? `${phase.medallionBg} shadow-[0_12px_28px_rgba(11,31,51,0.28)]`
-                          : `${phase.medallionBg} shadow-[0_10px_26px_rgba(0,87,184,0.10)]`
-                      }`}
-                    >
-                      <StepIcon size={26} strokeWidth={2} className={phase.iconColor} />
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -top-16 -right-16 w-44 h-44 rounded-full bg-[#0057B8]/35 blur-2xl"
+                    />
+                  )}
+
+                  <div className="relative z-10 space-y-6">
+                    {/* Top Row: Icon Container + Tabular Step Index */}
+                    <div className="flex items-center justify-between gap-3">
+                      <div
+                        className={`w-11 h-11 rounded-xl flex items-center justify-center transition-colors ${
+                          isLast
+                            ? 'bg-white/10 border border-white/15 text-white'
+                            : 'bg-[#F0F6FC] border border-[#DCE7F0] text-[#0057B8] group-hover:bg-[#0057B8] group-hover:text-white group-hover:border-[#0057B8]'
+                        }`}
+                      >
+                        <StepIcon size={20} strokeWidth={2} />
+                      </div>
+                      <span
+                        className={`font-mono tabular-nums text-xs font-semibold tracking-wider ${
+                          isLast ? 'text-white/60' : 'text-[#94A3B8]'
+                        }`}
+                      >
+                        {phase.index}
+                      </span>
                     </div>
 
-                    {/* Card Text Content (Preserving Existing Parcours CV Content) */}
+                    {/* Title & Concise Description */}
                     <div className="space-y-2">
-                      <div
-                        className={`text-[11px] font-bold font-mono uppercase tracking-wider ${phase.phaseColor}`}
-                      >
-                        Phase {phase.step}
-                      </div>
-
                       <h3
-                        className={`text-sm font-extrabold leading-snug ${
+                        className={`text-base font-bold tracking-tight leading-snug ${
                           isLast ? 'text-white' : 'text-[#0B1F33]'
                         }`}
                       >
                         {phase.title}
                       </h3>
-
                       <p
-                        className={`text-xs leading-relaxed ${
-                          isLast ? 'text-white/90' : 'text-[#5B7083]'
+                        className={`text-[13px] leading-relaxed ${
+                          isLast ? 'text-white/80' : 'text-[#475569]'
                         }`}
                       >
                         {phase.description}
                       </p>
                     </div>
+                  </div>
 
-                    {/* Card Footer Action */}
-                    <div className="pt-5">
-                      {isLast ? (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handlePhaseAction();
-                          }}
-                          className="inline-flex items-center justify-center gap-1.5 px-5 py-2 rounded-full bg-white hover:bg-[#EAF2F8] text-[#063B73] text-xs font-bold shadow-[0_8px_20px_rgba(11,31,51,0.22)] whitespace-nowrap cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-                        >
-                          <Rocket size={13} className="text-[#0057B8]" />
-                          <span>Commencer</span>
-                          <ArrowRight size={13} />
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handlePhaseAction();
-                          }}
-                          className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-[#0057B8] group-hover:text-[#063B73] transition-colors cursor-pointer"
-                        >
-                          <CheckCircle2 size={14} className="text-[#0057B8] shrink-0" />
-                          <span>Inclus</span>
-                          <ArrowRight
-                            size={12}
-                            className="opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200"
-                          />
-                        </button>
-                      )}
-                    </div>
-                  </motion.article>
-                );
-              })}
-            </div>
+                  {/* Clean Action Footer */}
+                  <div
+                    className={`relative z-10 pt-6 mt-6 border-t flex items-center justify-between ${
+                      isLast ? 'border-white/15' : 'border-[#F1F5F9]'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handlePhaseAction();
+                      }}
+                      className={`inline-flex items-center gap-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 ${
+                        isLast
+                          ? 'text-white hover:text-[#93C5FD] focus-visible:outline-white'
+                          : 'text-[#0057B8] group-hover:text-[#063B73] focus-visible:outline-[#0057B8]'
+                      }`}
+                    >
+                      <span>{phase.actionLabel}</span>
+                      <ArrowRight
+                        size={14}
+                        className="transition-transform duration-200 group-hover:translate-x-0.5"
+                      />
+                    </button>
+                  </div>
+                </motion.article>
+              );
+            })}
           </div>
         </div>
       </section>
