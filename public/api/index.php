@@ -1,0 +1,548 @@
+<?php
+declare(strict_types=1);
+
+ini_set('display_errors', '0');
+error_reporting(E_ALL);
+
+require_once __DIR__ . '/_bootstrap.php';
+require_once __DIR__ . '/_db.php';
+require_once __DIR__ . '/_mailer.php';
+
+applyCorsHeaders();
+
+$method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
+if ($method === 'OPTIONS') {
+    http_response_code(204);
+    exit;
+}
+
+function resolveApiRoute(): string
+{
+    $route = '';
+    if (isset($_GET['route']) && is_string($_GET['route'])) {
+        $route = $_GET['route'];
+    } else {
+        $uriPath = parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
+        $path = is_string($uriPath) ? $uriPath : '/';
+        if (preg_match('#^/api/(.*)$#', $path, $m)) {
+            $route = $m[1];
+        } else {
+            $route = $path;
+        }
+    }
+
+    $route = trim($route, '/');
+    if (str_starts_with($route, 'index.php/')) {
+        $route = substr($route, strlen('index.php/'));
+    } elseif ($route === 'index.php') {
+        $route = '';
+    }
+    return trim($route, '/');
+}
+
+function requireDatabase(): PDO
+{
+    if (!isDatabaseConfigured()) {
+        sendJson(503, ['error' => 'Base PostgreSQL non configurée.']);
+    }
+    $pdo = getPdo();
+    if (!$pdo) {
+        sendJson(503, ['error' => 'Connexion à PostgreSQL impossible. Vérifiez /api/config.php.']);
+    }
+    return $pdo;
+}
+
+function verifyUserPassword(string $password, string $storedHash): bool
+{
+    if ($password === '' || $storedHash === '') {
+        return false;
+    }
+    if (str_starts_with($storedHash, '$')) {
+        return password_verify($password, $storedHash);
+    }
+    return false;
+}
+
+$route = resolveApiRoute();
+
+try {
+    // -------------------------------------------------------------------------
+    // GET /api/db/health
+    // -------------------------------------------------------------------------
+    if ($method === 'GET' && $route === 'db/health') {
+        $configured = isDatabaseConfigured();
+        $smtp = isSmtpConfigured();
+        if (!$configured) {
+            sendJson(503, ['configured' => false, 'connected' => false, 'smtp' => $smtp]);
+        }
+        $pdo = getPdo();
+        if (!$pdo) {
+            sendJson(503, ['configured' => true, 'connected' => false, 'smtp' => $smtp]);
+        }
+        try {
+            $pdo->query('SELECT 1');
+            sendJson(200, ['configured' => true, 'connected' => true, 'smtp' => $smtp]);
+        } catch (Throwable $e) {
+            error_log('Database health check failed: ' . $e->getMessage());
+            sendJson(503, ['configured' => true, 'connected' => false, 'smtp' => $smtp]);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /api/auth/send-otp
+    // -------------------------------------------------------------------------
+    if ($method === 'POST' && $route === 'auth/send-otp') {
+        $pdo = requireDatabase();
+        if (!isSmtpConfigured()) {
+            sendJson(503, ['error' => 'Service e-mail SMTP non configuré sur le serveur.']);
+        }
+
+        $body = readJsonBody();
+        $email = isset($body['email']) && is_string($body['email']) ? strtolower(trim($body['email'])) : '';
+        $fullName = isset($body['fullName']) && is_string($body['fullName']) ? trim($body['fullName']) : '';
+        $username = isset($body['username']) && is_string($body['username']) ? trim($body['username']) : null;
+
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            sendJson(400, ['error' => 'Adresse e-mail invalide.']);
+        }
+        if (mb_strlen($fullName, 'UTF-8') < 2) {
+            sendJson(400, ['error' => 'Nom complet requis (2 caractères minimum).']);
+        }
+
+        try {
+            checkRegistrationAvailability($pdo, $email, $username);
+
+            $code = generateNumericOtp();
+            $codeHash = hashOtpCode($email, 'signup', $code);
+
+            createEmailOtpRecord($pdo, $email, 'signup', $codeHash, 10, 45);
+            sendOtpEmail($email, $fullName, $code, 'signup');
+
+            sendJson(200, [
+                'ok' => true,
+                'expiresInMinutes' => 10,
+                'message' => "Un code de confirmation à 6 chiffres a été envoyé à {$email}.",
+            ]);
+        } catch (ConflictException $e) {
+            sendJson(409, ['error' => $e->getMessage()]);
+        } catch (OtpException $e) {
+            sendJson($e->statusCode, ['error' => $e->getMessage()]);
+        } catch (Throwable $e) {
+            error_log('Send signup OTP error: ' . $e->getMessage());
+            sendJson(502, [
+                'error' => 'Impossible d’envoyer l’e-mail de confirmation pour le moment. Vérifiez votre adresse et la configuration SMTP.',
+            ]);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /api/auth/register
+    // -------------------------------------------------------------------------
+    if ($method === 'POST' && $route === 'auth/register') {
+        $pdo = requireDatabase();
+        $body = readJsonBody();
+
+        $email = isset($body['email']) && is_string($body['email']) ? strtolower(trim($body['email'])) : '';
+        $fullName = isset($body['fullName']) && is_string($body['fullName']) ? trim($body['fullName']) : '';
+        $username = isset($body['username']) && is_string($body['username']) ? trim($body['username']) : null;
+        $password = isset($body['password']) && is_string($body['password']) ? $body['password'] : '';
+        $otpCode = isset($body['otpCode']) && is_string($body['otpCode']) ? trim($body['otpCode']) : '';
+        $initialCv = isset($body['initialCv']) && is_array($body['initialCv']) ? $body['initialCv'] : null;
+
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            sendJson(400, ['error' => 'Adresse e-mail invalide.']);
+        }
+        if (mb_strlen($fullName, 'UTF-8') < 2) {
+            sendJson(400, ['error' => 'Nom complet requis (2 caractères minimum).']);
+        }
+        if (mb_strlen($password, 'UTF-8') < 6) {
+            sendJson(400, ['error' => 'Le mot de passe doit contenir au moins 6 caractères.']);
+        }
+        if (!preg_match('/^\d{6}$/', $otpCode)) {
+            sendJson(400, ['error' => 'Veuillez saisir le code de confirmation à 6 chiffres reçu par e-mail.']);
+        }
+
+        try {
+            verifyAndConsumeEmailOtp($pdo, $email, 'signup', $otpCode, 5);
+
+            $passwordHash = password_hash($password, PASSWORD_BCRYPT);
+            $registered = registerUserWithWelcomeCredits($pdo, [
+                'email' => $email,
+                'username' => $username,
+                'fullName' => $fullName,
+                'passwordHash' => $passwordHash,
+                'initialCv' => $initialCv,
+            ]);
+
+            $token = signSessionToken([
+                'uid' => $registered['user']['id'],
+                'email' => $registered['user']['email'],
+                'role' => $registered['user']['role'],
+            ]);
+
+            try {
+                sendWelcomeEmail($registered['user']['email'], $registered['user']['fullName'], 50);
+            } catch (Throwable $mailErr) {
+                error_log('Welcome email send error: ' . $mailErr->getMessage());
+            }
+
+            $response = [
+                'token' => $token,
+                'user' => $registered['user'],
+                'welcomeTransaction' => $registered['welcomeTransaction'],
+            ];
+            if (isset($registered['initialCv'])) {
+                $response['initialCv'] = $registered['initialCv'];
+            }
+            sendJson(201, $response);
+        } catch (OtpException $e) {
+            sendJson($e->statusCode, ['error' => $e->getMessage()]);
+        } catch (ConflictException $e) {
+            sendJson(409, ['error' => $e->getMessage()]);
+        } catch (Throwable $e) {
+            error_log('Register error: ' . $e->getMessage());
+            sendJson(500, ['error' => 'Impossible de finaliser l’inscription.']);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /api/auth/login
+    // -------------------------------------------------------------------------
+    if ($method === 'POST' && $route === 'auth/login') {
+        $pdo = requireDatabase();
+        $body = readJsonBody();
+
+        $email = isset($body['email']) && is_string($body['email']) ? strtolower(trim($body['email'])) : '';
+        $password = isset($body['password']) && is_string($body['password']) ? $body['password'] : '';
+
+        if ($email === '' || $password === '') {
+            sendJson(400, ['error' => 'E-mail et mot de passe requis.']);
+        }
+
+        $userRow = findUserByEmail($pdo, $email);
+        if (!$userRow || !verifyUserPassword($password, (string) ($userRow['password_hash'] ?? ''))) {
+            sendJson(401, ['error' => 'Identifiants incorrects.']);
+        }
+
+        $workspace = getWorkspaceForUser($pdo, (string) $userRow['id']);
+        if (!$workspace) {
+            sendJson(404, ['error' => 'Compte introuvable.']);
+        }
+
+        $token = signSessionToken([
+            'uid' => (string) $userRow['id'],
+            'email' => (string) $userRow['email'],
+            'role' => (string) ($userRow['role'] ?? 'utilisateur'),
+        ]);
+
+        sendJson(200, array_merge(['token' => $token], $workspace));
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /api/auth/forgot-password
+    // -------------------------------------------------------------------------
+    if ($method === 'POST' && $route === 'auth/forgot-password') {
+        $pdo = requireDatabase();
+        if (!isSmtpConfigured()) {
+            sendJson(503, ['error' => 'Service e-mail SMTP non configuré sur le serveur.']);
+        }
+
+        $body = readJsonBody();
+        $email = isset($body['email']) && is_string($body['email']) ? strtolower(trim($body['email'])) : '';
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            sendJson(400, ['error' => 'Adresse e-mail invalide.']);
+        }
+
+        try {
+            $userRow = findUserByEmail($pdo, $email);
+            if ($userRow) {
+                $code = generateNumericOtp();
+                $codeHash = hashOtpCode($email, 'reset', $code);
+                createEmailOtpRecord($pdo, $email, 'reset', $codeHash, 10, 45);
+                sendOtpEmail($email, (string) ($userRow['full_name'] ?? 'Candidat'), $code, 'reset');
+            }
+
+            sendJson(200, [
+                'ok' => true,
+                'message' => 'Si un compte correspond à cette adresse e-mail, un code de réinitialisation à 6 chiffres vient d’être envoyé.',
+            ]);
+        } catch (OtpException $e) {
+            sendJson($e->statusCode, ['error' => $e->getMessage()]);
+        } catch (Throwable $e) {
+            error_log('Forgot password OTP error: ' . $e->getMessage());
+            sendJson(502, ['error' => 'Impossible d’envoyer l’e-mail de réinitialisation pour le moment.']);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /api/auth/reset-password
+    // -------------------------------------------------------------------------
+    if ($method === 'POST' && $route === 'auth/reset-password') {
+        $pdo = requireDatabase();
+        $body = readJsonBody();
+
+        $email = isset($body['email']) && is_string($body['email']) ? strtolower(trim($body['email'])) : '';
+        $otpCode = isset($body['otpCode']) && is_string($body['otpCode']) ? trim($body['otpCode']) : '';
+        $newPassword = isset($body['newPassword']) && is_string($body['newPassword']) ? $body['newPassword'] : '';
+
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            sendJson(400, ['error' => 'Adresse e-mail invalide.']);
+        }
+        if (!preg_match('/^\d{6}$/', $otpCode)) {
+            sendJson(400, ['error' => 'Le code de réinitialisation doit contenir 6 chiffres.']);
+        }
+        if (mb_strlen($newPassword, 'UTF-8') < 6) {
+            sendJson(400, ['error' => 'Le nouveau mot de passe doit contenir au moins 6 caractères.']);
+        }
+
+        try {
+            verifyAndConsumeEmailOtp($pdo, $email, 'reset', $otpCode, 5);
+
+            $newPasswordHash = password_hash($newPassword, PASSWORD_BCRYPT);
+            $updatedUser = resetUserPasswordByEmail($pdo, $email, $newPasswordHash);
+            if (!$updatedUser) {
+                sendJson(404, ['error' => 'Compte introuvable.']);
+            }
+
+            try {
+                sendPasswordResetSuccessEmail(
+                    (string) $updatedUser['email'],
+                    (string) ($updatedUser['full_name'] ?? 'Candidat')
+                );
+            } catch (Throwable $mailErr) {
+                error_log('Password reset confirmation email error: ' . $mailErr->getMessage());
+            }
+
+            sendJson(200, [
+                'ok' => true,
+                'message' => 'Votre mot de passe a été mis à jour. Vous pouvez maintenant vous connecter.',
+            ]);
+        } catch (OtpException $e) {
+            sendJson($e->statusCode, ['error' => $e->getMessage()]);
+        } catch (Throwable $e) {
+            error_log('Reset password error: ' . $e->getMessage());
+            sendJson(500, ['error' => 'Impossible de réinitialiser le mot de passe.']);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // GET /api/db/workspace
+    // -------------------------------------------------------------------------
+    if ($method === 'GET' && $route === 'db/workspace') {
+        $session = requireSession();
+        $pdo = requireDatabase();
+
+        $workspace = getWorkspaceForUser($pdo, (string) $session['uid']);
+        if (!$workspace) {
+            sendJson(404, ['error' => 'Espace introuvable.']);
+        }
+        sendJson(200, $workspace);
+    }
+
+    // -------------------------------------------------------------------------
+    // GET /api/db/cvs/search
+    // -------------------------------------------------------------------------
+    if ($method === 'GET' && $route === 'db/cvs/search') {
+        $session = requireSession();
+        $pdo = requireDatabase();
+
+        $q = isset($_GET['q']) && is_string($_GET['q']) ? $_GET['q'] : '';
+        $skill = isset($_GET['skill']) && is_string($_GET['skill']) ? $_GET['skill'] : null;
+        $results = searchUserCvs($pdo, (string) $session['uid'], $q, $skill);
+        sendJson(200, ['results' => $results]);
+    }
+
+    // -------------------------------------------------------------------------
+    // PUT /api/db/cvs/:id
+    // -------------------------------------------------------------------------
+    if ($method === 'PUT' && preg_match('#^db/cvs/([^/]+)$#', $route, $m)) {
+        $session = requireSession();
+        $pdo = requireDatabase();
+        $cvId = rawurldecode($m[1]);
+        $body = readJsonBody();
+
+        $cvPayload = $body['cv'] ?? null;
+        if (!is_array($cvPayload) || ($cvPayload['id'] ?? null) !== $cvId) {
+            sendJson(400, ['error' => 'Document CV invalide.']);
+        }
+
+        try {
+            $saved = upsertCvDocument($pdo, (string) $session['uid'], $cvPayload);
+            sendJson(200, ['cv' => $saved]);
+        } catch (ConflictException $e) {
+            sendJson(403, ['error' => $e->getMessage()]);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // DELETE /api/db/cvs/:id
+    // -------------------------------------------------------------------------
+    if ($method === 'DELETE' && preg_match('#^db/cvs/([^/]+)$#', $route, $m)) {
+        $session = requireSession();
+        $pdo = requireDatabase();
+        $cvId = rawurldecode($m[1]);
+
+        $deleted = deleteCvDocument($pdo, (string) $session['uid'], $cvId);
+        if (!$deleted) {
+            sendJson(404, ['error' => 'CV introuvable.']);
+        }
+        sendJson(200, ['ok' => true]);
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /api/db/credits/move
+    // -------------------------------------------------------------------------
+    if ($method === 'POST' && $route === 'db/credits/move') {
+        $session = requireSession();
+        $pdo = requireDatabase();
+        $body = readJsonBody();
+
+        $type = isset($body['type']) && is_string($body['type']) ? $body['type'] : '';
+        $rawAmount = $body['amount'] ?? null;
+        $label = isset($body['label']) && is_string($body['label']) ? trim($body['label']) : '';
+
+        $amount = is_int($rawAmount) || (is_numeric($rawAmount) && (int) $rawAmount == $rawAmount)
+            ? (int) $rawAmount
+            : 0;
+
+        if (
+            !in_array($type, ['credit.purchase', 'credit.spend', 'credit.refund'], true) ||
+            $amount === 0 ||
+            $label === ''
+        ) {
+            sendJson(400, ['error' => 'Paramètres de transaction invalides.']);
+        }
+        if ($type === 'credit.spend' && $amount > 0) {
+            sendJson(400, ['error' => 'Une dépense doit avoir un montant négatif.']);
+        }
+        if (($type === 'credit.purchase' || $type === 'credit.refund') && $amount < 0) {
+            sendJson(400, ['error' => 'Un crédit doit avoir un montant positif.']);
+        }
+
+        try {
+            $result = recordCreditMovement($pdo, (string) $session['uid'], $type, $amount, $label);
+
+            if ($type === 'credit.purchase') {
+                try {
+                    $userRow = findUserById($pdo, (string) $session['uid']);
+                    if ($userRow) {
+                        sendCreditPurchaseEmail(
+                            (string) $userRow['email'],
+                            (string) ($userRow['full_name'] ?? 'Candidat'),
+                            $amount,
+                            $label,
+                            (int) $result['balanceAfter']
+                        );
+                    }
+                } catch (Throwable $mailErr) {
+                    error_log('Credit purchase email error: ' . $mailErr->getMessage());
+                }
+            }
+
+            sendJson(200, $result);
+        } catch (InsufficientCreditsException $e) {
+            sendJson(409, ['error' => $e->getMessage()]);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /api/db/applications
+    // -------------------------------------------------------------------------
+    if ($method === 'POST' && $route === 'db/applications') {
+        $session = requireSession();
+        $pdo = requireDatabase();
+        $body = readJsonBody();
+
+        $payload = $body['application'] ?? null;
+        if (
+            !is_array($payload) ||
+            empty($payload['company']) ||
+            empty($payload['role']) ||
+            empty($payload['cvId'])
+        ) {
+            sendJson(400, ['error' => 'Informations de candidature incomplètes.']);
+        }
+
+        $created = createJobApplication($pdo, (string) $session['uid'], $payload);
+        sendJson(201, ['application' => $created]);
+    }
+
+    // -------------------------------------------------------------------------
+    // PATCH /api/db/applications/:id
+    // -------------------------------------------------------------------------
+    if ($method === 'PATCH' && preg_match('#^db/applications/([^/]+)$#', $route, $m)) {
+        $session = requireSession();
+        $pdo = requireDatabase();
+        $appId = rawurldecode($m[1]);
+        $body = readJsonBody();
+
+        $status = isset($body['status']) && is_string($body['status']) ? $body['status'] : '';
+        if (!in_array($status, ['todo', 'applied', 'interview', 'offer', 'rejected'], true)) {
+            sendJson(400, ['error' => 'Statut invalide.']);
+        }
+
+        $updated = updateJobApplicationStatusDb($pdo, (string) $session['uid'], $appId, $status);
+        if (!$updated) {
+            sendJson(404, ['error' => 'Candidature introuvable.']);
+        }
+        sendJson(200, ['application' => $updated]);
+    }
+
+    // -------------------------------------------------------------------------
+    // DELETE /api/db/applications/:id
+    // -------------------------------------------------------------------------
+    if ($method === 'DELETE' && preg_match('#^db/applications/([^/]+)$#', $route, $m)) {
+        $session = requireSession();
+        $pdo = requireDatabase();
+        $appId = rawurldecode($m[1]);
+
+        $deleted = deleteJobApplicationDb($pdo, (string) $session['uid'], $appId);
+        if (!$deleted) {
+            sendJson(404, ['error' => 'Candidature introuvable.']);
+        }
+        sendJson(200, ['ok' => true]);
+    }
+
+    // -------------------------------------------------------------------------
+    // PUT /api/db/favorites
+    // -------------------------------------------------------------------------
+    if ($method === 'PUT' && $route === 'db/favorites') {
+        $session = requireSession();
+        $pdo = requireDatabase();
+        $body = readJsonBody();
+
+        $rawIds = $body['favoriteTemplateIds'] ?? [];
+        $ids = is_array($rawIds)
+            ? array_values(array_filter($rawIds, static fn(mixed $id): bool => is_string($id)))
+            : [];
+
+        updateUserFavoritesDb($pdo, (string) $session['uid'], $ids);
+        sendJson(200, ['ok' => true]);
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /api/db/ats-analyses
+    // -------------------------------------------------------------------------
+    if ($method === 'POST' && $route === 'db/ats-analyses') {
+        $session = requireSession();
+        $pdo = requireDatabase();
+        $body = readJsonBody();
+
+        $cvId = isset($body['cvId']) && is_string($body['cvId']) ? trim($body['cvId']) : '';
+        $atsScoreRaw = $body['atsScore'] ?? null;
+        $jobExcerpt = isset($body['jobExcerpt']) && is_string($body['jobExcerpt']) ? $body['jobExcerpt'] : '';
+        $result = $body['result'] ?? null;
+
+        if ($cvId === '' || (!is_int($atsScoreRaw) && !is_float($atsScoreRaw)) || !is_array($result)) {
+            sendJson(400, ['error' => 'Données d’analyse ATS incomplètes.']);
+        }
+
+        $savedId = saveAtsAnalysisDb($pdo, (string) $session['uid'], $cvId, (int) round((float) $atsScoreRaw), $jobExcerpt, $result);
+        sendJson(201, ['id' => $savedId]);
+    }
+
+    sendJson(404, ['error' => 'Route API introuvable.']);
+} catch (Throwable $e) {
+    error_log('Unhandled API error: ' . $e->getMessage());
+    sendJson(500, ['error' => 'Erreur interne du serveur.']);
+}

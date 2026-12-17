@@ -1,0 +1,800 @@
+<?php
+declare(strict_types=1);
+
+class ConflictException extends RuntimeException {}
+class OtpException extends RuntimeException
+{
+    public int $statusCode;
+    public function __construct(string $message, int $statusCode = 400)
+    {
+        parent::__construct($message);
+        $this->statusCode = $statusCode;
+    }
+}
+class InsufficientCreditsException extends RuntimeException {}
+
+function isDatabaseConfigured(): bool
+{
+    if (cfg('DATABASE_URL') !== '') {
+        return true;
+    }
+    return cfg('PGHOST') !== '' && cfg('PGDATABASE') !== '' && cfg('PGUSER') !== '';
+}
+
+function getPdo(): ?PDO
+{
+    static $pdo = null;
+    static $attempted = false;
+    if ($attempted) {
+        return $pdo;
+    }
+    $attempted = true;
+
+    if (!extension_loaded('pdo_pgsql')) {
+        return null;
+    }
+
+    $databaseUrl = cfg('DATABASE_URL');
+    $host = cfg('PGHOST', 'localhost');
+    $port = cfg('PGPORT', '5432');
+    $dbName = cfg('PGDATABASE');
+    $user = cfg('PGUSER');
+    $pass = cfg('PGPASSWORD');
+    $sslMode = strtolower(cfg('PGSSL', 'false'));
+
+    if ($databaseUrl !== '') {
+        $parts = parse_url($databaseUrl);
+        if ($parts !== false) {
+            $host = $parts['host'] ?? $host;
+            $port = isset($parts['port']) ? (string) $parts['port'] : $port;
+            $dbName = isset($parts['path']) ? ltrim($parts['path'], '/') : $dbName;
+            $user = isset($parts['user']) ? urldecode($parts['user']) : $user;
+            $pass = isset($parts['pass']) ? urldecode($parts['pass']) : $pass;
+        }
+    }
+
+    if ($host === '' || $dbName === '' || $user === '') {
+        return null;
+    }
+
+    $dsn = sprintf('pgsql:host=%s;port=%s;dbname=%s', $host, $port, $dbName);
+    if ($sslMode === 'true' || $sslMode === '1' || $sslMode === 'require') {
+        $dsn .= ';sslmode=require';
+    }
+
+    try {
+        $pdo = new PDO($dsn, $user, $pass, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES => false,
+        ]);
+        return $pdo;
+    } catch (Throwable $e) {
+        error_log('PostgreSQL connection failed: ' . $e->getMessage());
+        $pdo = null;
+        return null;
+    }
+}
+
+function toIsoString(?string $pgTimestamp): string
+{
+    if ($pgTimestamp === null || $pgTimestamp === '') {
+        return gmdate('c');
+    }
+    try {
+        return (new DateTimeImmutable($pgTimestamp))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.v\Z');
+    } catch (Throwable) {
+        return gmdate('c');
+    }
+}
+
+function buildCvSearchText(array $doc): string
+{
+    $parts = [
+        (string) ($doc['docTitle'] ?? ''),
+        (string) ($doc['personal']['fullName'] ?? ''),
+        (string) ($doc['personal']['title'] ?? ''),
+        (string) ($doc['personal']['location'] ?? ''),
+        (string) ($doc['personal']['summary'] ?? ''),
+    ];
+    foreach ((array) ($doc['skills'] ?? []) as $s) {
+        if (is_array($s) && !empty($s['name'])) {
+            $parts[] = (string) $s['name'];
+        }
+    }
+    foreach ((array) ($doc['experiences'] ?? []) as $e) {
+        if (is_array($e)) {
+            $parts[] = trim(($e['role'] ?? '') . ' ' . ($e['company'] ?? '') . ' ' . ($e['description'] ?? ''));
+        }
+    }
+    foreach ((array) ($doc['education'] ?? []) as $ed) {
+        if (is_array($ed)) {
+            $parts[] = trim(($ed['degree'] ?? '') . ' ' . ($ed['school'] ?? ''));
+        }
+    }
+    foreach ((array) ($doc['certifications'] ?? []) as $c) {
+        if (is_array($c)) {
+            $parts[] = trim(($c['title'] ?? '') . ' ' . ($c['issuer'] ?? ''));
+        }
+    }
+    foreach ((array) ($doc['projects'] ?? []) as $p) {
+        if (is_array($p)) {
+            $parts[] = trim(($p['title'] ?? '') . ' ' . ($p['description'] ?? ''));
+        }
+    }
+
+    $filtered = array_filter(array_map('trim', $parts), static fn(string $v): bool => $v !== '');
+    return mb_substr(implode(' ', $filtered), 0, 12000, 'UTF-8');
+}
+
+function decodeJsonColumn(mixed $val, array $fallback = []): array
+{
+    if (is_array($val)) {
+        return $val;
+    }
+    if (is_string($val) && $val !== '') {
+        $decoded = json_decode($val, true);
+        if (is_array($decoded)) {
+            return $decoded;
+        }
+    }
+    return $fallback;
+}
+
+function mapRowToCvDocument(array $row): array
+{
+    $doc = [
+        'id' => (string) $row['id'],
+        'docTitle' => (string) $row['doc_title'],
+        'templateId' => (string) $row['template_id'],
+        'updatedAt' => toIsoString($row['updated_at'] ?? null),
+        'personal' => decodeJsonColumn($row['personal'] ?? null, []),
+        'experiences' => decodeJsonColumn($row['experiences'] ?? null, []),
+        'education' => decodeJsonColumn($row['education'] ?? null, []),
+        'skills' => decodeJsonColumn($row['skills'] ?? null, []),
+        'languages' => decodeJsonColumn($row['languages'] ?? null, []),
+        'certifications' => decodeJsonColumn($row['certifications'] ?? null, []),
+        'projects' => decodeJsonColumn($row['projects'] ?? null, []),
+        'internships' => decodeJsonColumn($row['internships'] ?? null, []),
+        'volunteering' => decodeJsonColumn($row['volunteering'] ?? null, []),
+        'publications' => decodeJsonColumn($row['publications'] ?? null, []),
+        'achievements' => decodeJsonColumn($row['achievements'] ?? null, []),
+        'interests' => decodeJsonColumn($row['interests'] ?? null, []),
+        'references' => (string) ($row['references_text'] ?? ''),
+        'sectionOrder' => decodeJsonColumn($row['section_order'] ?? null, []),
+        'hiddenSections' => decodeJsonColumn($row['hidden_sections'] ?? null, []),
+    ];
+    if (!empty($row['accent_override'])) {
+        $doc['accentOverride'] = (string) $row['accent_override'];
+    }
+    return $doc;
+}
+
+function mapRowToApplication(array $row): array
+{
+    $app = [
+        'id' => (string) $row['id'],
+        'cvId' => (string) $row['cv_id'],
+        'company' => (string) $row['company'],
+        'role' => (string) $row['role'],
+        'status' => (string) $row['status'],
+        'appliedAt' => (string) $row['applied_at'],
+    ];
+    if (!empty($row['location'])) {
+        $app['location'] = (string) $row['location'];
+    }
+    if (!empty($row['salary'])) {
+        $app['salary'] = (string) $row['salary'];
+    }
+    if (!empty($row['job_url'])) {
+        $app['jobUrl'] = (string) $row['job_url'];
+    }
+    if (!empty($row['notes'])) {
+        $app['notes'] = (string) $row['notes'];
+    }
+    return $app;
+}
+
+function checkRegistrationAvailability(PDO $pdo, string $email, ?string $username = null): void
+{
+    $normalizedEmail = strtolower(trim($email));
+    $stmt = $pdo->prepare('SELECT id FROM users WHERE email = :email LIMIT 1');
+    $stmt->execute([':email' => $normalizedEmail]);
+    if ($stmt->fetch()) {
+        throw new ConflictException('Un compte existe déjà avec cette adresse e-mail.');
+    }
+
+    $cleanUsername = $username !== null ? trim($username) : '';
+    if ($cleanUsername !== '') {
+        $stmtU = $pdo->prepare('SELECT id FROM users WHERE username = :username LIMIT 1');
+        $stmtU->execute([':username' => $cleanUsername]);
+        if ($stmtU->fetch()) {
+            throw new ConflictException('Cet identifiant est déjà utilisé par un autre compte.');
+        }
+    }
+}
+
+function createEmailOtpRecord(
+    PDO $pdo,
+    string $email,
+    string $purpose,
+    string $codeHash,
+    int $ttlMinutes = 10,
+    int $cooldownSeconds = 45
+): void {
+    $normalizedEmail = strtolower(trim($email));
+    $pdo->beginTransaction();
+    try {
+        $stmtLatest = $pdo->prepare(
+            'SELECT created_at FROM email_otp_codes
+             WHERE email = :email AND purpose = :purpose AND consumed_at IS NULL
+             ORDER BY created_at DESC LIMIT 1'
+        );
+        $stmtLatest->execute([':email' => $normalizedEmail, ':purpose' => $purpose]);
+        $latest = $stmtLatest->fetch();
+
+        if ($latest && !empty($latest['created_at'])) {
+            $createdTs = strtotime((string) $latest['created_at']);
+            $elapsed = time() - $createdTs;
+            if ($createdTs !== false && $elapsed < $cooldownSeconds) {
+                $remaining = max(1, $cooldownSeconds - $elapsed);
+                $pdo->rollBack();
+                throw new OtpException("Veuillez patienter {$remaining} s avant de demander un nouveau code.", 429);
+            }
+        }
+
+        $stmtConsumeOld = $pdo->prepare(
+            'UPDATE email_otp_codes SET consumed_at = now()
+             WHERE email = :email AND purpose = :purpose AND consumed_at IS NULL'
+        );
+        $stmtConsumeOld->execute([':email' => $normalizedEmail, ':purpose' => $purpose]);
+
+        $expiresAt = gmdate('Y-m-d\TH:i:s\Z', time() + ($ttlMinutes * 60));
+        $stmtInsert = $pdo->prepare(
+            'INSERT INTO email_otp_codes (email, purpose, code_hash, attempts, expires_at)
+             VALUES (:email, :purpose, :code_hash, 0, :expires_at)'
+        );
+        $stmtInsert->execute([
+            ':email' => $normalizedEmail,
+            ':purpose' => $purpose,
+            ':code_hash' => $codeHash,
+            ':expires_at' => $expiresAt,
+        ]);
+
+        $pdo->commit();
+    } catch (OtpException $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
+function verifyAndConsumeEmailOtp(
+    PDO $pdo,
+    string $email,
+    string $purpose,
+    string $otpCode,
+    int $maxAttempts = 5
+): void {
+    $normalizedEmail = strtolower(trim($email));
+    $failureMessage = null;
+    $failureStatus = 400;
+
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare(
+            'SELECT id, code_hash, attempts, expires_at
+             FROM email_otp_codes
+             WHERE email = :email AND purpose = :purpose AND consumed_at IS NULL
+             ORDER BY created_at DESC LIMIT 1
+             FOR UPDATE'
+        );
+        $stmt->execute([':email' => $normalizedEmail, ':purpose' => $purpose]);
+        $record = $stmt->fetch();
+
+        if (!$record) {
+            $failureMessage = 'Aucun code de confirmation actif. Demandez un nouveau code.';
+            $failureStatus = 400;
+            $pdo->commit();
+        } else {
+            $expiresTs = strtotime((string) $record['expires_at']);
+            $attempts = (int) $record['attempts'];
+            $id = (string) $record['id'];
+
+            if ($expiresTs !== false && $expiresTs <= time()) {
+                $upd = $pdo->prepare('UPDATE email_otp_codes SET consumed_at = now() WHERE id = :id');
+                $upd->execute([':id' => $id]);
+                $failureMessage = 'Ce code a expiré. Veuillez demander un nouveau code.';
+                $failureStatus = 400;
+                $pdo->commit();
+            } elseif ($attempts >= $maxAttempts) {
+                $upd = $pdo->prepare('UPDATE email_otp_codes SET consumed_at = now() WHERE id = :id');
+                $upd->execute([':id' => $id]);
+                $failureMessage = 'Trop de tentatives erronées. Veuillez demander un nouveau code.';
+                $failureStatus = 429;
+                $pdo->commit();
+            } elseif (!verifyOtpHash($normalizedEmail, $purpose, $otpCode, (string) $record['code_hash'])) {
+                $nextAttempts = $attempts + 1;
+                if ($nextAttempts >= $maxAttempts) {
+                    $upd = $pdo->prepare('UPDATE email_otp_codes SET attempts = :att, consumed_at = now() WHERE id = :id');
+                    $upd->execute([':att' => $nextAttempts, ':id' => $id]);
+                    $failureMessage = 'Trop de tentatives erronées. Veuillez demander un nouveau code.';
+                    $failureStatus = 429;
+                } else {
+                    $upd = $pdo->prepare('UPDATE email_otp_codes SET attempts = :att WHERE id = :id');
+                    $upd->execute([':att' => $nextAttempts, ':id' => $id]);
+                    $rem = $maxAttempts - $nextAttempts;
+                    $plural = $rem > 1 ? 's' : '';
+                    $failureMessage = "Code incorrect ({$rem} tentative{$plural} restante{$plural}).";
+                    $failureStatus = 400;
+                }
+                $pdo->commit();
+            } else {
+                $upd = $pdo->prepare('UPDATE email_otp_codes SET consumed_at = now() WHERE id = :id');
+                $upd->execute([':id' => $id]);
+                $pdo->commit();
+            }
+        }
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+
+    if ($failureMessage !== null) {
+        throw new OtpException($failureMessage, $failureStatus);
+    }
+}
+
+function registerUserWithWelcomeCredits(PDO $pdo, array $input): array
+{
+    $normalizedEmail = strtolower(trim((string) $input['email']));
+    $username = isset($input['username']) && trim((string) $input['username']) !== ''
+        ? trim((string) $input['username'])
+        : null;
+    $fullName = trim((string) $input['fullName']);
+    $passwordHash = (string) $input['passwordHash'];
+    $initialCv = isset($input['initialCv']) && is_array($input['initialCv']) ? $input['initialCv'] : null;
+
+    $pdo->beginTransaction();
+    try {
+        $stmtEmail = $pdo->prepare('SELECT id FROM users WHERE email = :email LIMIT 1');
+        $stmtEmail->execute([':email' => $normalizedEmail]);
+        if ($stmtEmail->fetch()) {
+            throw new ConflictException('Un compte existe déjà avec cette adresse e-mail.');
+        }
+
+        if ($username !== null) {
+            $stmtUser = $pdo->prepare('SELECT id FROM users WHERE username = :username LIMIT 1');
+            $stmtUser->execute([':username' => $username]);
+            if ($stmtUser->fetch()) {
+                throw new ConflictException('Cet identifiant est déjà utilisé par un autre compte.');
+            }
+        }
+
+        $stmtCreate = $pdo->prepare(
+            'INSERT INTO users (email, username, full_name, password_hash, email_verified, role, active_cv_id)
+             VALUES (:email, :username, :full_name, :password_hash, true, :role, NULL)
+             RETURNING id, email, full_name, role, created_at'
+        );
+        $stmtCreate->execute([
+            ':email' => $normalizedEmail,
+            ':username' => $username,
+            ':full_name' => $fullName,
+            ':password_hash' => $passwordHash,
+            ':role' => 'utilisateur',
+        ]);
+        $created = $stmtCreate->fetch();
+
+        $txId = 'tx_' . base_convert((string) time(), 10, 36) . '_' . bin2hex(random_bytes(2));
+        $stmtTx = $pdo->prepare(
+            'INSERT INTO credit_transactions (id, user_id, type, amount, label, balance_after)
+             VALUES (:id, :user_id, :type, :amount, :label, :balance_after)
+             RETURNING id, type, amount, label, balance_after, created_at'
+        );
+        $stmtTx->execute([
+            ':id' => $txId,
+            ':user_id' => $created['id'],
+            ':type' => 'credit.signup',
+            ':amount' => 50,
+            ':label' => 'Crédits de bienvenue (inscription)',
+            ':balance_after' => 50,
+        ]);
+        $welcomeTxRow = $stmtTx->fetch();
+
+        $savedInitialCv = null;
+        if ($initialCv !== null) {
+            $scopedCvId = 'cv_' . substr((string) $created['id'], 0, 8) . '_' . base_convert((string) time(), 10, 36);
+            $cvToSave = $initialCv;
+            $cvToSave['id'] = $scopedCvId;
+            $savedInitialCv = insertOrUpdateCvTx($pdo, (string) $created['id'], $cvToSave);
+
+            $stmtUpdUser = $pdo->prepare('UPDATE users SET active_cv_id = :cv_id WHERE id = :id');
+            $stmtUpdUser->execute([':cv_id' => $scopedCvId, ':id' => $created['id']]);
+        }
+
+        $pdo->commit();
+
+        $result = [
+            'user' => [
+                'id' => (string) $created['id'],
+                'fullName' => (string) $created['full_name'],
+                'email' => (string) $created['email'],
+                'role' => (string) $created['role'],
+                'createdAt' => toIsoString($created['created_at'] ?? null),
+            ],
+            'welcomeTransaction' => [
+                'id' => (string) $welcomeTxRow['id'],
+                'type' => (string) $welcomeTxRow['type'],
+                'amount' => (int) $welcomeTxRow['amount'],
+                'label' => (string) $welcomeTxRow['label'],
+                'createdAt' => toIsoString($welcomeTxRow['created_at'] ?? null),
+                'balanceAfter' => (int) $welcomeTxRow['balance_after'],
+            ],
+        ];
+        if ($savedInitialCv !== null) {
+            $result['initialCv'] = $savedInitialCv;
+        }
+        return $result;
+    } catch (PDOException $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        if ($e->getCode() === '23505') {
+            throw new ConflictException('Un compte utilise déjà cet e-mail ou cet identifiant.');
+        }
+        throw $e;
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
+function findUserByEmail(PDO $pdo, string $email): ?array
+{
+    $stmt = $pdo->prepare('SELECT * FROM users WHERE email = :email LIMIT 1');
+    $stmt->execute([':email' => strtolower(trim($email))]);
+    $row = $stmt->fetch();
+    return $row ?: null;
+}
+
+function findUserById(PDO $pdo, string $userId): ?array
+{
+    $stmt = $pdo->prepare('SELECT * FROM users WHERE id = :id LIMIT 1');
+    $stmt->execute([':id' => $userId]);
+    $row = $stmt->fetch();
+    return $row ?: null;
+}
+
+function resetUserPasswordByEmail(PDO $pdo, string $email, string $newPasswordHash): ?array
+{
+    $stmt = $pdo->prepare(
+        'UPDATE users
+         SET password_hash = :password_hash, email_verified = true, updated_at = now()
+         WHERE email = :email
+         RETURNING id, email, full_name, role'
+    );
+    $stmt->execute([
+        ':password_hash' => $newPasswordHash,
+        ':email' => strtolower(trim($email)),
+    ]);
+    $row = $stmt->fetch();
+    return $row ?: null;
+}
+
+function getWorkspaceForUser(PDO $pdo, string $userId): ?array
+{
+    $stmtUser = $pdo->prepare(
+        'SELECT id, full_name, email, role, favorite_template_ids, active_cv_id, created_at
+         FROM users WHERE id = :id LIMIT 1'
+    );
+    $stmtUser->execute([':id' => $userId]);
+    $userRow = $stmtUser->fetch();
+    if (!$userRow) {
+        return null;
+    }
+
+    $stmtCvs = $pdo->prepare('SELECT * FROM cv_documents WHERE user_id = :uid ORDER BY updated_at DESC');
+    $stmtCvs->execute([':uid' => $userId]);
+    $cvRows = $stmtCvs->fetchAll();
+
+    $stmtTx = $pdo->prepare('SELECT * FROM credit_transactions WHERE user_id = :uid ORDER BY created_at DESC LIMIT 100');
+    $stmtTx->execute([':uid' => $userId]);
+    $txRows = $stmtTx->fetchAll();
+
+    $stmtApps = $pdo->prepare('SELECT * FROM job_applications WHERE user_id = :uid ORDER BY created_at DESC');
+    $stmtApps->execute([':uid' => $userId]);
+    $appRows = $stmtApps->fetchAll();
+
+    return [
+        'user' => [
+            'id' => (string) $userRow['id'],
+            'fullName' => (string) $userRow['full_name'],
+            'email' => (string) $userRow['email'],
+            'role' => (string) $userRow['role'],
+            'createdAt' => toIsoString($userRow['created_at'] ?? null),
+        ],
+        'favoriteTemplateIds' => decodeJsonColumn($userRow['favorite_template_ids'] ?? null, ['mathew-gold', 'jonathan-navy', 'crimson-tabs']),
+        'activeCvId' => $userRow['active_cv_id'] !== null ? (string) $userRow['active_cv_id'] : null,
+        'cvList' => array_map('mapRowToCvDocument', $cvRows),
+        'transactions' => array_map(static fn(array $tx): array => [
+            'id' => (string) $tx['id'],
+            'type' => (string) $tx['type'],
+            'amount' => (int) $tx['amount'],
+            'label' => (string) $tx['label'],
+            'createdAt' => toIsoString($tx['created_at'] ?? null),
+            'balanceAfter' => (int) $tx['balance_after'],
+        ], $txRows),
+        'applications' => array_map('mapRowToApplication', $appRows),
+    ];
+}
+
+function insertOrUpdateCvTx(PDO $pdo, string $userId, array $doc): array
+{
+    $stmtCheck = $pdo->prepare('SELECT user_id FROM cv_documents WHERE id = :id LIMIT 1');
+    $stmtCheck->execute([':id' => (string) $doc['id']]);
+    $existing = $stmtCheck->fetch();
+    if ($existing && (string) $existing['user_id'] !== $userId) {
+        throw new ConflictException('Accès non autorisé à ce document CV.');
+    }
+
+    $searchText = buildCvSearchText($doc);
+    $stmt = $pdo->prepare(
+        'INSERT INTO cv_documents (
+            id, user_id, doc_title, template_id, accent_override,
+            personal, experiences, education, skills, languages,
+            certifications, projects, internships, volunteering,
+            publications, achievements, interests, references_text,
+            section_order, hidden_sections, search_text, updated_at
+        ) VALUES (
+            :id, :user_id, :doc_title, :template_id, :accent_override,
+            :personal::jsonb, :experiences::jsonb, :education::jsonb, :skills::jsonb, :languages::jsonb,
+            :certifications::jsonb, :projects::jsonb, :internships::jsonb, :volunteering::jsonb,
+            :publications::jsonb, :achievements::jsonb, :interests::jsonb, :references_text,
+            :section_order::jsonb, :hidden_sections::jsonb, :search_text, now()
+        )
+        ON CONFLICT (id) DO UPDATE SET
+            doc_title = EXCLUDED.doc_title,
+            template_id = EXCLUDED.template_id,
+            accent_override = EXCLUDED.accent_override,
+            personal = EXCLUDED.personal,
+            experiences = EXCLUDED.experiences,
+            education = EXCLUDED.education,
+            skills = EXCLUDED.skills,
+            languages = EXCLUDED.languages,
+            certifications = EXCLUDED.certifications,
+            projects = EXCLUDED.projects,
+            internships = EXCLUDED.internships,
+            volunteering = EXCLUDED.volunteering,
+            publications = EXCLUDED.publications,
+            achievements = EXCLUDED.achievements,
+            interests = EXCLUDED.interests,
+            references_text = EXCLUDED.references_text,
+            section_order = EXCLUDED.section_order,
+            hidden_sections = EXCLUDED.hidden_sections,
+            search_text = EXCLUDED.search_text,
+            updated_at = now()
+        RETURNING *'
+    );
+
+    $encode = static fn(mixed $v, array $fallback = []): string =>
+        json_encode(is_array($v) ? $v : $fallback, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '[]';
+
+    $stmt->execute([
+        ':id' => (string) $doc['id'],
+        ':user_id' => $userId,
+        ':doc_title' => (string) ($doc['docTitle'] ?? 'Mon CV'),
+        ':template_id' => (string) ($doc['templateId'] ?? 'mathew-gold'),
+        ':accent_override' => isset($doc['accentOverride']) && $doc['accentOverride'] !== '' ? (string) $doc['accentOverride'] : null,
+        ':personal' => $encode($doc['personal'] ?? [], []),
+        ':experiences' => $encode($doc['experiences'] ?? [], []),
+        ':education' => $encode($doc['education'] ?? [], []),
+        ':skills' => $encode($doc['skills'] ?? [], []),
+        ':languages' => $encode($doc['languages'] ?? [], []),
+        ':certifications' => $encode($doc['certifications'] ?? [], []),
+        ':projects' => $encode($doc['projects'] ?? [], []),
+        ':internships' => $encode($doc['internships'] ?? [], []),
+        ':volunteering' => $encode($doc['volunteering'] ?? [], []),
+        ':publications' => $encode($doc['publications'] ?? [], []),
+        ':achievements' => $encode($doc['achievements'] ?? [], []),
+        ':interests' => $encode($doc['interests'] ?? [], []),
+        ':references_text' => (string) ($doc['references'] ?? ''),
+        ':section_order' => $encode($doc['sectionOrder'] ?? [], []),
+        ':hidden_sections' => $encode($doc['hiddenSections'] ?? [], []),
+        ':search_text' => $searchText,
+    ]);
+    $row = $stmt->fetch();
+
+    return mapRowToCvDocument($row);
+}
+
+function upsertCvDocument(PDO $pdo, string $userId, array $doc): array
+{
+    $pdo->beginTransaction();
+    try {
+        $saved = insertOrUpdateCvTx($pdo, $userId, $doc);
+        $stmtUpd = $pdo->prepare('UPDATE users SET active_cv_id = :cv_id, updated_at = now() WHERE id = :uid');
+        $stmtUpd->execute([':cv_id' => (string) $doc['id'], ':uid' => $userId]);
+        $pdo->commit();
+        return $saved;
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
+function deleteCvDocument(PDO $pdo, string $userId, string $cvId): bool
+{
+    $stmt = $pdo->prepare('DELETE FROM cv_documents WHERE id = :id AND user_id = :uid RETURNING id');
+    $stmt->execute([':id' => $cvId, ':uid' => $userId]);
+    return (bool) $stmt->fetch();
+}
+
+function searchUserCvs(PDO $pdo, string $userId, string $query, ?string $skillName = null): array
+{
+    $cleanQuery = trim($query);
+    $cleanSkill = $skillName !== null ? trim($skillName) : '';
+
+    $sql = 'SELECT * FROM cv_documents WHERE user_id = :uid';
+    $params = [':uid' => $userId];
+
+    if ($cleanQuery !== '') {
+        $sql .= " AND (
+            to_tsvector('french', coalesce(doc_title, '') || ' ' || coalesce(search_text, '')) @@ websearch_to_tsquery('french', :q)
+            OR doc_title ILIKE :qlike
+            OR search_text ILIKE :qlike
+        )";
+        $params[':q'] = $cleanQuery;
+        $params[':qlike'] = '%' . $cleanQuery . '%';
+    }
+
+    if ($cleanSkill !== '') {
+        $sql .= ' AND skills @> :skill_json::jsonb';
+        $params[':skill_json'] = json_encode([['name' => $cleanSkill]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
+    if ($cleanQuery !== '') {
+        $sql .= " ORDER BY ts_rank(to_tsvector('french', coalesce(doc_title, '') || ' ' || coalesce(search_text, '')), websearch_to_tsquery('french', :q_rank)) DESC";
+        $params[':q_rank'] = $cleanQuery;
+    } else {
+        $sql .= ' ORDER BY updated_at DESC';
+    }
+    $sql .= ' LIMIT 50';
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    return array_map('mapRowToCvDocument', $stmt->fetchAll());
+}
+
+function recordCreditMovement(PDO $pdo, string $userId, string $type, int $amount, string $label): array
+{
+    $pdo->beginTransaction();
+    try {
+        $lock = $pdo->prepare('SELECT id FROM users WHERE id = :uid FOR UPDATE');
+        $lock->execute([':uid' => $userId]);
+
+        $sumStmt = $pdo->prepare('SELECT coalesce(sum(amount), 0)::int AS total FROM credit_transactions WHERE user_id = :uid');
+        $sumStmt->execute([':uid' => $userId]);
+        $currentBalance = (int) ($sumStmt->fetch()['total'] ?? 0);
+        $nextBalance = $currentBalance + $amount;
+
+        if ($nextBalance < 0) {
+            throw new InsufficientCreditsException("Solde insuffisant ({$currentBalance} crédits disponibles).");
+        }
+
+        $txId = 'tx_' . base_convert((string) time(), 10, 36) . '_' . bin2hex(random_bytes(2));
+        $ins = $pdo->prepare(
+            'INSERT INTO credit_transactions (id, user_id, type, amount, label, balance_after)
+             VALUES (:id, :uid, :type, :amount, :label, :balance_after)
+             RETURNING *'
+        );
+        $ins->execute([
+            ':id' => $txId,
+            ':uid' => $userId,
+            ':type' => $type,
+            ':amount' => $amount,
+            ':label' => $label,
+            ':balance_after' => $nextBalance,
+        ]);
+        $row = $ins->fetch();
+        $pdo->commit();
+
+        return [
+            'transaction' => [
+                'id' => (string) $row['id'],
+                'type' => (string) $row['type'],
+                'amount' => (int) $row['amount'],
+                'label' => (string) $row['label'],
+                'createdAt' => toIsoString($row['created_at'] ?? null),
+                'balanceAfter' => (int) $row['balance_after'],
+            ],
+            'balanceAfter' => $nextBalance,
+        ];
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
+function createJobApplication(PDO $pdo, string $userId, array $payload): array
+{
+    $id = !empty($payload['id']) ? (string) $payload['id'] : 'app_' . base_convert((string) time(), 10, 36);
+    $stmt = $pdo->prepare(
+        'INSERT INTO job_applications (id, user_id, cv_id, company, role, location, salary, status, applied_at, job_url, notes)
+         VALUES (:id, :uid, :cv_id, :company, :role, :location, :salary, :status, :applied_at, :job_url, :notes)
+         RETURNING *'
+    );
+    $stmt->execute([
+        ':id' => $id,
+        ':uid' => $userId,
+        ':cv_id' => (string) $payload['cvId'],
+        ':company' => (string) $payload['company'],
+        ':role' => (string) $payload['role'],
+        ':location' => isset($payload['location']) && $payload['location'] !== '' ? (string) $payload['location'] : null,
+        ':salary' => isset($payload['salary']) && $payload['salary'] !== '' ? (string) $payload['salary'] : null,
+        ':status' => (string) ($payload['status'] ?? 'todo'),
+        ':applied_at' => (string) ($payload['appliedAt'] ?? date('Y-m-d')),
+        ':job_url' => isset($payload['jobUrl']) && $payload['jobUrl'] !== '' ? (string) $payload['jobUrl'] : null,
+        ':notes' => isset($payload['notes']) && $payload['notes'] !== '' ? (string) $payload['notes'] : null,
+    ]);
+    return mapRowToApplication($stmt->fetch());
+}
+
+function updateJobApplicationStatusDb(PDO $pdo, string $userId, string $appId, string $status): ?array
+{
+    $stmt = $pdo->prepare(
+        'UPDATE job_applications SET status = :status WHERE id = :id AND user_id = :uid RETURNING *'
+    );
+    $stmt->execute([':status' => $status, ':id' => $appId, ':uid' => $userId]);
+    $row = $stmt->fetch();
+    return $row ? mapRowToApplication($row) : null;
+}
+
+function deleteJobApplicationDb(PDO $pdo, string $userId, string $appId): bool
+{
+    $stmt = $pdo->prepare('DELETE FROM job_applications WHERE id = :id AND user_id = :uid RETURNING id');
+    $stmt->execute([':id' => $appId, ':uid' => $userId]);
+    return (bool) $stmt->fetch();
+}
+
+function updateUserFavoritesDb(PDO $pdo, string $userId, array $favoriteIds): void
+{
+    $stmt = $pdo->prepare(
+        'UPDATE users SET favorite_template_ids = :favs::jsonb, updated_at = now() WHERE id = :uid'
+    );
+    $stmt->execute([
+        ':favs' => json_encode(array_values($favoriteIds), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '[]',
+        ':uid' => $userId,
+    ]);
+}
+
+function saveAtsAnalysisDb(PDO $pdo, string $userId, string $cvId, int $atsScore, string $jobExcerpt, array $result): string
+{
+    $stmt = $pdo->prepare(
+        'INSERT INTO ats_analyses (user_id, cv_id, ats_score, job_excerpt, result)
+         VALUES (:uid, :cv_id, :score, :excerpt, :result::jsonb)
+         RETURNING id'
+    );
+    $stmt->execute([
+        ':uid' => $userId,
+        ':cv_id' => $cvId,
+        ':score' => $atsScore,
+        ':excerpt' => mb_substr($jobExcerpt, 0, 500, 'UTF-8'),
+        ':result' => json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}',
+    ]);
+    $row = $stmt->fetch();
+    return (string) $row['id'];
+}
