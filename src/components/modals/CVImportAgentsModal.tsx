@@ -15,7 +15,7 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { useWemantche } from '../../context/WemantcheContext';
 import { ImportedStructuredCvPayload } from '../../types/wemantche';
-import { parseApiJson } from '../../utils/api';
+import { apiUrl, parseApiJson } from '../../utils/api';
 
 type AgentStepStatus = 'idle' | 'running' | 'done' | 'error';
 
@@ -153,7 +153,7 @@ export function CVImportAgentsModal() {
       const formData = new FormData();
       formData.append('file', selectedFile);
 
-      const extractRes = await fetch('/api/ai/cv-import/extract', {
+      const extractRes = await fetch(apiUrl('/api/ai/cv-import/extract'), {
         method: 'POST',
         body: formData,
         signal: controller.signal,
@@ -169,7 +169,7 @@ export function CVImportAgentsModal() {
       activeStep = 2;
       setAgent2Status('running');
 
-      const fillRes = await fetch('/api/ai/cv-import/fill', {
+      const fillRes = await fetch(apiUrl('/api/ai/cv-import/fill'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

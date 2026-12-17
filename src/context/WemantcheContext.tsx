@@ -13,7 +13,7 @@ import {
 } from '../types/wemantche';
 import { INITIAL_APPLICATIONS, INITIAL_CV_DOCUMENT } from '../data/defaultData';
 import { CV_TEMPLATES, DEFAULT_CV_TEMPLATE } from '../data/cvTemplates';
-import { parseApiJson } from '../utils/api';
+import { apiUrl, parseApiJson } from '../utils/api';
 
 const DEFAULT_TEMPLATE_ID = DEFAULT_CV_TEMPLATE.id;
 const VALID_TEMPLATE_IDS = new Set(CV_TEMPLATES.map((t) => t.id));
@@ -167,7 +167,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     if (typeof init.body === 'string' && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json');
     }
-    return fetch(url, { ...init, headers });
+    return fetch(apiUrl(url), { ...init, headers });
   };
 
   useEffect(() => {
@@ -191,7 +191,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     let cancelled = false;
     void (async () => {
       try {
-        const res = await fetch('/api/db/workspace', {
+        const res = await fetch(apiUrl('/api/db/workspace'), {
           headers: { Authorization: `Bearer ${sessionToken}` },
         });
         if (cancelled) return;
@@ -295,7 +295,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
   }) => {
     let res: Response;
     try {
-      res = await fetch('/api/auth/send-otp', {
+      res = await fetch(apiUrl('/api/auth/send-otp'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, fullName, username }),
@@ -317,7 +317,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
   const requestPasswordResetOtp = async (email: string) => {
     let res: Response;
     try {
-      res = await fetch('/api/auth/forgot-password', {
+      res = await fetch(apiUrl('/api/auth/forgot-password'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email }),
@@ -345,7 +345,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
   }) => {
     let res: Response;
     try {
-      res = await fetch('/api/auth/reset-password', {
+      res = await fetch(apiUrl('/api/auth/reset-password'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, otpCode, newPassword }),
@@ -377,7 +377,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     username?: string;
     otpCode?: string;
   }) => {
-    const endpoint = mode === 'signup' ? '/api/auth/register' : '/api/auth/login';
+    const endpoint = apiUrl(mode === 'signup' ? '/api/auth/register' : '/api/auth/login');
     const bodyPayload =
       mode === 'signup'
         ? { email, password, fullName, username, otpCode, initialCv: activeCv }

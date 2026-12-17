@@ -24,7 +24,7 @@ import { CVDocument, CVSectionKey } from '../../types/wemantche';
 import { StudioSectionsEditor } from '../studio/StudioSectionsEditor';
 import { StudioStructureManager } from '../studio/StudioStructureManager';
 import { StudioTemplatePicker } from '../studio/StudioTemplatePicker';
-import { parseApiJson } from '../../utils/api';
+import { apiUrl, parseApiJson } from '../../utils/api';
 
 type StudioWorkspaceTool =
   | 'editor'
@@ -135,7 +135,7 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
     }
     setAtsLoading(true);
     try {
-      const res = await fetch('/api/ai/ats-analysis', {
+      const res = await fetch(apiUrl('/api/ai/ats-analysis'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ cvData: activeCv, jobDescription: atsJobDesc }),
@@ -158,7 +158,7 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
     }
     setInterviewLoading(true);
     try {
-      const res = await fetch('/api/ai/interview-prep', {
+      const res = await fetch(apiUrl('/api/ai/interview-prep'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -53,6 +53,36 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
+const allowedOrigins = new Set(
+  [
+    ...(process.env.CORS_ORIGIN || '')
+      .split(',')
+      .map((s) => s.trim().replace(/\/+$/, ''))
+      .filter(Boolean),
+    ...(process.env.APP_URL && /^https?:\/\//i.test(process.env.APP_URL)
+      ? [process.env.APP_URL.trim().replace(/\/+$/, '')]
+      : []),
+    'https://cv.wemantche.com',
+  ]
+);
+
+app.use('/api', (req, res, next) => {
+  const origin = typeof req.headers.origin === 'string'
+    ? req.headers.origin.trim().replace(/\/+$/, '')
+    : '';
+  if (origin && allowedOrigins.has(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
+  }
+  if (req.method === 'OPTIONS') {
+    res.status(204).end();
+    return;
+  }
+  next();
+});
+
 app.use(express.json({ limit: '2mb' }));
 
 const cvUpload = multer({
