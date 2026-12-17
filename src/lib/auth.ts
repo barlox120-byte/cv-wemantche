@@ -107,3 +107,35 @@ export function requireSession(
   req.session = payload;
   next();
 }
+
+export function generateNumericOtp(): string {
+  return crypto.randomInt(100000, 1000000).toString();
+}
+
+export function hashOtpCode(
+  email: string,
+  purpose: 'signup' | 'reset',
+  code: string
+): string {
+  const normalized = `${purpose}:${email.trim().toLowerCase()}:${code.trim()}`;
+  return crypto
+    .createHmac('sha256', getSessionSecret())
+    .update(normalized)
+    .digest('hex');
+}
+
+export function verifyOtpHash(
+  email: string,
+  purpose: 'signup' | 'reset',
+  code: string,
+  expectedHash: string
+): boolean {
+  const candidate = hashOtpCode(email, purpose, code);
+  const candidateBuf = Buffer.from(candidate, 'hex');
+  const expectedBuf = Buffer.from(expectedHash, 'hex');
+  if (candidateBuf.length === 0 || candidateBuf.length !== expectedBuf.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(candidateBuf, expectedBuf);
+}
+

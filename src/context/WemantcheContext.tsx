@@ -38,15 +38,26 @@ interface WemantcheContextValue {
   user: UserAccount | null;
   creditsBalance: number;
   transactions: CreditTransaction[];
+  requestSignupOtp: (params: {
+    email: string;
+    fullName: string;
+    username?: string;
+  }) => Promise<{ message: string; expiresInMinutes?: number }>;
+  requestPasswordResetOtp: (email: string) => Promise<{ message: string }>;
+  confirmPasswordReset: (params: {
+    email: string;
+    otpCode: string;
+    newPassword: string;
+  }) => Promise<{ message: string }>;
   authenticateWithServer: (params: {
     mode: 'login' | 'signup';
     email: string;
     password: string;
     fullName?: string;
     username?: string;
+    otpCode?: string;
   }) => Promise<void>;
   searchCvsInDb: (query: string, skill?: string) => Promise<CVDocument[] | null>;
-  loginUser: (fullName: string, email: string, role?: 'utilisateur' | 'administrateur') => void;
   updateUserProfile: (fullName: string, email: string) => void;
   logoutUser: () => void;
   purchaseCredits: (credits: number, priceFcfa: number, label: string) => void;
@@ -86,7 +97,6 @@ interface WemantcheContextValue {
 }
 
 const STORAGE_KEY = 'wmcv.v3.cv_only_state';
-const SESSION_TOKEN_KEY = 'wmcv.v3.session_token';
 
 const WemantcheContext = createContext<WemantcheContextValue | null>(null);
 
@@ -122,20 +132,12 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     ? persisted.favoriteTemplateIds.filter((id: string) => VALID_TEMPLATE_IDS.has(id))
     : [];
 
-  const [user, setUser] = useState<UserAccount | null>(persisted?.user ?? null);
-  const userRef = useRef<UserAccount | null>(persisted?.user ?? null);
+  const [user, setUser] = useState<UserAccount | null>(null);
+  const userRef = useRef<UserAccount | null>(null);
   userRef.current = user;
-  const [sessionToken, setSessionToken] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem(SESSION_TOKEN_KEY);
-    } catch {
-      return null;
-    }
-  });
+  const [sessionToken, setSessionToken] = useState<string | null>(null);
   const syncTimerRef = useRef<number | null>(null);
-  const [transactions, setTransactions] = useState<CreditTransaction[]>(
-    persisted?.transactions ?? []
-  );
+  const [transactions, setTransactions] = useState<CreditTransaction[]>([]);
   const [cvList, setCvList] = useState<CVDocument[]>(
     normalizedPersistedCvs ?? [INITIAL_CV_DOCUMENT]
   );
@@ -147,8 +149,13 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       ? persistedFavorites
       : ['mathew-gold', 'jonathan-navy', 'crimson-tabs']
   );
+  const LEGACY_DEMO_APP_IDS = new Set(['app-1', 'app-2', 'app-3']);
   const [applications, setApplications] = useState<JobApplication[]>(
-    Array.isArray(persisted?.applications) ? persisted.applications : INITIAL_APPLICATIONS
+    Array.isArray(persisted?.applications)
+      ? persisted.applications.filter(
+          (a: JobApplication) => !LEGACY_DEMO_APP_IDS.has(a.id)
+        )
+      : INITIAL_APPLICATIONS
   );
 
   const creditsBalance = transactions.reduce((sum, tx) => sum + tx.amount, 0);
@@ -168,8 +175,6 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem(
         STORAGE_KEY,
         JSON.stringify({
-          user,
-          transactions,
           cvList,
           activeCvId,
           favoriteTemplateIds,
@@ -179,19 +184,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore storage quota
     }
-  }, [user, transactions, cvList, activeCvId, favoriteTemplateIds, applications]);
-
-  useEffect(() => {
-    try {
-      if (sessionToken) {
-        localStorage.setItem(SESSION_TOKEN_KEY, sessionToken);
-      } else {
-        localStorage.removeItem(SESSION_TOKEN_KEY);
-      }
-    } catch {
-      // ignore storage errors
-    }
-  }, [sessionToken]);
+  }, [cvList, activeCvId, favoriteTemplateIds, applications]);
 
   useEffect(() => {
     if (!sessionToken) return;
@@ -278,34 +271,6 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const loginUser = (
-    fullName: string,
-    email: string,
-    role: 'utilisateur' | 'administrateur' = 'utilisateur'
-  ) => {
-    const account: UserAccount = {
-      id: `usr_${Date.now().toString(36)}`,
-      fullName: fullName.trim() || 'Utilisateur Wemantche',
-      email: email.trim() || 'utilisateur@wemantche.org',
-      role,
-      createdAt: new Date().toISOString(),
-    };
-    userRef.current = account;
-    setUser(account);
-    if (transactions.length === 0) {
-      const welcomeTx: CreditTransaction = {
-        id: `tx_${Date.now().toString(36)}`,
-        type: 'credit.signup',
-        amount: 50,
-        label: 'Crédits de bienvenue (inscription)',
-        createdAt: new Date().toISOString(),
-        balanceAfter: 50,
-      };
-      setTransactions([welcomeTx]);
-    }
-    notify(`Bienvenue, ${account.fullName}. Session ouverte.`, 'success');
-  };
-
   const updateUserProfile = (fullName: string, email: string) => {
     setUser((prev) =>
       prev
@@ -319,23 +284,103 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     notify('Profil du compte mis à jour.', 'success');
   };
 
+  const requestSignupOtp = async ({
+    email,
+    fullName,
+    username,
+  }: {
+    email: string;
+    fullName: string;
+    username?: string;
+  }) => {
+    let res: Response;
+    try {
+      res = await fetch('/api/auth/send-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, fullName, username }),
+      });
+    } catch {
+      throw new Error('Impossible de joindre le serveur d’envoi d’e-mails.');
+    }
+
+    const data = await parseApiJson<{
+      ok: boolean;
+      message: string;
+      expiresInMinutes?: number;
+    }>(res, 'Impossible d’envoyer le code de confirmation.');
+
+    notify(data.message, 'success');
+    return { message: data.message, expiresInMinutes: data.expiresInMinutes };
+  };
+
+  const requestPasswordResetOtp = async (email: string) => {
+    let res: Response;
+    try {
+      res = await fetch('/api/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+    } catch {
+      throw new Error('Impossible de joindre le serveur d’envoi d’e-mails.');
+    }
+
+    const data = await parseApiJson<{ ok: boolean; message: string }>(
+      res,
+      'Impossible d’envoyer le code de réinitialisation.'
+    );
+    notify(data.message, 'info');
+    return { message: data.message };
+  };
+
+  const confirmPasswordReset = async ({
+    email,
+    otpCode,
+    newPassword,
+  }: {
+    email: string;
+    otpCode: string;
+    newPassword: string;
+  }) => {
+    let res: Response;
+    try {
+      res = await fetch('/api/auth/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, otpCode, newPassword }),
+      });
+    } catch {
+      throw new Error('Impossible de joindre le serveur pour réinitialiser le mot de passe.');
+    }
+
+    const data = await parseApiJson<{ ok: boolean; message: string }>(
+      res,
+      'Impossible de réinitialiser le mot de passe.'
+    );
+    notify(data.message, 'success');
+    return { message: data.message };
+  };
+
   const authenticateWithServer = async ({
     mode,
     email,
     password,
     fullName,
     username,
+    otpCode,
   }: {
     mode: 'login' | 'signup';
     email: string;
     password: string;
     fullName?: string;
     username?: string;
+    otpCode?: string;
   }) => {
     const endpoint = mode === 'signup' ? '/api/auth/register' : '/api/auth/login';
     const bodyPayload =
       mode === 'signup'
-        ? { email, password, fullName, username, initialCv: activeCv }
+        ? { email, password, fullName, username, otpCode, initialCv: activeCv }
         : { email, password };
 
     let res: Response;
@@ -346,22 +391,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         body: JSON.stringify(bodyPayload),
       });
     } catch {
-      const derivedName =
-        fullName?.trim() ||
-        activeCv.personal.fullName ||
-        email.split('@')[0].replace(/[._-]+/g, ' ');
-      loginUser(derivedName, email, 'utilisateur');
-      return;
-    }
-
-    const contentType = res.headers.get('content-type') || '';
-    if (res.status === 503 || res.status === 404 || res.status === 405 || !contentType.includes('application/json')) {
-      const derivedName =
-        fullName?.trim() ||
-        activeCv.personal.fullName ||
-        email.split('@')[0].replace(/[._-]+/g, ' ');
-      loginUser(derivedName, email, 'utilisateur');
-      return;
+      throw new Error('Impossible de joindre le serveur d’authentification.');
     }
 
     const data = await parseApiJson<{
@@ -404,7 +434,12 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       setFavoriteTemplateIds(data.favoriteTemplateIds);
     }
 
-    notify(`Bienvenue, ${data.user.fullName}. Session ouverte.`, 'success');
+    notify(
+      mode === 'signup'
+        ? `Compte confirmé ! Bienvenue, ${data.user.fullName}. Un e-mail de bienvenue vous a été envoyé.`
+        : `Bienvenue, ${data.user.fullName}. Session ouverte.`,
+      'success'
+    );
   };
 
   const searchCvsInDb = async (query: string, skill?: string): Promise<CVDocument[] | null> => {
@@ -755,7 +790,6 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
 
   const clearAllData = () => {
     localStorage.removeItem(STORAGE_KEY);
-    localStorage.removeItem(SESSION_TOKEN_KEY);
     setSessionToken(null);
     userRef.current = null;
     setUser(null);
@@ -781,9 +815,11 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         user,
         creditsBalance,
         transactions,
+        requestSignupOtp,
+        requestPasswordResetOtp,
+        confirmPasswordReset,
         authenticateWithServer,
         searchCvsInDb,
-        loginUser,
         updateUserProfile,
         logoutUser,
         purchaseCredits,

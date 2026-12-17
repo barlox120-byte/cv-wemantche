@@ -1,5 +1,6 @@
 import { relations, sql } from 'drizzle-orm';
 import {
+  boolean,
   index,
   integer,
   jsonb,
@@ -30,6 +31,8 @@ export type AtsResultPayload = {
   recommendations: string[];
 };
 
+export type EmailOtpPurpose = 'signup' | 'reset';
+
 export const users = pgTable(
   'users',
   {
@@ -38,6 +41,7 @@ export const users = pgTable(
     username: text('username'),
     fullName: text('full_name').notNull(),
     passwordHash: text('password_hash').notNull(),
+    emailVerified: boolean('email_verified').notNull().default(false),
     role: text('role').$type<'utilisateur' | 'administrateur'>().notNull().default('utilisateur'),
     favoriteTemplateIds: jsonb('favorite_template_ids')
       .$type<string[]>()
@@ -50,6 +54,23 @@ export const users = pgTable(
   (table) => [
     uniqueIndex('users_email_unique_idx').on(table.email),
     uniqueIndex('users_username_unique_idx').on(table.username),
+  ]
+);
+
+export const emailOtpCodes = pgTable(
+  'email_otp_codes',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    email: text('email').notNull(),
+    purpose: text('purpose').$type<EmailOtpPurpose>().notNull().default('signup'),
+    codeHash: text('code_hash').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    consumedAt: timestamp('consumed_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('email_otp_lookup_idx').on(table.email, table.purpose, table.createdAt),
   ]
 );
 
@@ -189,6 +210,7 @@ export const atsAnalysesRelations = relations(atsAnalyses, ({ one }) => ({
 
 export type UserRow = typeof users.$inferSelect;
 export type NewUserRow = typeof users.$inferInsert;
+export type EmailOtpCodeRow = typeof emailOtpCodes.$inferSelect;
 export type CvDocumentRow = typeof cvDocuments.$inferSelect;
 export type NewCvDocumentRow = typeof cvDocuments.$inferInsert;
 export type CreditTransactionRow = typeof creditTransactions.$inferSelect;

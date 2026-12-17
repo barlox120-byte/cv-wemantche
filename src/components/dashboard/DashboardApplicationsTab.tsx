@@ -112,14 +112,14 @@ export function DashboardApplicationsTab({
               onClick={() => setStatusFilter((prev) => (prev === st ? 'all' : st))}
               className={`p-4 rounded-2xl border text-left transition-colors cursor-pointer ${
                 statusFilter === st
-                  ? 'bg-[#EAF3EE] border-[#155C3D]'
-                  : 'bg-white border-[#E6EAE8] hover:border-[#155C3D]/40'
+                  ? 'bg-[#EAF2F8] border-[#0057B8]'
+                  : 'bg-white border-[#DCE7F0] hover:border-[#0057B8]/40'
               }`}
             >
-              <div className="text-xs font-medium text-[#6B7571]">
+              <div className="text-xs font-medium text-[#5B7083]">
                 {STATUS_META[st].label}
               </div>
-              <div className="mt-1 text-xl font-extrabold text-[#111827] font-mono tabular-nums">
+              <div className="mt-1 text-xl font-extrabold text-[#0B1F33] font-mono tabular-nums">
                 {counts[st]}
               </div>
             </button>
@@ -128,12 +128,12 @@ export function DashboardApplicationsTab({
       </div>
 
       {/* Toolbar */}
-      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-[#E6EAE8] space-y-4">
+      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-[#DCE7F0] space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="relative flex-1 max-w-md">
             <Search
               size={15}
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6B7571]"
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5B7083]"
             />
             <input
               type="search"
@@ -141,7 +141,7 @@ export function DashboardApplicationsTab({
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Rechercher par entreprise, poste ou note…"
               aria-label="Rechercher une candidature"
-              className="w-full pl-9 pr-4 py-2 text-xs sm:text-sm bg-[#F7F8F7] border border-[#E4E8E6] rounded-full focus:outline-none focus:border-[#155C3D]"
+              className="w-full pl-9 pr-4 py-2 text-xs sm:text-sm bg-[#F4F8FC] border border-[#DCE7F0] rounded-full text-[#0B1F33] focus:bg-white focus:outline-none focus:border-[#0057B8]"
             />
           </div>
 
@@ -152,7 +152,7 @@ export function DashboardApplicationsTab({
               onChange={(e) =>
                 setStatusFilter(e.target.value as 'all' | JobApplicationStatus)
               }
-              className="px-3 py-2 text-xs font-medium text-[#111827] bg-[#F7F8F7] border border-[#E4E8E6] rounded-full cursor-pointer"
+              className="px-3 py-2 text-xs font-medium text-[#0B1F33] bg-[#F4F8FC] border border-[#DCE7F0] rounded-full cursor-pointer"
             >
               <option value="all">Tous statuts ({applications.length})</option>
               {(Object.keys(STATUS_META) as JobApplicationStatus[]).map((st) => (
@@ -165,7 +165,7 @@ export function DashboardApplicationsTab({
             <button
               type="button"
               onClick={() => setShowAddForm((v) => !v)}
-              className="px-4 py-2 bg-gradient-to-r from-[#11452F] to-[#1C744D] hover:from-[#0D3524] hover:to-[#155C3D] text-white text-xs font-semibold rounded-full inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              className="px-4 py-2 bg-gradient-to-r from-[#0057B8] to-[#063B73] hover:from-[#063B73] hover:to-[#0057B8] text-white text-xs font-semibold rounded-full inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
             >
               <Plus size={14} />
               <span>{showAddForm ? 'Fermer' : 'Ajouter une candidature'}</span>
@@ -247,10 +247,10 @@ export function DashboardApplicationsTab({
 
       {/* Applications Table */}
       {filtered.length === 0 ? (
-        <div className="bg-white p-10 rounded-2xl border border-[#E6EAE8] text-center space-y-3">
-          <Briefcase size={24} className="mx-auto text-[#8B9490]" />
-          <p className="text-sm font-semibold text-[#111827]">
-            Aucune candidature dans cette vue.
+        <div className="bg-white p-10 rounded-2xl border border-[#DCE7F0] text-center space-y-3">
+          <Briefcase size={24} className="mx-auto text-[#5B7083]" />
+          <p className="text-sm font-semibold text-[#0B1F33]">
+            Aucune candidature enregistrée.
           </p>
           <button
             type="button"
@@ -259,17 +259,17 @@ export function DashboardApplicationsTab({
               setStatusFilter('all');
               setShowAddForm(true);
             }}
-            className="px-4 py-2 text-xs font-semibold text-white bg-[#155C3D] rounded-full cursor-pointer"
+            className="px-4 py-2 text-xs font-semibold text-white bg-[#0057B8] hover:bg-[#063B73] rounded-full cursor-pointer transition-colors"
           >
             Ajouter une candidature
           </button>
         </div>
       ) : (
-        <div className="bg-white rounded-2xl border border-[#E6EAE8] overflow-hidden">
+        <div className="bg-white rounded-2xl border border-[#DCE7F0] overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse min-w-[700px]">
               <thead>
-                <tr className="border-b border-[#E6EAE8] bg-[#F7F8F7] text-[11px] font-bold uppercase tracking-wider text-[#6B7571]">
+                <tr className="border-b border-[#DCE7F0] bg-[#F4F8FC] text-[11px] font-bold uppercase tracking-wider text-[#5B7083]">
                   <th className="py-3 px-4">Entreprise &amp; Poste</th>
                   <th className="py-3 px-4">CV utilisé</th>
                   <th className="py-3 px-4">Date</th>
@@ -277,29 +277,29 @@ export function DashboardApplicationsTab({
                   <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E6EAE8] text-xs">
+              <tbody className="divide-y divide-[#DCE7F0] text-xs">
                 {filtered.map((app) => {
                   const linkedCv =
                     cvList.find((c) => c.id === app.cvId)?.docTitle || 'CV Principal';
                   const stMeta = STATUS_META[app.status];
                   return (
-                    <tr key={app.id} className="hover:bg-[#F7F8F7]/70 transition-colors">
+                    <tr key={app.id} className="hover:bg-[#F4F8FC]/70 transition-colors">
                       <td className="py-3.5 px-4 align-top">
-                        <div className="font-bold text-[#111827]">{app.role}</div>
-                        <div className="text-[#6B7571]">
+                        <div className="font-bold text-[#0B1F33]">{app.role}</div>
+                        <div className="text-[#5B7083]">
                           {app.company}
                           {app.location ? ` · ${app.location}` : ''}
                         </div>
                         {app.notes && (
-                          <p className="mt-1 text-[11px] text-[#6B7571] max-w-md">
+                          <p className="mt-1 text-[11px] text-[#5B7083] max-w-md">
                             {app.notes}
                           </p>
                         )}
                       </td>
-                      <td className="py-3.5 px-4 align-top text-[#111827] font-medium">
+                      <td className="py-3.5 px-4 align-top text-[#0B1F33] font-medium">
                         {linkedCv}
                       </td>
-                      <td className="py-3.5 px-4 align-top font-mono tabular-nums text-[#6B7571] whitespace-nowrap">
+                      <td className="py-3.5 px-4 align-top font-mono tabular-nums text-[#5B7083] whitespace-nowrap">
                         {app.appliedAt}
                       </td>
                       <td className="py-3.5 px-4 align-top">
@@ -328,8 +328,8 @@ export function DashboardApplicationsTab({
                           <button
                             type="button"
                             onClick={() => openStudioTab('ats')}
-                            title="Tester l'offre dans Studio ATS"
-                            className="px-2.5 py-1.5 text-[11px] font-semibold text-[#155C3D] bg-[#EAF3EE] hover:bg-[#155C3D] hover:text-white rounded-full inline-flex items-center gap-1 cursor-pointer transition-colors"
+                            title="Tester l'offre dans l'Analyseur ATS"
+                            className="px-2.5 py-1.5 text-[11px] font-semibold text-[#0057B8] bg-[#EAF2F8] hover:bg-[#0057B8] hover:text-white rounded-full inline-flex items-center gap-1 cursor-pointer transition-colors"
                           >
                             <Target size={12} />
                             <span>ATS</span>
@@ -338,7 +338,7 @@ export function DashboardApplicationsTab({
                             type="button"
                             onClick={() => deleteApplication(app.id)}
                             aria-label={`Supprimer ${app.company}`}
-                            className="p-1.5 text-[#6B7571] hover:text-red-600 rounded-lg cursor-pointer"
+                            className="p-1.5 text-[#5B7083] hover:text-red-600 rounded-lg cursor-pointer"
                           >
                             <Trash2 size={14} />
                           </button>

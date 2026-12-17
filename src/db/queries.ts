@@ -1,13 +1,15 @@
-import { and, desc, eq, ilike, or, sql } from 'drizzle-orm';
+import { and, desc, eq, ilike, isNull, or, sql } from 'drizzle-orm';
 import type { WemantcheDatabase } from './index.ts';
 import {
   atsAnalyses,
   creditTransactions,
   cvDocuments,
+  emailOtpCodes,
   jobApplications,
   users,
   type AtsResultPayload,
   type CvDocumentRow,
+  type EmailOtpPurpose,
   type JobApplicationRow,
 } from './schema.ts';
 import type {
@@ -29,6 +31,15 @@ export class ConflictError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'ConflictError';
+  }
+}
+
+export class OtpError extends Error {
+  statusCode: number;
+  constructor(message: string, statusCode = 400) {
+    super(message);
+    this.name = 'OtpError';
+    this.statusCode = statusCode;
   }
 }
 
@@ -140,6 +151,7 @@ export async function registerUserWithWelcomeCredits(
           username: normalizedUsername,
           fullName: input.fullName.trim(),
           passwordHash: input.passwordHash,
+          emailVerified: true,
           role: 'utilisateur',
           activeCvId: null,
         })
@@ -244,6 +256,234 @@ export async function findUserByEmail(db: WemantcheDatabase, email: string) {
     console.error('Database user lookup error:', error);
     throw new Error('Erreur lors de la lecture du compte utilisateur.', { cause: error });
   }
+}
+
+export async function findUserById(db: WemantcheDatabase, userId: string) {
+  try {
+    const rows = await db
+      .select()
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+    return rows[0] ?? null;
+  } catch (error) {
+    console.error('Database user lookup by id error:', error);
+    throw new Error('Erreur lors de la lecture du compte utilisateur.', { cause: error });
+  }
+}
+
+export async function checkRegistrationAvailability(
+  db: WemantcheDatabase,
+  email: string,
+  username?: string
+): Promise<void> {
+  const normalizedEmail = email.trim().toLowerCase();
+  const normalizedUsername = username?.trim() || null;
+
+  const existingEmail = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.email, normalizedEmail))
+    .limit(1);
+
+  if (existingEmail.length > 0) {
+    throw new ConflictError('Un compte existe déjà avec cette adresse e-mail.');
+  }
+
+  if (normalizedUsername) {
+    const existingUsername = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.username, normalizedUsername))
+      .limit(1);
+
+    if (existingUsername.length > 0) {
+      throw new ConflictError('Cet identifiant est déjà utilisé par un autre compte.');
+    }
+  }
+}
+
+export async function createEmailOtpRecord(
+  db: WemantcheDatabase,
+  input: {
+    email: string;
+    purpose: EmailOtpPurpose;
+    codeHash: string;
+    ttlMinutes?: number;
+    cooldownSeconds?: number;
+  }
+): Promise<void> {
+  const normalizedEmail = input.email.trim().toLowerCase();
+  const ttlMinutes = input.ttlMinutes ?? 10;
+  const cooldownSeconds = input.cooldownSeconds ?? 45;
+
+  const outcome = await db.transaction(async (tx) => {
+    const latestRows = await tx
+      .select()
+      .from(emailOtpCodes)
+      .where(
+        and(
+          eq(emailOtpCodes.email, normalizedEmail),
+          eq(emailOtpCodes.purpose, input.purpose),
+          isNull(emailOtpCodes.consumedAt)
+        )
+      )
+      .orderBy(desc(emailOtpCodes.createdAt))
+      .limit(1);
+
+    const latest = latestRows[0];
+    if (latest) {
+      const elapsedMs = Date.now() - latest.createdAt.getTime();
+      const cooldownMs = cooldownSeconds * 1000;
+      if (elapsedMs < cooldownMs) {
+        const remaining = Math.max(1, Math.ceil((cooldownMs - elapsedMs) / 1000));
+        return {
+          ok: false as const,
+          message: `Veuillez patienter ${remaining} s avant de demander un nouveau code.`,
+          statusCode: 429,
+        };
+      }
+    }
+
+    const now = new Date();
+    await tx
+      .update(emailOtpCodes)
+      .set({ consumedAt: now })
+      .where(
+        and(
+          eq(emailOtpCodes.email, normalizedEmail),
+          eq(emailOtpCodes.purpose, input.purpose),
+          isNull(emailOtpCodes.consumedAt)
+        )
+      );
+
+    await tx.insert(emailOtpCodes).values({
+      email: normalizedEmail,
+      purpose: input.purpose,
+      codeHash: input.codeHash,
+      attempts: 0,
+      expiresAt: new Date(Date.now() + ttlMinutes * 60 * 1000),
+    });
+
+    return { ok: true as const };
+  });
+
+  if (!outcome.ok) {
+    throw new OtpError(outcome.message, outcome.statusCode);
+  }
+}
+
+export async function verifyAndConsumeEmailOtp(
+  db: WemantcheDatabase,
+  input: {
+    email: string;
+    purpose: EmailOtpPurpose;
+    verifyCodeFn: (expectedHash: string) => boolean;
+    maxAttempts?: number;
+  }
+): Promise<void> {
+  const normalizedEmail = input.email.trim().toLowerCase();
+  const maxAttempts = input.maxAttempts ?? 5;
+
+  const outcome = await db.transaction(async (tx) => {
+    const rows = await tx
+      .select()
+      .from(emailOtpCodes)
+      .where(
+        and(
+          eq(emailOtpCodes.email, normalizedEmail),
+          eq(emailOtpCodes.purpose, input.purpose),
+          isNull(emailOtpCodes.consumedAt)
+        )
+      )
+      .orderBy(desc(emailOtpCodes.createdAt))
+      .limit(1);
+
+    const record = rows[0];
+    if (!record) {
+      return {
+        ok: false as const,
+        message: 'Aucun code de confirmation actif. Demandez un nouveau code.',
+        statusCode: 400,
+      };
+    }
+
+    const now = new Date();
+    if (record.expiresAt.getTime() <= now.getTime()) {
+      await tx
+        .update(emailOtpCodes)
+        .set({ consumedAt: now })
+        .where(eq(emailOtpCodes.id, record.id));
+      return {
+        ok: false as const,
+        message: 'Ce code a expiré. Veuillez demander un nouveau code.',
+        statusCode: 400,
+      };
+    }
+
+    if (record.attempts >= maxAttempts) {
+      await tx
+        .update(emailOtpCodes)
+        .set({ consumedAt: now })
+        .where(eq(emailOtpCodes.id, record.id));
+      return {
+        ok: false as const,
+        message: 'Trop de tentatives erronées. Veuillez demander un nouveau code.',
+        statusCode: 429,
+      };
+    }
+
+    const isMatch = input.verifyCodeFn(record.codeHash);
+    if (!isMatch) {
+      const nextAttempts = record.attempts + 1;
+      await tx
+        .update(emailOtpCodes)
+        .set({
+          attempts: nextAttempts,
+          consumedAt: nextAttempts >= maxAttempts ? now : null,
+        })
+        .where(eq(emailOtpCodes.id, record.id));
+
+      const remainingAttempts = Math.max(0, maxAttempts - nextAttempts);
+      return {
+        ok: false as const,
+        message:
+          remainingAttempts > 0
+            ? `Code incorrect (${remainingAttempts} tentative${remainingAttempts > 1 ? 's' : ''} restante${remainingAttempts > 1 ? 's' : ''}).`
+            : 'Trop de tentatives erronées. Veuillez demander un nouveau code.',
+        statusCode: remainingAttempts > 0 ? 400 : 429,
+      };
+    }
+
+    await tx
+      .update(emailOtpCodes)
+      .set({ consumedAt: now })
+      .where(eq(emailOtpCodes.id, record.id));
+
+    return { ok: true as const };
+  });
+
+  if (!outcome.ok) {
+    throw new OtpError(outcome.message, outcome.statusCode);
+  }
+}
+
+export async function resetUserPasswordByEmail(
+  db: WemantcheDatabase,
+  email: string,
+  newPasswordHash: string
+) {
+  const normalizedEmail = email.trim().toLowerCase();
+  const [updated] = await db
+    .update(users)
+    .set({
+      passwordHash: newPasswordHash,
+      emailVerified: true,
+      updatedAt: new Date(),
+    })
+    .where(eq(users.email, normalizedEmail))
+    .returning();
+  return updated ?? null;
 }
 
 export async function getWorkspaceForUser(db: WemantcheDatabase, userId: string) {

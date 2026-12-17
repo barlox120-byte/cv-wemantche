@@ -8,44 +8,7 @@ export const CREDIT_PACKS: CreditPack[] = [
   { id: 'p1000', credits: 1000, price: 10000, label: 'Intensif' },
 ];
 
-export const INITIAL_APPLICATIONS: JobApplication[] = [
-  {
-    id: 'app-1',
-    company: 'AfriTech Digital',
-    role: 'Lead Développeur Front-End React',
-    location: 'Cotonou · Hybride',
-    salary: '1 200 000 FCFA / mois',
-    cvId: 'cv-demo-1',
-    status: 'interview',
-    appliedAt: '2026-11-26',
-    jobUrl: '',
-    notes: 'Entretien technique planifié avec le CTO. Préparer les cas d’architecture TypeScript.',
-  },
-  {
-    id: 'app-2',
-    company: 'Atlantique Cloud Services',
-    role: 'Ingénieur Full-Stack TypeScript / Node',
-    location: 'Dakar · Remote',
-    salary: '',
-    cvId: 'cv-demo-1',
-    status: 'applied',
-    appliedAt: '2026-11-29',
-    jobUrl: '',
-    notes: 'CV envoyé au format Atlas ATS Prime.',
-  },
-  {
-    id: 'app-3',
-    company: 'FinPay Afrique',
-    role: 'Architecte UI & Design System',
-    location: 'Abidjan · Hybride',
-    salary: '',
-    cvId: 'cv-demo-1',
-    status: 'todo',
-    appliedAt: '2026-12-02',
-    jobUrl: '',
-    notes: 'Adapter le résumé profil avec les mots-clés paiement mobile et conformité PCI-DSS.',
-  },
-];
+export const INITIAL_APPLICATIONS: JobApplication[] = [];
 
 export const CV_SECTION_META: Record<string, { label: string; short: string }> = {
   profile: { label: 'Profil professionnel', short: 'Profil' },

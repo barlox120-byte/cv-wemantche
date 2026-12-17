@@ -10,26 +10,42 @@ import { getDb, getPool, isDatabaseConfigured } from './src/db/index.ts';
 import {
   ConflictError,
   InsufficientCreditsError,
+  OtpError,
+  checkRegistrationAvailability,
+  createEmailOtpRecord,
   createJobApplication,
   deleteCvDocument,
   deleteJobApplicationDb,
   findUserByEmail,
+  findUserById,
   getWorkspaceForUser,
   recordCreditMovement,
   registerUserWithWelcomeCredits,
+  resetUserPasswordByEmail,
   saveAtsAnalysisDb,
   searchUserCvs,
   updateJobApplicationStatusDb,
   updateUserFavoritesDb,
   upsertCvDocument,
+  verifyAndConsumeEmailOtp,
 } from './src/db/queries.ts';
 import {
+  generateNumericOtp,
+  hashOtpCode,
   hashPassword,
   requireSession,
   signSessionToken,
+  verifyOtpHash,
   verifyPassword,
   type AuthenticatedRequest,
 } from './src/lib/auth.ts';
+import {
+  isSmtpConfigured,
+  sendCreditPurchaseEmail,
+  sendOtpEmail,
+  sendPasswordResetSuccessEmail,
+  sendWelcomeEmail,
+} from './src/lib/mailer.ts';
 
 dotenv.config();
 
@@ -623,6 +639,68 @@ app.post('/api/ai/cv-import/fill', async (req, res) => {
 // PostgreSQL 16/17 + Drizzle ORM Auth & Workspace Routes
 // ============================================================================
 
+app.post('/api/auth/send-otp', async (req, res) => {
+  const db = getDb();
+  if (!db) {
+    return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  }
+  if (!isSmtpConfigured()) {
+    return res.status(503).json({
+      error: 'Service e-mail SMTP non configuré sur le serveur.',
+    });
+  }
+
+  try {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName.trim() : '';
+    const username = typeof req.body?.username === 'string' ? req.body.username.trim() : undefined;
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'Adresse e-mail invalide.' });
+    }
+    if (fullName.length < 2) {
+      return res.status(400).json({ error: 'Nom complet requis (2 caractères minimum).' });
+    }
+
+    await checkRegistrationAvailability(db, email, username);
+
+    const code = generateNumericOtp();
+    const codeHash = hashOtpCode(email, 'signup', code);
+
+    await createEmailOtpRecord(db, {
+      email,
+      purpose: 'signup',
+      codeHash,
+      ttlMinutes: 10,
+      cooldownSeconds: 45,
+    });
+
+    await sendOtpEmail({
+      to: email,
+      fullName,
+      code,
+      purpose: 'signup',
+    });
+
+    return res.json({
+      ok: true,
+      expiresInMinutes: 10,
+      message: `Un code de confirmation à 6 chiffres a été envoyé à ${email}.`,
+    });
+  } catch (error) {
+    if (error instanceof ConflictError) {
+      return res.status(409).json({ error: error.message });
+    }
+    if (error instanceof OtpError) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Send signup OTP error:', error);
+    return res.status(502).json({
+      error: 'Impossible d’envoyer l’e-mail de confirmation pour le moment. Vérifiez votre adresse et la configuration SMTP.',
+    });
+  }
+});
+
 app.post('/api/auth/register', async (req, res) => {
   const db = getDb();
   if (!db) {
@@ -634,6 +712,7 @@ app.post('/api/auth/register', async (req, res) => {
     const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName.trim() : '';
     const username = typeof req.body?.username === 'string' ? req.body.username.trim() : undefined;
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const otpCode = typeof req.body?.otpCode === 'string' ? req.body.otpCode.trim() : '';
     const initialCv = req.body?.initialCv;
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -645,6 +724,17 @@ app.post('/api/auth/register', async (req, res) => {
     if (password.length < 6) {
       return res.status(400).json({ error: 'Le mot de passe doit contenir au moins 6 caractères.' });
     }
+    if (!/^\d{6}$/.test(otpCode)) {
+      return res.status(400).json({
+        error: 'Veuillez saisir le code de confirmation à 6 chiffres reçu par e-mail.',
+      });
+    }
+
+    await verifyAndConsumeEmailOtp(db, {
+      email,
+      purpose: 'signup',
+      verifyCodeFn: (expectedHash) => verifyOtpHash(email, 'signup', otpCode, expectedHash),
+    });
 
     const passwordHash = hashPassword(password);
     const { user, welcomeTransaction, initialCv: savedInitialCv } =
@@ -662,6 +752,14 @@ app.post('/api/auth/register', async (req, res) => {
       role: user.role,
     });
 
+    void sendWelcomeEmail({
+      to: user.email,
+      fullName: user.fullName,
+      welcomeCredits: 50,
+    }).catch((mailErr) => {
+      console.error('Welcome email send error:', mailErr);
+    });
+
     return res.status(201).json({
       token,
       user,
@@ -669,11 +767,123 @@ app.post('/api/auth/register', async (req, res) => {
       initialCv: savedInitialCv,
     });
   } catch (error) {
+    if (error instanceof OtpError) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
     if (error instanceof ConflictError) {
       return res.status(409).json({ error: error.message });
     }
     console.error('Register error:', error);
     return res.status(500).json({ error: 'Impossible de finaliser l’inscription.' });
+  }
+});
+
+app.post('/api/auth/forgot-password', async (req, res) => {
+  const db = getDb();
+  if (!db) {
+    return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  }
+  if (!isSmtpConfigured()) {
+    return res.status(503).json({
+      error: 'Service e-mail SMTP non configuré sur le serveur.',
+    });
+  }
+
+  try {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'Adresse e-mail invalide.' });
+    }
+
+    const userRow = await findUserByEmail(db, email);
+    if (userRow) {
+      const code = generateNumericOtp();
+      const codeHash = hashOtpCode(email, 'reset', code);
+
+      await createEmailOtpRecord(db, {
+        email,
+        purpose: 'reset',
+        codeHash,
+        ttlMinutes: 10,
+        cooldownSeconds: 45,
+      });
+
+      await sendOtpEmail({
+        to: email,
+        fullName: userRow.fullName,
+        code,
+        purpose: 'reset',
+      });
+    }
+
+    return res.json({
+      ok: true,
+      message:
+        'Si un compte correspond à cette adresse e-mail, un code de réinitialisation à 6 chiffres vient d’être envoyé.',
+    });
+  } catch (error) {
+    if (error instanceof OtpError) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Forgot password OTP error:', error);
+    return res.status(502).json({
+      error: 'Impossible d’envoyer l’e-mail de réinitialisation pour le moment.',
+    });
+  }
+});
+
+app.post('/api/auth/reset-password', async (req, res) => {
+  const db = getDb();
+  if (!db) {
+    return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  }
+
+  try {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const otpCode = typeof req.body?.otpCode === 'string' ? req.body.otpCode.trim() : '';
+    const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'Adresse e-mail invalide.' });
+    }
+    if (!/^\d{6}$/.test(otpCode)) {
+      return res.status(400).json({ error: 'Le code de réinitialisation doit contenir 6 chiffres.' });
+    }
+    if (newPassword.length < 6) {
+      return res.status(400).json({
+        error: 'Le nouveau mot de passe doit contenir au moins 6 caractères.',
+      });
+    }
+
+    await verifyAndConsumeEmailOtp(db, {
+      email,
+      purpose: 'reset',
+      verifyCodeFn: (expectedHash) => verifyOtpHash(email, 'reset', otpCode, expectedHash),
+    });
+
+    const newPasswordHash = hashPassword(newPassword);
+    const updatedUser = await resetUserPasswordByEmail(db, email, newPasswordHash);
+    if (!updatedUser) {
+      return res.status(404).json({ error: 'Compte introuvable.' });
+    }
+
+    void sendPasswordResetSuccessEmail({
+      to: updatedUser.email,
+      fullName: updatedUser.fullName,
+    }).catch((mailErr) => {
+      console.error('Password reset confirmation email error:', mailErr);
+    });
+
+    return res.json({
+      ok: true,
+      message: 'Votre mot de passe a été mis à jour. Vous pouvez maintenant vous connecter.',
+    });
+  } catch (error) {
+    if (error instanceof OtpError) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Reset password error:', error);
+    return res.status(500).json({ error: 'Impossible de réinitialiser le mot de passe.' });
   }
 });
 
@@ -824,6 +1034,24 @@ app.post('/api/db/credits/move', requireSession, async (req: AuthenticatedReques
       amount,
       label,
     });
+
+    if (type === 'credit.purchase') {
+      void findUserById(db, req.session!.uid)
+        .then((userRow) => {
+          if (!userRow) return;
+          return sendCreditPurchaseEmail({
+            to: userRow.email,
+            fullName: userRow.fullName,
+            creditsAdded: amount,
+            label,
+            balanceAfter: result.balanceAfter,
+          });
+        })
+        .catch((mailErr) => {
+          console.error('Credit purchase email error:', mailErr);
+        });
+    }
+
     return res.json(result);
   } catch (error) {
     if (error instanceof InsufficientCreditsError) {
@@ -943,19 +1171,20 @@ app.post('/api/db/ats-analyses', requireSession, async (req: AuthenticatedReques
 
 app.get('/api/db/health', async (_req, res) => {
   const configured = isDatabaseConfigured();
+  const smtp = isSmtpConfigured();
   if (!configured) {
-    return res.status(503).json({ configured: false, connected: false });
+    return res.status(503).json({ configured: false, connected: false, smtp });
   }
   const pool = getPool();
   if (!pool) {
-    return res.status(503).json({ configured: false, connected: false });
+    return res.status(503).json({ configured: false, connected: false, smtp });
   }
   try {
     await pool.query('SELECT 1');
-    return res.json({ configured: true, connected: true });
+    return res.json({ configured: true, connected: true, smtp });
   } catch (error) {
     console.error('Database health check failed:', error);
-    return res.status(503).json({ configured: true, connected: false });
+    return res.status(503).json({ configured: true, connected: false, smtp });
   }
 });
 
