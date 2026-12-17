@@ -1,0 +1,225 @@
+export type AppRoute =
+  | 'home'
+  | 'templates'
+  | 'studio'
+  | 'workspace'
+  | 'login';
+
+export type DashboardTab =
+  | 'overview'
+  | 'studio'
+  | 'documents'
+  | 'applications'
+  | 'credits'
+  | 'settings';
+
+export type StudioSubTab = 'editor' | 'ats' | 'interview';
+
+export type JobApplicationStatus =
+  | 'todo'
+  | 'applied'
+  | 'interview'
+  | 'offer'
+  | 'rejected';
+
+export interface JobApplication {
+  id: string;
+  company: string;
+  role: string;
+  location?: string;
+  salary?: string;
+  cvId: string;
+  status: JobApplicationStatus;
+  appliedAt: string;
+  jobUrl?: string;
+  notes?: string;
+}
+
+export type CVSectionKey =
+  | 'profile'
+  | 'experiences'
+  | 'education'
+  | 'skills'
+  | 'languages'
+  | 'certifications'
+  | 'projects'
+  | 'internships'
+  | 'volunteering'
+  | 'publications'
+  | 'achievements'
+  | 'interests'
+  | 'references';
+
+export interface CVExperience {
+  id: string;
+  role: string;
+  company: string;
+  location?: string;
+  period: string;
+  description: string;
+}
+
+export interface CVEducation {
+  id: string;
+  degree: string;
+  school: string;
+  year: string;
+  details?: string;
+}
+
+export interface CVSkill {
+  id: string;
+  name: string;
+  level: number; // 1 to 5
+}
+
+export interface CVLanguage {
+  id: string;
+  name: string;
+  level: string;
+}
+
+export interface CVCertification {
+  id: string;
+  title: string;
+  issuer: string;
+  year: string;
+}
+
+export interface CVProject {
+  id: string;
+  title: string;
+  role?: string;
+  period?: string;
+  description: string;
+}
+
+export interface CVDocument {
+  id: string;
+  docTitle: string;
+  templateId: string;
+  accentOverride?: string;
+  updatedAt: string;
+  personal: {
+    fullName: string;
+    title: string;
+    email: string;
+    phone: string;
+    location: string;
+    linkedin?: string;
+    website?: string;
+    photoDataUrl?: string;
+    summary: string;
+  };
+  experiences: CVExperience[];
+  education: CVEducation[];
+  skills: CVSkill[];
+  languages: CVLanguage[];
+  certifications: CVCertification[];
+  projects: CVProject[];
+  internships: CVExperience[];
+  volunteering: CVExperience[];
+  publications: string[];
+  achievements: string[];
+  interests: string[];
+  references: string;
+  sectionOrder: CVSectionKey[];
+  hiddenSections: CVSectionKey[];
+}
+
+export interface CVTemplate {
+  id: string;
+  name: string;
+  family: string;
+  category: string;
+  group: string;
+  inspiration: string;
+  style: string;
+  color: { name: string; hex: string };
+  photo: boolean;
+  ats: number;
+  premium: boolean;
+  active?: boolean;
+  order?: number;
+  creditCost: number;
+  layout:
+    | 'swiss-split'
+    | 'executive-single'
+    | 'aside-left'
+    | 'banner-bento'
+    | 'editorial-serif'
+    | 'aside-right'
+    | string;
+  headerPos: 'swiss' | 'executive' | 'aside' | 'bento' | 'editorial' | 'split' | string;
+  heading: 'rule' | 'leftbar' | 'serif' | 'caps' | 'two-tone' | 'plain' | string;
+  entry: 'timeline' | 'dates-right' | 'stacked' | 'card' | 'dates-col' | string;
+  skills: 'badges' | 'tags' | 'taxonomy' | 'columns' | 'pills' | string;
+  frame: string;
+  aside: string[];
+  vars: {
+    accent: string;
+    accent2: string;
+    side: string;
+    sideFg: string;
+    page: string;
+    font: string;
+    radius: string;
+    rule: string;
+    asideW?: number;
+    margin?: number;
+    fs?: number;
+    lh?: number;
+  };
+  supportedSections?: CVSectionKey[];
+  desc: string;
+}
+
+export interface UserAccount {
+  id: string;
+  fullName: string;
+  email: string;
+  role: 'utilisateur' | 'administrateur';
+  createdAt: string;
+}
+
+export interface CreditTransaction {
+  id: string;
+  type: 'credit.signup' | 'credit.purchase' | 'credit.spend' | 'credit.refund';
+  amount: number;
+  label: string;
+  createdAt: string;
+  balanceAfter: number;
+}
+
+export interface CreditPack {
+  id: string;
+  credits: number;
+  price: number;
+  label: string;
+}
+
+export interface ImportedStructuredCvPayload {
+  docTitle: string;
+  personal: {
+    fullName: string;
+    title: string;
+    email: string;
+    phone: string;
+    location: string;
+    linkedin: string;
+    website: string;
+    summary: string;
+  };
+  experiences: Omit<CVExperience, 'id'>[];
+  education: Omit<CVEducation, 'id'>[];
+  skills: Omit<CVSkill, 'id'>[];
+  languages: Omit<CVLanguage, 'id'>[];
+  certifications: Omit<CVCertification, 'id'>[];
+  projects: Omit<CVProject, 'id'>[];
+  internships: Omit<CVExperience, 'id'>[];
+  volunteering: Omit<CVExperience, 'id'>[];
+  publications: string[];
+  achievements: string[];
+  interests: string[];
+  references: string;
+}
