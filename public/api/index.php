@@ -47,7 +47,12 @@ function requireDatabase(): PDO
     }
     $pdo = getPdo();
     if (!$pdo) {
-        sendJson(503, ['error' => 'Connexion à PostgreSQL impossible. Vérifiez /api/config.php.']);
+        $diag = getDatabaseDiagnostics();
+        $reason = $diag['summary'] !== '' ? $diag['summary'] : 'Vérifiez /api/config.php.';
+        sendJson(503, [
+            'error' => "Connexion à PostgreSQL impossible : {$reason}",
+            'diagnostics' => $diag,
+        ]);
     }
     return $pdo;
 }
@@ -73,18 +78,33 @@ try {
         $configured = isDatabaseConfigured();
         $smtp = isSmtpConfigured();
         if (!$configured) {
-            sendJson(503, ['configured' => false, 'connected' => false, 'smtp' => $smtp]);
+            sendJson(503, [
+                'configured' => false,
+                'connected' => false,
+                'smtp' => $smtp,
+                'diagnostics' => getDatabaseDiagnostics(),
+            ]);
         }
         $pdo = getPdo();
         if (!$pdo) {
-            sendJson(503, ['configured' => true, 'connected' => false, 'smtp' => $smtp]);
+            sendJson(503, [
+                'configured' => true,
+                'connected' => false,
+                'smtp' => $smtp,
+                'diagnostics' => getDatabaseDiagnostics(),
+            ]);
         }
         try {
             $pdo->query('SELECT 1');
             sendJson(200, ['configured' => true, 'connected' => true, 'smtp' => $smtp]);
         } catch (Throwable $e) {
             error_log('Database health check failed: ' . $e->getMessage());
-            sendJson(503, ['configured' => true, 'connected' => false, 'smtp' => $smtp]);
+            sendJson(503, [
+                'configured' => true,
+                'connected' => false,
+                'smtp' => $smtp,
+                'diagnostics' => getDatabaseDiagnostics(),
+            ]);
         }
     }
 

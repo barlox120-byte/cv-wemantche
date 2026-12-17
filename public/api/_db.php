@@ -21,16 +21,61 @@ function isDatabaseConfigured(): bool
     return cfg('PGHOST') !== '' && cfg('PGDATABASE') !== '' && cfg('PGUSER') !== '';
 }
 
+function sanitizeDbErrorMessage(string $raw, string $password): string
+{
+    $clean = $raw;
+    if ($password !== '') {
+        $clean = str_replace($password, '***', $clean);
+    }
+    if (stripos($clean, 'password authentication failed') !== false || stripos($clean, 'authentification par mot de passe') !== false) {
+        return 'Authentification PostgreSQL refusée (vérifiez PGUSER et PGPASSWORD).';
+    }
+    if (stripos($clean, 'does not exist') !== false && stripos($clean, 'database') !== false) {
+        return 'Base de données PostgreSQL introuvable (vérifiez PGDATABASE).';
+    }
+    if (stripos($clean, 'Connection refused') !== false || stripos($clean, 'could not connect') !== false) {
+        return 'Serveur PostgreSQL injoignable sur l’hôte/port configuré (vérifiez PGHOST et PGPORT).';
+    }
+    if (stripos($clean, 'could not find driver') !== false) {
+        return 'Pilote PHP pdo_pgsql introuvable sur le serveur.';
+    }
+    return mb_substr(preg_replace('/\s+/', ' ', trim($clean)) ?: 'Erreur de connexion PostgreSQL.', 0, 220, 'UTF-8');
+}
+
+function getDatabaseDiagnostics(): array
+{
+    global $WEMANTCHE_DB_DIAG;
+    if (!is_array($WEMANTCHE_DB_DIAG)) {
+        $WEMANTCHE_DB_DIAG = [
+            'phpVersion' => PHP_VERSION,
+            'pdoPgsqlLoaded' => extension_loaded('pdo_pgsql'),
+            'pgsqlLoaded' => extension_loaded('pgsql'),
+            'summary' => '',
+        ];
+    }
+    return $WEMANTCHE_DB_DIAG;
+}
+
 function getPdo(): ?PDO
 {
     static $pdo = null;
     static $attempted = false;
+    global $WEMANTCHE_DB_DIAG;
+
     if ($attempted) {
         return $pdo;
     }
     $attempted = true;
 
+    $WEMANTCHE_DB_DIAG = [
+        'phpVersion' => PHP_VERSION,
+        'pdoPgsqlLoaded' => extension_loaded('pdo_pgsql'),
+        'pgsqlLoaded' => extension_loaded('pgsql'),
+        'summary' => '',
+    ];
+
     if (!extension_loaded('pdo_pgsql')) {
+        $WEMANTCHE_DB_DIAG['summary'] = 'Extension PHP pdo_pgsql désactivée ou absente sur l’hébergement.';
         return null;
     }
 
@@ -54,26 +99,45 @@ function getPdo(): ?PDO
     }
 
     if ($host === '' || $dbName === '' || $user === '') {
+        $WEMANTCHE_DB_DIAG['summary'] = 'Paramètres PGHOST, PGDATABASE ou PGUSER manquants dans /api/config.php.';
         return null;
     }
 
-    $dsn = sprintf('pgsql:host=%s;port=%s;dbname=%s', $host, $port, $dbName);
+    $sslSuffix = '';
     if ($sslMode === 'true' || $sslMode === '1' || $sslMode === 'require') {
-        $dsn .= ';sslmode=require';
+        $sslSuffix = ';sslmode=require';
+    } elseif ($sslMode === 'prefer' || $sslMode === 'allow') {
+        $sslSuffix = ';sslmode=prefer';
     }
 
-    try {
-        $pdo = new PDO($dsn, $user, $pass, [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES => false,
-        ]);
-        return $pdo;
-    } catch (Throwable $e) {
-        error_log('PostgreSQL connection failed: ' . $e->getMessage());
-        $pdo = null;
-        return null;
+    $candidates = [
+        sprintf('pgsql:host=%s;port=%s;dbname=%s%s', $host, $port, $dbName, $sslSuffix),
+    ];
+    if (strtolower($host) === 'localhost') {
+        $candidates[] = sprintf('pgsql:host=127.0.0.1;port=%s;dbname=%s%s', $port, $dbName, $sslSuffix);
+        $candidates[] = sprintf('pgsql:dbname=%s;port=%s%s', $dbName, $port, $sslSuffix);
     }
+
+    $lastExceptionMsg = '';
+    foreach ($candidates as $dsn) {
+        try {
+            $pdo = new PDO($dsn, $user, $pass, [
+                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                PDO::ATTR_EMULATE_PREPARES => false,
+                PDO::ATTR_TIMEOUT => 5,
+            ]);
+            $WEMANTCHE_DB_DIAG['summary'] = 'Connecté';
+            return $pdo;
+        } catch (Throwable $e) {
+            $lastExceptionMsg = $e->getMessage();
+            error_log('PostgreSQL connection attempt failed: ' . $lastExceptionMsg);
+        }
+    }
+
+    $WEMANTCHE_DB_DIAG['summary'] = sanitizeDbErrorMessage($lastExceptionMsg, $pass);
+    $pdo = null;
+    return null;
 }
 
 function toIsoString(?string $pgTimestamp): string
