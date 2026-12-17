@@ -126,6 +126,22 @@ function getPdo(): ?PDO
             $candidates[] = ['label' => '127.0.0.1+ssl', 'dsn' => sprintf('pgsql:host=127.0.0.1;port=%s;dbname=%s;sslmode=require', $port, $dbName)];
         }
         $candidates[] = ['label' => 'unix-socket', 'dsn' => sprintf('pgsql:dbname=%s;port=%s%s', $dbName, $port, $sslSuffix)];
+
+        $extraHosts = [];
+        $serverAddr = trim((string) ($_SERVER['SERVER_ADDR'] ?? ''));
+        if ($serverAddr !== '' && $serverAddr !== '127.0.0.1' && $serverAddr !== '::1' && filter_var($serverAddr, FILTER_VALIDATE_IP)) {
+            $extraHosts['server-addr'] = $serverAddr;
+        }
+        $hostName = gethostname();
+        if (is_string($hostName) && $hostName !== '') {
+            $resolved = gethostbyname($hostName);
+            if ($resolved !== $hostName && $resolved !== '127.0.0.1' && !in_array($resolved, $extraHosts, true) && filter_var($resolved, FILTER_VALIDATE_IP)) {
+                $extraHosts['hostname-ip'] = $resolved;
+            }
+        }
+        foreach ($extraHosts as $lbl => $ipHost) {
+            $candidates[] = ['label' => $lbl, 'dsn' => sprintf('pgsql:host=%s;port=%s;dbname=%s%s', $ipHost, $port, $dbName, $sslSuffix)];
+        }
     }
 
     $attemptsSummary = [];
@@ -135,7 +151,7 @@ function getPdo(): ?PDO
                 PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
                 PDO::ATTR_EMULATE_PREPARES => false,
-                PDO::ATTR_TIMEOUT => 5,
+                PDO::ATTR_TIMEOUT => 3,
             ]);
             $WEMANTCHE_DB_DIAG['summary'] = 'Connecté (' . $cand['label'] . ')';
             return $pdo;
