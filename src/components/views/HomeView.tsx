@@ -139,7 +139,7 @@ export function HomeView() {
     <div className="bg-white">
       {/* FRAMED LUMINOUS HERO */}
       <div className="bg-white px-3 pt-3 sm:px-5 sm:pt-4 pb-2">
-        <section className="relative overflow-hidden rounded-[26px] sm:rounded-[34px] bg-white border border-[#DCE7F0]/75 min-h-[580px] sm:min-h-[630px] lg:min-h-[660px] flex flex-col justify-center">
+        <section className="relative overflow-hidden rounded-[26px] sm:rounded-[34px] bg-white border border-[#DCE7F0]/75 min-h-[610px] sm:min-h-[680px] lg:min-h-[720px] flex flex-col justify-center">
           {/* Looping Video Backdrop & Bottom-Only Fade */}
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
             <video
@@ -161,7 +161,7 @@ export function HomeView() {
             <div className="absolute inset-x-0 bottom-0 h-36 sm:h-48 bg-gradient-to-t from-white via-white/80 to-transparent" />
           </div>
 
-          <div className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-14 pb-16 sm:pt-16 sm:pb-20 lg:pt-20 lg:pb-24">
+          <div className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-26 pb-16 sm:pt-30 sm:pb-20 lg:pt-32 lg:pb-24">
             {/* Centered Editorial Hero Copy */}
             <motion.div
               initial={{ opacity: 0, y: 12 }}

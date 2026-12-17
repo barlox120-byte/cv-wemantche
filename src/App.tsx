@@ -19,7 +19,11 @@ function AppShell() {
     <div className="min-h-screen flex flex-col bg-[#F4F8FC] text-[#0B1F33]">
       {!isStandaloneView && <Navbar />}
 
-      <main className="flex-1">
+      <main
+        className={
+          route === 'home' || isStandaloneView ? 'flex-1' : 'flex-1 pt-22 sm:pt-24'
+        }
+      >
         <AnimatePresence mode="wait">
           <motion.div
             key={route}

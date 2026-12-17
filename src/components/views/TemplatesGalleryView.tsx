@@ -34,7 +34,7 @@ export function TemplatesGalleryView() {
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 pb-16 space-y-8">
       {/* Header */}
-      <section className="pt-8 sm:pt-10 space-y-4">
+      <section className="pt-2 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="max-w-2xl space-y-2.5">
             <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#0057B8]">
