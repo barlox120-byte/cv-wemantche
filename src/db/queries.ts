@@ -1,0 +1,643 @@
+import { and, desc, eq, ilike, or, sql } from 'drizzle-orm';
+import type { WemantcheDatabase } from './index.ts';
+import {
+  atsAnalyses,
+  creditTransactions,
+  cvDocuments,
+  jobApplications,
+  users,
+  type AtsResultPayload,
+  type CvDocumentRow,
+  type JobApplicationRow,
+} from './schema.ts';
+import type {
+  CVDocument,
+  CreditTransaction,
+  JobApplication,
+  JobApplicationStatus,
+  UserAccount,
+} from '../types/wemantche.ts';
+
+export class InsufficientCreditsError extends Error {
+  constructor(message = 'Solde de crédits insuffisant.') {
+    super(message);
+    this.name = 'InsufficientCreditsError';
+  }
+}
+
+export class ConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ConflictError';
+  }
+}
+
+function buildCvSearchText(doc: CVDocument): string {
+  const parts: string[] = [
+    doc.docTitle,
+    doc.personal.fullName,
+    doc.personal.title,
+    doc.personal.location,
+    doc.personal.summary,
+    ...doc.skills.map((s) => s.name),
+    ...doc.experiences.map((e) => `${e.role} ${e.company} ${e.description}`),
+    ...doc.education.map((ed) => `${ed.degree} ${ed.school}`),
+    ...doc.certifications.map((c) => `${c.title} ${c.issuer}`),
+    ...doc.projects.map((p) => `${p.title} ${p.description}`),
+  ];
+  return parts
+    .map((p) => (p || '').trim())
+    .filter(Boolean)
+    .join(' ')
+    .slice(0, 12000);
+}
+
+export function mapRowToCvDocument(row: CvDocumentRow): CVDocument {
+  return {
+    id: row.id,
+    docTitle: row.docTitle,
+    templateId: row.templateId,
+    accentOverride: row.accentOverride ?? undefined,
+    updatedAt: row.updatedAt.toISOString(),
+    personal: row.personal,
+    experiences: row.experiences,
+    education: row.education,
+    skills: row.skills,
+    languages: row.languages,
+    certifications: row.certifications,
+    projects: row.projects,
+    internships: row.internships,
+    volunteering: row.volunteering,
+    publications: row.publications,
+    achievements: row.achievements,
+    interests: row.interests,
+    references: row.referencesText,
+    sectionOrder: row.sectionOrder,
+    hiddenSections: row.hiddenSections,
+  };
+}
+
+export function mapRowToApplication(row: JobApplicationRow): JobApplication {
+  return {
+    id: row.id,
+    cvId: row.cvId,
+    company: row.company,
+    role: row.role,
+    location: row.location ?? undefined,
+    salary: row.salary ?? undefined,
+    status: row.status,
+    appliedAt: row.appliedAt,
+    jobUrl: row.jobUrl ?? undefined,
+    notes: row.notes ?? undefined,
+  };
+}
+
+export async function registerUserWithWelcomeCredits(
+  db: WemantcheDatabase,
+  input: {
+    email: string;
+    username?: string;
+    fullName: string;
+    passwordHash: string;
+    initialCv?: CVDocument;
+  }
+): Promise<{
+  user: UserAccount;
+  welcomeTransaction: CreditTransaction;
+  initialCv?: CVDocument;
+}> {
+  try {
+    return await db.transaction(async (tx) => {
+      const normalizedEmail = input.email.trim().toLowerCase();
+      const normalizedUsername = input.username?.trim() || null;
+
+      const existingEmail = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.email, normalizedEmail))
+        .limit(1);
+
+      if (existingEmail.length > 0) {
+        throw new ConflictError('Un compte existe déjà avec cette adresse e-mail.');
+      }
+
+      if (normalizedUsername) {
+        const existingUsername = await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(eq(users.username, normalizedUsername))
+          .limit(1);
+
+        if (existingUsername.length > 0) {
+          throw new ConflictError('Cet identifiant est déjà utilisé par un autre compte.');
+        }
+      }
+
+      const [created] = await tx
+        .insert(users)
+        .values({
+          email: normalizedEmail,
+          username: normalizedUsername,
+          fullName: input.fullName.trim(),
+          passwordHash: input.passwordHash,
+          role: 'utilisateur',
+          activeCvId: null,
+        })
+        .returning();
+
+      const txId = `tx_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      const [welcomeTxRow] = await tx
+        .insert(creditTransactions)
+        .values({
+          id: txId,
+          userId: created.id,
+          type: 'credit.signup',
+          amount: 50,
+          label: 'Crédits de bienvenue (inscription)',
+          balanceAfter: 50,
+        })
+        .returning();
+
+      let savedInitialCv: CVDocument | undefined;
+
+      if (input.initialCv) {
+        const scopedCvId = `cv_${created.id.slice(0, 8)}_${Date.now().toString(36)}`;
+        const cvToSave: CVDocument = {
+          ...input.initialCv,
+          id: scopedCvId,
+        };
+
+        const [cvRow] = await tx
+          .insert(cvDocuments)
+          .values({
+            id: cvToSave.id,
+            userId: created.id,
+            docTitle: cvToSave.docTitle,
+            templateId: cvToSave.templateId,
+            accentOverride: cvToSave.accentOverride ?? null,
+            personal: cvToSave.personal,
+            experiences: cvToSave.experiences,
+            education: cvToSave.education,
+            skills: cvToSave.skills,
+            languages: cvToSave.languages,
+            certifications: cvToSave.certifications,
+            projects: cvToSave.projects,
+            internships: cvToSave.internships,
+            volunteering: cvToSave.volunteering,
+            publications: cvToSave.publications,
+            achievements: cvToSave.achievements,
+            interests: cvToSave.interests,
+            referencesText: cvToSave.references || '',
+            sectionOrder: cvToSave.sectionOrder,
+            hiddenSections: cvToSave.hiddenSections,
+            searchText: buildCvSearchText(cvToSave),
+          })
+          .returning();
+
+        await tx
+          .update(users)
+          .set({ activeCvId: cvRow.id })
+          .where(eq(users.id, created.id));
+
+        savedInitialCv = mapRowToCvDocument(cvRow);
+      }
+
+      return {
+        user: {
+          id: created.id,
+          fullName: created.fullName,
+          email: created.email,
+          role: created.role,
+          createdAt: created.createdAt.toISOString(),
+        },
+        welcomeTransaction: {
+          id: welcomeTxRow.id,
+          type: welcomeTxRow.type,
+          amount: welcomeTxRow.amount,
+          label: welcomeTxRow.label,
+          createdAt: welcomeTxRow.createdAt.toISOString(),
+          balanceAfter: welcomeTxRow.balanceAfter,
+        },
+        initialCv: savedInitialCv,
+      };
+    });
+  } catch (error: any) {
+    if (error instanceof ConflictError) throw error;
+    if (error?.code === '23505') {
+      throw new ConflictError('Un compte utilise déjà cet e-mail ou cet identifiant.');
+    }
+    console.error('Database user registration error:', error);
+    throw new Error('Impossible de créer le compte en base de données.', { cause: error });
+  }
+}
+
+export async function findUserByEmail(db: WemantcheDatabase, email: string) {
+  try {
+    const normalizedEmail = email.trim().toLowerCase();
+    const rows = await db
+      .select()
+      .from(users)
+      .where(eq(users.email, normalizedEmail))
+      .limit(1);
+    return rows[0] ?? null;
+  } catch (error) {
+    console.error('Database user lookup error:', error);
+    throw new Error('Erreur lors de la lecture du compte utilisateur.', { cause: error });
+  }
+}
+
+export async function getWorkspaceForUser(db: WemantcheDatabase, userId: string) {
+  try {
+    const [userRow] = await db
+      .select({
+        id: users.id,
+        fullName: users.fullName,
+        email: users.email,
+        role: users.role,
+        favoriteTemplateIds: users.favoriteTemplateIds,
+        activeCvId: users.activeCvId,
+        createdAt: users.createdAt,
+      })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+
+    if (!userRow) return null;
+
+    const [cvRows, txRows, appRows] = await Promise.all([
+      db
+        .select()
+        .from(cvDocuments)
+        .where(eq(cvDocuments.userId, userId))
+        .orderBy(desc(cvDocuments.updatedAt)),
+      db
+        .select()
+        .from(creditTransactions)
+        .where(eq(creditTransactions.userId, userId))
+        .orderBy(desc(creditTransactions.createdAt))
+        .limit(100),
+      db
+        .select()
+        .from(jobApplications)
+        .where(eq(jobApplications.userId, userId))
+        .orderBy(desc(jobApplications.createdAt)),
+    ]);
+
+    return {
+      user: {
+        id: userRow.id,
+        fullName: userRow.fullName,
+        email: userRow.email,
+        role: userRow.role,
+        createdAt: userRow.createdAt.toISOString(),
+      } satisfies UserAccount,
+      favoriteTemplateIds: userRow.favoriteTemplateIds,
+      activeCvId: userRow.activeCvId,
+      cvList: cvRows.map(mapRowToCvDocument),
+      transactions: txRows.map((tx) => ({
+        id: tx.id,
+        type: tx.type,
+        amount: tx.amount,
+        label: tx.label,
+        createdAt: tx.createdAt.toISOString(),
+        balanceAfter: tx.balanceAfter,
+      })) satisfies CreditTransaction[],
+      applications: appRows.map(mapRowToApplication),
+    };
+  } catch (error) {
+    console.error('Database workspace fetch error:', error);
+    throw new Error('Erreur lors du chargement de votre espace.', { cause: error });
+  }
+}
+
+export async function upsertCvDocument(
+  db: WemantcheDatabase,
+  userId: string,
+  doc: CVDocument
+): Promise<CVDocument> {
+  try {
+    const searchText = buildCvSearchText(doc);
+    const now = new Date();
+
+    const [saved] = await db.transaction(async (tx) => {
+      const existing = await tx
+        .select({ userId: cvDocuments.userId })
+        .from(cvDocuments)
+        .where(eq(cvDocuments.id, doc.id))
+        .limit(1);
+
+      if (existing.length > 0 && existing[0].userId !== userId) {
+        throw new ConflictError('Accès non autorisé à ce document CV.');
+      }
+
+      const [row] = await tx
+        .insert(cvDocuments)
+        .values({
+          id: doc.id,
+          userId,
+          docTitle: doc.docTitle,
+          templateId: doc.templateId,
+          accentOverride: doc.accentOverride ?? null,
+          personal: doc.personal,
+          experiences: doc.experiences,
+          education: doc.education,
+          skills: doc.skills,
+          languages: doc.languages,
+          certifications: doc.certifications,
+          projects: doc.projects,
+          internships: doc.internships,
+          volunteering: doc.volunteering,
+          publications: doc.publications,
+          achievements: doc.achievements,
+          interests: doc.interests,
+          referencesText: doc.references || '',
+          sectionOrder: doc.sectionOrder,
+          hiddenSections: doc.hiddenSections,
+          searchText,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: cvDocuments.id,
+          set: {
+            docTitle: doc.docTitle,
+            templateId: doc.templateId,
+            accentOverride: doc.accentOverride ?? null,
+            personal: doc.personal,
+            experiences: doc.experiences,
+            education: doc.education,
+            skills: doc.skills,
+            languages: doc.languages,
+            certifications: doc.certifications,
+            projects: doc.projects,
+            internships: doc.internships,
+            volunteering: doc.volunteering,
+            publications: doc.publications,
+            achievements: doc.achievements,
+            interests: doc.interests,
+            referencesText: doc.references || '',
+            sectionOrder: doc.sectionOrder,
+            hiddenSections: doc.hiddenSections,
+            searchText,
+            updatedAt: now,
+          },
+        })
+        .returning();
+
+      await tx
+        .update(users)
+        .set({ activeCvId: doc.id, updatedAt: now })
+        .where(eq(users.id, userId));
+
+      return [row];
+    });
+
+    return mapRowToCvDocument(saved);
+  } catch (error) {
+    if (error instanceof ConflictError) throw error;
+    console.error('Database CV upsert error:', error);
+    throw new Error('Impossible d’enregistrer le document CV.', { cause: error });
+  }
+}
+
+export async function deleteCvDocument(
+  db: WemantcheDatabase,
+  userId: string,
+  cvId: string
+): Promise<boolean> {
+  try {
+    const deleted = await db
+      .delete(cvDocuments)
+      .where(and(eq(cvDocuments.id, cvId), eq(cvDocuments.userId, userId)))
+      .returning({ id: cvDocuments.id });
+    return deleted.length > 0;
+  } catch (error) {
+    console.error('Database CV delete error:', error);
+    throw new Error('Impossible de supprimer le document CV.', { cause: error });
+  }
+}
+
+/**
+ * Recherche PostgreSQL native (FTS tsvector français + filtre JSONB @> sur skills)
+ */
+export async function searchUserCvs(
+  db: WemantcheDatabase,
+  userId: string,
+  query: string,
+  skillName?: string
+): Promise<CVDocument[]> {
+  try {
+    const cleanQuery = query.trim();
+    const cleanSkill = skillName?.trim();
+
+    const ftsVector = sql`to_tsvector('french', coalesce(${cvDocuments.docTitle}, '') || ' ' || coalesce(${cvDocuments.searchText}, ''))`;
+    const tsQuery = sql`websearch_to_tsquery('french', ${cleanQuery})`;
+
+    const conditions = [eq(cvDocuments.userId, userId)];
+
+    if (cleanQuery) {
+      conditions.push(
+        or(
+          sql`${ftsVector} @@ ${tsQuery}`,
+          ilike(cvDocuments.docTitle, `%${cleanQuery}%`),
+          ilike(cvDocuments.searchText, `%${cleanQuery}%`)
+        )!
+      );
+    }
+
+    if (cleanSkill) {
+      const skillJson = JSON.stringify([{ name: cleanSkill }]);
+      conditions.push(sql`${cvDocuments.skills} @> ${skillJson}::jsonb`);
+    }
+
+    const rows = await db
+      .select()
+      .from(cvDocuments)
+      .where(and(...conditions))
+      .orderBy(
+        cleanQuery
+          ? desc(sql`ts_rank(${ftsVector}, ${tsQuery})`)
+          : desc(cvDocuments.updatedAt)
+      )
+      .limit(50);
+
+    return rows.map(mapRowToCvDocument);
+  } catch (error) {
+    console.error('Database CV search error:', error);
+    throw new Error('Erreur lors de la recherche de CV.', { cause: error });
+  }
+}
+
+/**
+ * Mouvement transactionnel de crédits avec verrou FOR UPDATE sur la ligne utilisateur
+ */
+export async function recordCreditMovement(
+  db: WemantcheDatabase,
+  input: {
+    userId: string;
+    type: CreditTransaction['type'];
+    amount: number;
+    label: string;
+  }
+): Promise<{ transaction: CreditTransaction; balanceAfter: number }> {
+  try {
+    return await db.transaction(async (tx) => {
+      // Verrou pessimiste PostgreSQL pour sérialiser les écritures de solde concurrentes
+      await tx.execute(sql`SELECT id FROM users WHERE id = ${input.userId}::uuid FOR UPDATE`);
+
+      const [sumRow] = await tx
+        .select({
+          total: sql<number>`coalesce(sum(${creditTransactions.amount}), 0)::int`,
+        })
+        .from(creditTransactions)
+        .where(eq(creditTransactions.userId, input.userId));
+
+      const currentBalance = Number(sumRow?.total ?? 0);
+      const nextBalance = currentBalance + input.amount;
+
+      if (nextBalance < 0) {
+        throw new InsufficientCreditsError(
+          `Solde insuffisant (${currentBalance} crédits disponibles).`
+        );
+      }
+
+      const [inserted] = await tx
+        .insert(creditTransactions)
+        .values({
+          id: `tx_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+          userId: input.userId,
+          type: input.type,
+          amount: input.amount,
+          label: input.label,
+          balanceAfter: nextBalance,
+        })
+        .returning();
+
+      return {
+        transaction: {
+          id: inserted.id,
+          type: inserted.type,
+          amount: inserted.amount,
+          label: inserted.label,
+          createdAt: inserted.createdAt.toISOString(),
+          balanceAfter: inserted.balanceAfter,
+        },
+        balanceAfter: nextBalance,
+      };
+    });
+  } catch (error) {
+    if (error instanceof InsufficientCreditsError) throw error;
+    console.error('Database credit transaction error:', error);
+    throw new Error('Erreur lors de la transaction de crédits.', { cause: error });
+  }
+}
+
+export async function createJobApplication(
+  db: WemantcheDatabase,
+  userId: string,
+  payload: Omit<JobApplication, 'id'> & { id?: string }
+): Promise<JobApplication> {
+  try {
+    const id = payload.id || `app_${Date.now().toString(36)}`;
+    const [row] = await db
+      .insert(jobApplications)
+      .values({
+        id,
+        userId,
+        cvId: payload.cvId,
+        company: payload.company,
+        role: payload.role,
+        location: payload.location ?? null,
+        salary: payload.salary ?? null,
+        status: payload.status,
+        appliedAt: payload.appliedAt,
+        jobUrl: payload.jobUrl ?? null,
+        notes: payload.notes ?? null,
+      })
+      .returning();
+
+    return mapRowToApplication(row);
+  } catch (error) {
+    console.error('Database job application insert error:', error);
+    throw new Error('Impossible d’enregistrer la candidature.', { cause: error });
+  }
+}
+
+export async function updateJobApplicationStatusDb(
+  db: WemantcheDatabase,
+  userId: string,
+  appId: string,
+  status: JobApplicationStatus
+): Promise<JobApplication | null> {
+  try {
+    const [updated] = await db
+      .update(jobApplications)
+      .set({ status })
+      .where(and(eq(jobApplications.id, appId), eq(jobApplications.userId, userId)))
+      .returning();
+    return updated ? mapRowToApplication(updated) : null;
+  } catch (error) {
+    console.error('Database job application update error:', error);
+    throw new Error('Impossible de mettre à jour le statut de candidature.', { cause: error });
+  }
+}
+
+export async function deleteJobApplicationDb(
+  db: WemantcheDatabase,
+  userId: string,
+  appId: string
+): Promise<boolean> {
+  try {
+    const deleted = await db
+      .delete(jobApplications)
+      .where(and(eq(jobApplications.id, appId), eq(jobApplications.userId, userId)))
+      .returning({ id: jobApplications.id });
+    return deleted.length > 0;
+  } catch (error) {
+    console.error('Database job application delete error:', error);
+    throw new Error('Impossible de supprimer la candidature.', { cause: error });
+  }
+}
+
+export async function saveAtsAnalysisDb(
+  db: WemantcheDatabase,
+  input: {
+    userId: string;
+    cvId: string;
+    atsScore: number;
+    jobExcerpt: string;
+    result: AtsResultPayload;
+  }
+) {
+  try {
+    const [row] = await db
+      .insert(atsAnalyses)
+      .values({
+        userId: input.userId,
+        cvId: input.cvId,
+        atsScore: input.atsScore,
+        jobExcerpt: input.jobExcerpt.slice(0, 500),
+        result: input.result,
+      })
+      .returning();
+    return row;
+  } catch (error) {
+    console.error('Database ATS analysis insert error:', error);
+    throw new Error('Impossible d’archiver l’analyse ATS.', { cause: error });
+  }
+}
+
+export async function updateUserFavoritesDb(
+  db: WemantcheDatabase,
+  userId: string,
+  favoriteTemplateIds: string[]
+) {
+  try {
+    await db
+      .update(users)
+      .set({ favoriteTemplateIds, updatedAt: new Date() })
+      .where(eq(users.id, userId));
+  } catch (error) {
+    console.error('Database favorites update error:', error);
+    throw new Error('Impossible de mettre à jour les modèles favoris.', { cause: error });
+  }
+}

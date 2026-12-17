@@ -6,6 +6,30 @@ import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI, Type } from '@google/genai';
 import multer from 'multer';
 import mammoth from 'mammoth';
+import { getDb, getPool, isDatabaseConfigured } from './src/db/index.ts';
+import {
+  ConflictError,
+  InsufficientCreditsError,
+  createJobApplication,
+  deleteCvDocument,
+  deleteJobApplicationDb,
+  findUserByEmail,
+  getWorkspaceForUser,
+  recordCreditMovement,
+  registerUserWithWelcomeCredits,
+  saveAtsAnalysisDb,
+  searchUserCvs,
+  updateJobApplicationStatusDb,
+  updateUserFavoritesDb,
+  upsertCvDocument,
+} from './src/db/queries.ts';
+import {
+  hashPassword,
+  requireSession,
+  signSessionToken,
+  verifyPassword,
+  type AuthenticatedRequest,
+} from './src/lib/auth.ts';
 
 dotenv.config();
 
@@ -592,6 +616,346 @@ app.post('/api/ai/cv-import/fill', async (req, res) => {
         error?.message ||
         "Erreur de l'Agent Remplisseur JSON lors de la structuration du CV.",
     });
+  }
+});
+
+// ============================================================================
+// PostgreSQL 16/17 + Drizzle ORM Auth & Workspace Routes
+// ============================================================================
+
+app.post('/api/auth/register', async (req, res) => {
+  const db = getDb();
+  if (!db) {
+    return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  }
+
+  try {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName.trim() : '';
+    const username = typeof req.body?.username === 'string' ? req.body.username.trim() : undefined;
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const initialCv = req.body?.initialCv;
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'Adresse e-mail invalide.' });
+    }
+    if (fullName.length < 2) {
+      return res.status(400).json({ error: 'Nom complet requis (2 caractères minimum).' });
+    }
+    if (password.length < 6) {
+      return res.status(400).json({ error: 'Le mot de passe doit contenir au moins 6 caractères.' });
+    }
+
+    const passwordHash = hashPassword(password);
+    const { user, welcomeTransaction, initialCv: savedInitialCv } =
+      await registerUserWithWelcomeCredits(db, {
+        email,
+        username,
+        fullName,
+        passwordHash,
+        initialCv,
+      });
+
+    const token = signSessionToken({
+      uid: user.id,
+      email: user.email,
+      role: user.role,
+    });
+
+    return res.status(201).json({
+      token,
+      user,
+      welcomeTransaction,
+      initialCv: savedInitialCv,
+    });
+  } catch (error) {
+    if (error instanceof ConflictError) {
+      return res.status(409).json({ error: error.message });
+    }
+    console.error('Register error:', error);
+    return res.status(500).json({ error: 'Impossible de finaliser l’inscription.' });
+  }
+});
+
+app.post('/api/auth/login', async (req, res) => {
+  const db = getDb();
+  if (!db) {
+    return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  }
+
+  try {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+    if (!email || !password) {
+      return res.status(400).json({ error: 'E-mail et mot de passe requis.' });
+    }
+
+    const userRow = await findUserByEmail(db, email);
+    if (!userRow || !verifyPassword(password, userRow.passwordHash)) {
+      return res.status(401).json({ error: 'Identifiants incorrects.' });
+    }
+
+    const workspace = await getWorkspaceForUser(db, userRow.id);
+    if (!workspace) {
+      return res.status(404).json({ error: 'Compte introuvable.' });
+    }
+
+    const token = signSessionToken({
+      uid: userRow.id,
+      email: userRow.email,
+      role: userRow.role,
+    });
+
+    return res.json({
+      token,
+      ...workspace,
+    });
+  } catch (error) {
+    console.error('Login error:', error);
+    return res.status(500).json({ error: 'Erreur lors de la connexion.' });
+  }
+});
+
+app.get('/api/db/workspace', requireSession, async (req: AuthenticatedRequest, res) => {
+  const db = getDb();
+  if (!db) {
+    return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  }
+
+  try {
+    const workspace = await getWorkspaceForUser(db, req.session!.uid);
+    if (!workspace) {
+      return res.status(404).json({ error: 'Espace introuvable.' });
+    }
+    return res.json(workspace);
+  } catch (error) {
+    console.error('Workspace load error:', error);
+    return res.status(500).json({ error: 'Erreur lors du chargement de l’espace.' });
+  }
+});
+
+app.put('/api/db/cvs/:id', requireSession, async (req: AuthenticatedRequest, res) => {
+  const db = getDb();
+  if (!db) {
+    return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  }
+
+  try {
+    const cvPayload = req.body?.cv;
+    if (!cvPayload || typeof cvPayload !== 'object' || cvPayload.id !== req.params.id) {
+      return res.status(400).json({ error: 'Document CV invalide.' });
+    }
+    const saved = await upsertCvDocument(db, req.session!.uid, cvPayload);
+    return res.json({ cv: saved });
+  } catch (error) {
+    if (error instanceof ConflictError) {
+      return res.status(403).json({ error: error.message });
+    }
+    console.error('Save CV error:', error);
+    return res.status(500).json({ error: 'Erreur lors de la sauvegarde du CV.' });
+  }
+});
+
+app.get('/api/db/cvs/search', requireSession, async (req: AuthenticatedRequest, res) => {
+  const db = getDb();
+  if (!db) {
+    return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  }
+
+  try {
+    const q = typeof req.query.q === 'string' ? req.query.q : '';
+    const skill = typeof req.query.skill === 'string' ? req.query.skill : undefined;
+    const results = await searchUserCvs(db, req.session!.uid, q, skill);
+    return res.json({ results });
+  } catch (error) {
+    console.error('Search CV error:', error);
+    return res.status(500).json({ error: 'Erreur lors de la recherche.' });
+  }
+});
+
+app.delete('/api/db/cvs/:id', requireSession, async (req: AuthenticatedRequest, res) => {
+  const db = getDb();
+  if (!db) {
+    return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  }
+
+  try {
+    const deleted = await deleteCvDocument(db, req.session!.uid, req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ error: 'CV introuvable.' });
+    }
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error('Delete CV error:', error);
+    return res.status(500).json({ error: 'Erreur lors de la suppression du CV.' });
+  }
+});
+
+app.post('/api/db/credits/move', requireSession, async (req: AuthenticatedRequest, res) => {
+  const db = getDb();
+  if (!db) {
+    return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  }
+
+  try {
+    const type = req.body?.type;
+    const amount = Number(req.body?.amount);
+    const label = typeof req.body?.label === 'string' ? req.body.label.trim() : '';
+
+    if (
+      !['credit.purchase', 'credit.spend', 'credit.refund'].includes(type) ||
+      !Number.isInteger(amount) ||
+      amount === 0 ||
+      !label
+    ) {
+      return res.status(400).json({ error: 'Paramètres de transaction invalides.' });
+    }
+    if (type === 'credit.spend' && amount > 0) {
+      return res.status(400).json({ error: 'Une dépense doit avoir un montant négatif.' });
+    }
+    if ((type === 'credit.purchase' || type === 'credit.refund') && amount < 0) {
+      return res.status(400).json({ error: 'Un crédit doit avoir un montant positif.' });
+    }
+
+    const result = await recordCreditMovement(db, {
+      userId: req.session!.uid,
+      type,
+      amount,
+      label,
+    });
+    return res.json(result);
+  } catch (error) {
+    if (error instanceof InsufficientCreditsError) {
+      return res.status(409).json({ error: error.message });
+    }
+    console.error('Credit move error:', error);
+    return res.status(500).json({ error: 'Erreur lors de la mise à jour des crédits.' });
+  }
+});
+
+app.post('/api/db/applications', requireSession, async (req: AuthenticatedRequest, res) => {
+  const db = getDb();
+  if (!db) {
+    return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  }
+
+  try {
+    const payload = req.body?.application;
+    if (!payload?.company || !payload?.role || !payload?.cvId) {
+      return res.status(400).json({ error: 'Informations de candidature incomplètes.' });
+    }
+    const created = await createJobApplication(db, req.session!.uid, payload);
+    return res.status(201).json({ application: created });
+  } catch (error) {
+    console.error('Create application error:', error);
+    return res.status(500).json({ error: 'Erreur lors de l’ajout de la candidature.' });
+  }
+});
+
+app.patch('/api/db/applications/:id', requireSession, async (req: AuthenticatedRequest, res) => {
+  const db = getDb();
+  if (!db) {
+    return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  }
+
+  try {
+    const status = req.body?.status;
+    if (!['todo', 'applied', 'interview', 'offer', 'rejected'].includes(status)) {
+      return res.status(400).json({ error: 'Statut invalide.' });
+    }
+    const updated = await updateJobApplicationStatusDb(
+      db,
+      req.session!.uid,
+      req.params.id,
+      status
+    );
+    if (!updated) {
+      return res.status(404).json({ error: 'Candidature introuvable.' });
+    }
+    return res.json({ application: updated });
+  } catch (error) {
+    console.error('Update application error:', error);
+    return res.status(500).json({ error: 'Erreur lors de la mise à jour.' });
+  }
+});
+
+app.delete('/api/db/applications/:id', requireSession, async (req: AuthenticatedRequest, res) => {
+  const db = getDb();
+  if (!db) {
+    return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  }
+
+  try {
+    const deleted = await deleteJobApplicationDb(db, req.session!.uid, req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ error: 'Candidature introuvable.' });
+    }
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error('Delete application error:', error);
+    return res.status(500).json({ error: 'Erreur lors de la suppression.' });
+  }
+});
+
+app.put('/api/db/favorites', requireSession, async (req: AuthenticatedRequest, res) => {
+  const db = getDb();
+  if (!db) {
+    return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  }
+
+  try {
+    const ids = Array.isArray(req.body?.favoriteTemplateIds)
+      ? req.body.favoriteTemplateIds.filter((id: unknown) => typeof id === 'string')
+      : [];
+    await updateUserFavoritesDb(db, req.session!.uid, ids);
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error('Update favorites error:', error);
+    return res.status(500).json({ error: 'Erreur lors de la sauvegarde des favoris.' });
+  }
+});
+
+app.post('/api/db/ats-analyses', requireSession, async (req: AuthenticatedRequest, res) => {
+  const db = getDb();
+  if (!db) {
+    return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  }
+
+  try {
+    const { cvId, atsScore, jobExcerpt, result } = req.body ?? {};
+    if (!cvId || typeof atsScore !== 'number' || !result) {
+      return res.status(400).json({ error: 'Données d’analyse ATS incomplètes.' });
+    }
+    const saved = await saveAtsAnalysisDb(db, {
+      userId: req.session!.uid,
+      cvId,
+      atsScore,
+      jobExcerpt: typeof jobExcerpt === 'string' ? jobExcerpt : '',
+      result,
+    });
+    return res.status(201).json({ id: saved.id });
+  } catch (error) {
+    console.error('Save ATS analysis error:', error);
+    return res.status(500).json({ error: 'Erreur lors de la sauvegarde de l’analyse ATS.' });
+  }
+});
+
+app.get('/api/db/health', async (_req, res) => {
+  const configured = isDatabaseConfigured();
+  if (!configured) {
+    return res.status(503).json({ configured: false, connected: false });
+  }
+  const pool = getPool();
+  if (!pool) {
+    return res.status(503).json({ configured: false, connected: false });
+  }
+  try {
+    await pool.query('SELECT 1');
+    return res.json({ configured: true, connected: true });
+  } catch (error) {
+    console.error('Database health check failed:', error);
+    return res.status(503).json({ configured: true, connected: false });
   }
 });
 

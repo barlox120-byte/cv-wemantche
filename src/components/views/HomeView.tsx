@@ -22,21 +22,22 @@ import {
 import { useWemantche } from '../../context/WemantcheContext';
 import { DEFAULT_CV_TEMPLATE } from '../../data/cvTemplates';
 import type { Card3DVariant } from '../three/Card3DShape';
+import { SilentErrorBoundary, lazyWithRetry } from '../SilentErrorBoundary';
 
-const Card3DShape = lazy(() =>
+const Card3DShape = lazyWithRetry(() =>
   import('../three/Card3DShape').then((m) => ({ default: m.Card3DShape }))
 );
-const FormatComparisonSection = lazy(() =>
+const FormatComparisonSection = lazyWithRetry(() =>
   import('../sections/FormatComparisonSection').then((m) => ({
     default: m.FormatComparisonSection,
   }))
 );
-const LiveA4PreviewSection = lazy(() =>
+const LiveA4PreviewSection = lazyWithRetry(() =>
   import('../sections/LiveA4PreviewSection').then((m) => ({
     default: m.LiveA4PreviewSection,
   }))
 );
-const DossierAdmissionSection = lazy(() =>
+const DossierAdmissionSection = lazyWithRetry(() =>
   import('../sections/DossierAdmissionSection').then((m) => ({
     default: m.DossierAdmissionSection,
   }))
@@ -158,6 +159,16 @@ export function HomeView() {
         <section className="relative overflow-hidden rounded-[26px] sm:rounded-[34px] bg-white border border-[#DCE7F0]/75 min-h-[610px] sm:min-h-[680px] lg:min-h-[720px] flex flex-col justify-center">
           {/* Looping Video Backdrop & Bottom-Only Fade */}
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+            <img
+              src="/assets/aistudio/image_ae1962b4.webp"
+              alt=""
+              width={960}
+              height={640}
+              loading="eager"
+              decoding="sync"
+              fetchPriority="high"
+              className="absolute inset-0 w-full h-full object-cover object-[50%_62%] sm:object-bottom select-none"
+            />
             <video
               src="/assets/aistudio/motionsites-background-0d05813f_f20b016b.mp4"
               poster="/assets/aistudio/image_ae1962b4.webp"
@@ -167,11 +178,6 @@ export function HomeView() {
               playsInline
               preload="metadata"
               className="motion-reduce:hidden absolute inset-0 w-full h-full object-cover object-[50%_62%] sm:object-bottom select-none"
-            />
-            <img
-              src="/assets/aistudio/image_ae1962b4.webp"
-              alt=""
-              className="hidden motion-reduce:block absolute inset-0 w-full h-full object-cover object-[50%_62%] sm:object-bottom select-none"
             />
             {/* Bottom-only fade into crisp white */}
             <div className="absolute inset-x-0 bottom-0 h-36 sm:h-48 bg-gradient-to-t from-white via-white/80 to-transparent" />
@@ -190,6 +196,10 @@ export function HomeView() {
                 <img
                   src="/images/wemantche-logo.jpg"
                   alt=""
+                  width={20}
+                  height={20}
+                  loading="eager"
+                  decoding="async"
                   className="w-4 h-4 sm:w-5 sm:h-5 rounded-full object-cover"
                   referrerPolicy="no-referrer"
                 />
@@ -305,9 +315,11 @@ export function HomeView() {
               />
 
               {/* Real Three.js 3D Flowing Ribbon */}
-              <Suspense fallback={null}>
-                <Card3DShape variant="ribbon" hovered={hoveredCard === 'ribbon'} />
-              </Suspense>
+              <SilentErrorBoundary>
+                <Suspense fallback={null}>
+                  <Card3DShape variant="ribbon" hovered={hoveredCard === 'ribbon'} />
+                </Suspense>
+              </SilentErrorBoundary>
 
               {/* Top Header */}
               <div className="relative z-10 space-y-2.5 max-w-[92%]">
@@ -353,9 +365,11 @@ export function HomeView() {
               />
 
               {/* Real Three.js 3D Extruded Gear */}
-              <Suspense fallback={null}>
-                <Card3DShape variant="gear" hovered={hoveredCard === 'gear'} />
-              </Suspense>
+              <SilentErrorBoundary>
+                <Suspense fallback={null}>
+                  <Card3DShape variant="gear" hovered={hoveredCard === 'gear'} />
+                </Suspense>
+              </SilentErrorBoundary>
 
               {/* Top Header */}
               <div className="relative z-10 space-y-2.5 max-w-[92%]">
@@ -404,9 +418,11 @@ export function HomeView() {
               />
 
               {/* Real Three.js 3D Concentric Rings */}
-              <Suspense fallback={null}>
-                <Card3DShape variant="rings" hovered={hoveredCard === 'rings'} />
-              </Suspense>
+              <SilentErrorBoundary>
+                <Suspense fallback={null}>
+                  <Card3DShape variant="rings" hovered={hoveredCard === 'rings'} />
+                </Suspense>
+              </SilentErrorBoundary>
 
               {/* Top Header */}
               <div className="relative z-10 space-y-2.5 max-w-[92%]">
@@ -529,7 +545,10 @@ export function HomeView() {
                           src="/assets/aistudio/Main_noire_en_geste_de_pincement_68f8345e.webp"
                           alt=""
                           aria-hidden="true"
-                          loading="lazy"
+                          width={760}
+                          height={507}
+                          loading="eager"
+                          decoding="async"
                           referrerPolicy="no-referrer"
                           className="hidden lg:block pointer-events-none select-none absolute z-20 max-w-none h-auto lg:w-[410px] lg:left-[28px] lg:top-[18px] xl:w-[475px] xl:left-[44px] xl:top-[16px] 2xl:w-[535px] 2xl:left-[38px] 2xl:top-[12px] drop-shadow-[0_18px_32px_rgba(11,31,51,0.18)]"
                         />
@@ -653,35 +672,41 @@ export function HomeView() {
 
       {/* SECTION 4 & 4B: LIVE A4 ENGINE -> ADMISSION DOSSIER 3D HANDOFF */}
       <div ref={handoffRef} className="relative overflow-x-clip">
-        <Suspense fallback={<div className="min-h-[680px] bg-white" />}>
-          <LiveA4PreviewSection
-            selectedTemplateId={previewTemplateId}
-            onSelectTemplateId={(id) => {
-              setPreviewTemplateId(id);
-              setPreviewAccent(null);
-            }}
-            selectedAccent={previewAccent}
-            onSelectAccent={setPreviewAccent}
-            handoffProgress={scrollYProgress}
-            onSendToDossier={handleSendToDossier}
-          />
-        </Suspense>
+        <SilentErrorBoundary fallback={<div className="min-h-[680px] bg-white" />}>
+          <Suspense fallback={<div className="min-h-[680px] bg-white" />}>
+            <LiveA4PreviewSection
+              selectedTemplateId={previewTemplateId}
+              onSelectTemplateId={(id) => {
+                setPreviewTemplateId(id);
+                setPreviewAccent(null);
+              }}
+              selectedAccent={previewAccent}
+              onSelectAccent={setPreviewAccent}
+              handoffProgress={scrollYProgress}
+              onSendToDossier={handleSendToDossier}
+            />
+          </Suspense>
+        </SilentErrorBoundary>
 
-        <Suspense fallback={<div className="min-h-[540px] bg-[#F4F8FC]" />}>
-          <DossierAdmissionSection
-            selectedTemplateId={previewTemplateId}
-            selectedAccent={previewAccent}
-            insertionProgress={scrollInsertion}
-            cvPresent={handoffArrived}
-            sectionRef={dossierSectionRef}
-          />
-        </Suspense>
+        <SilentErrorBoundary fallback={<div className="min-h-[540px] bg-[#F4F8FC]" />}>
+          <Suspense fallback={<div className="min-h-[540px] bg-[#F4F8FC]" />}>
+            <DossierAdmissionSection
+              selectedTemplateId={previewTemplateId}
+              selectedAccent={previewAccent}
+              insertionProgress={scrollInsertion}
+              cvPresent={handoffArrived}
+              sectionRef={dossierSectionRef}
+            />
+          </Suspense>
+        </SilentErrorBoundary>
       </div>
 
       {/* SECTION 5: CV PDF VS CV EN LIGNE */}
-      <Suspense fallback={<div className="min-h-[480px] bg-white" />}>
-        <FormatComparisonSection />
-      </Suspense>
+      <SilentErrorBoundary fallback={<div className="min-h-[480px] bg-white" />}>
+        <Suspense fallback={<div className="min-h-[480px] bg-white" />}>
+          <FormatComparisonSection />
+        </Suspense>
+      </SilentErrorBoundary>
 
       {/* SECTION 6: QUESTIONS FRÉQUENTES (FAQ) */}
       <section className="py-16 lg:py-24 bg-[#F4F8FC] border-b border-[#DCE7F0]">

@@ -33,6 +33,9 @@ export default defineConfig(() => {
         '@': path.resolve(__dirname, '.'),
       },
     },
+    optimizeDeps: {
+      include: ['three', 'three/addons/environments/RoomEnvironment.js'],
+    },
     build: {
       rollupOptions: {
         output: {

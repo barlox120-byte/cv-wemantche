@@ -1,27 +1,28 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { WemantcheProvider, useWemantche } from './context/WemantcheContext';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { ToastStack } from './components/ToastStack';
 import { HomeView } from './components/views/HomeView';
+import { lazyWithRetry } from './components/SilentErrorBoundary';
 
-const TemplatesGalleryView = lazy(() =>
+const TemplatesGalleryView = lazyWithRetry(() =>
   import('./components/views/TemplatesGalleryView').then((m) => ({
     default: m.TemplatesGalleryView,
   }))
 );
-const DashboardView = lazy(() =>
+const DashboardView = lazyWithRetry(() =>
   import('./components/views/DashboardView').then((m) => ({
     default: m.DashboardView,
   }))
 );
-const LoginView = lazy(() =>
+const LoginView = lazyWithRetry(() =>
   import('./components/views/LoginView').then((m) => ({
     default: m.LoginView,
   }))
 );
-const CVImportAgentsModal = lazy(() =>
+const CVImportAgentsModal = lazyWithRetry(() =>
   import('./components/modals/CVImportAgentsModal').then((m) => ({
     default: m.CVImportAgentsModal,
   }))
@@ -36,9 +37,13 @@ function RouteFallback() {
 }
 
 function AppShell() {
-  const { route, isImportModalOpen } = useWemantche();
+  const { route, user, isImportModalOpen } = useWemantche();
+  const effectiveRoute =
+    !user && (route === 'workspace' || route === 'studio') ? 'login' : route;
   const isStandaloneView =
-    route === 'login' || route === 'workspace' || route === 'studio';
+    effectiveRoute === 'login' ||
+    effectiveRoute === 'workspace' ||
+    effectiveRoute === 'studio';
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F4F8FC] text-[#0B1F33]">
@@ -46,22 +51,26 @@ function AppShell() {
 
       <main
         className={
-          route === 'home' || isStandaloneView ? 'flex-1' : 'flex-1 pt-22 sm:pt-24'
+          effectiveRoute === 'home' || isStandaloneView
+            ? 'flex-1'
+            : 'flex-1 pt-22 sm:pt-24'
         }
       >
         <AnimatePresence mode="wait">
           <motion.div
-            key={route}
+            key={effectiveRoute}
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
           >
             <Suspense fallback={<RouteFallback />}>
-              {route === 'home' && <HomeView />}
-              {route === 'templates' && <TemplatesGalleryView />}
-              {(route === 'workspace' || route === 'studio') && <DashboardView />}
-              {route === 'login' && <LoginView />}
+              {effectiveRoute === 'home' && <HomeView />}
+              {effectiveRoute === 'templates' && <TemplatesGalleryView />}
+              {(effectiveRoute === 'workspace' || effectiveRoute === 'studio') && (
+                <DashboardView />
+              )}
+              {effectiveRoute === 'login' && <LoginView />}
             </Suspense>
           </motion.div>
         </AnimatePresence>

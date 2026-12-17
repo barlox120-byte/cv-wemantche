@@ -27,6 +27,10 @@ export function Footer() {
               <img
                 src="/images/wemantche-logo.jpg"
                 alt="Wemantche"
+                width={32}
+                height={32}
+                loading="lazy"
+                decoding="async"
                 className="w-8 h-8 rounded-xl object-cover border border-[#DCE7F0]"
                 referrerPolicy="no-referrer"
               />

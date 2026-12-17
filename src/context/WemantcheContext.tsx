@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   AppRoute,
   CVDocument,
@@ -13,6 +13,7 @@ import {
 } from '../types/wemantche';
 import { INITIAL_APPLICATIONS, INITIAL_CV_DOCUMENT } from '../data/defaultData';
 import { CV_TEMPLATES, DEFAULT_CV_TEMPLATE } from '../data/cvTemplates';
+import { parseApiJson } from '../utils/api';
 
 const DEFAULT_TEMPLATE_ID = DEFAULT_CV_TEMPLATE.id;
 const VALID_TEMPLATE_IDS = new Set(CV_TEMPLATES.map((t) => t.id));
@@ -37,6 +38,14 @@ interface WemantcheContextValue {
   user: UserAccount | null;
   creditsBalance: number;
   transactions: CreditTransaction[];
+  authenticateWithServer: (params: {
+    mode: 'login' | 'signup';
+    email: string;
+    password: string;
+    fullName?: string;
+    username?: string;
+  }) => Promise<void>;
+  searchCvsInDb: (query: string, skill?: string) => Promise<CVDocument[] | null>;
   loginUser: (fullName: string, email: string, role?: 'utilisateur' | 'administrateur') => void;
   updateUserProfile: (fullName: string, email: string) => void;
   logoutUser: () => void;
@@ -77,11 +86,12 @@ interface WemantcheContextValue {
 }
 
 const STORAGE_KEY = 'wmcv.v3.cv_only_state';
+const SESSION_TOKEN_KEY = 'wmcv.v3.session_token';
 
 const WemantcheContext = createContext<WemantcheContextValue | null>(null);
 
 export function WemantcheProvider({ children }: { children: React.ReactNode }) {
-  const [route, setRoute] = useState<AppRoute>('home');
+  const [route, setRouteState] = useState<AppRoute>('home');
   const [dashboardTab, setDashboardTab] = useState<DashboardTab>('overview');
   const [studioSubTab, setStudioSubTab] = useState<StudioSubTab>('editor');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -113,6 +123,16 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     : [];
 
   const [user, setUser] = useState<UserAccount | null>(persisted?.user ?? null);
+  const userRef = useRef<UserAccount | null>(persisted?.user ?? null);
+  userRef.current = user;
+  const [sessionToken, setSessionToken] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(SESSION_TOKEN_KEY);
+    } catch {
+      return null;
+    }
+  });
+  const syncTimerRef = useRef<number | null>(null);
   const [transactions, setTransactions] = useState<CreditTransaction[]>(
     persisted?.transactions ?? []
   );
@@ -133,6 +153,16 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
 
   const creditsBalance = transactions.reduce((sum, tx) => sum + tx.amount, 0);
 
+  const dbFetch = async (url: string, init: RequestInit = {}) => {
+    if (!sessionToken) return null;
+    const headers = new Headers(init.headers);
+    headers.set('Authorization', `Bearer ${sessionToken}`);
+    if (typeof init.body === 'string' && !headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json');
+    }
+    return fetch(url, { ...init, headers });
+  };
+
   useEffect(() => {
     try {
       localStorage.setItem(
@@ -151,6 +181,60 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     }
   }, [user, transactions, cvList, activeCvId, favoriteTemplateIds, applications]);
 
+  useEffect(() => {
+    try {
+      if (sessionToken) {
+        localStorage.setItem(SESSION_TOKEN_KEY, sessionToken);
+      } else {
+        localStorage.removeItem(SESSION_TOKEN_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [sessionToken]);
+
+  useEffect(() => {
+    if (!sessionToken) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch('/api/db/workspace', {
+          headers: { Authorization: `Bearer ${sessionToken}` },
+        });
+        if (cancelled) return;
+        if (res.status === 401 || res.status === 404) {
+          setSessionToken(null);
+          return;
+        }
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          user: UserAccount;
+          cvList?: CVDocument[];
+          transactions?: CreditTransaction[];
+          applications?: JobApplication[];
+          favoriteTemplateIds?: string[];
+          activeCvId?: string | null;
+        };
+        if (cancelled) return;
+        setUser(data.user);
+        if (Array.isArray(data.transactions)) setTransactions(data.transactions);
+        if (Array.isArray(data.cvList) && data.cvList.length > 0) {
+          setCvList(data.cvList);
+          setActiveCvId(data.activeCvId || data.cvList[0].id);
+        }
+        if (Array.isArray(data.applications)) setApplications(data.applications);
+        if (Array.isArray(data.favoriteTemplateIds) && data.favoriteTemplateIds.length > 0) {
+          setFavoriteTemplateIds(data.favoriteTemplateIds);
+        }
+      } catch {
+        // ignore network errors on background sync
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionToken]);
+
   const notify = (text: string, kind: 'info' | 'success' | 'error' = 'info') => {
     const id = `t_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     setToasts((prev) => [...prev, { id, text, kind }]);
@@ -159,16 +243,38 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     }, 3600);
   };
 
+  const setRoute = (nextRoute: AppRoute) => {
+    if ((nextRoute === 'workspace' || nextRoute === 'studio') && !userRef.current) {
+      setRouteState('login');
+      notify('Connectez-vous pour accéder à votre espace.', 'info');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    setRouteState(nextRoute);
+  };
+
   const openDashboardTab = (tab: DashboardTab) => {
     setDashboardTab(tab);
-    setRoute('workspace');
+    if (!userRef.current) {
+      setRouteState('login');
+      notify('Connectez-vous pour accéder au dashboard.', 'info');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    setRouteState('workspace');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const openStudioTab = (tab: StudioSubTab) => {
     setStudioSubTab(tab);
     setDashboardTab('studio');
-    setRoute('workspace');
+    if (!userRef.current) {
+      setRouteState('login');
+      notify('Connectez-vous pour accéder au Studio CV.', 'info');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    setRouteState('workspace');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -184,6 +290,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       role,
       createdAt: new Date().toISOString(),
     };
+    userRef.current = account;
     setUser(account);
     if (transactions.length === 0) {
       const welcomeTx: CreditTransaction = {
@@ -212,23 +319,137 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     notify('Profil du compte mis à jour.', 'success');
   };
 
+  const authenticateWithServer = async ({
+    mode,
+    email,
+    password,
+    fullName,
+    username,
+  }: {
+    mode: 'login' | 'signup';
+    email: string;
+    password: string;
+    fullName?: string;
+    username?: string;
+  }) => {
+    const endpoint = mode === 'signup' ? '/api/auth/register' : '/api/auth/login';
+    const bodyPayload =
+      mode === 'signup'
+        ? { email, password, fullName, username, initialCv: activeCv }
+        : { email, password };
+
+    let res: Response;
+    try {
+      res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(bodyPayload),
+      });
+    } catch {
+      const derivedName =
+        fullName?.trim() ||
+        activeCv.personal.fullName ||
+        email.split('@')[0].replace(/[._-]+/g, ' ');
+      loginUser(derivedName, email, 'utilisateur');
+      return;
+    }
+
+    const contentType = res.headers.get('content-type') || '';
+    if (res.status === 503 || res.status === 404 || res.status === 405 || !contentType.includes('application/json')) {
+      const derivedName =
+        fullName?.trim() ||
+        activeCv.personal.fullName ||
+        email.split('@')[0].replace(/[._-]+/g, ' ');
+      loginUser(derivedName, email, 'utilisateur');
+      return;
+    }
+
+    const data = await parseApiJson<{
+      token: string;
+      user: UserAccount;
+      welcomeTransaction?: CreditTransaction;
+      initialCv?: CVDocument;
+      cvList?: CVDocument[];
+      transactions?: CreditTransaction[];
+      applications?: JobApplication[];
+      favoriteTemplateIds?: string[];
+      activeCvId?: string | null;
+    }>(res, 'Échec de l’authentification.');
+
+    setSessionToken(data.token);
+    userRef.current = data.user;
+    setUser(data.user);
+
+    if (mode === 'signup' && data.welcomeTransaction) {
+      setTransactions([data.welcomeTransaction]);
+    } else if (Array.isArray(data.transactions)) {
+      setTransactions(data.transactions);
+    }
+
+    if (mode === 'signup' && data.initialCv) {
+      const savedCv = data.initialCv;
+      setCvList((prev) => [
+        savedCv,
+        ...prev.filter((c) => c.id !== activeCv.id && c.id !== savedCv.id),
+      ]);
+      setActiveCvId(savedCv.id);
+    } else if (Array.isArray(data.cvList) && data.cvList.length > 0) {
+      setCvList(data.cvList);
+      setActiveCvId(data.activeCvId || data.cvList[0].id);
+    }
+    if (Array.isArray(data.applications)) {
+      setApplications(data.applications);
+    }
+    if (Array.isArray(data.favoriteTemplateIds) && data.favoriteTemplateIds.length > 0) {
+      setFavoriteTemplateIds(data.favoriteTemplateIds);
+    }
+
+    notify(`Bienvenue, ${data.user.fullName}. Session ouverte.`, 'success');
+  };
+
+  const searchCvsInDb = async (query: string, skill?: string): Promise<CVDocument[] | null> => {
+    if (!sessionToken) return null;
+    const params = new URLSearchParams();
+    if (query.trim()) params.set('q', query.trim());
+    if (skill?.trim()) params.set('skill', skill.trim());
+    const res = await dbFetch(`/api/db/cvs/search?${params.toString()}`);
+    if (!res || !res.ok) return null;
+    const data = await parseApiJson<{ results: CVDocument[] }>(res, 'Erreur recherche CV');
+    return data.results;
+  };
+
   const logoutUser = () => {
+    setSessionToken(null);
+    userRef.current = null;
     setUser(null);
+    setRouteState('login');
     notify('Session fermée.', 'info');
   };
 
   const purchaseCredits = (credits: number, priceFcfa: number, label: string) => {
     const nextBalance = creditsBalance + credits;
+    const txLabel = `Pack ${label} (${priceFcfa.toLocaleString('fr-FR')} FCFA)`;
     const tx: CreditTransaction = {
       id: `tx_${Date.now().toString(36)}`,
       type: 'credit.purchase',
       amount: credits,
-      label: `Pack ${label} (${priceFcfa.toLocaleString('fr-FR')} FCFA)`,
+      label: txLabel,
       createdAt: new Date().toISOString(),
       balanceAfter: nextBalance,
     };
     setTransactions((prev) => [tx, ...prev]);
     notify(`+${credits} crédits ajoutés à votre solde.`, 'success');
+
+    if (sessionToken) {
+      void dbFetch('/api/db/credits/move', {
+        method: 'POST',
+        body: JSON.stringify({
+          type: 'credit.purchase',
+          amount: credits,
+          label: txLabel,
+        }),
+      }).catch(() => {});
+    }
   };
 
   const spendCredits = (amount: number, label: string): boolean => {
@@ -251,17 +472,43 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       balanceAfter: nextBalance,
     };
     setTransactions((prev) => [tx, ...prev]);
+
+    if (sessionToken) {
+      void dbFetch('/api/db/credits/move', {
+        method: 'POST',
+        body: JSON.stringify({
+          type: 'credit.spend',
+          amount: -amount,
+          label,
+        }),
+      }).catch(() => {});
+    }
     return true;
   };
 
   const activeCv = cvList.find((c) => c.id === activeCvId) || cvList[0] || INITIAL_CV_DOCUMENT;
+
+  const scheduleCvDbSync = (doc: CVDocument) => {
+    if (!sessionToken) return;
+    if (syncTimerRef.current) {
+      window.clearTimeout(syncTimerRef.current);
+    }
+    syncTimerRef.current = window.setTimeout(() => {
+      void dbFetch(`/api/db/cvs/${encodeURIComponent(doc.id)}`, {
+        method: 'PUT',
+        body: JSON.stringify({ cv: doc }),
+      }).catch(() => {});
+    }, 900);
+  };
 
   const setActiveCv = (updater: CVDocument | ((prev: CVDocument) => CVDocument)) => {
     setCvList((prev) =>
       prev.map((doc) => {
         if (doc.id !== activeCv.id) return doc;
         const next = typeof updater === 'function' ? updater(doc) : updater;
-        return { ...next, updatedAt: new Date().toISOString() };
+        const updatedDoc = { ...next, updatedAt: new Date().toISOString() };
+        scheduleCvDbSync(updatedDoc);
+        return updatedDoc;
       })
     );
   };
@@ -287,6 +534,12 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     setDashboardTab('studio');
     setRoute('workspace');
     notify('Nouveau document CV créé dans le Studio.', 'success');
+    if (sessionToken) {
+      void dbFetch(`/api/db/cvs/${encodeURIComponent(newDoc.id)}`, {
+        method: 'PUT',
+        body: JSON.stringify({ cv: newDoc }),
+      }).catch(() => {});
+    }
   };
 
   const openImportModal = () => setIsImportModalOpen(true);
@@ -390,6 +643,12 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     setRoute('workspace');
     window.scrollTo({ top: 0, behavior: 'smooth' });
     notify('CV importé et affiché dans le Studio A4.', 'success');
+    if (sessionToken) {
+      void dbFetch(`/api/db/cvs/${encodeURIComponent(importedDoc.id)}`, {
+        method: 'PUT',
+        body: JSON.stringify({ cv: importedDoc }),
+      }).catch(() => {});
+    }
     return importedDoc;
   };
 
@@ -408,6 +667,12 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     setDashboardTab('studio');
     setRoute('workspace');
     notify('Document CV dupliqué.', 'success');
+    if (sessionToken) {
+      void dbFetch(`/api/db/cvs/${encodeURIComponent(copy.id)}`, {
+        method: 'PUT',
+        body: JSON.stringify({ cv: copy }),
+      }).catch(() => {});
+    }
   };
 
   const deleteCv = (id: string) => {
@@ -421,12 +686,24 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       if (remaining) setActiveCvId(remaining.id);
     }
     notify('CV supprimé.', 'info');
+    if (sessionToken) {
+      void dbFetch(`/api/db/cvs/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      }).catch(() => {});
+    }
   };
 
   const toggleFavoriteTemplate = (id: string) => {
-    setFavoriteTemplateIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
+    setFavoriteTemplateIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+      if (sessionToken) {
+        void dbFetch('/api/db/favorites', {
+          method: 'PUT',
+          body: JSON.stringify({ favoriteTemplateIds: next }),
+        }).catch(() => {});
+      }
+      return next;
+    });
   };
 
   const openTemplateInStudio = (templateId: string) => {
@@ -445,6 +722,12 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     };
     setApplications((prev) => [item, ...prev]);
     notify(`Candidature « ${payload.company} » ajoutée au suivi.`, 'success');
+    if (sessionToken) {
+      void dbFetch('/api/db/applications', {
+        method: 'POST',
+        body: JSON.stringify({ application: item }),
+      }).catch(() => {});
+    }
   };
 
   const updateApplicationStatus = (id: string, status: JobApplicationStatus) => {
@@ -452,20 +735,35 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       prev.map((a) => (a.id === id ? { ...a, status } : a))
     );
     notify('Statut de candidature mis à jour.', 'info');
+    if (sessionToken) {
+      void dbFetch(`/api/db/applications/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      }).catch(() => {});
+    }
   };
 
   const deleteApplication = (id: string) => {
     setApplications((prev) => prev.filter((a) => a.id !== id));
     notify('Candidature retirée du suivi.', 'info');
+    if (sessionToken) {
+      void dbFetch(`/api/db/applications/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      }).catch(() => {});
+    }
   };
 
   const clearAllData = () => {
     localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(SESSION_TOKEN_KEY);
+    setSessionToken(null);
+    userRef.current = null;
     setUser(null);
     setTransactions([]);
     setCvList([INITIAL_CV_DOCUMENT]);
     setActiveCvId(INITIAL_CV_DOCUMENT.id);
     setApplications(INITIAL_APPLICATIONS);
+    setRouteState('home');
     notify('Toutes les données locales ont été effacées.', 'info');
   };
 
@@ -483,6 +781,8 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         user,
         creditsBalance,
         transactions,
+        authenticateWithServer,
+        searchCvsInDb,
         loginUser,
         updateUserProfile,
         logoutUser,

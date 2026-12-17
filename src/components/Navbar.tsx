@@ -91,6 +91,10 @@ export function Navbar() {
             <img
               src="/images/wemantche-logo.jpg"
               alt="Wemantche"
+              width={28}
+              height={28}
+              loading="eager"
+              decoding="async"
               className="w-7 h-7 rounded-full object-cover border border-[#E2E8F0]"
               referrerPolicy="no-referrer"
             />
