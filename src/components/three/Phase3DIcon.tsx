@@ -279,13 +279,15 @@ export function Phase3DIcon({ variant, hovered = false }: Phase3DIconProps) {
 
     let disposed = false;
     let frameId = 0;
-    const clock = new THREE.Clock();
+    const timer = new THREE.Timer();
+    timer.connect(document);
 
-    const tick = () => {
+    const tick = (timestamp?: number) => {
       if (disposed) return;
 
-      const dt = Math.min(clock.getDelta(), 0.05);
-      const elapsed = clock.elapsedTime;
+      timer.update(timestamp);
+      const dt = Math.min(timer.getDelta(), 0.05);
+      const elapsed = timer.getElapsed();
       const isHovered = hoveredRef.current;
 
       if (visibleRef.current) {
@@ -308,7 +310,7 @@ export function Phase3DIcon({ variant, hovered = false }: Phase3DIconProps) {
 
       if (!prefersReducedMotion) {
         if (isSoftwareGl) {
-          frameId = window.setTimeout(tick, 90);
+          frameId = window.setTimeout(() => tick(), 90);
         } else {
           frameId = requestAnimationFrame(tick);
         }
@@ -318,7 +320,7 @@ export function Phase3DIcon({ variant, hovered = false }: Phase3DIconProps) {
     renderer.render(scene, camera);
     if (!prefersReducedMotion) {
       if (isSoftwareGl) {
-        frameId = window.setTimeout(tick, 90);
+        frameId = window.setTimeout(() => tick(), 90);
       } else {
         frameId = requestAnimationFrame(tick);
       }
@@ -328,6 +330,7 @@ export function Phase3DIcon({ variant, hovered = false }: Phase3DIconProps) {
       disposed = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
+      timer.dispose();
       observer.disconnect();
       resizeObserver.disconnect();
 

@@ -232,7 +232,7 @@ export function Card3DShape({ variant, hovered }: Card3DShapeProps) {
     renderer.toneMappingExposure = 1.15;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.setClearColor(0x000000, 0);
 
     const width = Math.max(container.clientWidth, 160);
@@ -300,7 +300,8 @@ export function Card3DShape({ variant, hovered }: Card3DShapeProps) {
 
     let disposed = false;
     let frameId = 0;
-    const clock = new THREE.Clock();
+    const timer = new THREE.Timer();
+    timer.connect(document);
 
     function afterDraw(cb: () => void) {
       if (disposed) return;
@@ -327,10 +328,11 @@ export function Card3DShape({ variant, hovered }: Card3DShapeProps) {
       }
     }
 
-    const tick = () => {
+    const tick = (timestamp?: number) => {
       if (disposed) return;
-      const dt = Math.min(clock.getDelta(), 0.05);
-      const elapsed = clock.elapsedTime;
+      timer.update(timestamp);
+      const dt = Math.min(timer.getDelta(), 0.05);
+      const elapsed = timer.getElapsed();
       const isHovered = hoveredRef.current;
 
       const targetRotY =
@@ -350,7 +352,7 @@ export function Card3DShape({ variant, hovered }: Card3DShapeProps) {
       renderer.render(scene, camera);
 
       if (!prefersReducedMotion) {
-        if (isSoftwareGl) afterDraw(tick);
+        if (isSoftwareGl) afterDraw(() => tick());
         else frameId = requestAnimationFrame(tick);
       }
     };
@@ -359,7 +361,7 @@ export function Card3DShape({ variant, hovered }: Card3DShapeProps) {
       renderer.render(scene, camera);
     } else if (isSoftwareGl) {
       renderer.render(scene, camera);
-      afterDraw(tick);
+      afterDraw(() => tick());
     } else {
       frameId = requestAnimationFrame(tick);
     }
@@ -368,6 +370,7 @@ export function Card3DShape({ variant, hovered }: Card3DShapeProps) {
       disposed = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
+      timer.dispose();
       resizeObserver.disconnect();
 
       const disposedMaterials = new Set<THREE.Material>();

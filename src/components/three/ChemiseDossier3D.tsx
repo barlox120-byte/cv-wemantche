@@ -513,7 +513,7 @@ export function ChemiseDossier3D({
     renderer.toneMappingExposure = 0.84;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.setClearColor(0x000000, 0);
 
     maxAnisoRef.current = renderer.capabilities.getMaxAnisotropy();
@@ -882,7 +882,8 @@ export function ChemiseDossier3D({
 
     let disposed = false;
     let frameId = 0;
-    const clock = new THREE.Clock();
+    const timer = new THREE.Timer();
+    timer.connect(document);
     let currentProgress = prefersReducedMotion ? 1 : progressRef.current;
 
     function afterDraw(cb: () => void) {
@@ -980,10 +981,11 @@ export function ChemiseDossier3D({
       rootGroup.rotation.x = THREE.MathUtils.damp(rootGroup.rotation.x, targetPitch, 5, dt);
     };
 
-    const tick = () => {
+    const tick = (timestamp?: number) => {
       if (disposed) return;
-      const dt = Math.min(clock.getDelta(), 0.05);
-      const elapsed = clock.elapsedTime;
+      timer.update(timestamp);
+      const dt = Math.min(timer.getDelta(), 0.05);
+      const elapsed = timer.getElapsed();
 
       // Controlled scalar progress advance so clicking buttons traverses the full zig-zag trajectory smoothly
       const diff = progressRef.current - currentProgress;
@@ -1000,7 +1002,7 @@ export function ChemiseDossier3D({
       renderer.render(scene, camera);
 
       if (!prefersReducedMotion) {
-        if (isSoftwareGl) afterDraw(tick);
+        if (isSoftwareGl) afterDraw(() => tick());
         else frameId = requestAnimationFrame(tick);
       }
     };
@@ -1011,7 +1013,7 @@ export function ChemiseDossier3D({
     } else if (isSoftwareGl) {
       applyAnimationPose(currentProgress, 0, 0.016);
       renderer.render(scene, camera);
-      afterDraw(tick);
+      afterDraw(() => tick());
     } else {
       frameId = requestAnimationFrame(tick);
     }
@@ -1020,6 +1022,7 @@ export function ChemiseDossier3D({
       disposed = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
+      timer.dispose();
       resizeObserver.disconnect();
 
       const disposedMaterials = new Set<THREE.Material>();
