@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import {
   Briefcase,
   Coins,
@@ -21,8 +21,11 @@ import {
 } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
 import { DashboardTab } from '../../types/wemantche';
-import { CVStudioView } from './CVStudioView';
 import { DashboardOverviewTab } from '../dashboard/DashboardOverviewTab';
+
+const CVStudioView = lazy(() =>
+  import('./CVStudioView').then((m) => ({ default: m.CVStudioView }))
+);
 import { DashboardDocumentsTab } from '../dashboard/DashboardDocumentsTab';
 import { DashboardApplicationsTab } from '../dashboard/DashboardApplicationsTab';
 import { DashboardCreditsTab } from '../dashboard/DashboardCreditsTab';
@@ -553,7 +556,17 @@ export function DashboardView() {
           {dashboardTab === 'overview' && (
             <DashboardOverviewTab searchQuery={searchQuery} />
           )}
-          {dashboardTab === 'studio' && <CVStudioView embedded />}
+          {dashboardTab === 'studio' && (
+            <Suspense
+              fallback={
+                <div className="min-h-[60vh] flex items-center justify-center">
+                  <div className="w-7 h-7 rounded-full border-2 border-[#DCE2DF] border-t-[#155C3D] animate-spin" />
+                </div>
+              }
+            >
+              <CVStudioView embedded />
+            </Suspense>
+          )}
           {dashboardTab === 'documents' && (
             <DashboardDocumentsTab searchQuery={searchQuery} />
           )}

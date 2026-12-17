@@ -324,7 +324,7 @@ export function LoginView() {
         <div className="lg:col-span-7 relative min-h-[420px] sm:min-h-[480px] lg:min-h-screen overflow-hidden bg-gradient-to-br from-[#062E3D] via-[#0B1F33] to-[#063B73]">
           {!imgFailed && (
             <img
-              src="/assets/aistudio/image_48410d23.png"
+              src="/assets/aistudio/image_48410d23.webp"
               alt="Professionnel souriant préparant son CV sur ordinateur portable"
               referrerPolicy="no-referrer"
               onError={() => setImgFailed(true)}

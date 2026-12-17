@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { Suspense, lazy, useRef, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpLeft,
@@ -18,10 +18,26 @@ import {
 } from 'motion/react';
 import { useWemantche } from '../../context/WemantcheContext';
 import { DEFAULT_CV_TEMPLATE } from '../../data/cvTemplates';
-import { Card3DShape, type Card3DVariant } from '../three/Card3DShape';
-import { FormatComparisonSection } from '../sections/FormatComparisonSection';
-import { LiveA4PreviewSection } from '../sections/LiveA4PreviewSection';
-import { DossierAdmissionSection } from '../sections/DossierAdmissionSection';
+import type { Card3DVariant } from '../three/Card3DShape';
+
+const Card3DShape = lazy(() =>
+  import('../three/Card3DShape').then((m) => ({ default: m.Card3DShape }))
+);
+const FormatComparisonSection = lazy(() =>
+  import('../sections/FormatComparisonSection').then((m) => ({
+    default: m.FormatComparisonSection,
+  }))
+);
+const LiveA4PreviewSection = lazy(() =>
+  import('../sections/LiveA4PreviewSection').then((m) => ({
+    default: m.LiveA4PreviewSection,
+  }))
+);
+const DossierAdmissionSection = lazy(() =>
+  import('../sections/DossierAdmissionSection').then((m) => ({
+    default: m.DossierAdmissionSection,
+  }))
+);
 
 const WORKFLOW_STEPS = [
   {
@@ -132,16 +148,16 @@ export function HomeView() {
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
             <video
               src="/assets/aistudio/motionsites-background-0d05813f_f20b016b.mp4"
-              poster="/assets/aistudio/image_ae1962b4.png"
+              poster="/assets/aistudio/image_ae1962b4.webp"
               autoPlay
               loop
               muted
               playsInline
-              preload="auto"
+              preload="metadata"
               className="motion-reduce:hidden absolute inset-0 w-full h-full object-cover object-[50%_62%] sm:object-bottom select-none"
             />
             <img
-              src="/assets/aistudio/image_ae1962b4.png"
+              src="/assets/aistudio/image_ae1962b4.webp"
               alt=""
               className="hidden motion-reduce:block absolute inset-0 w-full h-full object-cover object-[50%_62%] sm:object-bottom select-none"
             />
@@ -277,7 +293,9 @@ export function HomeView() {
               />
 
               {/* Real Three.js 3D Flowing Ribbon */}
-              <Card3DShape variant="ribbon" hovered={hoveredCard === 'ribbon'} />
+              <Suspense fallback={null}>
+                <Card3DShape variant="ribbon" hovered={hoveredCard === 'ribbon'} />
+              </Suspense>
 
               {/* Top Header */}
               <div className="relative z-10 space-y-2.5 max-w-[92%]">
@@ -323,7 +341,9 @@ export function HomeView() {
               />
 
               {/* Real Three.js 3D Extruded Gear */}
-              <Card3DShape variant="gear" hovered={hoveredCard === 'gear'} />
+              <Suspense fallback={null}>
+                <Card3DShape variant="gear" hovered={hoveredCard === 'gear'} />
+              </Suspense>
 
               {/* Top Header */}
               <div className="relative z-10 space-y-2.5 max-w-[92%]">
@@ -372,7 +392,9 @@ export function HomeView() {
               />
 
               {/* Real Three.js 3D Concentric Rings */}
-              <Card3DShape variant="rings" hovered={hoveredCard === 'rings'} />
+              <Suspense fallback={null}>
+                <Card3DShape variant="rings" hovered={hoveredCard === 'rings'} />
+              </Suspense>
 
               {/* Top Header */}
               <div className="relative z-10 space-y-2.5 max-w-[92%]">
@@ -541,29 +563,35 @@ export function HomeView() {
 
       {/* SECTION 4 & 4B: LIVE A4 ENGINE -> ADMISSION DOSSIER 3D HANDOFF */}
       <div ref={handoffRef} className="relative overflow-x-clip">
-        <LiveA4PreviewSection
-          selectedTemplateId={previewTemplateId}
-          onSelectTemplateId={(id) => {
-            setPreviewTemplateId(id);
-            setPreviewAccent(null);
-          }}
-          selectedAccent={previewAccent}
-          onSelectAccent={setPreviewAccent}
-          handoffProgress={scrollYProgress}
-          onSendToDossier={handleSendToDossier}
-        />
+        <Suspense fallback={<div className="min-h-[680px] bg-white" />}>
+          <LiveA4PreviewSection
+            selectedTemplateId={previewTemplateId}
+            onSelectTemplateId={(id) => {
+              setPreviewTemplateId(id);
+              setPreviewAccent(null);
+            }}
+            selectedAccent={previewAccent}
+            onSelectAccent={setPreviewAccent}
+            handoffProgress={scrollYProgress}
+            onSendToDossier={handleSendToDossier}
+          />
+        </Suspense>
 
-        <DossierAdmissionSection
-          selectedTemplateId={previewTemplateId}
-          selectedAccent={previewAccent}
-          insertionProgress={scrollInsertion}
-          cvPresent={handoffArrived}
-          sectionRef={dossierSectionRef}
-        />
+        <Suspense fallback={<div className="min-h-[540px] bg-[#F4F8FC]" />}>
+          <DossierAdmissionSection
+            selectedTemplateId={previewTemplateId}
+            selectedAccent={previewAccent}
+            insertionProgress={scrollInsertion}
+            cvPresent={handoffArrived}
+            sectionRef={dossierSectionRef}
+          />
+        </Suspense>
       </div>
 
       {/* SECTION 5: CV PDF VS CV EN LIGNE */}
-      <FormatComparisonSection />
+      <Suspense fallback={<div className="min-h-[480px] bg-white" />}>
+        <FormatComparisonSection />
+      </Suspense>
 
       {/* SECTION 6: QUESTIONS FRÉQUENTES (FAQ) */}
       <section className="py-16 lg:py-24 bg-[#F4F8FC] border-b border-[#DCE7F0]">
