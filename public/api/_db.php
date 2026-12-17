@@ -21,11 +21,13 @@ function isDatabaseConfigured(): bool
     return cfg('PGHOST') !== '' && cfg('PGDATABASE') !== '' && cfg('PGUSER') !== '';
 }
 
-function sanitizeDbErrorMessage(string $raw, string $password): string
+function sanitizeDbErrorMessage(string $raw, string $password = '', string $user = '', string $dbName = ''): string
 {
     $clean = $raw;
-    if ($password !== '') {
-        $clean = str_replace($password, '***', $clean);
+    foreach ([$password, $user, $dbName] as $secret) {
+        if ($secret !== '') {
+            $clean = str_replace($secret, '***', $clean);
+        }
     }
     if (stripos($clean, 'password authentication failed') !== false || stripos($clean, 'authentification par mot de passe') !== false) {
         return 'Authentification PostgreSQL refusée (vérifiez PGUSER et PGPASSWORD).';
@@ -51,6 +53,7 @@ function getDatabaseDiagnostics(): array
             'pdoPgsqlLoaded' => extension_loaded('pdo_pgsql'),
             'pgsqlLoaded' => extension_loaded('pgsql'),
             'summary' => '',
+            'attempts' => [],
         ];
     }
     return $WEMANTCHE_DB_DIAG;
@@ -72,6 +75,7 @@ function getPdo(): ?PDO
         'pdoPgsqlLoaded' => extension_loaded('pdo_pgsql'),
         'pgsqlLoaded' => extension_loaded('pgsql'),
         'summary' => '',
+        'attempts' => [],
     ];
 
     if (!extension_loaded('pdo_pgsql')) {
@@ -111,31 +115,39 @@ function getPdo(): ?PDO
     }
 
     $candidates = [
-        sprintf('pgsql:host=%s;port=%s;dbname=%s%s', $host, $port, $dbName, $sslSuffix),
+        ['label' => 'configured', 'dsn' => sprintf('pgsql:host=%s;port=%s;dbname=%s%s', $host, $port, $dbName, $sslSuffix)],
     ];
+    if ($sslSuffix !== ';sslmode=require') {
+        $candidates[] = ['label' => 'configured+ssl', 'dsn' => sprintf('pgsql:host=%s;port=%s;dbname=%s;sslmode=require', $host, $port, $dbName)];
+    }
     if (strtolower($host) === 'localhost') {
-        $candidates[] = sprintf('pgsql:host=127.0.0.1;port=%s;dbname=%s%s', $port, $dbName, $sslSuffix);
-        $candidates[] = sprintf('pgsql:dbname=%s;port=%s%s', $dbName, $port, $sslSuffix);
+        $candidates[] = ['label' => '127.0.0.1', 'dsn' => sprintf('pgsql:host=127.0.0.1;port=%s;dbname=%s%s', $port, $dbName, $sslSuffix)];
+        if ($sslSuffix !== ';sslmode=require') {
+            $candidates[] = ['label' => '127.0.0.1+ssl', 'dsn' => sprintf('pgsql:host=127.0.0.1;port=%s;dbname=%s;sslmode=require', $port, $dbName)];
+        }
+        $candidates[] = ['label' => 'unix-socket', 'dsn' => sprintf('pgsql:dbname=%s;port=%s%s', $dbName, $port, $sslSuffix)];
     }
 
-    $lastExceptionMsg = '';
-    foreach ($candidates as $dsn) {
+    $attemptsSummary = [];
+    foreach ($candidates as $cand) {
         try {
-            $pdo = new PDO($dsn, $user, $pass, [
+            $pdo = new PDO($cand['dsn'], $user, $pass, [
                 PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
                 PDO::ATTR_EMULATE_PREPARES => false,
                 PDO::ATTR_TIMEOUT => 5,
             ]);
-            $WEMANTCHE_DB_DIAG['summary'] = 'Connecté';
+            $WEMANTCHE_DB_DIAG['summary'] = 'Connecté (' . $cand['label'] . ')';
             return $pdo;
         } catch (Throwable $e) {
-            $lastExceptionMsg = $e->getMessage();
-            error_log('PostgreSQL connection attempt failed: ' . $lastExceptionMsg);
+            $sanitized = sanitizeDbErrorMessage($e->getMessage(), $pass, $user, $dbName);
+            $attemptsSummary[] = $cand['label'] . ': ' . $sanitized;
+            error_log('PostgreSQL connection attempt (' . $cand['label'] . ') failed: ' . $e->getMessage());
         }
     }
 
-    $WEMANTCHE_DB_DIAG['summary'] = sanitizeDbErrorMessage($lastExceptionMsg, $pass);
+    $WEMANTCHE_DB_DIAG['attempts'] = $attemptsSummary;
+    $WEMANTCHE_DB_DIAG['summary'] = $attemptsSummary[0] ?? 'Erreur de connexion PostgreSQL.';
     $pdo = null;
     return null;
 }
