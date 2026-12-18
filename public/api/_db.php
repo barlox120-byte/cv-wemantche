@@ -29,6 +29,12 @@ function sanitizeDbErrorMessage(string $raw, string $password = '', string $user
             $clean = str_replace($secret, '***', $clean);
         }
     }
+    if (stripos($clean, 'no pg_hba.conf entry') !== false) {
+        return 'Accès refusé par pg_hba.conf : dans cPanel/LWS > Bases de données PostgreSQL, associez l’utilisateur à la base (Ajouter un utilisateur à la base) ou vérifiez PGHOST.';
+    }
+    if (stripos($clean, 'server does not support SSL') !== false) {
+        return 'Le serveur PostgreSQL local n’accepte pas SSL (PGSSL=false requis).';
+    }
     if (stripos($clean, 'password authentication failed') !== false || stripos($clean, 'authentification par mot de passe') !== false) {
         return 'Authentification PostgreSQL refusée (vérifiez PGUSER et PGPASSWORD).';
     }
@@ -186,6 +192,7 @@ function getPdo(): ?PDO
     }
 
     $attemptsSummary = [];
+    $distinctMessages = [];
     foreach ($candidates as $cand) {
         try {
             $pdo = new PDO($cand['dsn'], $user, $pass, [
@@ -194,21 +201,138 @@ function getPdo(): ?PDO
                 PDO::ATTR_EMULATE_PREPARES => false,
                 PDO::ATTR_TIMEOUT => 3,
             ]);
+            ensurePostgreSqlSchema($pdo);
             $WEMANTCHE_DB_DIAG['summary'] = 'Connecté (' . $cand['label'] . ')';
             return $pdo;
         } catch (Throwable $e) {
             $sanitized = sanitizeDbErrorMessage($e->getMessage(), $pass, $user, $dbName);
             $attemptsSummary[] = $cand['label'] . ': ' . $sanitized;
+            if (!in_array($sanitized, $distinctMessages, true)) {
+                $distinctMessages[] = $sanitized;
+            }
             error_log('PostgreSQL connection attempt (' . $cand['label'] . ') failed: ' . $e->getMessage());
         }
     }
 
     $WEMANTCHE_DB_DIAG['attempts'] = $attemptsSummary;
-    $WEMANTCHE_DB_DIAG['summary'] = $attemptsSummary !== []
-        ? implode(' | ', array_slice($attemptsSummary, 0, 3))
+    $WEMANTCHE_DB_DIAG['summary'] = $distinctMessages !== []
+        ? implode(' | ', array_slice($distinctMessages, 0, 2))
         : 'Erreur de connexion PostgreSQL.';
     $pdo = null;
     return null;
+}
+
+function ensurePostgreSqlSchema(PDO $pdo): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+
+    try {
+        $existing = $pdo->query("SELECT to_regclass('public.users')")->fetchColumn();
+        if (is_string($existing) && $existing !== '') {
+            return;
+        }
+
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS users (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                email TEXT NOT NULL,
+                username TEXT,
+                full_name TEXT NOT NULL,
+                password_hash TEXT NOT NULL,
+                email_verified BOOLEAN NOT NULL DEFAULT false,
+                role TEXT NOT NULL DEFAULT 'utilisateur',
+                favorite_template_ids JSONB NOT NULL DEFAULT '[\"mathew-gold\",\"jonathan-navy\",\"crimson-tabs\"]'::jsonb,
+                active_cv_id TEXT,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS users_email_unique_idx ON users (email);
+            CREATE UNIQUE INDEX IF NOT EXISTS users_username_unique_idx ON users (username);
+
+            CREATE TABLE IF NOT EXISTS email_otp_codes (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                email TEXT NOT NULL,
+                purpose TEXT NOT NULL DEFAULT 'signup',
+                code_hash TEXT NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                expires_at TIMESTAMPTZ NOT NULL,
+                consumed_at TIMESTAMPTZ,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+            CREATE INDEX IF NOT EXISTS email_otp_lookup_idx ON email_otp_codes (email, purpose, created_at);
+
+            CREATE TABLE IF NOT EXISTS cv_documents (
+                id TEXT PRIMARY KEY,
+                user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                doc_title TEXT NOT NULL,
+                template_id TEXT NOT NULL,
+                accent_override TEXT,
+                personal JSONB NOT NULL,
+                experiences JSONB NOT NULL DEFAULT '[]'::jsonb,
+                education JSONB NOT NULL DEFAULT '[]'::jsonb,
+                skills JSONB NOT NULL DEFAULT '[]'::jsonb,
+                languages JSONB NOT NULL DEFAULT '[]'::jsonb,
+                certifications JSONB NOT NULL DEFAULT '[]'::jsonb,
+                projects JSONB NOT NULL DEFAULT '[]'::jsonb,
+                internships JSONB NOT NULL DEFAULT '[]'::jsonb,
+                volunteering JSONB NOT NULL DEFAULT '[]'::jsonb,
+                publications JSONB NOT NULL DEFAULT '[]'::jsonb,
+                achievements JSONB NOT NULL DEFAULT '[]'::jsonb,
+                interests JSONB NOT NULL DEFAULT '[]'::jsonb,
+                references_text TEXT NOT NULL DEFAULT '',
+                section_order JSONB NOT NULL,
+                hidden_sections JSONB NOT NULL DEFAULT '[]'::jsonb,
+                search_text TEXT NOT NULL DEFAULT '',
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+            CREATE INDEX IF NOT EXISTS cv_docs_user_updated_idx ON cv_documents (user_id, updated_at);
+
+            CREATE TABLE IF NOT EXISTS credit_transactions (
+                id TEXT PRIMARY KEY,
+                user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                type TEXT NOT NULL,
+                amount INTEGER NOT NULL,
+                label TEXT NOT NULL,
+                balance_after INTEGER NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+            CREATE INDEX IF NOT EXISTS credit_tx_user_created_idx ON credit_transactions (user_id, created_at);
+
+            CREATE TABLE IF NOT EXISTS job_applications (
+                id TEXT PRIMARY KEY,
+                user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                cv_id TEXT NOT NULL,
+                company TEXT NOT NULL,
+                role TEXT NOT NULL,
+                location TEXT,
+                salary TEXT,
+                status TEXT NOT NULL DEFAULT 'todo',
+                applied_at TEXT NOT NULL,
+                job_url TEXT,
+                notes TEXT,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+            CREATE INDEX IF NOT EXISTS job_apps_user_status_idx ON job_applications (user_id, status);
+
+            CREATE TABLE IF NOT EXISTS ats_analyses (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                cv_id TEXT NOT NULL,
+                ats_score INTEGER NOT NULL,
+                job_excerpt TEXT NOT NULL,
+                result JSONB NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+            CREATE INDEX IF NOT EXISTS ats_analyses_user_created_idx ON ats_analyses (user_id, created_at);
+        ");
+    } catch (Throwable $e) {
+        error_log('PostgreSQL schema bootstrap error: ' . $e->getMessage());
+    }
 }
 
 function toIsoString(?string $pgTimestamp): string
