@@ -143,9 +143,9 @@ export function HomeView() {
   });
 
   useMotionValueEvent(scrollYProgress, 'change', (latest) => {
-    const mapped = Math.min(1, Math.max(0, (latest - 0.56) / 0.40));
+    const mapped = Math.min(1, Math.max(0, (latest - 0.36) / 0.52));
     setScrollInsertion(mapped);
-    setHandoffArrived(latest >= 0.46);
+    setHandoffArrived(latest >= 0.34);
   });
 
   const handleSendToDossier = () => {
