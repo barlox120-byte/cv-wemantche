@@ -6,7 +6,6 @@ import {
   MotionValue,
   useMotionValue,
   useReducedMotion,
-  useSpring,
   useTransform,
 } from 'motion/react';
 import { useWemantche } from '../../context/WemantcheContext';
@@ -52,12 +51,7 @@ export function LiveA4PreviewSection({
   const { openStudioTab, activeCv, setActiveCv, setRoute, notify } = useWemantche();
   const shouldReduceMotion = useReducedMotion();
   const fallbackProgress = useMotionValue(0);
-  const rawProgress = handoffProgress || fallbackProgress;
-  const progressSource = useSpring(rawProgress, {
-    stiffness: 165,
-    damping: 26,
-    mass: 0.55,
-  });
+  const progressSource = handoffProgress || fallbackProgress;
   const [previewPageCount, setPreviewPageCount] = useState(1);
   const [previewPageIndex, setPreviewPageIndex] = useState(0);
 
@@ -74,33 +68,33 @@ export function LiveA4PreviewSection({
   // Smooth full-scale descent guiding the live A4 sheet cleanly into the open 3D folder pocket below
   const exitX = useTransform(
     progressSource,
-    [0.20, 0.34, 0.44, 0.52],
-    ['0vw', '1.5vw', '2vw', '0vw'],
+    [0.25, 0.44, 0.58, 0.68],
+    ['0vw', '2vw', '3vw', '0vw'],
   );
   const exitY = useTransform(
     progressSource,
-    [0.20, 0.34, 0.44, 0.52],
-    [0, 90, 210, 320],
+    [0.25, 0.44, 0.58, 0.68],
+    [0, 120, 290, 420],
   );
   const exitRotateZ = useTransform(
     progressSource,
-    [0.20, 0.34, 0.44, 0.52],
-    [0, 1.8, 0.8, -1],
+    [0.25, 0.44, 0.58, 0.68],
+    [0, 2, 1, -1],
   );
   const exitRotateY = useTransform(
     progressSource,
-    [0.20, 0.34, 0.44, 0.52],
-    [0, -4, -4, 1.5],
+    [0.25, 0.44, 0.58, 0.68],
+    [0, -4, -5, 2],
   );
   const exitScale = useTransform(
     progressSource,
-    [0.20, 0.34, 0.44, 0.52],
-    [1, 0.99, 0.98, 0.96],
+    [0.25, 0.44, 0.58, 0.68],
+    [1, 0.99, 0.98, 0.97],
   );
   const exitOpacity = useTransform(
     progressSource,
-    [0.20, 0.38, 0.49],
-    [1, 0.65, 0],
+    [0.25, 0.54, 0.68],
+    [1, 0.95, 0],
   );
 
   const previewAccent = selectedAccent;

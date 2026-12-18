@@ -6,11 +6,6 @@ import { CVDocument, CVTemplate } from '../../types/wemantche';
 import { CVRenderer } from '../renderers/CVRenderer';
 import { A4_CANONICAL_H, A4_CANONICAL_W } from '../renderers/cvShared';
 import { rasterizeDomElementToCanvas } from '../../utils/domToCanvas';
-import {
-  createCVPaperController,
-  DampedSpring,
-  type PaperSimPose,
-} from '../../utils/cvPaperPhysics';
 
 interface ChemiseDossier3DProps {
   doc: CVDocument;
@@ -674,7 +669,8 @@ export function ChemiseDossier3D({
     sideFlap.receiveShadow = true;
     rightFlapPivot.add(sideFlap);
 
-    // 6. Hero Animated Full-Scale Real A4 CV Sheet (NeDO WebGPU deformable paper / spring-flex fallback)
+    // 6. Hero Animated Full-Scale Real A4 CV Sheet (Real CVRenderer DOM texture + stacked sheet edge)
+    const cvSheetGroup = new THREE.Group();
     const cvCanvas = drawCVTextureCanvas(doc, template, accentColor);
     const cvTex = new THREE.CanvasTexture(cvCanvas);
     cvTex.colorSpace = THREE.SRGBColorSpace;
@@ -683,46 +679,35 @@ export function ChemiseDossier3D({
 
     const cvFaceMat = new THREE.MeshStandardMaterial({
       map: cvTex,
-      roughness: 0.86,
+      roughness: 0.88,
       metalness: 0.0,
-      side: THREE.DoubleSide,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     });
     cvFaceMatRef.current = cvFaceMat;
 
-    const initialPose: PaperSimPose = {
-      worldX: 0.14,
-      worldY: 1.06,
-      worldZ: 0.16,
-      rotX: 0.04,
-      rotY: -0.07,
-      rotZ: -0.025,
-      scale: 1.0,
-      velY: 0,
-      velX: 0,
-      approach: 0,
-      drop: 0,
-      close: 0,
-      folderOffsetX: 0.68,
-      pointerX: 0,
-      pointerY: 0,
-      elapsed: 0,
-    };
-
-    const paperController = createCVPaperController(renderer, cvFaceMat, initialPose);
-    folderGroup.add(paperController.mesh);
-
     const cvBackPage = new THREE.Mesh(
-      new THREE.BoxGeometry(2.10, 2.97, 0.008),
-      paperEdgeMat,
+      new THREE.BoxGeometry(2.12, 2.99, 0.008),
+      paperEdgeMat
     );
-    cvBackPage.position.set(0.17, 0.716, 0.264);
-    cvBackPage.rotation.set(0.04, -0.08, -0.039);
+    cvBackPage.position.set(0.032, -0.024, -0.014);
+    cvBackPage.rotation.z = -0.014;
     cvBackPage.castShadow = true;
     cvBackPage.visible = totalPagesRef.current > 1;
-    folderGroup.add(cvBackPage);
+    cvSheetGroup.add(cvBackPage);
+
+    const cvBody = new THREE.Mesh(new THREE.BoxGeometry(2.12, 2.99, 0.010), paperEdgeMat);
+    cvBody.castShadow = true;
+    cvBody.receiveShadow = true;
+    cvSheetGroup.add(cvBody);
+
+    const cvFrontFace = new THREE.Mesh(new THREE.PlaneGeometry(2.10, 2.97), cvFaceMat);
+    cvFrontFace.position.z = 0.006;
+    cvSheetGroup.add(cvFrontFace);
+
+    cvSheetGroup.position.set(0.34, 1.05, 0.92);
+    folderGroup.add(cvSheetGroup);
 
     // Capture real CVRenderer DOM as soon as canvas material is ready
     window.setTimeout(() => {
@@ -851,16 +836,7 @@ export function ChemiseDossier3D({
     let frameId = 0;
     const timer = new THREE.Timer();
     timer.connect(document);
-
-    // Second-order damped springs for weighted, physical presentation folder & sheet motion
-    const initialP = prefersReducedMotion ? 1 : progressRef.current;
-    const progressSpring = new DampedSpring(initialP, 135, 22.5);
-    const flapSpring = new DampedSpring(2.35, 140, 20.5);
-    const coverSpring = new DampedSpring(-2.52, 112, 20.5);
-    const elasticSpring = new DampedSpring(0, 180, 22);
-
-    let prevCvX = 0.14;
-    let prevCvY = 1.06;
+    let currentProgress = prefersReducedMotion ? 1 : progressRef.current;
 
     function afterDraw(cb: () => void) {
       if (disposed) return;
@@ -887,101 +863,57 @@ export function ChemiseDossier3D({
       }
     }
 
-    const poseScratch: PaperSimPose = { ...initialPose };
-
-    const applyAnimationPose = (
-      p: number,
-      elapsed: number,
-      dt: number,
-      snapSprings = false,
-    ) => {
+    const applyAnimationPose = (p: number, elapsed: number, dt: number) => {
       const clamped = THREE.MathUtils.clamp(p, 0, 1);
 
       // Continuous full-scale entry from LiveA4PreviewSection into open folder pocket:
-      // 0.00..0.34 -> Arrives full-scale poised cleanly above the pocket lip (aligns Z behind pocket)
-      // 0.30..0.68 -> Slides vertically into the die-cut bottom pocket behind bottomPocket
-      // 0.64..0.84 -> Right dust flap folds smoothly inward over the sheet
-      // 0.76..0.96 -> Front cover swings shut on scored spine crease
-      // 0.90..1.00 -> Corner elastics snap into place
-      const sApproach = smoothstep(0.0, 0.34, clamped);
-      const sDrop = smoothstep(0.30, 0.68, clamped);
-      const sFlapClose = smoothstep(0.64, 0.84, clamped);
-      const sClose = smoothstep(0.76, 0.98, clamped);
+      // 0.00..0.42 -> Arrives full-scale poised cleanly above the open pocket
+      // 0.36..0.74 -> Slides smoothly straight down into the die-cut bottom pocket
+      // 0.70..1.00 -> Right dust flap folds in, front cover swings closed, corner elastics lock
+      const sApproach = smoothstep(0.0, 0.42, clamped);
+      const sDrop = smoothstep(0.36, 0.74, clamped);
+      const sClose = smoothstep(0.70, 1.0, clamped);
 
+      // Gentle alignment onto center pocket axis without sideways throw
       const cvX = 0.14 * (1 - sApproach);
-      const cvY =
-        1.06 -
-        0.16 * sApproach -
-        0.88 * sDrop +
-        Math.sin(elapsed * 1.4) * 0.01 * (1 - sDrop);
-      // Reach pocket slot plane (z = 0.004) cleanly before vertical descent passes the pocket mouth
-      const cvZ = 0.16 * (1 - sApproach) + 0.004;
 
-      const safeDt = Math.max(dt, 0.004);
-      const velX = (cvX - prevCvX) / safeDt;
-      const velY = (cvY - prevCvY) / safeDt;
-      prevCvX = cvX;
-      prevCvY = cvY;
+      // Descends cleanly from poised above pocket (+0.74) down to seated inside pocket (+0.02)
+      const cvY =
+        0.74 -
+        0.30 * sApproach -
+        0.42 * sDrop +
+        Math.sin(elapsed * 1.4) * 0.012 * (1 - sDrop);
+
+      // Aligns into pocket Z-plane (+0.006, behind the white pocket lip at +0.026) before dropping straight in
+      const cvZ = 0.28 * (1 - sApproach) + 0.006;
 
       const bankCurve = Math.sin(sApproach * Math.PI);
-      const cvRotZ = 0.032 * bankCurve - 0.025 * (1 - sApproach);
-      const cvRotY = 0.06 * bankCurve - 0.07 * (1 - sApproach);
-      const cvRotX = 0.04 * (1 - sApproach) + 0.012 * (1 - sDrop);
+      const cvRotZ = 0.035 * bankCurve - 0.025 * (1 - sApproach);
+      const cvRotY = 0.07 * bankCurve - 0.08 * (1 - sApproach);
+      const cvRotX = 0.04 * (1 - sApproach) + 0.015 * (1 - sDrop);
+      // Full canonical A4 presence inside folder without shrinking into a miniature card
       const cvScale = THREE.MathUtils.lerp(1.0, 0.985, sDrop);
 
-      // Independent spring targets: open wide (+2.35 rad) -> fold flat (0.02 rad) over sheet
-      const targetFlapAngle = THREE.MathUtils.lerp(2.35, 0.02, sFlapClose);
-      const targetCoverAngle = THREE.MathUtils.lerp(-2.52, 0.0, sClose);
-      const targetElasticLock = smoothstep(0.91, 1.0, clamped);
+      cvBackPage.visible = totalPagesRef.current > 1;
+      cvSheetGroup.visible = cvPresentRef.current;
+      cvSheetGroup.position.set(cvX, cvY, cvZ);
+      cvSheetGroup.rotation.set(cvRotX, cvRotY, cvRotZ);
+      cvSheetGroup.scale.setScalar(cvScale);
 
-      if (snapSprings) {
-        flapSpring.snap(targetFlapAngle);
-        coverSpring.snap(targetCoverAngle);
-        elasticSpring.snap(targetElasticLock);
-      } else {
-        flapSpring.target = targetFlapAngle;
-        coverSpring.target = targetCoverAngle;
-        elasticSpring.target = targetElasticLock;
-        const substeps = Math.min(4, Math.max(1, Math.ceil(dt / 0.022)));
-        const subDt = dt / substeps;
-        for (let s = 0; s < substeps; s++) {
-          flapSpring.update(subDt);
-          coverSpring.update(subDt);
-          elasticSpring.update(subDt);
-        }
-      }
+      // Right dust flap opens slightly for clean CV drop, then tucks inward before cover shuts
+      const flapOpen = smoothstep(0.56, 0.82, clamped);
+      const flapTuck = smoothstep(0.76, 0.90, clamped);
+      rightFlapPivot.rotation.y = 0.85 * (1 - flapTuck) + 0.05 * flapOpen;
 
-      const folderOffsetX = THREE.MathUtils.lerp(0.68, 0.0, sClose);
+      // Hinged front cover stays open wide to the left (-2.52 rad) inside frame, then closes to 0.0 rad
+      const coverAngle = THREE.MathUtils.lerp(-2.52, 0.0, sClose);
+      frontCoverPivot.rotation.y = coverAngle;
 
-      paperController.mesh.visible = cvPresentRef.current;
-      poseScratch.worldX = cvX;
-      poseScratch.worldY = cvY;
-      poseScratch.worldZ = cvZ;
-      poseScratch.rotX = cvRotX;
-      poseScratch.rotY = cvRotY;
-      poseScratch.rotZ = cvRotZ;
-      poseScratch.scale = cvScale;
-      poseScratch.velX = velX;
-      poseScratch.velY = velY;
-      poseScratch.approach = sApproach;
-      poseScratch.drop = sDrop;
-      poseScratch.close = sClose;
-      poseScratch.folderOffsetX = folderOffsetX;
-      poseScratch.pointerX = pointerTargetRef.current.x;
-      poseScratch.pointerY = pointerTargetRef.current.y;
-      poseScratch.elapsed = elapsed;
-      paperController.step(dt, poseScratch);
+      // Center open folder horizontally in frame (+0.68 when open left -> 0.0 when closed)
+      folderGroup.position.x = THREE.MathUtils.lerp(0.68, 0.0, sClose);
 
-      cvBackPage.visible = cvPresentRef.current && totalPagesRef.current > 1;
-      cvBackPage.position.set(cvX + 0.028, cvY - 0.022, cvZ - 0.018);
-      cvBackPage.rotation.set(cvRotX, cvRotY, cvRotZ - 0.012);
-      cvBackPage.scale.setScalar(cvScale);
-
-      rightFlapPivot.rotation.y = flapSpring.value;
-      frontCoverPivot.rotation.y = THREE.MathUtils.clamp(coverSpring.value, -2.65, 0.02);
-      folderGroup.position.x = folderOffsetX;
-
-      const elasticLock = THREE.MathUtils.clamp(elasticSpring.value, 0, 1.04);
+      // Corner elastics stay tucked behind while open, then snap over front cover at close
+      const elasticLock = smoothstep(0.92, 1.0, clamped);
       topElasticGroup.visible = elasticLock > 0.04;
       bottomElasticGroup.visible = elasticLock > 0.04;
       topElasticGroup.scale.setScalar(THREE.MathUtils.lerp(1.16, 1.0, elasticLock));
@@ -992,8 +924,7 @@ export function ChemiseDossier3D({
       shadowPlane.position.x = THREE.MathUtils.lerp(-0.15, 0.0, sClose);
 
       // Subtle breathing & pointer parallax
-      const targetYaw =
-        -0.10 + pointerTargetRef.current.x * 0.16 + Math.sin(elapsed * 0.45) * 0.022;
+      const targetYaw = -0.10 + pointerTargetRef.current.x * 0.16 + Math.sin(elapsed * 0.45) * 0.022;
       const targetPitch = 0.06 + pointerTargetRef.current.y * 0.08;
       rootGroup.rotation.y = THREE.MathUtils.damp(rootGroup.rotation.y, targetYaw, 5, dt);
       rootGroup.rotation.x = THREE.MathUtils.damp(rootGroup.rotation.x, targetPitch, 5, dt);
@@ -1002,18 +933,20 @@ export function ChemiseDossier3D({
     const tick = (timestamp?: number) => {
       if (disposed) return;
       timer.update(timestamp);
-      const dt = Math.min(timer.getDelta(), 0.11);
+      const dt = Math.min(timer.getDelta(), 0.05);
       const elapsed = timer.getElapsed();
 
-      progressSpring.target = progressRef.current;
-      const pSubsteps = Math.min(4, Math.max(1, Math.ceil(dt / 0.022)));
-      const pSubDt = dt / pSubsteps;
-      let springP = progressSpring.value;
-      for (let s = 0; s < pSubsteps; s++) {
-        springP = progressSpring.update(pSubDt);
+      // Controlled scalar progress advance so clicking buttons traverses the full zig-zag trajectory smoothly
+      const diff = progressRef.current - currentProgress;
+      if (Math.abs(diff) > 0.0005) {
+        const speed = 0.56 + Math.abs(diff) * 0.65;
+        const step = Math.min(Math.abs(diff), dt * speed);
+        currentProgress += Math.sign(diff) * step;
+      } else {
+        currentProgress = progressRef.current;
       }
 
-      applyAnimationPose(springP, elapsed, dt, false);
+      applyAnimationPose(currentProgress, elapsed, dt);
 
       renderer.render(scene, camera);
 
@@ -1024,10 +957,10 @@ export function ChemiseDossier3D({
     };
 
     if (prefersReducedMotion) {
-      applyAnimationPose(1, 0, 0.016, true);
+      applyAnimationPose(1, 0, 0.016);
       renderer.render(scene, camera);
     } else if (isSoftwareGl) {
-      applyAnimationPose(initialP, 0, 0.016, true);
+      applyAnimationPose(currentProgress, 0, 0.016);
       renderer.render(scene, camera);
       afterDraw(() => tick());
     } else {
@@ -1040,7 +973,6 @@ export function ChemiseDossier3D({
       clearTimeout(frameId);
       timer.dispose();
       resizeObserver.disconnect();
-      paperController.dispose();
 
       const disposedMaterials = new Set<THREE.Material>();
       scene.traverse((obj) => {
