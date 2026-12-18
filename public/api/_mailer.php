@@ -258,7 +258,7 @@ function sendWelcomeEmail(string $to, string $fullName, int $welcomeCredits = 50
         . '<div style="font-size:13px;font-weight:700;color:#063B73;">+' . $welcomeCredits . ' crédits IA offerts</div>'
         . '<div style="font-size:12px;color:#5B7083;margin-top:4px;line-height:1.5;">Utilisez vos crédits pour l\'import PDF/Word, l\'analyseur de score ATS, l\'amélioration d\'expériences et la préparation d\'entretien.</div>'
         . '</div>'
-        . '<p style="margin:0 0 20px;font-size:13px;line-height:1.6;color:#334155;">Vous disposez également de <strong>12 modèles de CV A4 100 % gratuits</strong> avec 13 rubriques modulables et export PDF fidèle.</p>'
+        . '<p style="margin:0 0 20px;font-size:13px;line-height:1.6;color:#334155;">Vous disposez également de <strong>20 modèles de CV A4 100 % gratuits</strong> avec 13 rubriques modulables et export PDF fidèle.</p>'
         . '<a href="' . $safeUrl . '" style="display:inline-block;padding:12px 22px;background-color:#0057B8;color:#FFFFFF;text-decoration:none;font-size:13px;font-weight:700;border-radius:10px;">Accéder à mon espace</a>';
 
     $html = wrapWemantcheEmailLayout($subject, "Votre compte est activé avec {$welcomeCredits} crédits IA offerts.", $bodyHtml);

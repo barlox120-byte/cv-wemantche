@@ -1,13 +1,17 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CVDocument, CVTemplate } from '../../types/wemantche';
+import { CVRenderer } from '../renderers/CVRenderer';
+import { A4_CANONICAL_H, A4_CANONICAL_W } from '../renderers/cvShared';
+import { rasterizeDomElementToCanvas } from '../../utils/domToCanvas';
 
 interface ChemiseDossier3DProps {
   doc: CVDocument;
   template: CVTemplate;
   accentColor: string;
-  insertionProgress: number; // 0 = open folder + hovering CV, 1 = curved inside + closed with elastics
+  insertionProgress: number; // 0 = open folder + hovering CV, 1 = seated inside + closed with elastics
   cvPresent?: boolean;
   className?: string;
 }
@@ -267,6 +271,17 @@ function createIndexLabelTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+async function rasterizeRealCVSheet(
+  sheetEl: HTMLElement,
+  pageBg: string
+): Promise<HTMLCanvasElement | null> {
+  try {
+    return await rasterizeDomElementToCanvas(sheetEl, 990, 1400, pageBg || '#FFFFFF');
+  } catch {
+    return null;
+  }
+}
+
 function drawCVTextureCanvas(
   doc: CVDocument,
   template: CVTemplate,
@@ -279,138 +294,16 @@ function drawCVTextureCanvas(
   if (!ctx) return canvas;
 
   const pageBg = template.vars.page || '#FFFFFF';
-  const sideBg = template.vars.side || '#F4F8FC';
-  const isDarkSide =
-    sideBg.toLowerCase() === '#0b192c' || sideBg.toLowerCase() === '#0f172a';
-
-  // Crisp A4 Paper Base
   ctx.fillStyle = pageBg;
   ctx.fillRect(0, 0, 512, 724);
-
-  // Subtle paper border
-  ctx.strokeStyle = '#DCE7F0';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(1, 1, 510, 722);
-
-  // Architecture-aware Header & Column Layout
-  if (template.layout === 'aside-left') {
-    ctx.fillStyle = sideBg;
-    ctx.fillRect(0, 0, 162, 724);
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = 'bold 21px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText((doc.personal.fullName || 'Koffi Mensah').slice(0, 20), 20, 60);
-
-    ctx.fillStyle = '#93C5FD';
-    ctx.font = '600 11px "DM Sans", sans-serif';
-    ctx.fillText((doc.personal.title || 'Ingénieur Logiciel').slice(0, 26), 20, 82);
-
-    ctx.fillStyle = 'rgba(255,255,255,0.20)';
-    ctx.fillRect(20, 102, 122, 1.5);
-
-    for (let i = 0; i < 6; i++) {
-      ctx.fillStyle = isDarkSide ? 'rgba(255,255,255,0.72)' : '#5B7083';
-      ctx.fillRect(20, 130 + i * 26, 95 - (i % 3) * 16, 7);
-    }
-
-    ctx.fillStyle = accent;
-    ctx.fillRect(190, 46, 86, 4);
-    ctx.fillStyle = '#0B1F33';
-    ctx.font = 'bold 14px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText('EXPÉRIENCE PROFESSIONNELLE', 190, 74);
-  } else if (template.layout === 'aside-right') {
-    ctx.fillStyle = sideBg;
-    ctx.fillRect(342, 0, 170, 724);
-    ctx.fillStyle = accent;
-    ctx.fillRect(0, 0, 512, 84);
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = 'bold 24px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText(doc.personal.fullName || 'Koffi Mensah', 28, 42);
-
-    ctx.fillStyle = 'rgba(255,255,255,0.88)';
-    ctx.font = '500 13px "DM Sans", sans-serif';
-    ctx.fillText((doc.personal.title || '').slice(0, 44), 28, 64);
-
-    ctx.fillStyle = accent;
-    ctx.font = 'bold 13px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText('EXPÉRIENCE & IMPACT', 28, 122);
-  } else {
-    ctx.fillStyle = accent;
-    ctx.fillRect(0, 0, 512, 12);
-
-    ctx.fillStyle = sideBg === '#FFFFFF' ? '#F8FAFC' : sideBg;
-    ctx.fillRect(0, 12, 512, 102);
-
-    ctx.fillStyle = '#0B1F33';
-    ctx.font = 'bold 25px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText(doc.personal.fullName || 'Koffi Mensah', 30, 54);
-
-    ctx.fillStyle = accent;
-    ctx.font = '600 13px "DM Sans", sans-serif';
-    ctx.fillText((doc.personal.title || 'Ingénieur Logiciel').slice(0, 48), 30, 78);
-
-    ctx.fillStyle = '#5B7083';
-    ctx.font = '500 10px "DM Sans", sans-serif';
-    ctx.fillText(
-      `${doc.personal.email || ''}  ·  ${doc.personal.location || ''}`.slice(0, 62),
-      30,
-      98,
-    );
-  }
-
-  const contentX = template.layout === 'aside-left' ? 190 : 30;
-  const contentW =
-    template.layout === 'aside-left' ? 292 : template.layout === 'aside-right' ? 286 : 452;
-
-  let cursorY = template.layout === 'aside-left' ? 98 : 146;
-
-  ctx.fillStyle = '#CBD5E1';
-  for (let i = 0; i < 3; i++) {
-    ctx.fillRect(contentX, cursorY + i * 15, contentW - i * 32, 7);
-  }
-  cursorY += 68;
-
   ctx.fillStyle = accent;
-  ctx.font = 'bold 12px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText('EXPÉRIENCES CLÉS', contentX, cursorY);
-  ctx.fillRect(contentX, cursorY + 7, contentW, 2);
-  cursorY += 26;
-
-  doc.experiences.slice(0, 3).forEach((exp) => {
-    ctx.fillStyle = '#0B1F33';
-    ctx.font = 'bold 13px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText((exp.role || 'Poste').slice(0, 34), contentX, cursorY);
-
-    ctx.fillStyle = '#5B7083';
-    ctx.font = '500 10px "DM Sans", sans-serif';
-    ctx.fillText(`${exp.company} · ${exp.period}`.slice(0, 40), contentX, cursorY + 16);
-
-    ctx.fillStyle = '#CBD5E1';
-    ctx.fillRect(contentX, cursorY + 26, contentW - 18, 6);
-    ctx.fillRect(contentX, cursorY + 38, contentW - 58, 6);
-    cursorY += 66;
-  });
-
-  cursorY += 10;
-  ctx.fillStyle = accent;
-  ctx.font = 'bold 12px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText('FORMATION & COMPÉTENCES', contentX, cursorY);
-  ctx.fillRect(contentX, cursorY + 7, contentW, 2);
-  cursorY += 28;
-
-  doc.skills.slice(0, 6).forEach((sk, i) => {
-    const col = i % 2;
-    const row = Math.floor(i / 2);
-    const sx = contentX + col * (contentW * 0.5);
-    const sy = cursorY + row * 28;
-    ctx.fillStyle = '#EAF2F8';
-    ctx.fillRect(sx, sy, contentW * 0.45, 18);
-    ctx.fillStyle = '#0B1F33';
-    ctx.font = '600 10px "DM Sans", sans-serif';
-    ctx.fillText(sk.name.slice(0, 18), sx + 8, sy + 12.5);
-  });
-
+  ctx.fillRect(0, 0, 512, 8);
+  ctx.fillStyle = '#0B1F33';
+  ctx.font = 'bold 22px system-ui, sans-serif';
+  ctx.fillText(doc.personal.fullName || 'Koffi Mensah', 28, 52);
+  ctx.fillStyle = '#5B7083';
+  ctx.font = '500 13px system-ui, sans-serif';
+  ctx.fillText(doc.personal.title || '', 28, 76);
   return canvas;
 }
 
@@ -441,6 +334,11 @@ export function ChemiseDossier3D({
   className = '',
 }: ChemiseDossier3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const cvSourceRef = useRef<HTMLDivElement | null>(null);
+  const [totalPages, setTotalPages] = useState(1);
+  const totalPagesRef = useRef(1);
+  totalPagesRef.current = totalPages;
+
   const progressRef = useRef(insertionProgress);
   const cvPresentRef = useRef(cvPresent);
   const pointerTargetRef = useRef({ x: 0, y: 0 });
@@ -458,21 +356,54 @@ export function ChemiseDossier3D({
     cvPresentRef.current = cvPresent;
   }, [cvPresent]);
 
-  // Dynamically update CV face & folder accent artwork whenever CV or accent changes
-  useEffect(() => {
+  const syncRealCvTexture = useCallback(async () => {
     const mat = cvFaceMatRef.current;
-    if (mat) {
-      const nextCanvas = drawCVTextureCanvas(doc, template, accentColor);
-      const nextTex = new THREE.CanvasTexture(nextCanvas);
-      nextTex.colorSpace = THREE.SRGBColorSpace;
-      nextTex.anisotropy = maxAnisoRef.current;
-      nextTex.needsUpdate = true;
+    const host = cvSourceRef.current;
+    if (!mat || !host) return;
+    const sheetEl = host.querySelector<HTMLElement>('[data-cv-sheet="true"]');
+    if (!sheetEl) return;
 
-      const prevTex = cvTextureRef.current;
-      cvTextureRef.current = nextTex;
-      mat.map = nextTex;
-      mat.needsUpdate = true;
-      if (prevTex) prevTex.dispose();
+    const pageBg = template.vars.page || '#FFFFFF';
+    const captured = await rasterizeRealCVSheet(sheetEl, pageBg);
+    if (!captured || !cvFaceMatRef.current) return;
+
+    const nextTex = new THREE.CanvasTexture(captured);
+    nextTex.colorSpace = THREE.SRGBColorSpace;
+    nextTex.anisotropy = maxAnisoRef.current;
+    nextTex.minFilter = THREE.LinearMipmapLinearFilter;
+    nextTex.magFilter = THREE.LinearFilter;
+    nextTex.needsUpdate = true;
+
+    const prevTex = cvTextureRef.current;
+    cvTextureRef.current = nextTex;
+    cvFaceMatRef.current.map = nextTex;
+    cvFaceMatRef.current.needsUpdate = true;
+    if (prevTex) prevTex.dispose();
+  }, [template.vars.page]);
+
+  // Capture real rendered CV DOM whenever document, template, or accent changes
+  useEffect(() => {
+    let cancelled = false;
+    let timerId = 0;
+
+    const runCapture = () => {
+      if (cancelled) return;
+      void syncRealCvTexture();
+    };
+
+    // Allow CVRenderer measurement pass + paint to finish cleanly before rasterizing
+    timerId = window.setTimeout(runCapture, 80);
+
+    const host = cvSourceRef.current;
+    const observer =
+      host && typeof MutationObserver !== 'undefined'
+        ? new MutationObserver(() => {
+            window.clearTimeout(timerId);
+            timerId = window.setTimeout(runCapture, 60);
+          })
+        : null;
+    if (host && observer) {
+      observer.observe(host, { childList: true, subtree: true, attributes: true });
     }
 
     const coverMat = coverArtworkMatRef.current;
@@ -486,7 +417,13 @@ export function ChemiseDossier3D({
       coverMat.needsUpdate = true;
       if (prevCover) prevCover.dispose();
     }
-  }, [doc, template, accentColor]);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timerId);
+      observer?.disconnect();
+    };
+  }, [doc, template, accentColor, syncRealCvTexture]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -533,9 +470,9 @@ export function ChemiseDossier3D({
     scene.environmentIntensity = 0.32;
     pmremGenerator.dispose();
 
-    const camera = new THREE.PerspectiveCamera(35, width / height, 0.1, 45);
-    camera.position.set(0.10, 0.34, 8.8);
-    camera.lookAt(0, 0.08, 0);
+    const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 45);
+    camera.position.set(0.05, 0.22, 9.2);
+    camera.lookAt(0, 0.12, 0);
 
     // Soft Balanced Studio Lighting Rig
     const hemi = new THREE.HemisphereLight(0xf8fafc, 0x063b73, 0.56);
@@ -732,7 +669,7 @@ export function ChemiseDossier3D({
     sideFlap.receiveShadow = true;
     rightFlapPivot.add(sideFlap);
 
-    // 6. Hero Animated A4 CV Sheet (Single CV in Folder)
+    // 6. Hero Animated Full-Scale Real A4 CV Sheet (Real CVRenderer DOM texture + stacked sheet edge)
     const cvSheetGroup = new THREE.Group();
     const cvCanvas = drawCVTextureCanvas(doc, template, accentColor);
     const cvTex = new THREE.CanvasTexture(cvCanvas);
@@ -750,17 +687,32 @@ export function ChemiseDossier3D({
     });
     cvFaceMatRef.current = cvFaceMat;
 
-    const cvBody = new THREE.Mesh(new THREE.BoxGeometry(1.94, 2.74, 0.010), paperEdgeMat);
+    const cvBackPage = new THREE.Mesh(
+      new THREE.BoxGeometry(2.12, 2.99, 0.008),
+      paperEdgeMat
+    );
+    cvBackPage.position.set(0.032, -0.024, -0.014);
+    cvBackPage.rotation.z = -0.014;
+    cvBackPage.castShadow = true;
+    cvBackPage.visible = totalPagesRef.current > 1;
+    cvSheetGroup.add(cvBackPage);
+
+    const cvBody = new THREE.Mesh(new THREE.BoxGeometry(2.12, 2.99, 0.010), paperEdgeMat);
     cvBody.castShadow = true;
     cvBody.receiveShadow = true;
     cvSheetGroup.add(cvBody);
 
-    const cvFrontFace = new THREE.Mesh(new THREE.PlaneGeometry(1.92, 2.72), cvFaceMat);
+    const cvFrontFace = new THREE.Mesh(new THREE.PlaneGeometry(2.10, 2.97), cvFaceMat);
     cvFrontFace.position.z = 0.006;
     cvSheetGroup.add(cvFrontFace);
 
-    cvSheetGroup.position.set(0.45, 1.35, 0.95);
+    cvSheetGroup.position.set(0.34, 1.05, 0.92);
     folderGroup.add(cvSheetGroup);
+
+    // Capture real CVRenderer DOM as soon as canvas material is ready
+    window.setTimeout(() => {
+      void syncRealCvTexture();
+    }, 60);
 
     // 8. Hinged Left-Spine Front Cover (Outer Corporate Print + Crisp White Inside + Corner Flap)
     const frontCoverPivot = new THREE.Group();
@@ -914,54 +866,51 @@ export function ChemiseDossier3D({
     const applyAnimationPose = (p: number, elapsed: number, dt: number) => {
       const clamped = THREE.MathUtils.clamp(p, 0, 1);
 
-      // Curved Right-to-Left Arrival Trajectory matching user sketch:
-      // 0.00..0.32 -> Sweeps out slightly right-upward & banks clockwise as it arrives from right curve
-      // 0.28..0.58 -> Curves cleanly back left to center directly above the open folder pocket
-      // 0.56..0.80 -> Slides straight down inside the die-cut white bottom pocket
-      // 0.78..1.00 -> Right dust flap tucks, front cover closes, corner elastics snap shut
-      const sArcOut = smoothstep(0.0, 0.32, clamped);
-      const sSweepIn = smoothstep(0.26, 0.58, clamped);
-      const sDrop = smoothstep(0.56, 0.80, clamped);
-      const sClose = smoothstep(0.78, 1.0, clamped);
+      // Continuous full-scale entry from LiveA4PreviewSection into open folder pocket:
+      // 0.00..0.42 -> Arrives full-scale poised cleanly above the open pocket
+      // 0.36..0.74 -> Slides smoothly straight down into the die-cut bottom pocket
+      // 0.70..1.00 -> Right dust flap folds in, front cover swings closed, corner elastics lock
+      const sApproach = smoothstep(0.0, 0.42, clamped);
+      const sDrop = smoothstep(0.36, 0.74, clamped);
+      const sClose = smoothstep(0.70, 1.0, clamped);
 
-      // Continuous X path: +1.05 -> +1.52 (right arc apex) -> 0.0 (centered directly over pocket)
-      const cvX = 1.05 + 0.47 * sArcOut - 1.52 * sSweepIn;
+      // Gentle alignment onto center pocket axis without sideways throw
+      const cvX = 0.14 * (1 - sApproach);
 
-      // Continuous Y path: +1.26 -> +0.96 -> +0.74 -> +0.02 (seated inside pocket)
+      // Descends cleanly from poised above pocket (+0.74) down to seated inside pocket (+0.02)
       const cvY =
-        1.26 -
-        0.30 * sArcOut -
-        0.22 * sSweepIn -
-        0.72 * sDrop +
-        Math.sin(elapsed * 1.4) * 0.018 * (1 - sDrop);
+        0.74 -
+        0.30 * sApproach -
+        0.42 * sDrop +
+        Math.sin(elapsed * 1.4) * 0.012 * (1 - sDrop);
 
-      // Continuous Z path: approaches in front of open cover, aligns cleanly behind pocket lip (+0.014)
-      const cvZ = 1.06 + 0.24 * sArcOut - 1.12 * sSweepIn - 0.166 * sDrop;
+      // Aligns into pocket Z-plane (+0.006, behind the white pocket lip at +0.026) before dropping straight in
+      const cvZ = 0.28 * (1 - sApproach) + 0.006;
 
-      // Aerodynamic banking matching the right-to-left curved entry
-      const bankOut = Math.sin(sArcOut * Math.PI);
-      const bankIn = Math.sin(sSweepIn * Math.PI);
-      const cvRotZ = -0.18 * bankOut + 0.16 * bankIn - 0.06 * (1 - sSweepIn);
-      const cvRotY = -0.26 * bankOut + 0.22 * bankIn - 0.16 * (1 - sSweepIn);
-      const cvRotX = 0.08 * (1 - sSweepIn) + 0.02 * (1 - sDrop);
-      const cvScale = THREE.MathUtils.lerp(0.90, 0.86, sDrop);
+      const bankCurve = Math.sin(sApproach * Math.PI);
+      const cvRotZ = 0.035 * bankCurve - 0.025 * (1 - sApproach);
+      const cvRotY = 0.07 * bankCurve - 0.08 * (1 - sApproach);
+      const cvRotX = 0.04 * (1 - sApproach) + 0.015 * (1 - sDrop);
+      // Full canonical A4 presence inside folder without shrinking into a miniature card
+      const cvScale = THREE.MathUtils.lerp(1.0, 0.985, sDrop);
 
+      cvBackPage.visible = totalPagesRef.current > 1;
       cvSheetGroup.visible = cvPresentRef.current;
       cvSheetGroup.position.set(cvX, cvY, cvZ);
       cvSheetGroup.rotation.set(cvRotX, cvRotY, cvRotZ);
       cvSheetGroup.scale.setScalar(cvScale);
 
       // Right dust flap opens slightly for clean CV drop, then tucks inward before cover shuts
-      const flapOpen = smoothstep(0.56, 0.84, clamped);
-      const flapTuck = smoothstep(0.78, 0.92, clamped);
+      const flapOpen = smoothstep(0.56, 0.82, clamped);
+      const flapTuck = smoothstep(0.76, 0.90, clamped);
       rightFlapPivot.rotation.y = 0.85 * (1 - flapTuck) + 0.05 * flapOpen;
 
-      // Hinged front cover stays open wide to the left (-2.08 rad), then closes firmly to 0.0 rad
-      const coverAngle = THREE.MathUtils.lerp(-2.08, 0.0, sClose);
+      // Hinged front cover stays open wide to the left (-2.52 rad) inside frame, then closes to 0.0 rad
+      const coverAngle = THREE.MathUtils.lerp(-2.52, 0.0, sClose);
       frontCoverPivot.rotation.y = coverAngle;
 
-      // Center open folder horizontally in frame (+0.48 when open left -> 0.0 when closed)
-      folderGroup.position.x = THREE.MathUtils.lerp(0.48, 0.0, sClose);
+      // Center open folder horizontally in frame (+0.68 when open left -> 0.0 when closed)
+      folderGroup.position.x = THREE.MathUtils.lerp(0.68, 0.0, sClose);
 
       // Corner elastics stay tucked behind while open, then snap over front cover at close
       const elasticLock = smoothstep(0.92, 1.0, clamped);
@@ -975,8 +924,8 @@ export function ChemiseDossier3D({
       shadowPlane.position.x = THREE.MathUtils.lerp(-0.15, 0.0, sClose);
 
       // Subtle breathing & pointer parallax
-      const targetYaw = -0.14 + pointerTargetRef.current.x * 0.18 + Math.sin(elapsed * 0.45) * 0.025;
-      const targetPitch = 0.07 + pointerTargetRef.current.y * 0.09;
+      const targetYaw = -0.10 + pointerTargetRef.current.x * 0.16 + Math.sin(elapsed * 0.45) * 0.022;
+      const targetPitch = 0.06 + pointerTargetRef.current.y * 0.08;
       rootGroup.rotation.y = THREE.MathUtils.damp(rootGroup.rotation.y, targetYaw, 5, dt);
       rootGroup.rotation.x = THREE.MathUtils.damp(rootGroup.rotation.x, targetPitch, 5, dt);
     };
@@ -1065,13 +1014,44 @@ export function ChemiseDossier3D({
     pointerTargetRef.current = { x: 0, y: 0 };
   };
 
-  return (
+  const offscreenCvHost = (
     <div
-      ref={mountRef}
-      onPointerMove={handlePointerMove}
-      onPointerLeave={handlePointerLeave}
-      aria-label="Aperçu 3D de votre chemise dossier à rabats contenant le CV sélectionné"
-      className={`w-full h-full select-none cursor-grab active:cursor-grabbing ${className}`}
-    />
+      ref={cvSourceRef}
+      aria-hidden="true"
+      className="no-print pointer-events-none select-none"
+      style={{
+        position: 'fixed',
+        left: '-14000px',
+        top: 0,
+        width: `${A4_CANONICAL_W}px`,
+        height: `${A4_CANONICAL_H}px`,
+        overflow: 'hidden',
+        opacity: 1,
+        zIndex: -1,
+      }}
+    >
+      <CVRenderer
+        doc={doc}
+        templateOverride={template}
+        pageIndex={0}
+        onPageCountChange={setTotalPages}
+        className="!border-0 !shadow-none"
+      />
+    </div>
+  );
+
+  return (
+    <>
+      {typeof document !== 'undefined'
+        ? createPortal(offscreenCvHost, document.body)
+        : null}
+      <div
+        ref={mountRef}
+        onPointerMove={handlePointerMove}
+        onPointerLeave={handlePointerLeave}
+        aria-label="Aperçu 3D de votre chemise dossier à rabats contenant le CV sélectionné"
+        className={`w-full h-full select-none cursor-grab active:cursor-grabbing ${className}`}
+      />
+    </>
   );
 }

@@ -139,13 +139,13 @@ export function HomeView() {
 
   const { scrollYProgress } = useScroll({
     target: handoffRef,
-    offset: ['start 25%', 'end 85%'],
+    offset: ['start 15%', 'end 90%'],
   });
 
   useMotionValueEvent(scrollYProgress, 'change', (latest) => {
-    const mapped = Math.min(1, Math.max(0, (latest - 0.50) / 0.36));
+    const mapped = Math.min(1, Math.max(0, (latest - 0.56) / 0.40));
     setScrollInsertion(mapped);
-    setHandoffArrived(latest >= 0.48);
+    setHandoffArrived(latest >= 0.46);
   });
 
   const handleSendToDossier = () => {
@@ -427,12 +427,12 @@ export function HomeView() {
               {/* Top Header */}
               <div className="relative z-10 space-y-2.5 max-w-[92%]">
                 <h3 className="text-2xl font-bold text-white leading-[1.15] tracking-tight">
-                  12 Modèles A4
+                  20 Modèles A4
                   <br />
                   100 % Gratuits
                 </h3>
                 <p className="text-xs sm:text-[13px] text-white/85 leading-relaxed">
-                  Explorez 12 designs fidèles avec fonds et couleurs personnalisables et 13 rubriques modulables prêtes à imprimer.
+                  Explorez 20 designs fidèles avec fonds et couleurs personnalisables et 13 rubriques modulables prêtes à imprimer.
                 </p>
               </div>
 
@@ -448,7 +448,7 @@ export function HomeView() {
                     setRoute('templates');
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
-                  aria-label="Explorer les 12 modèles de CV"
+                  aria-label="Explorer les 20 modèles de CV"
                   className="w-8 h-8 rounded-full bg-white text-[#0057B8] hover:bg-[#EAF2F8] flex items-center justify-center shadow-xs transition-transform duration-200 group-hover:scale-105 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 >
                   <ArrowRight size={15} />

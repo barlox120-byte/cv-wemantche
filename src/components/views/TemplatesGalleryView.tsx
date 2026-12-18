@@ -38,7 +38,7 @@ export function TemplatesGalleryView() {
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="max-w-2xl space-y-2.5">
             <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#0057B8]">
-              Catalogue A4 · 12 modèles fidèles
+              Catalogue A4 · {CV_TEMPLATES.length} modèles fidèles
             </p>
             <h1 className="text-3xl sm:text-4xl font-extrabold text-[#0B1F33] tracking-tight text-balance leading-[1.12]">
               Choisissez votre architecture CV A4
@@ -125,7 +125,7 @@ export function TemplatesGalleryView() {
         </div>
       </section>
 
-      {/* 6-Template Grid */}
+      {/* Template Grid */}
       {filteredTemplates.length === 0 ? (
         <div className="bg-white border border-[#DCE7F0] rounded-2xl p-12 text-center space-y-3">
           <p className="text-sm font-semibold text-[#0B1F33]">
@@ -139,7 +139,7 @@ export function TemplatesGalleryView() {
             }}
             className="px-4 py-2 bg-[#0057B8] text-white text-xs font-semibold rounded-xl cursor-pointer"
           >
-            Afficher les 12 modèles
+            Afficher les {CV_TEMPLATES.length} modèles
           </button>
         </div>
       ) : (
@@ -159,17 +159,16 @@ export function TemplatesGalleryView() {
               >
                 {/* Live A4 Miniature Stage */}
                 <div className="relative bg-[#EAF2F8] p-4 sm:p-5 border-b border-[#DCE7F0] overflow-hidden">
-                  <div className="relative mx-auto w-full max-w-[260px] aspect-[210/297] rounded-lg overflow-hidden shadow-[0_12px_28px_rgba(11,31,51,0.14)] bg-white">
-                    <div className="w-[465px] origin-top-left scale-[0.559] pointer-events-none select-none">
-                      <CVRenderer
-                        doc={{
-                          ...baseDoc,
-                          templateId: tpl.id,
-                          accentOverride: undefined,
-                        }}
-                        templateOverride={tpl}
-                      />
-                    </div>
+                  <div className="relative mx-auto w-full max-w-[260px] aspect-[210/297] rounded-lg overflow-hidden shadow-[0_12px_28px_rgba(11,31,51,0.14)] bg-white pointer-events-none select-none">
+                    <CVRenderer
+                      doc={{
+                        ...baseDoc,
+                        templateId: tpl.id,
+                        accentOverride: undefined,
+                      }}
+                      templateOverride={tpl}
+                      maxPages={1}
+                    />
                   </div>
 
                   {/* Top-Right Favorite & Quick Zoom Actions */}
@@ -302,7 +301,7 @@ export function TemplatesGalleryView() {
 
               <div className="flex-1 overflow-y-auto p-5 sm:p-6 bg-[#EAF2F8] grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 <div className="lg:col-span-8 flex justify-center">
-                  <div className="w-full max-w-[520px] rounded-xl overflow-hidden shadow-[0_20px_50px_rgba(11,31,51,0.18)] bg-white">
+                  <div className="w-full max-w-[520px]">
                     <CVRenderer
                       doc={{
                         ...baseDoc,
@@ -310,6 +309,7 @@ export function TemplatesGalleryView() {
                         accentOverride: undefined,
                       }}
                       templateOverride={modalTemplate}
+                      className="rounded-xl shadow-[0_20px_50px_rgba(11,31,51,0.18)]"
                     />
                   </div>
                 </div>

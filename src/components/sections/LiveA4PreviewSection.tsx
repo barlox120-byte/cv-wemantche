@@ -1,5 +1,5 @@
-import React from 'react';
-import { ArrowDown, ArrowRight, Check, LayoutGrid } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowDown, ArrowRight, Check, ChevronLeft, ChevronRight, LayoutGrid } from 'lucide-react';
 import {
   AnimatePresence,
   motion,
@@ -18,15 +18,17 @@ import { TiltedA4Stage } from '../bits/TiltedA4Stage';
 
 const PREVIEW_ACCENTS = [
   { label: 'Cobalt', hex: '#0057B8' },
-  { label: 'Or', hex: '#F7C600' },
-  { label: 'Marine', hex: '#1D3557' },
+  { label: 'Or Solaire', hex: '#F7C600' },
+  { label: 'Or Bronze', hex: '#C9924A' },
+  { label: 'Bordeaux Or', hex: '#D4A73A' },
+  { label: 'Terracotta', hex: '#C84B24' },
+  { label: 'Cyan Électrique', hex: '#00A8E8' },
+  { label: 'Bleu Royal', hex: '#0B3C74' },
+  { label: 'Bleu Marine', hex: '#1D3557' },
   { label: 'Ambre', hex: '#FBB03B' },
   { label: 'Framboise', hex: '#E61E50' },
   { label: 'Anthracite', hex: '#333333' },
-  { label: 'Bleu Cobalt', hex: '#1B49DF' },
   { label: 'Vert Lime', hex: '#CEE021' },
-  { label: 'Pervenche', hex: '#9EAFF9' },
-  { label: 'Miel Doré', hex: '#D98218' },
 ];
 
 interface LiveA4PreviewSectionProps {
@@ -50,37 +52,49 @@ export function LiveA4PreviewSection({
   const shouldReduceMotion = useReducedMotion();
   const fallbackProgress = useMotionValue(0);
   const progressSource = handoffProgress || fallbackProgress;
+  const [previewPageCount, setPreviewPageCount] = useState(1);
+  const [previewPageIndex, setPreviewPageIndex] = useState(0);
 
-  // Curved trajectory matching user path: sweeps out right, curves downward, and hands off cleanly into the 3D folder
+  useEffect(() => {
+    setPreviewPageIndex(0);
+  }, [selectedTemplateId]);
+
+  useEffect(() => {
+    if (previewPageIndex >= previewPageCount) {
+      setPreviewPageIndex(Math.max(0, previewPageCount - 1));
+    }
+  }, [previewPageCount, previewPageIndex]);
+
+  // Smooth full-scale descent guiding the live A4 sheet cleanly into the open 3D folder pocket below
   const exitX = useTransform(
     progressSource,
-    [0.24, 0.38, 0.50, 0.58],
-    ['0vw', '24vw', '36vw', '20vw'],
+    [0.25, 0.44, 0.58, 0.68],
+    ['0vw', '2vw', '3vw', '0vw'],
   );
   const exitY = useTransform(
     progressSource,
-    [0.24, 0.38, 0.50, 0.58],
-    [0, 145, 410, 620],
+    [0.25, 0.44, 0.58, 0.68],
+    [0, 120, 290, 420],
   );
   const exitRotateZ = useTransform(
     progressSource,
-    [0.24, 0.38, 0.50, 0.58],
-    [0, 10, 16, -8],
+    [0.25, 0.44, 0.58, 0.68],
+    [0, 2, 1, -1],
   );
   const exitRotateY = useTransform(
     progressSource,
-    [0.24, 0.38, 0.50, 0.58],
-    [0, -14, -18, 10],
+    [0.25, 0.44, 0.58, 0.68],
+    [0, -4, -5, 2],
   );
   const exitScale = useTransform(
     progressSource,
-    [0.24, 0.38, 0.50, 0.58],
-    [1, 0.85, 0.72, 0.58],
+    [0.25, 0.44, 0.58, 0.68],
+    [1, 0.99, 0.98, 0.97],
   );
   const exitOpacity = useTransform(
     progressSource,
-    [0.24, 0.48, 0.58],
-    [1, 0.92, 0],
+    [0.25, 0.54, 0.68],
+    [1, 0.95, 0],
   );
 
   const previewAccent = selectedAccent;
@@ -100,14 +114,14 @@ export function LiveA4PreviewSection({
   return (
     <section className="relative z-20 py-16 lg:py-24 bg-white border-b border-[#DCE7F0]">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-        {/* Right Column (Desktop): Live Studio Controls & 12 Templates */}
+        {/* Right Column (Desktop): Live Studio Controls & 20 Templates */}
         <div className="lg:col-span-5 order-1 lg:order-2 space-y-5">
           <div className="space-y-3">
             <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#0057B8]">
-              Moteur A4 en direct · 12 modèles gratuits
+              Moteur A4 en direct · {CV_TEMPLATES.length} modèles gratuits
             </p>
             <h2 className="text-2xl sm:text-4xl font-extrabold text-[#0B1F33] leading-[1.15] tracking-tight text-balance">
-              <BlurText text="Testez les 12 modèles" />{' '}
+              <BlurText text={`Testez les ${CV_TEMPLATES.length} modèles`} />{' '}
               <span className="bg-gradient-to-r from-[#0057B8] to-[#6C4CE6] bg-clip-text text-transparent">
                 en format A4 réel.
               </span>
@@ -117,7 +131,7 @@ export function LiveA4PreviewSection({
             </p>
           </div>
 
-          {/* 12-Template Interactive Grid */}
+          {/* 20-Template Interactive Grid */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-[#0B1F33]">Modèle sélectionné</span>
@@ -134,7 +148,7 @@ export function LiveA4PreviewSection({
               </button>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-[268px] overflow-y-auto pr-1">
               {CV_TEMPLATES.map((tpl) => {
                 const isSelected = tpl.id === currentPreviewTpl.id;
                 return (
@@ -276,8 +290,41 @@ export function LiveA4PreviewSection({
                       accentOverride: previewAccent || undefined,
                     }}
                     templateOverride={currentPreviewTpl}
-                    className="!aspect-auto !overflow-visible !border-0 !shadow-none min-h-[760px]"
+                    pageIndex={previewPageIndex}
+                    onPageCountChange={setPreviewPageCount}
+                    className="!border-0 !shadow-none"
                   />
+                  {previewPageCount > 1 && (
+                    <div className="px-3 py-1.5 bg-[#F4F8FC] border-t border-[#DCE7F0] flex items-center justify-between text-[11px] font-mono tabular-nums text-[#0B1F33]">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewPageIndex((p) => Math.max(0, p - 1))
+                        }
+                        disabled={previewPageIndex <= 0}
+                        aria-label="Page précédente"
+                        className="p-1 rounded-md hover:bg-white disabled:opacity-35 cursor-pointer"
+                      >
+                        <ChevronLeft size={14} />
+                      </button>
+                      <span>
+                        Page {previewPageIndex + 1} / {previewPageCount}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewPageIndex((p) =>
+                            Math.min(previewPageCount - 1, p + 1)
+                          )
+                        }
+                        disabled={previewPageIndex >= previewPageCount - 1}
+                        aria-label="Page suivante"
+                        className="p-1 rounded-md hover:bg-white disabled:opacity-35 cursor-pointer"
+                      >
+                        <ChevronRight size={14} />
+                      </button>
+                    </div>
+                  )}
                 </motion.div>
               </AnimatePresence>
             </TiltedA4Stage>

@@ -12,12 +12,18 @@ interface StudioTemplatePickerProps {
 
 const ACCENT_PRESETS = [
   { label: 'Or Solaire', hex: '#F7C600' },
+  { label: 'Or Bronze', hex: '#C9924A' },
+  { label: 'Or Bordeaux', hex: '#D4A73A' },
+  { label: 'Expresso', hex: '#3E2A1E' },
+  { label: 'Bleu Direction', hex: '#12395B' },
+  { label: 'Terracotta', hex: '#C84B24' },
+  { label: 'Cyan Électrique', hex: '#00A8E8' },
+  { label: 'Bleu Royal', hex: '#0B3C74' },
   { label: 'Bleu Marine', hex: '#1D3557' },
   { label: 'Bleu Nuit', hex: '#162447' },
   { label: 'Ambre Doré', hex: '#FBB03B' },
   { label: 'Framboise', hex: '#E61E50' },
   { label: 'Anthracite', hex: '#333333' },
-  { label: 'Jaune Fluo', hex: '#FFEB14' },
   { label: 'Bleu Cobalt', hex: '#1B49DF' },
   { label: 'Vert Lime', hex: '#CEE021' },
   { label: 'Pervenche', hex: '#9EAFF9' },
@@ -128,11 +134,11 @@ export function StudioTemplatePicker({
         </div>
       </div>
 
-      {/* 12 Template Selector Cards */}
+      {/* Template Selector Cards */}
       <div className="space-y-3">
         <div className="flex items-center justify-between text-xs">
           <span className="font-bold text-[#0B1F33]">
-            Les 12 modèles disponibles (100 % gratuits)
+            Les {CV_TEMPLATES.length} modèles disponibles (100 % gratuits)
           </span>
           <span className="text-[#5B7083] font-mono tabular-nums">
             Actif : {currentTemplate.name}

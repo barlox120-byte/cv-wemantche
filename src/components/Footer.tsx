@@ -37,7 +37,7 @@ export function Footer() {
               <span className="font-display font-bold text-[#063B73]">WEMANTCHE CV GO</span>
             </button>
             <p className="text-sm text-[#5B7083] max-w-md leading-relaxed">
-              Plateforme dédiée à la création de CV professionnels A4 : 12 modèles fidèles gratuits, import IA depuis PDF/Word, analyse ATS et export PDF vectoriel.
+              Plateforme dédiée à la création de CV professionnels A4 : 20 modèles fidèles gratuits, import IA depuis PDF/Word, analyse ATS et export PDF vectoriel.
             </p>
           </div>
 
@@ -50,7 +50,7 @@ export function Footer() {
                   onClick={() => go('templates')}
                   className="hover:text-[#0057B8] transition-colors cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0057B8]"
                 >
-                  Modèles de CV (12)
+                  Modèles de CV (20)
                 </button>
               </li>
               <li>

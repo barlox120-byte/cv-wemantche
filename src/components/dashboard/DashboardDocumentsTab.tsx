@@ -120,7 +120,7 @@ export function DashboardDocumentsTab({
             className="px-3.5 py-2 bg-white hover:bg-[#F4F8FC] text-[#0B1F33] border border-[#DCE7F0] text-xs font-semibold rounded-full inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
           >
             <LayoutGrid size={14} className="text-[#0057B8]" />
-            <span>Modèles A4 (12)</span>
+            <span>Modèles A4 (20)</span>
           </button>
 
           <button
@@ -147,7 +147,7 @@ export function DashboardDocumentsTab({
               onClick={() => setRoute('templates')}
               className="text-[11px] font-semibold text-[#0057B8] hover:underline cursor-pointer"
             >
-              Voir les 12 modèles
+              Voir les 20 modèles
             </button>
           </div>
           <div className="flex flex-wrap gap-2">

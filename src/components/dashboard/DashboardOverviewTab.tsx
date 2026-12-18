@@ -771,7 +771,7 @@ export function DashboardOverviewTab({
             >
               <span className="inline-flex items-center gap-2 truncate">
                 <LayoutTemplate size={13} className="shrink-0 text-[#0057B8]" />
-                <span className="truncate">12 modèles A4 gratuits</span>
+                <span className="truncate">20 modèles A4 gratuits</span>
               </span>
               <ArrowRight size={13} className="shrink-0" />
             </button>

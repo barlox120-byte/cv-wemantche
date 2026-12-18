@@ -171,7 +171,7 @@ export function DashboardView() {
       return {
         title: 'Studio CV A4',
         subtitle:
-          'Personnalisez votre CV parmi 12 modèles A4 gratuits et 13 rubriques modulables prêtes à imprimer.',
+          'Personnalisez votre CV parmi 20 modèles A4 gratuits et 13 rubriques modulables prêtes à imprimer.',
       };
     }
 
@@ -344,7 +344,7 @@ export function DashboardView() {
                 className="w-full flex items-center gap-2.5 pl-4 pr-3 py-2.5 rounded-xl text-xs font-medium text-[#5B7083] hover:text-[#0B1F33] hover:bg-white/60 transition-colors cursor-pointer"
               >
                 <LayoutTemplate size={16} className="text-[#5B7083] shrink-0" />
-                <span>Modèles A4 (12)</span>
+                <span>Modèles A4 (20)</span>
               </button>
 
               <button
@@ -544,8 +544,8 @@ export function DashboardView() {
             <button
               type="button"
               onClick={() => handleNavigateRoute('templates')}
-              title="Catalogue des 12 modèles A4"
-              aria-label="Catalogue des 12 modèles A4"
+              title="Catalogue des 20 modèles A4"
+              aria-label="Catalogue des 20 modèles A4"
               className="w-9 h-9 rounded-full bg-white border border-[#DCE7F0] hover:border-[#0057B8]/50 text-[#5B7083] hover:text-[#0057B8] flex items-center justify-center cursor-pointer transition-colors"
             >
               <LayoutTemplate size={15} />

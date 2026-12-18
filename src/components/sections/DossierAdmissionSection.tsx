@@ -42,7 +42,7 @@ export function DossierAdmissionSection({
       <div className="max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
         {/* Left Column: 3D Portfolio Folder Directly on the Page */}
         <div className="lg:col-span-6">
-          <div className="relative h-[460px] sm:h-[540px] w-full">
+          <div className="relative h-[500px] sm:h-[580px] w-full">
             <ChemiseDossier3D
               doc={previewDoc}
               template={currentTemplate}

@@ -7,6 +7,6 @@ coverage/
 .env*
 !.env.example
 .aistudio/
+.playwright-cli/
 public/api/config.php
 api/config.php
-

@@ -71,6 +71,7 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
   const [activeSection, setActiveSection] = useState<CVSectionKey | 'all'>('all');
   const [mobilePane, setMobilePane] = useState<'edit' | 'preview'>('edit');
   const [previewZoom, setPreviewZoom] = useState<0.75 | 0.9 | 1>(1);
+  const [cvPageCount, setCvPageCount] = useState(1);
 
   // AI states
   const [atsJobDesc, setAtsJobDesc] = useState('');
@@ -789,7 +790,9 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
             <div className="min-w-0 text-xs text-[#5B7083] truncate">
               <strong className="text-[#0B1F33]">{activeTemplate.name}</strong>
               {' · '}
-              <span className="font-mono tabular-nums">A4</span>
+              <span className="font-mono tabular-nums">
+                A4 · {cvPageCount} {cvPageCount > 1 ? 'pages' : 'page'}
+              </span>
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
@@ -834,7 +837,7 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
                   previewZoom !== 1 ? `${(previewZoom - 1) * 100}%` : undefined,
               }}
             >
-              <CVRenderer doc={activeCv} />
+              <CVRenderer doc={activeCv} onPageCountChange={setCvPageCount} />
             </div>
           </div>
         </aside>

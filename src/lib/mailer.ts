@@ -191,7 +191,7 @@ export async function sendWelcomeEmail(input: {
         </div>
       </div>
       <p style="margin:0 0 20px;font-size:13px;line-height:1.6;color:#334155;">
-        Vous disposez également de <strong>12 modèles de CV A4 100 % gratuits</strong> avec 13 rubriques modulables et export PDF fidèle.
+        Vous disposez également de <strong>20 modèles de CV A4 100 % gratuits</strong> avec 13 rubriques modulables et export PDF fidèle.
       </p>
       <a href="${safeAppUrl}" style="display:inline-block;padding:12px 22px;background-color:#0057B8;color:#FFFFFF;text-decoration:none;font-size:13px;font-weight:700;border-radius:10px;">
         Accéder à mon espace

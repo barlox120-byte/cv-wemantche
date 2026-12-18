@@ -24,7 +24,7 @@ const ONBOARDING_STEPS = [
     num: 2,
     loginTitle: 'Éditez votre profil CV',
     signupTitle: 'Configurez votre profil',
-    hint: 'Personnalisez 13 rubriques guidées et 12 modèles A4 fidèles.',
+    hint: 'Personnalisez 13 rubriques guidées et 20 modèles A4 fidèles.',
   },
   {
     num: 3,

@@ -88,9 +88,7 @@ export function FormatComparisonSection() {
           <article className="bg-white rounded-2xl border border-[#DCE7F0] p-5 sm:p-6 flex flex-col items-center text-center shadow-[0_8px_28px_rgba(11,31,51,0.04)]">
             <div className="w-full h-48 rounded-xl bg-[#EEF2F6] border border-[#DCE7F0]/70 overflow-hidden flex items-start justify-center pt-4 px-6 mb-5">
               <div className="w-[154px] h-[200px] overflow-hidden rounded-t-md shadow-[0_10px_28px_rgba(11,31,51,0.16)] bg-white border border-[#DCE7F0] pointer-events-none select-none">
-                <div className="w-[465px] origin-top-left scale-[0.331]">
-                  <CVRenderer doc={previewDoc} templateOverride={nexusTemplate} />
-                </div>
+                <CVRenderer doc={previewDoc} templateOverride={nexusTemplate} maxPages={1} />
               </div>
             </div>
 
