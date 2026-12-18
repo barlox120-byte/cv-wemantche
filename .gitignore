@@ -10,3 +10,5 @@ coverage/
 .playwright-cli/
 public/api/config.php
 api/config.php
+public/api/_session_secret.php
+api/_session_secret.php

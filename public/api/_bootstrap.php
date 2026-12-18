@@ -194,12 +194,93 @@ function base64UrlDecode(string $data): string|false
     return base64_decode(strtr($data, '-_', '+/'), true);
 }
 
+function resolveSessionSecret(): string
+{
+    static $cached = null;
+    if ($cached !== null) {
+        return $cached;
+    }
+
+    $configured = cfg('SESSION_SECRET');
+    if (strlen($configured) >= 16) {
+        $cached = $configured;
+        return $cached;
+    }
+
+    $candidates = [
+        __DIR__ . '/_session_secret.php',
+        rtrim(sys_get_temp_dir(), '/\\') . '/wemantche_session_secret_' . hash('sha256', __DIR__) . '.php',
+    ];
+
+    foreach ($candidates as $secretFile) {
+        if (is_file($secretFile) && is_readable($secretFile) && ((int) @filesize($secretFile)) > 0) {
+            $loaded = include $secretFile;
+            if (is_string($loaded) && strlen($loaded) >= 16) {
+                $cached = $loaded;
+                return $cached;
+            }
+        }
+    }
+
+    foreach ($candidates as $secretFile) {
+        $dir = dirname($secretFile);
+        if (!is_dir($dir) || !is_writable($dir)) {
+            continue;
+        }
+        $fp = @fopen($secretFile, 'c+b');
+        if ($fp === false) {
+            continue;
+        }
+        try {
+            if (@flock($fp, LOCK_EX)) {
+                clearstatcache(true, $secretFile);
+                $existingSize = filesize($secretFile);
+                if ($existingSize !== false && $existingSize > 0) {
+                    if (function_exists('opcache_invalidate')) {
+                        @opcache_invalidate($secretFile, true);
+                    }
+                    $loaded = include $secretFile;
+                    if (is_string($loaded) && strlen($loaded) >= 16) {
+                        @flock($fp, LOCK_UN);
+                        @fclose($fp);
+                        $cached = $loaded;
+                        return $cached;
+                    }
+                }
+                $generated = bin2hex(random_bytes(32));
+                $phpPayload = "<?php\ndeclare(strict_types=1);\nreturn " . var_export($generated, true) . ";\n";
+                ftruncate($fp, 0);
+                rewind($fp);
+                $written = fwrite($fp, $phpPayload);
+                fflush($fp);
+                @flock($fp, LOCK_UN);
+                @fclose($fp);
+                if ($written !== false && $written > 0) {
+                    @chmod($secretFile, 0600);
+                    if (function_exists('opcache_invalidate')) {
+                        @opcache_invalidate($secretFile, true);
+                    }
+                    $cached = $generated;
+                    return $cached;
+                }
+            } else {
+                @fclose($fp);
+            }
+        } catch (Throwable) {
+            @flock($fp, LOCK_UN);
+            @fclose($fp);
+        }
+    }
+
+    return '';
+}
+
 function getSessionSecretOrFail(): string
 {
-    $secret = cfg('SESSION_SECRET');
+    $secret = resolveSessionSecret();
     if (strlen($secret) < 16) {
         sendJson(503, [
-            'error' => 'SESSION_SECRET manquant ou trop court (minimum 16 caractères) dans /api/config.php.',
+            'error' => 'SESSION_SECRET manquant ou trop court (minimum 16 caractères) dans .env ou /api/config.php.',
         ]);
     }
     return $secret;
@@ -221,7 +302,7 @@ function signSessionToken(array $payload, int $ttlSeconds = 604800): string
 
 function verifySessionToken(string $token): ?array
 {
-    $secret = cfg('SESSION_SECRET');
+    $secret = resolveSessionSecret();
     if (strlen($secret) < 16) {
         return null;
     }
