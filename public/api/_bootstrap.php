@@ -12,9 +12,12 @@ function loadDotEnvIfPresent(string $path): array
     }
     $vars = [];
     foreach ($lines as $line) {
-        $trimmed = trim($line);
+        $trimmed = trim((string) preg_replace('/^\xEF\xBB\xBF/', '', $line));
         if ($trimmed === '' || str_starts_with($trimmed, '#')) {
             continue;
+        }
+        if (str_starts_with($trimmed, 'export ')) {
+            $trimmed = trim(substr($trimmed, 7));
         }
         $eqPos = strpos($trimmed, '=');
         if ($eqPos === false) {
@@ -23,8 +26,11 @@ function loadDotEnvIfPresent(string $path): array
         $key = trim(substr($trimmed, 0, $eqPos));
         $val = trim(substr($trimmed, $eqPos + 1));
         if (
-            (str_starts_with($val, '"') && str_ends_with($val, '"')) ||
-            (str_starts_with($val, "'") && str_ends_with($val, "'"))
+            strlen($val) >= 2 &&
+            (
+                (str_starts_with($val, '"') && str_ends_with($val, '"')) ||
+                (str_starts_with($val, "'") && str_ends_with($val, "'"))
+            )
         ) {
             $val = substr($val, 1, -1);
         }
@@ -44,20 +50,27 @@ function getAppConfig(): array
 
     $merged = [];
 
-    // 1. Optional .env files (api/.env, webroot/.env, parent/.env)
-    foreach ([__DIR__ . '/.env', dirname(__DIR__) . '/.env', dirname(__DIR__, 2) . '/.env'] as $envFile) {
+    // 1. Optional .env files ordered least-specific -> most-specific (parent/.env < webroot/.env < api/.env)
+    foreach ([dirname(__DIR__, 2) . '/.env', dirname(__DIR__) . '/.env', __DIR__ . '/.env'] as $envFile) {
         $parsed = loadDotEnvIfPresent($envFile);
-        if ($parsed) {
-            $merged = array_merge($merged, $parsed);
+        foreach ($parsed as $k => $v) {
+            if ($v !== '' || !array_key_exists($k, $merged)) {
+                $merged[$k] = $v;
+            }
         }
     }
 
-    // 2. Optional config.php inside /api/
+    // 2. Optional config.php inside /api/ (ignore empty placeholder values so .env credentials are preserved)
     $configFile = __DIR__ . '/config.php';
     if (is_file($configFile) && is_readable($configFile)) {
         $fileCfg = require $configFile;
         if (is_array($fileCfg)) {
-            $merged = array_merge($merged, $fileCfg);
+            foreach ($fileCfg as $k => $v) {
+                $strVal = is_string($v) ? trim($v) : (string) $v;
+                if ($strVal !== '' || !array_key_exists((string) $k, $merged)) {
+                    $merged[(string) $k] = $v;
+                }
+            }
         }
     }
 
@@ -77,12 +90,22 @@ function getAppConfig(): array
         'SMTP_USER',
         'SMTP_PASSWORD',
         'SMTP_FROM',
+        'FEDAPAY_SECRET_KEY',
+        'FEDAPAY_ENV',
+        'FEDAPAY_WEBHOOK_SECRET',
         'APP_URL',
         'CORS_ORIGIN',
     ];
     foreach ($keys as $key) {
         $envVal = getenv($key);
-        if ($envVal !== false && $envVal !== '') {
+        if ($envVal === false || $envVal === '') {
+            if (isset($_ENV[$key]) && is_string($_ENV[$key]) && $_ENV[$key] !== '') {
+                $envVal = $_ENV[$key];
+            } elseif (isset($_SERVER[$key]) && is_string($_SERVER[$key]) && $_SERVER[$key] !== '') {
+                $envVal = $_SERVER[$key];
+            }
+        }
+        if (is_string($envVal) && trim($envVal) !== '') {
             $merged[$key] = $envVal;
         } elseif (!array_key_exists($key, $merged)) {
             $merged[$key] = '';

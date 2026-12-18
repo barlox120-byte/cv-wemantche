@@ -108,39 +108,80 @@ function getPdo(): ?PDO
     }
 
     $sslSuffix = '';
-    if ($sslMode === 'true' || $sslMode === '1' || $sslMode === 'require') {
+    if ($sslMode === 'true' || $sslMode === '1' || $sslMode === 'require' || $sslMode === 'verify-full') {
         $sslSuffix = ';sslmode=require';
     } elseif ($sslMode === 'prefer' || $sslMode === 'allow') {
         $sslSuffix = ';sslmode=prefer';
+    } elseif ($sslMode === 'false' || $sslMode === '0' || $sslMode === 'disable') {
+        $sslSuffix = ';sslmode=disable';
     }
 
-    $candidates = [
-        ['label' => 'configured', 'dsn' => sprintf('pgsql:host=%s;port=%s;dbname=%s%s', $host, $port, $dbName, $sslSuffix)],
-    ];
-    if ($sslSuffix !== ';sslmode=require') {
-        $candidates[] = ['label' => 'configured+ssl', 'dsn' => sprintf('pgsql:host=%s;port=%s;dbname=%s;sslmode=require', $host, $port, $dbName)];
-    }
-    if (strtolower($host) === 'localhost') {
-        $candidates[] = ['label' => '127.0.0.1', 'dsn' => sprintf('pgsql:host=127.0.0.1;port=%s;dbname=%s%s', $port, $dbName, $sslSuffix)];
-        if ($sslSuffix !== ';sslmode=require') {
-            $candidates[] = ['label' => '127.0.0.1+ssl', 'dsn' => sprintf('pgsql:host=127.0.0.1;port=%s;dbname=%s;sslmode=require', $port, $dbName)];
+    $candidates = [];
+    $seenDsn = [];
+    $addCandidate = static function (string $label, string $dsn) use (&$candidates, &$seenDsn): void {
+        if (!isset($seenDsn[$dsn])) {
+            $seenDsn[$dsn] = true;
+            $candidates[] = ['label' => $label, 'dsn' => $dsn];
         }
-        $candidates[] = ['label' => 'unix-socket', 'dsn' => sprintf('pgsql:dbname=%s;port=%s%s', $dbName, $port, $sslSuffix)];
+    };
 
+    $isLoopbackHost = in_array(strtolower($host), ['localhost', '::1', '127.0.0.1'], true);
+
+    if ($isLoopbackHost) {
+        // Prefer IPv4 loopback & Unix sockets first so Linux glibc IPv6 ::1 does not hit missing pg_hba.conf entries
+        $addCandidate('127.0.0.1', sprintf('pgsql:host=127.0.0.1;port=%s;dbname=%s%s', $port, $dbName, $sslSuffix));
+        if ($sslSuffix !== ';sslmode=require') {
+            $addCandidate('127.0.0.1+ssl', sprintf('pgsql:host=127.0.0.1;port=%s;dbname=%s;sslmode=require', $port, $dbName));
+        }
+        if ($sslSuffix !== ';sslmode=prefer') {
+            $addCandidate('127.0.0.1+prefer', sprintf('pgsql:host=127.0.0.1;port=%s;dbname=%s;sslmode=prefer', $port, $dbName));
+        }
+
+        // Local Unix domain sockets (default libpq + Debian/Ubuntu /var/run/postgresql + /tmp)
+        $addCandidate('unix-socket', sprintf('pgsql:dbname=%s;port=%s', $dbName, $port));
+        $addCandidate('unix-var-run', sprintf('pgsql:host=/var/run/postgresql;port=%s;dbname=%s', $port, $dbName));
+        $addCandidate('unix-tmp', sprintf('pgsql:host=/tmp;port=%s;dbname=%s', $port, $dbName));
+
+        // Shared hosting server IPv4 fallbacks (SERVER_ADDR, hostname, SERVER_NAME / HTTP_HOST)
         $extraHosts = [];
         $serverAddr = trim((string) ($_SERVER['SERVER_ADDR'] ?? ''));
-        if ($serverAddr !== '' && $serverAddr !== '127.0.0.1' && $serverAddr !== '::1' && filter_var($serverAddr, FILTER_VALIDATE_IP)) {
+        if ($serverAddr !== '' && $serverAddr !== '127.0.0.1' && $serverAddr !== '::1' && filter_var($serverAddr, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
             $extraHosts['server-addr'] = $serverAddr;
         }
         $hostName = gethostname();
         if (is_string($hostName) && $hostName !== '') {
             $resolved = gethostbyname($hostName);
-            if ($resolved !== $hostName && $resolved !== '127.0.0.1' && !in_array($resolved, $extraHosts, true) && filter_var($resolved, FILTER_VALIDATE_IP)) {
+            if ($resolved !== $hostName && $resolved !== '127.0.0.1' && !in_array($resolved, $extraHosts, true) && filter_var($resolved, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
                 $extraHosts['hostname-ip'] = $resolved;
             }
         }
+        foreach ([$_SERVER['SERVER_NAME'] ?? '', $_SERVER['HTTP_HOST'] ?? ''] as $rawSrvName) {
+            $srvDomain = strtolower(trim((string) preg_replace('/:\d+$/', '', trim((string) $rawSrvName))));
+            if ($srvDomain !== '' && $srvDomain !== 'localhost' && !filter_var($srvDomain, FILTER_VALIDATE_IP)) {
+                $resolvedSrv = gethostbyname($srvDomain);
+                if ($resolvedSrv !== $srvDomain && $resolvedSrv !== '127.0.0.1' && !in_array($resolvedSrv, $extraHosts, true) && filter_var($resolvedSrv, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+                    $extraHosts['domain-ip'] = $resolvedSrv;
+                }
+            }
+        }
         foreach ($extraHosts as $lbl => $ipHost) {
-            $candidates[] = ['label' => $lbl, 'dsn' => sprintf('pgsql:host=%s;port=%s;dbname=%s%s', $ipHost, $port, $dbName, $sslSuffix)];
+            $addCandidate($lbl, sprintf('pgsql:host=%s;port=%s;dbname=%s%s', $ipHost, $port, $dbName, $sslSuffix));
+            if ($sslSuffix !== ';sslmode=require') {
+                $addCandidate($lbl . '+ssl', sprintf('pgsql:host=%s;port=%s;dbname=%s;sslmode=require', $ipHost, $port, $dbName));
+            }
+        }
+
+        // Finally try literal configured host if different from 127.0.0.1
+        if (strtolower($host) !== '127.0.0.1') {
+            $addCandidate('configured', sprintf('pgsql:host=%s;port=%s;dbname=%s%s', $host, $port, $dbName, $sslSuffix));
+        }
+    } else {
+        $addCandidate('configured', sprintf('pgsql:host=%s;port=%s;dbname=%s%s', $host, $port, $dbName, $sslSuffix));
+        if ($sslSuffix !== ';sslmode=require') {
+            $addCandidate('configured+ssl', sprintf('pgsql:host=%s;port=%s;dbname=%s;sslmode=require', $host, $port, $dbName));
+        }
+        if ($sslSuffix !== ';sslmode=prefer') {
+            $addCandidate('configured+prefer', sprintf('pgsql:host=%s;port=%s;dbname=%s;sslmode=prefer', $host, $port, $dbName));
         }
     }
 
@@ -163,7 +204,9 @@ function getPdo(): ?PDO
     }
 
     $WEMANTCHE_DB_DIAG['attempts'] = $attemptsSummary;
-    $WEMANTCHE_DB_DIAG['summary'] = $attemptsSummary[0] ?? 'Erreur de connexion PostgreSQL.';
+    $WEMANTCHE_DB_DIAG['summary'] = $attemptsSummary !== []
+        ? implode(' | ', array_slice($attemptsSummary, 0, 3))
+        : 'Erreur de connexion PostgreSQL.';
     $pdo = null;
     return null;
 }

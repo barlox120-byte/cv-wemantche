@@ -40,7 +40,8 @@ export function isDatabaseConfigured(): boolean {
 }
 
 function buildPoolConfig(): PoolConfig | null {
-  const host = process.env.PGHOST?.trim();
+  const rawHost = process.env.PGHOST?.trim();
+  const host = rawHost && rawHost.toLowerCase() === 'localhost' ? '127.0.0.1' : rawHost;
   const database = process.env.PGDATABASE?.trim();
   const user = process.env.PGUSER?.trim();
   const password = process.env.PGPASSWORD;
