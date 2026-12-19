@@ -124,134 +124,124 @@ export function Navbar() {
   };
 
   return (
-    <header
-      className={`no-print fixed top-0 inset-x-0 z-50 transition-all duration-200 ${
-        scrolled
-          ? 'bg-white/95 backdrop-blur-md border-b border-[#ECEAF5] shadow-[0_6px_24px_rgba(17,17,20,0.04)]'
-          : 'bg-white/90 backdrop-blur-sm border-b border-transparent'
-      }`}
-    >
-      <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-10 h-[72px] flex items-center justify-between gap-6">
-        {/* Zone 1: Brand wordmark */}
-        <a
-          href="#accueil"
-          onClick={(e) => {
-            e.preventDefault();
-            scrollToHomeSection('accueil');
-          }}
-          className="flex items-center gap-2.5 whitespace-nowrap shrink-0 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C5CFA]"
+    <header className="no-print fixed top-3 sm:top-4 inset-x-0 z-50 px-3 sm:px-6 pointer-events-none">
+      <div className="max-w-[1180px] mx-auto pointer-events-auto">
+        <div
+          className={`h-[60px] px-3 sm:px-4 rounded-2xl border backdrop-blur-xl flex items-center justify-between gap-4 transition-all duration-200 ${
+            scrolled
+              ? 'bg-white/95 border-[#DFDAEE] shadow-[0_14px_38px_rgba(13,14,18,0.10)]'
+              : 'bg-white/88 border-[#E8E4F3]/95 shadow-[0_8px_28px_rgba(13,14,18,0.06)]'
+          }`}
         >
-          <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#8A6AFD] to-[#6E49EB] p-0.5 flex items-center justify-center shadow-[0_4px_12px_rgba(124,92,250,0.28)] shrink-0">
-            <img
-              src="/images/wemantche-logo.jpg"
-              alt="Wemantche"
-              width={28}
-              height={28}
-              loading="eager"
-              decoding="async"
-              className="w-full h-full rounded-[10px] object-cover"
-              referrerPolicy="no-referrer"
-            />
-          </span>
-          <span className="font-display text-[17px] font-bold tracking-[-0.02em] text-[#0D0E12]">
-            Wemantche
-          </span>
-        </a>
-
-        {/* Zone 2: Minimal centered nav links with dot indicator */}
-        <nav
-          aria-label="Navigation principale"
-          className="hidden md:flex items-center gap-6 lg:gap-7"
-        >
-          {navItems.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={item.action}
-              className={`inline-flex items-center gap-1.5 text-[13.5px] transition-colors whitespace-nowrap shrink-0 cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#7C5CFA] ${
-                item.active
-                  ? 'text-[#0D0E12] font-semibold'
-                  : 'text-[#626273] hover:text-[#0D0E12] font-medium'
-              }`}
-            >
-              {item.active && (
-                <span
-                  aria-hidden="true"
-                  className="w-1.5 h-1.5 rounded-full bg-[#7C5CFA] shrink-0"
-                />
-              )}
-              <span>{item.label}</span>
-            </button>
-          ))}
-        </nav>
-
-        {/* Zone 3: Single primary dark pill button with white circular arrow */}
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={handlePrimaryAction}
-            className="hidden sm:inline-flex items-center gap-2.5 pl-4 pr-1.5 py-1.5 h-10 text-[13px] font-semibold text-white bg-[#0D0E12] hover:bg-[#1E1F28] rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-[0_6px_18px_rgba(13,14,18,0.14)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C5CFA]"
+          {/* Zone 1: Brand wordmark */}
+          <a
+            href="#accueil"
+            onClick={(e) => {
+              e.preventDefault();
+              scrollToHomeSection('accueil');
+            }}
+            className="flex items-center gap-2.5 whitespace-nowrap shrink-0 rounded-xl pr-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C5CFA]"
           >
-            <span>{user ? 'Mon espace' : 'Créer mon CV'}</span>
-            <span className="w-7 h-7 rounded-full bg-white text-[#0D0E12] flex items-center justify-center shrink-0">
-              <ArrowRight size={14} strokeWidth={2.4} />
+            <span className="w-8 h-8 rounded-[10px] bg-gradient-to-br from-[#8A6AFD] to-[#6E49EB] p-0.5 flex items-center justify-center shadow-[0_4px_12px_rgba(124,92,250,0.26)] shrink-0">
+              <img
+                src="/images/wemantche-logo.jpg"
+                alt="Wemantche"
+                width={28}
+                height={28}
+                loading="eager"
+                decoding="async"
+                className="w-full h-full rounded-[8px] object-cover"
+                referrerPolicy="no-referrer"
+              />
             </span>
-          </button>
+            <span className="font-display text-[16.5px] font-bold tracking-[-0.02em] text-[#0D0E12]">
+              Wemantche
+            </span>
+          </a>
 
-          <button
-            type="button"
-            onClick={() => setMobileOpen((o) => !o)}
-            aria-label={mobileOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
-            aria-expanded={mobileOpen}
-            className="md:hidden w-10 h-10 inline-flex items-center justify-center rounded-full text-[#0D0E12] hover:bg-[#F5F2FF] transition-colors cursor-pointer"
-          >
-            {mobileOpen ? <X size={20} /> : <Menu size={20} />}
-          </button>
-        </div>
-      </div>
-
-      {/* Mobile drawer */}
-      <AnimatePresence>
-        {mobileOpen && (
-          <motion.nav
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-            aria-label="Menu mobile"
-            className="md:hidden mx-4 mb-3 rounded-2xl bg-white border border-[#ECEAF5] shadow-[0_14px_36px_rgba(13,14,18,0.12)] p-2.5 flex flex-col gap-1"
+          {/* Zone 2: Minimal floating nav links with subtle rounded-lg active state */}
+          <nav
+            aria-label="Navigation principale"
+            className="hidden md:flex items-center gap-1 lg:gap-1.5"
           >
             {navItems.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={item.action}
-                className={`w-full text-left px-4 py-2.5 min-h-[44px] rounded-xl text-sm flex items-center gap-2 transition-colors cursor-pointer ${
+                className={`relative px-3 py-1.5 rounded-[10px] text-[13.5px] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C5CFA] ${
                   item.active
-                    ? 'bg-[#F5F2FF] text-[#6D4AFF] font-semibold'
-                    : 'text-[#4A4A5A] hover:bg-[#F7F7FB] font-medium'
+                    ? 'text-[#6D4AFF] bg-[#F3EFFF] font-semibold'
+                    : 'text-[#5A5A6B] hover:text-[#0D0E12] hover:bg-[#F6F5FA] font-medium'
                 }`}
               >
-                {item.active && (
-                  <span
-                    aria-hidden="true"
-                    className="w-1.5 h-1.5 rounded-full bg-[#7C5CFA]"
-                  />
-                )}
-                <span>{item.label}</span>
+                {item.label}
               </button>
             ))}
+          </nav>
+
+          {/* Zone 3: Single primary action with softly rounded square corners */}
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={handlePrimaryAction}
-              className="mt-1.5 w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0D0E12] text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-2.5 pl-4 pr-1.5 h-10 text-[13px] font-semibold text-white bg-[#0D0E12] hover:bg-[#1E1F28] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-[0_6px_18px_rgba(13,14,18,0.14)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C5CFA]"
             >
               <span>{user ? 'Mon espace' : 'Créer mon CV'}</span>
-              <ArrowRight size={15} />
+              <span className="w-7 h-7 rounded-lg bg-white text-[#0D0E12] flex items-center justify-center shrink-0">
+                <ArrowRight size={14} strokeWidth={2.4} />
+              </span>
             </button>
-          </motion.nav>
-        )}
-      </AnimatePresence>
+
+            <button
+              type="button"
+              onClick={() => setMobileOpen((o) => !o)}
+              aria-label={mobileOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
+              aria-expanded={mobileOpen}
+              className="md:hidden w-10 h-10 inline-flex items-center justify-center rounded-xl text-[#0D0E12] hover:bg-[#F5F2FF] transition-colors cursor-pointer"
+            >
+              {mobileOpen ? <X size={20} /> : <Menu size={20} />}
+            </button>
+          </div>
+        </div>
+
+        {/* Floating Mobile Drawer matching rounded-2xl geometry */}
+        <AnimatePresence>
+          {mobileOpen && (
+            <motion.nav
+              initial={{ opacity: 0, y: -6, scale: 0.99 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -6, scale: 0.99 }}
+              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              aria-label="Menu mobile"
+              className="md:hidden mt-2 rounded-2xl bg-white/95 backdrop-blur-xl border border-[#E5E2F2] shadow-[0_14px_36px_rgba(13,14,18,0.12)] p-2 flex flex-col gap-1"
+            >
+              {navItems.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={item.action}
+                  className={`w-full text-left px-3.5 py-2.5 min-h-[44px] rounded-xl text-sm flex items-center justify-between transition-colors cursor-pointer ${
+                    item.active
+                      ? 'bg-[#F3EFFF] text-[#6D4AFF] font-semibold'
+                      : 'text-[#4A4A5A] hover:bg-[#F6F5FA] font-medium'
+                  }`}
+                >
+                  <span>{item.label}</span>
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={handlePrimaryAction}
+                className="mt-1 w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0D0E12] hover:bg-[#1E1F28] text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <span>{user ? 'Mon espace' : 'Créer mon CV'}</span>
+                <ArrowRight size={15} />
+              </button>
+            </motion.nav>
+          )}
+        </AnimatePresence>
+      </div>
     </header>
   );
 }

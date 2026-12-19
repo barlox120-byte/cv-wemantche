@@ -229,7 +229,7 @@ export function HomeView() {
   const currentTestimonials = TESTIMONIAL_PAGES[testimonialPage];
 
   return (
-    <div className="bg-white text-[#0D0E12] pt-[74px] sm:pt-[78px]">
+    <div className="bg-white text-[#0D0E12] pt-[86px] sm:pt-[92px]">
       {/* 1. FRAMED PASTEL GRADIENT HERO CARD */}
       <section
         id="accueil"
