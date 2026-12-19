@@ -43,6 +43,21 @@
   }
 }
 
+/* Curseur de précision (page d'accueil, desktop uniquement) */
+@media (hover: hover) and (pointer: fine) {
+  html.wemantche-custom-cursor,
+  html.wemantche-custom-cursor * {
+    cursor: none !important;
+  }
+
+  html.wemantche-custom-cursor input,
+  html.wemantche-custom-cursor textarea,
+  html.wemantche-custom-cursor select,
+  html.wemantche-custom-cursor [contenteditable="true"] {
+    cursor: text !important;
+  }
+}
+
 /* Impression A4 fidèle sans Chrome UI */
 @media print {
   @page {

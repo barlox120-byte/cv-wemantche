@@ -20,6 +20,7 @@ import { useWemantche } from '../../context/WemantcheContext';
 import { CV_TEMPLATES } from '../../data/cvTemplates';
 import { CREDIT_PACKS, INITIAL_CV_DOCUMENT } from '../../data/defaultData';
 import { CVRenderer } from '../renderers/CVRenderer';
+import { LandingCursor } from '../LandingCursor';
 import type { CVDocument, CVTemplate } from '../../types/wemantche';
 
 const AVATAR_1 = '/src/assets/images/avatar_candidat_1_1797681449391.jpg';
@@ -176,6 +177,9 @@ function MiniA4Preview({
   );
 }
 
+const PRO_EASE = [0.16, 1, 0.3, 1] as const;
+const REVEAL_VIEWPORT = { once: true, amount: 0.16 } as const;
+
 export function HomeView() {
   const {
     openStudioTab,
@@ -187,7 +191,9 @@ export function HomeView() {
 
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
   const [carouselOffset, setCarouselOffset] = useState(0);
+  const [carouselDir, setCarouselDir] = useState(1);
   const [testimonialPage, setTestimonialPage] = useState(0);
+  const [testimonialDir, setTestimonialDir] = useState(1);
 
   const showcaseTemplates = useMemo(
     () =>
@@ -229,6 +235,7 @@ export function HomeView() {
 
   return (
     <div className="bg-white text-[#050A38] pt-[98px] sm:pt-[108px]">
+      <LandingCursor />
       {/* 1. FRAMED PASTEL GRADIENT HERO CARD */}
       <section
         id="accueil"
@@ -299,7 +306,7 @@ export function HomeView() {
               <button
                 type="button"
                 onClick={() => openStudioTab('editor')}
-                className="group h-[50px] px-5 rounded-xl bg-[#050A38] hover:bg-[#0B56A4] border border-white/10 text-white inline-flex items-center gap-3 transition-all duration-200 hover:-translate-y-0.5 shadow-[0_14px_30px_-6px_rgba(5,10,56,0.34)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B56A4]"
+                className="group h-[50px] px-5 rounded-xl bg-[#050A38] hover:bg-[#0B56A4] border border-white/10 text-white inline-flex items-center gap-3 transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98] shadow-[0_14px_30px_-6px_rgba(5,10,56,0.34)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B56A4]"
               >
                 <span className="w-7 h-7 rounded-lg bg-white/12 flex items-center justify-center shrink-0">
                   <FileText size={16} className="text-white" />
@@ -317,7 +324,7 @@ export function HomeView() {
               <button
                 type="button"
                 onClick={openImportModal}
-                className="group h-[50px] px-5 rounded-xl bg-white/92 hover:bg-white border border-[#CFE1FD] text-[#050A38] inline-flex items-center gap-3 transition-all duration-200 hover:-translate-y-0.5 shadow-[0_10px_26px_-8px_rgba(11,86,164,0.12)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B56A4]"
+                className="group h-[50px] px-5 rounded-xl bg-white/92 hover:bg-white border border-[#CFE1FD] text-[#050A38] inline-flex items-center gap-3 transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98] shadow-[0_10px_26px_-8px_rgba(11,86,164,0.12)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B56A4]"
               >
                 <span className="w-7 h-7 rounded-lg bg-[#E7F0FF] text-[#0B56A4] flex items-center justify-center shrink-0">
                   <Upload size={15} strokeWidth={2.2} />
@@ -353,6 +360,8 @@ export function HomeView() {
                 onClick={() => openStudioTab('interview')}
                 role="button"
                 tabIndex={0}
+                data-cursor-theme="dark"
+                data-cursor="Coach IA"
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') openStudioTab('interview');
                 }}
@@ -394,7 +403,12 @@ export function HomeView() {
               </div>
 
               {/* Floating White Social Proof Card (outside overflow-hidden — zero clipping) */}
-              <div className="hidden lg:block absolute top-10 -left-16 xl:-left-22 z-30 w-[184px] rounded-2xl bg-white/95 backdrop-blur-md border border-[#E1EAF8] shadow-[0_18px_42px_-10px_rgba(5,10,56,0.16)] p-3.5 space-y-2">
+              <motion.div
+                initial={{ opacity: 0, x: -12 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.45, delay: 0.24, ease: PRO_EASE }}
+                className="hidden lg:block absolute top-10 -left-16 xl:-left-22 z-30 w-[184px] rounded-2xl bg-white/95 backdrop-blur-md border border-[#E1EAF8] shadow-[0_18px_42px_-10px_rgba(5,10,56,0.16)] p-3.5 space-y-2"
+              >
                 <div className="flex -space-x-2">
                   {[AVATAR_1, AVATAR_2, AVATAR_3].map((src, i) => (
                     <img
@@ -416,7 +430,7 @@ export function HomeView() {
                     Compatibles ATS &amp; PDF net
                   </p>
                 </div>
-              </div>
+              </motion.div>
             </motion.div>
 
             {/* CENTER DOMINANT PANEL: Wemantche Studio A4 Workbench Window */}
@@ -470,6 +484,8 @@ export function HomeView() {
                       onClick={() => openDashboardTab('ats')}
                       role="button"
                       tabIndex={0}
+                      data-cursor-theme="dark"
+                      data-cursor="Analyse ATS"
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') openDashboardTab('ats');
                       }}
@@ -488,7 +504,13 @@ export function HomeView() {
                         Optimisez votre CV pour chaque offre
                       </p>
                       <div className="h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
-                        <div className="h-full w-[92%] rounded-full bg-gradient-to-r from-[#38BDF8] via-[#60A5FA] to-[#DBEAFE]" />
+                        <motion.div
+                          initial={{ scaleX: 0 }}
+                          animate={{ scaleX: 1 }}
+                          transition={{ duration: 0.85, delay: 0.28, ease: PRO_EASE }}
+                          style={{ transformOrigin: 'left' }}
+                          className="h-full w-[92%] rounded-full bg-gradient-to-r from-[#38BDF8] via-[#60A5FA] to-[#DBEAFE]"
+                        />
                       </div>
                       <p className="text-[9.5px] text-white/75 font-medium truncate">
                         React · TypeScript · API REST · CI/CD
@@ -517,6 +539,7 @@ export function HomeView() {
                     onClick={() => openTemplateInStudio(mathewTemplate.id)}
                     role="button"
                     tabIndex={0}
+                    data-cursor="Ouvrir Studio"
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         openTemplateInStudio(mathewTemplate.id);
@@ -546,6 +569,7 @@ export function HomeView() {
                 onClick={() => openTemplateInStudio(jonathanTemplate.id)}
                 role="button"
                 tabIndex={0}
+                data-cursor="Aperçu A4"
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     openTemplateInStudio(jonathanTemplate.id);
@@ -573,8 +597,16 @@ export function HomeView() {
               </div>
 
               {/* Floating Chips on Right Edge (outside overflow-hidden — zero clipping) */}
-              <div className="hidden lg:flex flex-col items-start gap-2 absolute top-11 -right-14 xl:-right-20 z-30">
-                <div className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#0B56A4] to-[#1D4ED8] text-white text-[10.5px] font-semibold shadow-[0_14px_28px_-6px_rgba(11,86,164,0.36)] whitespace-nowrap flex items-center gap-1.5 border border-white/20">
+              <motion.div
+                initial={{ opacity: 0, x: 12 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.45, delay: 0.28, ease: PRO_EASE }}
+                className="hidden lg:flex flex-col items-start gap-2 absolute top-11 -right-14 xl:-right-20 z-30"
+              >
+                <div
+                  data-cursor-theme="dark"
+                  className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#0B56A4] to-[#1D4ED8] text-white text-[10.5px] font-semibold shadow-[0_14px_28px_-6px_rgba(11,86,164,0.36)] whitespace-nowrap flex items-center gap-1.5 border border-white/20"
+                >
                   <Check size={12} strokeWidth={2.8} />
                   <span>Format A4 vectoriel</span>
                 </div>
@@ -582,7 +614,7 @@ export function HomeView() {
                   <Layers size={12} className="text-[#0B56A4]" />
                   <span>13 rubriques guidées</span>
                 </div>
-              </div>
+              </motion.div>
             </motion.div>
           </div>
         </div>
@@ -594,7 +626,13 @@ export function HomeView() {
         className="py-16 sm:py-24 bg-white scroll-mt-16"
       >
         <div className="max-w-[1160px] mx-auto px-4 sm:px-6 space-y-12">
-          <div className="max-w-xl mx-auto text-center space-y-3">
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={REVEAL_VIEWPORT}
+            transition={{ duration: 0.42, ease: PRO_EASE }}
+            className="max-w-xl mx-auto text-center space-y-3"
+          >
             <h2 className="font-display text-[1.95rem] sm:text-[2.6rem] font-extrabold tracking-[-0.03em] leading-[1.12] text-[#050A38] text-balance">
               Tout Ce Qu&apos;il Vous Faut.
               <br />
@@ -604,13 +642,17 @@ export function HomeView() {
               Une suite complète de création de CV et de lettres pensée pour la
               clarté, la rapidité et la compatibilité ATS.
             </p>
-          </div>
+          </motion.div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
             {/* Row 1 Left */}
-            <article
+            <motion.article
+              initial={{ opacity: 0, y: 16 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={REVEAL_VIEWPORT}
+              transition={{ duration: 0.42, delay: 0.04, ease: PRO_EASE }}
               onClick={openImportModal}
-              className="group rounded-[24px] bg-[#F4F8FF] hover:bg-[#EDF5FF] border border-[#E1EAF8] p-6 sm:p-7 flex flex-col justify-between gap-6 transition-colors cursor-pointer"
+              className="group rounded-[24px] bg-[#F4F8FF] hover:bg-[#EDF5FF] border border-[#E1EAF8] p-6 sm:p-7 flex flex-col justify-between gap-6 transition-[transform,background-color] duration-200 hover:-translate-y-0.5 cursor-pointer"
             >
               <div className="space-y-4">
                 <div className="w-11 h-11 rounded-2xl bg-[#DBEAFE] text-[#0B56A4] flex items-center justify-center">
@@ -630,10 +672,16 @@ export function HomeView() {
                 <span>En savoir plus</span>
                 <ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" />
               </span>
-            </article>
+            </motion.article>
 
-            {/* Row 1 Center — Tall Violet Spotlight Card with REAL CVRenderer */}
-            <article
+            {/* Row 1 Center — Tall Blue Spotlight Card with REAL CVRenderer */}
+            <motion.article
+              initial={{ opacity: 0, y: 18 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={REVEAL_VIEWPORT}
+              transition={{ duration: 0.46, delay: 0.08, ease: PRO_EASE }}
+              data-cursor-theme="dark"
+              data-cursor="Ouvrir Studio"
               onClick={() => openStudioTab('editor')}
               className="md:row-span-2 relative overflow-hidden rounded-[26px] bg-gradient-to-b from-[#2563EB] via-[#1D4ED8] to-[#0B56A4] p-6 pb-0 flex flex-col items-center justify-between text-center gap-4 shadow-[0_20px_50px_rgba(11,86,164,0.22)] cursor-pointer group min-h-[340px]"
             >
@@ -653,12 +701,16 @@ export function HomeView() {
                   widthPx={214}
                 />
               </div>
-            </article>
+            </motion.article>
 
             {/* Row 1 Right */}
-            <article
+            <motion.article
+              initial={{ opacity: 0, y: 16 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={REVEAL_VIEWPORT}
+              transition={{ duration: 0.42, delay: 0.12, ease: PRO_EASE }}
               onClick={() => openDashboardTab('ats')}
-              className="group rounded-[24px] bg-[#F4F8FF] hover:bg-[#EDF5FF] border border-[#E1EAF8] p-6 sm:p-7 flex flex-col justify-between gap-6 transition-colors cursor-pointer"
+              className="group rounded-[24px] bg-[#F4F8FF] hover:bg-[#EDF5FF] border border-[#E1EAF8] p-6 sm:p-7 flex flex-col justify-between gap-6 transition-[transform,background-color] duration-200 hover:-translate-y-0.5 cursor-pointer"
             >
               <div className="space-y-4">
                 <div className="w-11 h-11 rounded-2xl bg-[#DBEAFE] text-[#0B56A4] flex items-center justify-center">
@@ -678,12 +730,16 @@ export function HomeView() {
                 <span>En savoir plus</span>
                 <ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" />
               </span>
-            </article>
+            </motion.article>
 
             {/* Row 2 Left */}
-            <article
+            <motion.article
+              initial={{ opacity: 0, y: 16 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={REVEAL_VIEWPORT}
+              transition={{ duration: 0.42, delay: 0.14, ease: PRO_EASE }}
               onClick={() => openDashboardTab('letter')}
-              className="group rounded-[24px] bg-[#F4F8FF] hover:bg-[#EDF5FF] border border-[#E1EAF8] p-6 sm:p-7 flex flex-col justify-between gap-6 transition-colors cursor-pointer"
+              className="group rounded-[24px] bg-[#F4F8FF] hover:bg-[#EDF5FF] border border-[#E1EAF8] p-6 sm:p-7 flex flex-col justify-between gap-6 transition-[transform,background-color] duration-200 hover:-translate-y-0.5 cursor-pointer"
             >
               <div className="space-y-4">
                 <div className="w-11 h-11 rounded-2xl bg-[#DBEAFE] text-[#0B56A4] flex items-center justify-center">
@@ -703,12 +759,16 @@ export function HomeView() {
                 <span>En savoir plus</span>
                 <ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" />
               </span>
-            </article>
+            </motion.article>
 
             {/* Row 2 Right */}
-            <article
+            <motion.article
+              initial={{ opacity: 0, y: 16 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={REVEAL_VIEWPORT}
+              transition={{ duration: 0.42, delay: 0.18, ease: PRO_EASE }}
               onClick={() => openDashboardTab('overview')}
-              className="group rounded-[24px] bg-[#F4F8FF] hover:bg-[#EDF5FF] border border-[#E1EAF8] p-6 sm:p-7 flex flex-col justify-between gap-6 transition-colors cursor-pointer"
+              className="group rounded-[24px] bg-[#F4F8FF] hover:bg-[#EDF5FF] border border-[#E1EAF8] p-6 sm:p-7 flex flex-col justify-between gap-6 transition-[transform,background-color] duration-200 hover:-translate-y-0.5 cursor-pointer"
             >
               <div className="space-y-4">
                 <div className="w-11 h-11 rounded-2xl bg-[#DBEAFE] text-[#0B56A4] flex items-center justify-center">
@@ -728,32 +788,44 @@ export function HomeView() {
                 <span>En savoir plus</span>
                 <ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" />
               </span>
-            </article>
+            </motion.article>
           </div>
 
-          {/* Centered Violet Pill CTA below Bento */}
-          <div className="flex justify-center pt-2">
+          {/* Centered Blue Pill CTA below Bento */}
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={REVEAL_VIEWPORT}
+            transition={{ duration: 0.38, delay: 0.1, ease: PRO_EASE }}
+            className="flex justify-center pt-2"
+          >
             <button
               type="button"
               onClick={() => {
                 setRoute('templates');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="h-11 pl-6 pr-2 rounded-full bg-gradient-to-r from-[#0B56A4] to-[#1D4ED8] hover:from-[#1D4ED8] hover:to-[#082A73] text-white text-[13.5px] font-semibold inline-flex items-center gap-3 shadow-[0_12px_28px_rgba(11,86,164,0.28)] hover:-translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
+              className="h-11 pl-6 pr-2 rounded-full bg-gradient-to-r from-[#0B56A4] to-[#1D4ED8] hover:from-[#1D4ED8] hover:to-[#082A73] text-white text-[13.5px] font-semibold inline-flex items-center gap-3 shadow-[0_12px_28px_rgba(11,86,164,0.28)] hover:-translate-y-0.5 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
             >
               <span>Explorer les 20 modèles</span>
               <span className="w-7.5 h-7.5 rounded-full bg-white text-[#0B56A4] flex items-center justify-center shrink-0">
                 <ArrowRight size={14} strokeWidth={2.5} />
               </span>
             </button>
-          </div>
+          </motion.div>
         </div>
       </section>
 
       {/* 3. SOFT LAVENDER BAND: "Pourquoi les candidats choisissent Wemantche" */}
       <section className="py-16 sm:py-24 bg-[#F4F8FF] border-y border-[#DCE9FD]">
         <div className="max-w-[1160px] mx-auto px-4 sm:px-6 space-y-12">
-          <div className="max-w-xl mx-auto text-center space-y-3">
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={REVEAL_VIEWPORT}
+            transition={{ duration: 0.42, ease: PRO_EASE }}
+            className="max-w-xl mx-auto text-center space-y-3"
+          >
             <h2 className="font-display text-[1.95rem] sm:text-[2.6rem] font-extrabold tracking-[-0.03em] leading-[1.12] text-[#050A38] text-balance">
               Pourquoi Les Candidats
               <br />
@@ -763,13 +835,17 @@ export function HomeView() {
               Trois étapes fluides pour passer de vos notes brutes à un dossier
               de candidature prêt à envoyer.
             </p>
-          </div>
+          </motion.div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {/* Card 1: Rédaction & Entretien IA */}
-            <article
+            <motion.article
+              initial={{ opacity: 0, y: 16 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={REVEAL_VIEWPORT}
+              transition={{ duration: 0.42, delay: 0.04, ease: PRO_EASE }}
               onClick={() => openStudioTab('interview')}
-              className="rounded-[26px] bg-white border border-[#E1EAF8] p-6 pb-0 flex flex-col justify-between gap-6 overflow-hidden shadow-[0_10px_30px_rgba(11,86,164,0.06)] hover:-translate-y-1 transition-transform cursor-pointer"
+              className="rounded-[26px] bg-white border border-[#E1EAF8] p-6 pb-0 flex flex-col justify-between gap-6 overflow-hidden shadow-[0_10px_30px_rgba(11,86,164,0.06)] hover:-translate-y-1 transition-transform duration-200 cursor-pointer"
             >
               <div className="space-y-3">
                 <div className="w-10 h-10 rounded-full bg-[#DBEAFE] text-[#0B56A4] flex items-center justify-center">
@@ -791,12 +867,16 @@ export function HomeView() {
                   Pilotage technique de 5 développeurs · −42 % de temps de chargement.
                 </div>
               </div>
-            </article>
+            </motion.article>
 
             {/* Card 2: Suivi candidatures */}
-            <article
+            <motion.article
+              initial={{ opacity: 0, y: 16 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={REVEAL_VIEWPORT}
+              transition={{ duration: 0.42, delay: 0.1, ease: PRO_EASE }}
               onClick={() => openDashboardTab('applications')}
-              className="rounded-[26px] bg-white border border-[#E1EAF8] p-6 pb-0 flex flex-col justify-between gap-6 overflow-hidden shadow-[0_10px_30px_rgba(11,86,164,0.06)] hover:-translate-y-1 transition-transform cursor-pointer"
+              className="rounded-[26px] bg-white border border-[#E1EAF8] p-6 pb-0 flex flex-col justify-between gap-6 overflow-hidden shadow-[0_10px_30px_rgba(11,86,164,0.06)] hover:-translate-y-1 transition-transform duration-200 cursor-pointer"
             >
               <div className="space-y-3">
                 <div className="w-10 h-10 rounded-full bg-[#DBEAFE] text-[#0B56A4] flex items-center justify-center">
@@ -828,12 +908,16 @@ export function HomeView() {
                   </div>
                 ))}
               </div>
-            </article>
+            </motion.article>
 
             {/* Card 3: Prêt en 3 étapes (Mini A4 Templates!) */}
-            <article
+            <motion.article
+              initial={{ opacity: 0, y: 16 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={REVEAL_VIEWPORT}
+              transition={{ duration: 0.42, delay: 0.16, ease: PRO_EASE }}
               onClick={() => openStudioTab('editor')}
-              className="rounded-[26px] bg-white border border-[#E1EAF8] p-6 pb-0 flex flex-col justify-between gap-6 overflow-hidden shadow-[0_10px_30px_rgba(11,86,164,0.06)] hover:-translate-y-1 transition-transform cursor-pointer"
+              className="rounded-[26px] bg-white border border-[#E1EAF8] p-6 pb-0 flex flex-col justify-between gap-6 overflow-hidden shadow-[0_10px_30px_rgba(11,86,164,0.06)] hover:-translate-y-1 transition-transform duration-200 cursor-pointer"
             >
               <div className="space-y-3">
                 <div className="w-10 h-10 rounded-full bg-[#DBEAFE] text-[#0B56A4] flex items-center justify-center">
@@ -863,7 +947,7 @@ export function HomeView() {
                   />
                 </div>
               </div>
-            </article>
+            </motion.article>
           </div>
         </div>
       </section>
@@ -874,68 +958,88 @@ export function HomeView() {
         className="py-16 sm:py-20 bg-gradient-to-b from-white via-[#F4F8FF] to-white scroll-mt-16"
       >
         <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-10">
-          <div className="max-w-xl mx-auto text-center space-y-2.5">
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={REVEAL_VIEWPORT}
+            transition={{ duration: 0.42, ease: PRO_EASE }}
+            className="max-w-xl mx-auto text-center space-y-2.5"
+          >
             <h2 className="font-display text-[1.9rem] sm:text-[2.45rem] font-extrabold tracking-[-0.03em] text-[#050A38] text-balance">
               20 Modèles A4 Fidèles et Gratuits
             </h2>
             <p className="text-[14px] text-[#64748B]">
               Cliquez sur un modèle pour l&apos;ouvrir instantanément dans le Studio CV.
             </p>
-          </div>
+          </motion.div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 justify-items-center">
-            {showcaseTemplates
-              .slice(carouselOffset, carouselOffset + visibleCount)
-              .map((tpl) => (
-                <button
-                  key={tpl.id}
-                  type="button"
-                  onClick={() => handleOpenTemplate(tpl)}
-                  className="group w-full max-w-[260px] rounded-[22px] bg-white border border-[#E1EAF8] p-3 shadow-[0_10px_28px_rgba(17,17,20,0.05)] hover:shadow-[0_18px_42px_rgba(11,86,164,0.16)] hover:-translate-y-1 transition-all text-left cursor-pointer"
-                >
-                  <div className="rounded-xl overflow-hidden border border-[#E1EAF8] flex justify-center bg-white">
-                    <MiniA4Preview
-                      doc={demoDoc}
-                      template={tpl}
-                      widthPx={228}
-                    />
-                  </div>
-                  <div className="pt-3 px-1 flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-[13px] font-bold text-[#050A38] truncate">
-                        {tpl.name}
-                      </p>
-                      <p className="text-[11px] text-[#64748B] truncate">
-                        {tpl.style}
-                      </p>
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={carouselOffset}
+              initial={{ opacity: 0, x: carouselDir * 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: carouselDir * -20 }}
+              transition={{ duration: 0.24, ease: PRO_EASE }}
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 justify-items-center"
+            >
+              {showcaseTemplates
+                .slice(carouselOffset, carouselOffset + visibleCount)
+                .map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    data-cursor="Aperçu A4"
+                    onClick={() => handleOpenTemplate(tpl)}
+                    className="group w-full max-w-[260px] rounded-[22px] bg-white border border-[#E1EAF8] p-3 shadow-[0_10px_28px_rgba(17,17,20,0.05)] hover:shadow-[0_18px_42px_rgba(11,86,164,0.16)] hover:-translate-y-1 active:scale-[0.99] transition-all text-left cursor-pointer"
+                  >
+                    <div className="rounded-xl overflow-hidden border border-[#E1EAF8] flex justify-center bg-white">
+                      <MiniA4Preview
+                        doc={demoDoc}
+                        template={tpl}
+                        widthPx={228}
+                      />
                     </div>
-                    <span className="text-[10.5px] font-mono tabular-nums font-semibold text-[#0B56A4] bg-[#F4F8FF] px-2 py-0.5 rounded-full shrink-0">
-                      ATS {tpl.ats}%
-                    </span>
-                  </div>
-                </button>
-              ))}
-          </div>
+                    <div className="pt-3 px-1 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-bold text-[#050A38] truncate">
+                          {tpl.name}
+                        </p>
+                        <p className="text-[11px] text-[#64748B] truncate">
+                          {tpl.style}
+                        </p>
+                      </div>
+                      <span className="text-[10.5px] font-mono tabular-nums font-semibold text-[#0B56A4] bg-[#F4F8FF] px-2 py-0.5 rounded-full shrink-0">
+                        ATS {tpl.ats}%
+                      </span>
+                    </div>
+                  </button>
+                ))}
+            </motion.div>
+          </AnimatePresence>
 
           {/* Circular pagination buttons matching reference */}
           <div className="flex items-center justify-center gap-3">
             <button
               type="button"
-              onClick={() => setCarouselOffset((prev) => Math.max(0, prev - 1))}
+              onClick={() => {
+                setCarouselDir(-1);
+                setCarouselOffset((prev) => Math.max(0, prev - 1));
+              }}
               disabled={carouselOffset === 0}
               aria-label="Modèles précédents"
-              className="w-9 h-9 rounded-full border border-[#DCE9FD] bg-white text-[#050A38] hover:bg-[#F4F8FF] disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-full border border-[#DCE9FD] bg-white text-[#050A38] hover:bg-[#F4F8FF] active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center transition-[transform,background-color] cursor-pointer"
             >
               <ChevronLeft size={16} />
             </button>
             <button
               type="button"
-              onClick={() =>
-                setCarouselOffset((prev) => Math.min(maxOffset, prev + 1))
-              }
+              onClick={() => {
+                setCarouselDir(1);
+                setCarouselOffset((prev) => Math.min(maxOffset, prev + 1));
+              }}
               disabled={carouselOffset >= maxOffset}
               aria-label="Modèles suivants"
-              className="w-9 h-9 rounded-full border border-[#DCE9FD] bg-white text-[#050A38] hover:bg-[#F4F8FF] disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-full border border-[#DCE9FD] bg-white text-[#050A38] hover:bg-[#F4F8FF] active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center transition-[transform,background-color] cursor-pointer"
             >
               <ChevronRight size={16} />
             </button>
@@ -946,7 +1050,13 @@ export function HomeView() {
       {/* 5. PRICING / CREDITS PLANS */}
       <section id="tarifs" className="py-16 sm:py-24 bg-white scroll-mt-16">
         <div className="max-w-[1080px] mx-auto px-4 sm:px-6 space-y-12">
-          <div className="max-w-lg mx-auto text-center space-y-2.5">
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={REVEAL_VIEWPORT}
+            transition={{ duration: 0.42, ease: PRO_EASE }}
+            className="max-w-lg mx-auto text-center space-y-2.5"
+          >
             <h2 className="font-display text-[1.95rem] sm:text-[2.6rem] font-extrabold tracking-[-0.03em] leading-[1.12] text-[#050A38] text-balance">
               Des Formules Flexibles Pour Chaque Candidat
             </h2>
@@ -954,11 +1064,17 @@ export function HomeView() {
               Commencez gratuitement sans carte bancaire. Rechargez des crédits
               uniquement pour l&apos;IA.
             </p>
-          </div>
+          </motion.div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
             {/* Plan 1: Gratuit */}
-            <article className="rounded-[24px] bg-[#F4F8FF] border border-[#E1EAF8] p-7 flex flex-col justify-between gap-8">
+            <motion.article
+              initial={{ opacity: 0, y: 18 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={REVEAL_VIEWPORT}
+              transition={{ duration: 0.44, delay: 0.04, ease: PRO_EASE }}
+              className="rounded-[24px] bg-[#F4F8FF] border border-[#E1EAF8] p-7 flex flex-col justify-between gap-8 hover:-translate-y-1 transition-transform duration-200"
+            >
               <div className="space-y-5">
                 <div className="flex items-center gap-2.5">
                   <span className="w-8 h-8 rounded-full bg-[#DBEAFE] text-[#0B56A4] flex items-center justify-center">
@@ -1001,10 +1117,17 @@ export function HomeView() {
               >
                 Commencer gratuitement
               </button>
-            </article>
+            </motion.article>
 
-            {/* Plan 2: Highlighted Violet Card (Candidature) */}
-            <article className="rounded-[24px] bg-gradient-to-b from-[#0B56A4] via-[#1D4ED8] to-[#082A73] text-white p-7 flex flex-col justify-between gap-8 shadow-[0_24px_56px_rgba(11,86,164,0.28)]">
+            {/* Plan 2: Highlighted Blue Card (Candidature) */}
+            <motion.article
+              initial={{ opacity: 0, y: 18 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={REVEAL_VIEWPORT}
+              transition={{ duration: 0.44, delay: 0.1, ease: PRO_EASE }}
+              data-cursor-theme="dark"
+              className="rounded-[24px] bg-gradient-to-b from-[#0B56A4] via-[#1D4ED8] to-[#082A73] text-white p-7 flex flex-col justify-between gap-8 shadow-[0_24px_56px_rgba(11,86,164,0.28)] hover:-translate-y-1 transition-transform duration-200"
+            >
               <div className="space-y-5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
@@ -1054,10 +1177,16 @@ export function HomeView() {
               >
                 Choisir ce pack
               </button>
-            </article>
+            </motion.article>
 
             {/* Plan 3: Intensif */}
-            <article className="rounded-[24px] bg-[#F4F8FF] border border-[#E1EAF8] p-7 flex flex-col justify-between gap-8">
+            <motion.article
+              initial={{ opacity: 0, y: 18 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={REVEAL_VIEWPORT}
+              transition={{ duration: 0.44, delay: 0.16, ease: PRO_EASE }}
+              className="rounded-[24px] bg-[#F4F8FF] border border-[#E1EAF8] p-7 flex flex-col justify-between gap-8 hover:-translate-y-1 transition-transform duration-200"
+            >
               <div className="space-y-5">
                 <div className="flex items-center gap-2.5">
                   <span className="w-8 h-8 rounded-full bg-[#DBEAFE] text-[#0B56A4] flex items-center justify-center">
@@ -1102,21 +1231,27 @@ export function HomeView() {
               >
                 Voir les packs
               </button>
-            </article>
+            </motion.article>
           </div>
 
-          <div className="flex justify-center pt-1">
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={REVEAL_VIEWPORT}
+            transition={{ duration: 0.38, delay: 0.1, ease: PRO_EASE }}
+            className="flex justify-center pt-1"
+          >
             <button
               type="button"
               onClick={() => openDashboardTab('credits')}
-              className="h-10 pl-5 pr-1.5 rounded-full bg-gradient-to-r from-[#0B56A4] to-[#1D4ED8] text-white text-[13px] font-semibold inline-flex items-center gap-2.5 shadow-[0_10px_24px_rgba(11,86,164,0.24)] hover:-translate-y-0.5 transition-all cursor-pointer"
+              className="h-10 pl-5 pr-1.5 rounded-full bg-gradient-to-r from-[#0B56A4] to-[#1D4ED8] text-white text-[13px] font-semibold inline-flex items-center gap-2.5 shadow-[0_10px_24px_rgba(11,86,164,0.24)] hover:-translate-y-0.5 active:scale-[0.98] transition-all cursor-pointer"
             >
               <span>Comparer tous les packs</span>
               <span className="w-7 h-7 rounded-full bg-white text-[#0B56A4] flex items-center justify-center shrink-0">
                 <ArrowRight size={13} strokeWidth={2.5} />
               </span>
             </button>
-          </div>
+          </motion.div>
         </div>
       </section>
 
@@ -1124,6 +1259,7 @@ export function HomeView() {
       <section className="py-8 sm:py-12 bg-white">
         <div className="max-w-[1160px] mx-auto px-4 sm:px-6">
           <div
+            data-cursor-theme="dark"
             className="relative overflow-hidden rounded-[26px] sm:rounded-[34px] px-6 py-16 sm:px-14 sm:py-22 text-center text-white shadow-[0_28px_68px_-18px_rgba(11,86,164,0.34)]"
             style={{
               backgroundImage: [
@@ -1303,7 +1439,13 @@ export function HomeView() {
             </motion.svg>
 
             {/* Centered Punchy Stacked Headline + Subtitle + Actions */}
-            <div className="relative z-10 max-w-2xl mx-auto space-y-5">
+            <motion.div
+              initial={{ opacity: 0, y: 16 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={REVEAL_VIEWPORT}
+              transition={{ duration: 0.45, ease: PRO_EASE }}
+              className="relative z-10 max-w-2xl mx-auto space-y-5"
+            >
               <h2 className="font-display text-[2.35rem] sm:text-[3.4rem] lg:text-[4.1rem] font-extrabold tracking-[-0.04em] leading-[0.98] text-white text-balance drop-shadow-[0_2px_12px_rgba(24,84,186,0.22)]">
                 Créez. Optimisez.
                 <br />
@@ -1321,7 +1463,7 @@ export function HomeView() {
                 <button
                   type="button"
                   onClick={() => openStudioTab('editor')}
-                  className="h-11 px-6 rounded-xl bg-white hover:bg-[#F4F8FF] text-[#0B56A4] text-[13.5px] font-bold inline-flex items-center gap-2 shadow-[0_12px_28px_-6px_rgba(16,58,138,0.28)] transition-all hover:-translate-y-0.5 cursor-pointer"
+                  className="h-11 px-6 rounded-xl bg-white hover:bg-[#F4F8FF] text-[#0B56A4] text-[13.5px] font-bold inline-flex items-center gap-2 shadow-[0_12px_28px_-6px_rgba(16,58,138,0.28)] transition-all hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer"
                 >
                   <FileText size={16} />
                   <span>Créer mon CV</span>
@@ -1332,13 +1474,13 @@ export function HomeView() {
                     setRoute('templates');
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
-                  className="h-11 px-6 rounded-xl bg-white/18 hover:bg-white/28 border border-white/35 backdrop-blur-xs text-white text-[13.5px] font-semibold inline-flex items-center gap-2 transition-all hover:-translate-y-0.5 cursor-pointer"
+                  className="h-11 px-6 rounded-xl bg-white/18 hover:bg-white/28 border border-white/35 backdrop-blur-xs text-white text-[13.5px] font-semibold inline-flex items-center gap-2 transition-all hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer"
                 >
                   <span>Voir les modèles</span>
                   <ArrowRight size={15} />
                 </button>
               </div>
-            </div>
+            </motion.div>
           </div>
         </div>
       </section>
@@ -1346,7 +1488,13 @@ export function HomeView() {
       {/* 7. FAQ ACCORDÉON */}
       <section id="faq" className="py-16 sm:py-20 bg-white scroll-mt-16">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 space-y-10">
-          <div className="text-center space-y-2.5">
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={REVEAL_VIEWPORT}
+            transition={{ duration: 0.42, ease: PRO_EASE }}
+            className="text-center space-y-2.5"
+          >
             <h2 className="font-display text-[1.9rem] sm:text-[2.45rem] font-extrabold tracking-[-0.03em] text-[#050A38] text-balance">
               Questions Fréquentes
             </h2>
@@ -1354,7 +1502,7 @@ export function HomeView() {
               Tout savoir sur l&apos;import PDF/Word, l&apos;analyse ATS et vos
               données.
             </p>
-          </div>
+          </motion.div>
 
           <div className="space-y-3">
             {FAQ_ITEMS.map((item, idx) => {
@@ -1416,7 +1564,13 @@ export function HomeView() {
       {/* 8. TESTIMONIALS 2x2 GRID: "De vrais parcours. De vrais résultats." */}
       <section className="pt-8 pb-20 sm:pb-24 bg-white">
         <div className="max-w-[980px] mx-auto px-4 sm:px-6 space-y-10">
-          <div className="text-center space-y-2">
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={REVEAL_VIEWPORT}
+            transition={{ duration: 0.42, ease: PRO_EASE }}
+            className="text-center space-y-2"
+          >
             <h2 className="font-display text-[1.95rem] sm:text-[2.5rem] font-extrabold tracking-[-0.03em] text-[#050A38] text-balance">
               De Vrais Parcours. De Vrais Résultats.
             </h2>
@@ -1424,72 +1578,83 @@ export function HomeView() {
               Des candidats satisfaits qui préparent leurs entretiens avec
               Wemantche.
             </p>
-          </div>
+          </motion.div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {currentTestimonials.map((t) => (
-              <article
-                key={t.name}
-                className="rounded-[20px] bg-[#F4F8FF] border border-[#E1EAF8] p-6 space-y-4 flex flex-col justify-between"
-              >
-                <div className="space-y-3.5">
-                  <div className="flex items-center gap-3">
-                    <img
-                      src={t.avatar}
-                      alt={t.name}
-                      width={40}
-                      height={40}
-                      loading="lazy"
-                      className="w-10 h-10 rounded-full object-cover border border-white shadow-xs shrink-0"
-                      referrerPolicy="no-referrer"
-                    />
-                    <div className="min-w-0">
-                      <p className="text-[13.5px] font-bold text-[#050A38] truncate">
-                        {t.name}
-                      </p>
-                      <p className="text-[11.5px] text-[#64748B] truncate">
-                        {t.role}
-                      </p>
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={testimonialPage}
+              initial={{ opacity: 0, x: testimonialDir * 16 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: testimonialDir * -16 }}
+              transition={{ duration: 0.24, ease: PRO_EASE }}
+              className="grid grid-cols-1 md:grid-cols-2 gap-5"
+            >
+              {currentTestimonials.map((t) => (
+                <article
+                  key={t.name}
+                  className="rounded-[20px] bg-[#F4F8FF] border border-[#E1EAF8] p-6 space-y-4 flex flex-col justify-between"
+                >
+                  <div className="space-y-3.5">
+                    <div className="flex items-center gap-3">
+                      <img
+                        src={t.avatar}
+                        alt={t.name}
+                        width={40}
+                        height={40}
+                        loading="lazy"
+                        className="w-10 h-10 rounded-full object-cover border border-white shadow-xs shrink-0"
+                        referrerPolicy="no-referrer"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-[13.5px] font-bold text-[#050A38] truncate">
+                          {t.name}
+                        </p>
+                        <p className="text-[11.5px] text-[#64748B] truncate">
+                          {t.role}
+                        </p>
+                      </div>
                     </div>
+                    <p className="text-[13px] text-[#334155] leading-relaxed">
+                      « {t.quote} »
+                    </p>
                   </div>
-                  <p className="text-[13px] text-[#334155] leading-relaxed">
-                    « {t.quote} »
-                  </p>
-                </div>
 
-                <div className="flex items-center gap-1" aria-label={`${t.stars} étoiles sur 5`}>
-                  {Array.from({ length: t.stars }).map((_, sIdx) => (
-                    <Star
-                      key={sIdx}
-                      size={14}
-                      className="text-[#F5A623] fill-[#F5A623]"
-                    />
-                  ))}
-                </div>
-              </article>
-            ))}
-          </div>
+                  <div className="flex items-center gap-1" aria-label={`${t.stars} étoiles sur 5`}>
+                    {Array.from({ length: t.stars }).map((_, sIdx) => (
+                      <Star
+                        key={sIdx}
+                        size={14}
+                        className="text-[#F5A623] fill-[#F5A623]"
+                      />
+                    ))}
+                  </div>
+                </article>
+              ))}
+            </motion.div>
+          </AnimatePresence>
 
           <div className="flex items-center justify-center gap-3">
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
+                setTestimonialDir(-1);
                 setTestimonialPage((p) =>
                   p === 0 ? TESTIMONIAL_PAGES.length - 1 : p - 1
-                )
-              }
+                );
+              }}
               aria-label="Avis précédents"
-              className="w-9 h-9 rounded-full border border-[#DCE9FD] bg-white text-[#050A38] hover:bg-[#F4F8FF] flex items-center justify-center transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-full border border-[#DCE9FD] bg-white text-[#050A38] hover:bg-[#F4F8FF] active:scale-95 flex items-center justify-center transition-[transform,background-color] cursor-pointer"
             >
               <ChevronLeft size={16} />
             </button>
             <button
               type="button"
-              onClick={() =>
-                setTestimonialPage((p) => (p + 1) % TESTIMONIAL_PAGES.length)
-              }
+              onClick={() => {
+                setTestimonialDir(1);
+                setTestimonialPage((p) => (p + 1) % TESTIMONIAL_PAGES.length);
+              }}
               aria-label="Avis suivants"
-              className="w-9 h-9 rounded-full border border-[#DCE9FD] bg-white text-[#050A38] hover:bg-[#F4F8FF] flex items-center justify-center transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-full border border-[#DCE9FD] bg-white text-[#050A38] hover:bg-[#F4F8FF] active:scale-95 flex items-center justify-center transition-[transform,background-color] cursor-pointer"
             >
               <ChevronRight size={16} />
             </button>

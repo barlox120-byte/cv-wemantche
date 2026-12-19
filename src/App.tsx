@@ -1,5 +1,5 @@
 import React, { Suspense } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { WemantcheProvider, useWemantche } from './context/WemantcheContext';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
@@ -89,8 +89,10 @@ function AppShell() {
 
 export default function App() {
   return (
-    <WemantcheProvider>
-      <AppShell />
-    </WemantcheProvider>
+    <MotionConfig reducedMotion="user">
+      <WemantcheProvider>
+        <AppShell />
+      </WemantcheProvider>
+    </MotionConfig>
   );
 }
