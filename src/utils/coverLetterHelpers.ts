@@ -296,6 +296,7 @@ export function computeLetterMetrics(letter: CoverLetterDocument): {
     letter.content.hook,
     letter.content.valuePitch,
     letter.content.companyFit,
+    ...(letter.content.extraParagraphs || []),
     letter.content.closing,
   ]
     .map((s) => s.trim())
@@ -306,7 +307,7 @@ export function computeLetterMetrics(letter: CoverLetterDocument): {
   const wordCount = words.length;
   const charCount = bodyText.length;
   const readingSeconds = Math.max(10, Math.round((wordCount / 210) * 60));
-  const fitsSingleA4 = wordCount <= 390 && charCount <= 2650;
+  const fitsSingleA4 = wordCount <= 360 && charCount <= 2450;
 
   return {
     pct,
@@ -345,6 +346,7 @@ export function formatLetterPlainText(letter: CoverLetterDocument): string {
     letter.content.hook,
     letter.content.valuePitch,
     letter.content.companyFit,
+    ...(letter.content.extraParagraphs || []),
     letter.content.closing,
     letter.content.signatureName || letter.sender.fullName,
   ]

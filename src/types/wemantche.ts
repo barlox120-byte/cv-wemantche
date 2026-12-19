@@ -22,7 +22,15 @@ export type CoverLetterStyle =
   | 'assorti-cv'
   | 'classique-francais'
   | 'executif-epure'
-  | 'editorial-bicolonne';
+  | 'editorial-bicolonne'
+  | 'crimson-chevron'
+  | 'charcoal-crimson'
+  | 'azure-frame'
+  | 'apex-sunset'
+  | 'lime-diagonal'
+  | 'forest-capsule'
+  | 'emerald-origami'
+  | 'cyan-ribbon';
 
 export type CoverLetterPresetId =
   | 'candidature-ciblee'
@@ -63,8 +71,10 @@ export interface CoverLetterDocument {
     hook: string;
     valuePitch: string;
     companyFit: string;
+    extraParagraphs?: string[];
     closing: string;
     signatureName: string;
+    showCursiveSignature?: boolean;
   };
 }
 

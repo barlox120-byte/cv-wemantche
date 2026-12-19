@@ -17,7 +17,6 @@ import { useWemantche } from '../../context/WemantcheContext';
 import { CV_TEMPLATES } from '../../data/cvTemplates';
 import {
   CoverLetterPresetId,
-  CoverLetterStyle,
   CoverLetterTone,
 } from '../../types/wemantche';
 import {
@@ -28,37 +27,20 @@ import {
   formatLetterPlainText,
   syncSenderFromCv,
 } from '../../utils/coverLetterHelpers';
+import {
+  LETTER_LAYOUT_CONFIGS,
+  getLetterLayoutConfig,
+  isCorporateLetterhead,
+} from '../../data/letterheads';
+import { paginateCoverLetter } from '../../utils/coverLetterPagination';
 import { apiUrl, parseApiJson } from '../../utils/api';
 import { CoverLetterRenderer } from '../renderers/CoverLetterRenderer';
+import { LetterheadThumbnail } from '../renderers/LetterheadChrome';
 
 type LetterToolTab = 'editor' | 'style' | 'assistant';
 
-const LETTER_LAYOUTS: {
-  id: CoverLetterStyle;
-  label: string;
-  desc: string;
-}[] = [
-  {
-    id: 'assorti-cv',
-    label: 'Assortie au CV',
-    desc: 'Reprend le bandeau, la police et la couleur du CV lié.',
-  },
-  {
-    id: 'classique-francais',
-    label: 'Classique français',
-    desc: 'Présentation formelle traditionnelle (expéditeur, destinataire, alinéas).',
-  },
-  {
-    id: 'executif-epure',
-    label: 'Exécutif épuré',
-    desc: 'Ligne de titre sobre avec filet d’accent et cartouche objet.',
-  },
-  {
-    id: 'editorial-bicolonne',
-    label: 'Éditorial bi-colonne',
-    desc: 'Colonne latérale de coordonnées et corps structuré à droite.',
-  },
-];
+const LETTERHEAD_LAYOUTS = LETTER_LAYOUT_CONFIGS.filter((l) => l.group === 'letterhead');
+const CLASSIC_LAYOUTS = LETTER_LAYOUT_CONFIGS.filter((l) => l.group === 'classic');
 
 const LETTER_TONES: { id: CoverLetterTone; label: string }[] = [
   { id: 'moderne', label: 'Moderne & direct' },
@@ -123,6 +105,24 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
   );
 
   const metrics = useMemo(() => computeLetterMetrics(activeLetter), [activeLetter]);
+  const layoutConfig = useMemo(
+    () => getLetterLayoutConfig(activeLetter.layoutStyle),
+    [activeLetter.layoutStyle]
+  );
+  const isLetterhead = isCorporateLetterhead(activeLetter.layoutStyle);
+  const pageCount = useMemo(() => paginateCoverLetter(activeLetter).length, [activeLetter]);
+  const extraParagraphs = activeLetter.content.extraParagraphs || [];
+  const effectiveCursive =
+    activeLetter.content.showCursiveSignature !== undefined
+      ? activeLetter.content.showCursiveSignature
+      : layoutConfig.defaultCursiveSignature;
+
+  const scrollToLetterPage = (pageNum: number) => {
+    const target = document.querySelector(
+      `[aria-label="Aperçu A4 de la lettre de motivation"] [data-a4-page="${pageNum}"]`
+    );
+    target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   const handleSyncFromCv = (cvId?: string) => {
     const targetCv = (cvId ? cvList.find((c) => c.id === cvId) : linkedCv) || activeCv;
@@ -240,9 +240,9 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
     },
     {
       id: 'style',
-      label: 'Mise en page & CV',
+      label: 'Mise en page & En-têtes',
       icon: Palette,
-      meta: activeTemplate.name.split(' ')[0],
+      meta: `${LETTER_LAYOUT_CONFIGS.length}`,
     },
     {
       id: 'assistant',
@@ -331,8 +331,8 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
               {metrics.wordCount} mots
             </span>
             <span aria-hidden="true">·</span>
-            <span className={metrics.fitsSingleA4 ? 'text-emerald-700 font-semibold' : 'text-amber-700 font-semibold'}>
-              {metrics.fitsSingleA4 ? '1 page A4' : 'Texte dense'}
+            <span className="font-mono tabular-nums font-semibold text-[#0057B8]">
+              {pageCount} {pageCount > 1 ? 'pages A4' : 'page A4'}
             </span>
           </div>
 
@@ -878,6 +878,77 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                     />
                   </div>
 
+                  {/* Additional paragraphs for multi-page letters */}
+                  {extraParagraphs.map((para, idx) => (
+                    <div key={idx} className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor={`lm-extra-${idx}`}
+                          className="block text-xs font-semibold text-[#0B1F33]"
+                        >
+                          Paragraphe supplémentaire {idx + 1}
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setActiveLetter((prev) => ({
+                              ...prev,
+                              content: {
+                                ...prev.content,
+                                extraParagraphs: (prev.content.extraParagraphs || []).filter(
+                                  (_, i) => i !== idx
+                                ),
+                              },
+                            }))
+                          }
+                          className="text-[11px] font-medium text-[#5B7083] hover:text-red-600 inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Trash2 size={11} />
+                          <span>Retirer</span>
+                        </button>
+                      </div>
+                      <textarea
+                        id={`lm-extra-${idx}`}
+                        rows={4}
+                        value={para}
+                        onChange={(e) =>
+                          setActiveLetter((prev) => {
+                            const next = [...(prev.content.extraParagraphs || [])];
+                            next[idx] = e.target.value;
+                            return {
+                              ...prev,
+                              content: { ...prev.content, extraParagraphs: next },
+                            };
+                          })
+                        }
+                        placeholder="Développez une réalisation, un projet clé ou un argumentaire détaillé (pagination automatique sur plusieurs pages A4)…"
+                        className="w-full px-3 py-2 text-xs sm:text-sm leading-relaxed border border-[#DCE7F0] rounded-xl focus:outline-none focus:border-[#0057B8]"
+                      />
+                    </div>
+                  ))}
+
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveLetter((prev) => ({
+                          ...prev,
+                          content: {
+                            ...prev.content,
+                            extraParagraphs: [...(prev.content.extraParagraphs || []), ''],
+                          },
+                        }))
+                      }
+                      className="px-3 py-1.5 text-xs font-semibold text-[#0057B8] bg-[#EAF2F8] hover:bg-[#DCE7F0] rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <Plus size={13} />
+                      <span>Ajouter un paragraphe (multi-pages)</span>
+                    </button>
+                    <span className="text-[11px] text-[#5B7083] font-mono tabular-nums">
+                      {pageCount} {pageCount > 1 ? 'pages' : 'page'} A4
+                    </span>
+                  </div>
+
                   <div>
                     <label htmlFor="lm-closing" className="block text-xs font-semibold text-[#0B1F33] mb-1">
                       Formule de politesse &amp; disponibilité
@@ -896,22 +967,43 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                     />
                   </div>
 
-                  <div>
-                    <label htmlFor="lm-signature" className="block text-xs font-semibold text-[#0B1F33] mb-1">
-                      Signature
-                    </label>
-                    <input
-                      id="lm-signature"
-                      type="text"
-                      value={activeLetter.content.signatureName}
-                      onChange={(e) =>
+                  <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-end">
+                    <div>
+                      <label htmlFor="lm-signature" className="block text-xs font-semibold text-[#0B1F33] mb-1">
+                        Signature
+                      </label>
+                      <input
+                        id="lm-signature"
+                        type="text"
+                        value={activeLetter.content.signatureName}
+                        onChange={(e) =>
+                          setActiveLetter((prev) => ({
+                            ...prev,
+                            content: { ...prev.content, signatureName: e.target.value },
+                          }))
+                        }
+                        className="w-full px-3 py-2 text-xs sm:text-sm border border-[#DCE7F0] rounded-xl focus:outline-none focus:border-[#0057B8]"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
                         setActiveLetter((prev) => ({
                           ...prev,
-                          content: { ...prev.content, signatureName: e.target.value },
+                          content: {
+                            ...prev.content,
+                            showCursiveSignature: !effectiveCursive,
+                          },
                         }))
                       }
-                      className="w-full px-3 py-2 text-xs sm:text-sm border border-[#DCE7F0] rounded-xl focus:outline-none focus:border-[#0057B8]"
-                    />
+                      className={`px-3 py-2 rounded-xl border text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                        effectiveCursive
+                          ? 'bg-[#EAF2F8] border-[#0057B8] text-[#0057B8]'
+                          : 'bg-white border-[#DCE7F0] text-[#5B7083] hover:text-[#0B1F33]'
+                      }`}
+                    >
+                      {effectiveCursive ? 'Signature manuscrite : Oui' : 'Signature manuscrite : Non'}
+                    </button>
                   </div>
                 </div>
               </>
@@ -919,13 +1011,55 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
 
             {toolTab === 'style' && (
               <div className="space-y-6">
-                {/* Layout Architecture Selector */}
+                {/* 8 Corporate Letterheads Visual Gallery */}
                 <div className="space-y-3">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-[#5B7083]">
+                      Papiers à en-tête officiels ({LETTERHEAD_LAYOUTS.length})
+                    </h3>
+                    <span className="text-[11px] text-[#5B7083]">
+                      Multi-pages A4
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {LETTERHEAD_LAYOUTS.map((layout) => {
+                      const active = activeLetter.layoutStyle === layout.id;
+                      return (
+                        <button
+                          key={layout.id}
+                          type="button"
+                          onClick={() =>
+                            setActiveLetter((prev) => ({
+                              ...prev,
+                              layoutStyle: layout.id,
+                              accentOverride: undefined,
+                            }))
+                          }
+                          className={`p-2 rounded-xl border text-left transition-all cursor-pointer flex flex-col gap-2 ${
+                            active
+                              ? 'bg-[#EAF2F8] border-[#0057B8] ring-1 ring-[#0057B8]/30'
+                              : 'bg-white border-[#DCE7F0] hover:border-[#0057B8]/40'
+                          }`}
+                        >
+                          <LetterheadThumbnail style={layout.id} />
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-bold text-[#0B1F33] truncate">
+                              {layout.label}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Classic / CV-matched Layouts */}
+                <div className="pt-5 border-t border-[#DCE7F0] space-y-3">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-[#5B7083]">
-                    Mise en page A4
+                    Mises en page classiques &amp; assorties au CV ({CLASSIC_LAYOUTS.length})
                   </h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {LETTER_LAYOUTS.map((layout) => {
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {CLASSIC_LAYOUTS.map((layout) => {
                       const active = activeLetter.layoutStyle === layout.id;
                       return (
                         <button
@@ -937,33 +1071,37 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                               layoutStyle: layout.id,
                             }))
                           }
-                          className={`p-3.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                          className={`p-2 rounded-xl border text-left transition-all cursor-pointer flex flex-col gap-2 ${
                             active
-                              ? 'bg-[#EAF2F8] border-[#0057B8]'
+                              ? 'bg-[#EAF2F8] border-[#0057B8] ring-1 ring-[#0057B8]/30'
                               : 'bg-white border-[#DCE7F0] hover:border-[#0057B8]/40'
                           }`}
                         >
-                          <div className="text-xs font-bold text-[#0B1F33]">
+                          <LetterheadThumbnail
+                            style={layout.id}
+                            accentOverride={
+                              activeLetter.accentOverride || activeTemplate.vars.accent
+                            }
+                          />
+                          <div className="text-[11px] font-bold text-[#0B1F33] truncate">
                             {layout.label}
                           </div>
-                          <p className="text-[11px] text-[#5B7083] mt-1 leading-relaxed">
-                            {layout.desc}
-                          </p>
                         </button>
                       );
                     })}
                   </div>
                 </div>
 
-                {/* Color Accent */}
+                {/* Color Accent & Reset */}
                 <div className="pt-5 border-t border-[#DCE7F0] space-y-3">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-[#5B7083]">
-                    Couleur d&apos;accent
+                    Couleur principale
                   </h3>
                   <div className="flex flex-wrap items-center gap-2.5">
                     {ACCENT_PALETTE.map((hex) => {
                       const currentHex =
-                        activeLetter.accentOverride || activeTemplate.vars.accent;
+                        activeLetter.accentOverride ||
+                        (isLetterhead ? layoutConfig.defaultPrimary : activeTemplate.vars.accent);
                       const selected =
                         currentHex.toLowerCase() === hex.toLowerCase();
                       return (
@@ -984,6 +1122,20 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                         />
                       );
                     })}
+                    {isLetterhead && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActiveLetter((prev) => ({
+                            ...prev,
+                            accentOverride: undefined,
+                          }))
+                        }
+                        className="px-3 py-1.5 text-xs font-semibold text-[#0B1F33] bg-[#F4F8FC] hover:bg-[#EAF2F8] border border-[#DCE7F0] rounded-lg cursor-pointer transition-colors"
+                      >
+                        Couleurs d&apos;origine
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() =>
@@ -1178,23 +1330,37 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
             mobilePane === 'edit' ? 'hidden lg:block' : ''
           }`}
         >
-          <div className="no-print bg-white px-4 py-2.5 rounded-2xl border border-[#DCE7F0] flex items-center justify-between gap-3">
+          <div className="no-print bg-white px-4 py-2.5 rounded-2xl border border-[#DCE7F0] flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0 text-xs text-[#5B7083] truncate">
-              <strong className="text-[#0B1F33]">
-                {LETTER_LAYOUTS.find((l) => l.id === activeLetter.layoutStyle)?.label}
-              </strong>
+              <strong className="text-[#0B1F33]">{layoutConfig.label}</strong>
               {' · '}
-              <span className="font-mono tabular-nums">A4 · 1 page</span>
+              <span className="font-mono tabular-nums">
+                A4 · {pageCount} {pageCount > 1 ? 'pages' : 'page'}
+              </span>
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              {pageCount > 1 && (
+                <div className="flex items-center gap-1 mr-1" role="group" aria-label="Aller à la page">
+                  {Array.from({ length: pageCount }, (_, i) => i + 1).map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => scrollToLetterPage(p)}
+                      className="w-6 h-6 text-[10.5px] font-mono tabular-nums font-semibold rounded-md bg-[#F4F8FC] hover:bg-[#EAF2F8] border border-[#DCE7F0] text-[#0B1F33] cursor-pointer transition-colors"
+                    >
+                      {p}
+                    </button>
+                  ))}
+                </div>
+              )}
               <button
                 type="button"
                 onClick={() => setToolTab('style')}
                 className="px-2.5 py-1 text-[11px] font-semibold text-[#0057B8] bg-[#EAF2F8] hover:bg-[#DCE7F0] rounded-lg inline-flex items-center gap-1 cursor-pointer transition-colors"
               >
                 <Palette size={12} />
-                <span>Style</span>
+                <span>En-têtes</span>
               </button>
               <div
                 className="flex items-center p-0.5 bg-[#F4F8FC] border border-[#DCE7F0] rounded-lg"
@@ -1223,9 +1389,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
             <div
               className="print-reset-transform mx-auto transition-transform duration-150 origin-top"
               style={{
-                transform: previewZoom !== 1 ? `scale(${previewZoom})` : undefined,
-                marginBottom:
-                  previewZoom !== 1 ? `${(previewZoom - 1) * 100}%` : undefined,
+                width: previewZoom !== 1 ? `${Math.round(previewZoom * 100)}%` : '100%',
               }}
             >
               <CoverLetterRenderer letter={activeLetter} />
