@@ -1,97 +1,42 @@
-import React, { Suspense, lazy, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
-  ArrowUpLeft,
-  ArrowUpRight,
+  Bell,
   Check,
-  CheckCircle2,
   ChevronDown,
-  FileCheck2,
+  ChevronLeft,
+  ChevronRight,
   FileText,
+  FileUp,
   Layers,
-  LayoutTemplate,
-  Rocket,
+  MessageSquare,
+  ShieldCheck,
+  Sparkles,
+  Star,
   Target,
+  Upload,
 } from 'lucide-react';
-import {
-  AnimatePresence,
-  motion,
-  useMotionValueEvent,
-  useScroll,
-} from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useWemantche } from '../../context/WemantcheContext';
-import { DEFAULT_CV_TEMPLATE } from '../../data/cvTemplates';
-import type { Card3DVariant } from '../three/Card3DShape';
-import { SilentErrorBoundary, lazyWithRetry } from '../SilentErrorBoundary';
+import { CV_TEMPLATES } from '../../data/cvTemplates';
+import { CREDIT_PACKS, INITIAL_CV_DOCUMENT } from '../../data/defaultData';
+import { CVRenderer } from '../renderers/CVRenderer';
+import type { CVDocument, CVTemplate } from '../../types/wemantche';
 
-const Card3DShape = lazyWithRetry(() =>
-  import('../three/Card3DShape').then((m) => ({ default: m.Card3DShape }))
-);
-const FormatComparisonSection = lazyWithRetry(() =>
-  import('../sections/FormatComparisonSection').then((m) => ({
-    default: m.FormatComparisonSection,
-  }))
-);
-const LiveA4PreviewSection = lazyWithRetry(() =>
-  import('../sections/LiveA4PreviewSection').then((m) => ({
-    default: m.LiveA4PreviewSection,
-  }))
-);
-const DossierAdmissionSection = lazyWithRetry(() =>
-  import('../sections/DossierAdmissionSection').then((m) => ({
-    default: m.DossierAdmissionSection,
-  }))
-);
+const AVATAR_1 = '/src/assets/images/avatar_candidat_1_1797681449391.jpg';
+const AVATAR_2 = '/src/assets/images/avatar_candidat_2_1797681449755.jpg';
+const AVATAR_3 = '/src/assets/images/avatar_candidat_3_1797681450228.jpg';
+const AVATAR_4 = '/src/assets/images/avatar_candidat_4_1797681450933.jpg';
 
-const WORKFLOW_STEPS = [
-  {
-    step: 1,
-    title: 'Format A4 structuré',
-    description:
-      'Rédigez directement votre CV ou importez votre ancien document PDF/Word dans une mise en page A4 nette.',
-    target: 'editor' as const,
-    Icon: LayoutTemplate,
-    iconColor: 'text-[#0057B8]',
-    nodeBg: 'bg-[#0057B8]',
-    medallionBg: 'bg-[#EAF2F8] border-[#DCE7F0]',
-    phaseColor: 'text-[#0057B8]',
-  },
-  {
-    step: 2,
-    title: '13 blocs modulables',
-    description:
-      'Complétez profil, expériences, formations, compétences ou projets et réordonnez chaque rubrique.',
-    target: 'editor' as const,
-    Icon: Layers,
-    iconColor: 'text-[#00B8D9]',
-    nodeBg: 'bg-[#00B8D9]',
-    medallionBg: 'bg-[#EAF2F8] border-[#DCE7F0]',
-    phaseColor: 'text-[#0057B8]',
-  },
-  {
-    step: 3,
-    title: 'Analyse ATS ciblée',
-    description:
-      'Comparez votre CV à une offre réelle et identifiez immédiatement les mots-clés attendus.',
-    target: 'ats' as const,
-    Icon: Target,
-    iconColor: 'text-[#6C4CE6]',
-    nodeBg: 'bg-[#6C4CE6]',
-    medallionBg: 'bg-[#F4F8FC] border-[#DCE7F0]',
-    phaseColor: 'text-[#6C4CE6]',
-  },
-  {
-    step: 4,
-    title: 'Export PDF & entretien',
-    description:
-      'Imprimez un PDF A4 fidèle à l’aperçu et préparez vos réponses d’entretien avec le studio.',
-    target: 'interview' as const,
-    Icon: FileCheck2,
-    iconColor: 'text-white',
-    nodeBg: 'bg-gradient-to-r from-[#0057B8] to-[#063B73]',
-    medallionBg: 'bg-[#063B73] border-white/40',
-    phaseColor: 'text-white/90',
-  },
+const SHOWCASE_TEMPLATE_IDS = [
+  'mathew-gold',
+  'jonathan-navy',
+  'cobalt-studio',
+  'hanif-amber',
+  'ethan-atelier',
+  'crimson-tabs',
+  'lime-bento',
+  'executive-bandeau',
 ];
 
 const FAQ_ITEMS = [
@@ -123,608 +68,1013 @@ const FAQ_ITEMS = [
   {
     question: 'Comment fonctionnent les crédits d’assistance IA ?',
     answer:
-      'La rédaction manuelle, la gestion des 13 rubriques, l’import PDF/Word et l’export A4 sont accessibles directement. Les crédits servent uniquement aux actions d’assistance IA (réécriture ciblée, analyse ATS et préparation d’entretien), avec des crédits de bienvenue offerts à l’ouverture de session.',
+      'La rédaction manuelle, la gestion des 13 rubriques, l’import PDF/Word et l’export A4 sont accessibles directement. Les crédits servent uniquement aux actions d’assistance IA (réécriture ciblée, analyse ATS et préparation d’entretien).',
   },
 ];
 
+const TESTIMONIAL_PAGES = [
+  [
+    {
+      name: 'Koffi Mensah',
+      role: 'Ingénieur Full-Stack · Cotonou',
+      quote:
+        'J’ai importé mon ancien PDF en 30 secondes. L’analyseur ATS m’a montré 4 mots-clés manquants avant mon entretien final.',
+      avatar: AVATAR_1,
+      stars: 5,
+    },
+    {
+      name: 'Claire Moreau',
+      role: 'Cheffe de Produit · Paris',
+      quote:
+        'Les modèles A4 s’impriment sans débordement ni coupe étrange. La lettre de motivation assortie fait vraiment la différence.',
+      avatar: AVATAR_2,
+      stars: 5,
+    },
+    {
+      name: 'Amina Diallo',
+      role: 'Responsable Marketing · Dakar',
+      quote:
+        'L’éditeur en onglets est limpide : j’ai adapté 3 versions de mon CV à des offres différentes en moins d’une heure.',
+      avatar: AVATAR_3,
+      stars: 5,
+    },
+    {
+      name: 'Yannick Kossi',
+      role: 'Analyste Données · Abidjan',
+      quote:
+        'Fini les heures perdues sur Word. Tout est structuré, lisible par les recruteurs et prêt à envoyer en PDF net.',
+      avatar: AVATAR_4,
+      stars: 5,
+    },
+  ],
+  [
+    {
+      name: 'Nadine Hounnou',
+      role: 'Architecte UX · Porto-Novo',
+      quote:
+        'Les 20 modèles gratuits couvrent aussi bien les profils créatifs que les candidatures très corporate compatibles ATS.',
+      avatar: AVATAR_3,
+      stars: 5,
+    },
+    {
+      name: 'Lucas Bernard',
+      role: 'Consultant Finance · Lyon',
+      quote:
+        'La simulation d’entretien basée directement sur mon CV m’a aidé à structurer des réponses chiffrées et précises.',
+      avatar: AVATAR_4,
+      stars: 5,
+    },
+    {
+      name: 'Sébastien Agbo',
+      role: 'Lead DevOps · Lomé',
+      quote:
+        'Le mode IA JSON est un gain de temps énorme pour garder toutes mes expériences propres et réorganiser les blocs.',
+      avatar: AVATAR_1,
+      stars: 5,
+    },
+    {
+      name: 'Sophie Laurent',
+      role: 'Directrice Conseil · Bordeaux',
+      quote:
+        'Je recommande la plateforme à mes étudiants : interface claire, export PDF fidèle et zéro prise de tête technique.',
+      avatar: AVATAR_2,
+      stars: 5,
+    },
+  ],
+];
+
+function MiniA4Preview({
+  doc,
+  template,
+  widthPx = 210,
+}: {
+  doc: CVDocument;
+  template: CVTemplate;
+  widthPx?: number;
+}) {
+  const scale = widthPx / 794;
+  const heightPx = Math.round(1123 * scale);
+  return (
+    <div
+      className="relative overflow-hidden bg-white select-none pointer-events-none shrink-0"
+      style={{ width: widthPx, height: heightPx }}
+    >
+      <div
+        style={{
+          width: 794,
+          height: 1123,
+          transform: `scale(${scale})`,
+          transformOrigin: 'top left',
+        }}
+      >
+        <CVRenderer
+          doc={{ ...doc, templateId: template.id }}
+          templateOverride={template}
+          maxPages={1}
+        />
+      </div>
+    </div>
+  );
+}
+
 export function HomeView() {
-  const { openStudioTab, openImportModal, setRoute } = useWemantche();
-  const [hoveredCard, setHoveredCard] = useState<Card3DVariant | null>(null);
-  const [hoveredPhase, setHoveredPhase] = useState<number | null>(null);
+  const {
+    openStudioTab,
+    openDashboardTab,
+    openImportModal,
+    setRoute,
+    openTemplateInStudio,
+  } = useWemantche();
+
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+  const [carouselOffset, setCarouselOffset] = useState(0);
+  const [testimonialPage, setTestimonialPage] = useState(0);
 
-  // Shared preview & 3D dossier admission state
-  const [previewTemplateId, setPreviewTemplateId] = useState<string>(DEFAULT_CV_TEMPLATE.id);
-  const [previewAccent, setPreviewAccent] = useState<string | null>(null);
-  const [scrollInsertion, setScrollInsertion] = useState(0);
-  const [handoffArrived, setHandoffArrived] = useState(false);
+  const showcaseTemplates = useMemo(
+    () =>
+      SHOWCASE_TEMPLATE_IDS.map((id) =>
+        CV_TEMPLATES.find((t) => t.id === id)
+      ).filter((t): t is CVTemplate => Boolean(t)),
+    []
+  );
 
-  const handoffRef = useRef<HTMLDivElement>(null);
-  const dossierSectionRef = useRef<HTMLElement>(null);
+  const demoDoc = useMemo<CVDocument>(
+    () => ({
+      ...INITIAL_CV_DOCUMENT,
+      personal: {
+        ...INITIAL_CV_DOCUMENT.personal,
+        photoDataUrl: AVATAR_1,
+      },
+    }),
+    []
+  );
 
-  const { scrollYProgress } = useScroll({
-    target: handoffRef,
-    offset: ['start 15%', 'end 90%'],
-  });
+  const mathewTemplate =
+    CV_TEMPLATES.find((t) => t.id === 'mathew-gold') || CV_TEMPLATES[0];
+  const jonathanTemplate =
+    CV_TEMPLATES.find((t) => t.id === 'jonathan-navy') || CV_TEMPLATES[1];
+  const cobaltTemplate =
+    CV_TEMPLATES.find((t) => t.id === 'cobalt-studio') || CV_TEMPLATES[2];
 
-  useMotionValueEvent(scrollYProgress, 'change', (latest) => {
-    const mapped = Math.min(1, Math.max(0, (latest - 0.36) / 0.52));
-    setScrollInsertion(mapped);
-    setHandoffArrived(latest >= 0.34);
-  });
+  const popularPack = CREDIT_PACKS.find((p) => p.id === 'p200') || CREDIT_PACKS[2];
+  const intensivePack = CREDIT_PACKS.find((p) => p.id === 'p500') || CREDIT_PACKS[3];
 
-  const handleSendToDossier = () => {
-    dossierSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const visibleCount = 4;
+  const maxOffset = Math.max(0, showcaseTemplates.length - visibleCount);
+
+  const handleOpenTemplate = (tpl: CVTemplate) => {
+    openTemplateInStudio(tpl.id);
   };
 
+  const currentTestimonials = TESTIMONIAL_PAGES[testimonialPage];
+
   return (
-    <div className="bg-white">
-      {/* FRAMED LUMINOUS HERO */}
-      <div className="bg-white px-3 pt-3 sm:px-5 sm:pt-4 pb-2">
-        <section className="relative overflow-hidden rounded-[26px] sm:rounded-[34px] bg-white border border-[#DCE7F0]/75 min-h-[610px] sm:min-h-[680px] lg:min-h-[720px] flex flex-col justify-center">
-          {/* Looping Video Backdrop & Bottom-Only Fade */}
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-            <img
-              src="/assets/aistudio/image_ae1962b4.webp"
-              alt=""
-              width={960}
-              height={640}
-              loading="eager"
-              decoding="sync"
-              fetchPriority="high"
-              className="absolute inset-0 w-full h-full object-cover object-[50%_62%] sm:object-bottom select-none"
-            />
-            <video
-              src="/assets/aistudio/motionsites-background-0d05813f_f20b016b.mp4"
-              poster="/assets/aistudio/image_ae1962b4.webp"
-              autoPlay
-              loop
-              muted
-              playsInline
-              preload="metadata"
-              className="motion-reduce:hidden absolute inset-0 w-full h-full object-cover object-[50%_62%] sm:object-bottom select-none"
-            />
-            {/* Bottom-only fade into crisp white */}
-            <div className="absolute inset-x-0 bottom-0 h-36 sm:h-48 bg-gradient-to-t from-white via-white/80 to-transparent" />
-          </div>
+    <div className="bg-white text-[#0D0E12] pt-[74px] sm:pt-[78px]">
+      {/* 1. FRAMED PASTEL GRADIENT HERO CARD */}
+      <section
+        id="accueil"
+        className="max-w-[1360px] mx-auto px-3 sm:px-5 lg:px-8 pb-8 sm:pb-12"
+      >
+        <div
+          className="relative overflow-hidden rounded-[26px] sm:rounded-[34px] border border-[#ECE8F8] pt-12 sm:pt-16 lg:pt-20 px-4 sm:px-8"
+          style={{
+            backgroundImage: [
+              'radial-gradient(62% 85% at 14% 28%, rgba(196, 181, 253, 0.72) 0%, rgba(221, 214, 254, 0.40) 45%, transparent 78%)',
+              'radial-gradient(58% 82% at 88% 36%, rgba(253, 218, 188, 0.78) 0%, rgba(254, 232, 212, 0.42) 48%, transparent 80%)',
+              'radial-gradient(48% 55% at 52% 0%, rgba(255, 255, 255, 0.92) 0%, transparent 75%)',
+              'linear-gradient(135deg, #E2DCFE 0%, #F9F8FE 50%, #FDE6D2 100%)',
+            ].join(', '),
+          }}
+        >
+          {/* Centered Hero Copy */}
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+            className="relative z-10 max-w-3xl mx-auto text-center space-y-5"
+          >
+            {/* Subtle white badge kicker */}
+            <div className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-white/90 border border-[#E5E1F5] shadow-[0_2px_10px_rgba(124,92,250,0.06)]">
+              <span className="text-[11.5px] font-semibold text-[#5E5873] tracking-[-0.01em]">
+                20 modèles A4 gratuits · Analyseur ATS IA
+              </span>
+            </div>
 
-          <div className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-26 pb-16 sm:pt-30 sm:pb-20 lg:pt-32 lg:pb-24">
-            {/* Centered Editorial Hero Copy */}
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-              className="max-w-4xl mx-auto text-center space-y-6 sm:space-y-7"
-            >
-              {/* Small Top Centered Brand Badge */}
-              <div className="inline-flex items-center gap-2.5 px-4 py-2 rounded-full bg-white/95 border border-[#DCE7F0]/90 shadow-[0_4px_14px_rgba(11,31,51,0.06)]">
-                <img
-                  src="/images/wemantche-logo.jpg"
-                  alt=""
-                  width={20}
-                  height={20}
-                  loading="eager"
-                  decoding="async"
-                  className="w-4 h-4 sm:w-5 sm:h-5 rounded-full object-cover"
-                  referrerPolicy="no-referrer"
-                />
-                <span className="text-xs sm:text-sm font-semibold text-[#0B1F33]">
-                  Studio CV &amp; Analyseur ATS
-                </span>
-              </div>
+            <h1 className="font-display text-[2.15rem] sm:text-[3.1rem] lg:text-[3.85rem] font-extrabold tracking-[-0.035em] leading-[1.09] text-[#0D0E12] text-balance">
+              Créez Votre CV Parfait,
+              <br className="hidden sm:inline" /> À Tout Moment.
+            </h1>
 
-              {/* Large Two-Line Headline with Solid Highlighted Block */}
-              <h1 className="text-[2.15rem] sm:text-[3.35rem] lg:text-[4.25rem] xl:text-[4.6rem] font-extrabold tracking-[-0.03em] text-[#0B1F33] leading-[1.12] text-balance">
-                <span className="block">Transformez votre parcours en</span>
-                <span className="mt-2 sm:mt-2.5 inline-flex flex-wrap items-center justify-center gap-x-3 sm:gap-x-4 gap-y-2">
-                  <span>un</span>
-                  <span className="inline-block px-4 sm:px-6 py-1 sm:py-2 rounded-2xl sm:rounded-3xl bg-gradient-to-r from-[#0057B8] to-[#6C4CE6] text-white font-extrabold shadow-[0_12px_28px_rgba(0,87,184,0.28)]">
-                    CV d&apos;exception
+            <p className="text-[14.5px] sm:text-[16px] text-[#5B5B6D] leading-relaxed max-w-xl mx-auto">
+              Concevez des CV A4 compatibles ATS, importez votre ancien PDF ou
+              Word, adaptez vos expériences par IA et exportez en PDF fidèle.
+            </p>
+
+            {/* Dual dark rounded action buttons (matching reference store badges) */}
+            <div className="pt-1 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => openStudioTab('editor')}
+                className="h-12 px-5 rounded-xl bg-[#0D0E12] hover:bg-[#1E1F28] text-white inline-flex items-center gap-3 transition-all hover:-translate-y-0.5 shadow-[0_10px_24px_rgba(13,14,18,0.16)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C5CFA]"
+              >
+                <FileText size={19} className="text-white shrink-0" />
+                <span className="text-left leading-tight">
+                  <span className="block text-[9.5px] text-white/70 font-medium">
+                    Gratuit · Format A4
+                  </span>
+                  <span className="block text-[13.5px] font-bold">
+                    Créer mon CV
                   </span>
                 </span>
-              </h1>
+              </button>
 
-              {/* Larger Concise Description */}
-              <p className="text-base sm:text-lg lg:text-xl text-[#0B1F33] font-medium leading-relaxed max-w-xl sm:max-w-2xl mx-auto">
-                Concevez des CV A4 et lettres de motivation compatibles ATS, importez votre CV PDF ou Word, optimisez vos expériences et exportez un PDF fidèle.
-              </p>
-
-              {/* Centered Dual Pill CTAs */}
-              <div className="pt-1 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3.5 max-w-xs sm:max-w-none mx-auto">
-                <button
-                  type="button"
-                  onClick={() => openStudioTab('editor')}
-                  className="px-7 py-3.5 bg-gradient-to-r from-[#0057B8] to-[#6C4CE6] hover:from-[#063B73] hover:to-[#0057B8] text-white text-sm sm:text-base font-semibold rounded-full shadow-[0_10px_24px_rgba(0,87,184,0.26)] hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0057B8]"
-                >
-                  <FileText size={17} />
-                  <span>Créer mon CV</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={openImportModal}
-                  className="px-7 py-3.5 bg-white hover:bg-[#F4F8FC] text-[#0B1F33] border border-[#DCE7F0] text-sm sm:text-base font-semibold rounded-full shadow-[0_4px_14px_rgba(11,31,51,0.06)] hover:-translate-y-0.5 transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0057B8]"
-                >
-                  Importer PDF / Word
-                </button>
-              </div>
-            </motion.div>
-
-            {/* Left & Right Interactive Floating Pointer Pills */}
-            <div className="mt-9 flex flex-wrap items-center justify-center gap-4 lg:mt-0 lg:block">
-              <motion.button
+              <button
                 type="button"
                 onClick={openImportModal}
-                initial={{ opacity: 0, x: -12 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.4, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
-                className="relative lg:absolute lg:left-2 xl:left-4 lg:top-[64%] inline-flex items-center px-4 sm:px-5 py-2 sm:py-2.5 rounded-full bg-[#063B73] hover:bg-[#0057B8] text-white text-xs sm:text-sm font-semibold shadow-[0_10px_24px_rgba(6,59,115,0.24)] hover:-translate-y-0.5 transition-all whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0057B8]"
+                className="h-12 px-5 rounded-xl bg-[#0D0E12] hover:bg-[#1E1F28] text-white inline-flex items-center gap-3 transition-all hover:-translate-y-0.5 shadow-[0_10px_24px_rgba(13,14,18,0.16)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C5CFA]"
               >
-                <span>Import IA PDF &amp; Word</span>
-                <span
-                  aria-hidden="true"
-                  className="hidden lg:flex absolute -top-2.5 -right-2.5 w-5 h-5 rounded-full bg-[#063B73] border-2 border-white items-center justify-center shadow-xs"
-                >
-                  <ArrowUpRight size={10} className="text-white" />
+                <Upload size={19} className="text-white shrink-0" />
+                <span className="text-left leading-tight">
+                  <span className="block text-[9.5px] text-white/70 font-medium">
+                    PDF &amp; Word · IA
+                  </span>
+                  <span className="block text-[13.5px] font-bold">
+                    Importer mon CV
+                  </span>
                 </span>
-              </motion.button>
+              </button>
+            </div>
+          </motion.div>
 
-              <motion.button
-                type="button"
-                onClick={() => openStudioTab('ats')}
-                initial={{ opacity: 0, x: 12 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.4, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
-                className="relative lg:absolute lg:right-2 xl:right-4 lg:top-[69%] inline-flex items-center px-4 sm:px-5 py-2 sm:py-2.5 rounded-full bg-[#063B73] hover:bg-[#0057B8] text-white text-xs sm:text-sm font-semibold shadow-[0_10px_24px_rgba(6,59,115,0.24)] hover:-translate-y-0.5 transition-all whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0057B8]"
-              >
-                <span
-                  aria-hidden="true"
-                  className="hidden lg:flex absolute -top-2.5 -left-2.5 w-5 h-5 rounded-full bg-[#063B73] border-2 border-white items-center justify-center shadow-xs"
+          {/* Overlapping 3-Device Showcase anchored flush to bottom of Hero */}
+          <div className="relative z-10 mt-10 sm:mt-14 max-w-[940px] mx-auto flex items-end justify-center gap-3 sm:gap-5 lg:gap-0">
+            {/* LEFT DARK FRAME: Assistant Entretien IA */}
+            <div className="hidden md:block relative w-[250px] lg:w-[270px] lg:-mr-6 z-10 rounded-t-[34px] border-[8px] border-b-0 border-[#121318] bg-[#121318] shadow-[0_24px_60px_rgba(17,17,20,0.20)] overflow-hidden">
+              <div className="bg-[#16171F] p-5 pb-12 text-white space-y-4 min-h-[250px]">
+                <div className="w-16 h-1.5 rounded-full bg-white/15 mx-auto" />
+                <div className="pt-8 space-y-2">
+                  <p className="text-[11px] font-medium text-[#A992FF]">
+                    Coach Entretien IA
+                  </p>
+                  <p className="text-lg font-semibold leading-snug text-white">
+                    Comment puis-je vous préparer ?
+                  </p>
+                </div>
+                <div className="rounded-xl bg-white/8 border border-white/10 px-3 py-2 text-[11px] text-white/75">
+                  Questions techniques &amp; RH ciblées
+                </div>
+              </div>
+
+              {/* Floating White Social Proof Card on Left */}
+              <div className="absolute top-12 -left-12 xl:-left-16 bg-white rounded-2xl border border-[#ECEAF5] shadow-[0_14px_34px_rgba(13,14,18,0.12)] p-3 w-[164px] space-y-1.5 hidden lg:block">
+                <div className="flex -space-x-2">
+                  {[AVATAR_1, AVATAR_2, AVATAR_3].map((src, i) => (
+                    <img
+                      key={i}
+                      src={src}
+                      alt=""
+                      width={26}
+                      height={26}
+                      className="w-6.5 h-6.5 rounded-full object-cover border-2 border-white"
+                      referrerPolicy="no-referrer"
+                    />
+                  ))}
+                </div>
+                <p className="text-[10.5px] font-bold text-[#0D0E12] leading-tight">
+                  20+ Modèles A4 Gratuits
+                </p>
+                <p className="text-[9.5px] text-[#6B6B7C] leading-tight">
+                  Compatibles ATS &amp; PDF net
+                </p>
+              </div>
+            </div>
+
+            {/* CENTER DOMINANT FRAME: Studio Analyseur ATS IA */}
+            <div className="relative w-full max-w-[300px] sm:max-w-[330px] z-20 rounded-t-[38px] border-[9px] border-b-0 border-[#121318] bg-white shadow-[0_30px_70px_rgba(17,17,20,0.22)] overflow-hidden">
+              <div className="p-4 sm:p-5 pb-6 space-y-3.5">
+                {/* Notch + Status bar */}
+                <div className="flex items-center justify-between text-[10px] font-semibold text-[#0D0E12]">
+                  <span className="font-mono tabular-nums">9:41</span>
+                  <span className="w-16 h-4 rounded-full bg-[#121318]" />
+                  <Bell size={12} className="text-[#5A5A6B]" />
+                </div>
+
+                {/* User Row */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <img
+                      src={AVATAR_1}
+                      alt="Koffi Mensah"
+                      width={32}
+                      height={32}
+                      className="w-8 h-8 rounded-full object-cover border border-[#ECEAF5] shrink-0"
+                      referrerPolicy="no-referrer"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-bold text-[#0D0E12] truncate">
+                        Koffi Mensah
+                      </p>
+                      <p className="text-[9.5px] text-[#6B6B7C] truncate">
+                        Ingénieur Full-Stack
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-[10px] font-semibold text-[#6D4AFF] bg-[#F5F2FF] px-2.5 py-1 rounded-full shrink-0">
+                    A4 Prêt
+                  </span>
+                </div>
+
+                {/* Dark AI ATS Card (echoing "Ask Ai Doctor" focal card!) */}
+                <div
+                  onClick={() => openDashboardTab('ats')}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') openDashboardTab('ats');
+                  }}
+                  className="rounded-2xl bg-gradient-to-br from-[#0F1016] via-[#171824] to-[#262044] p-4 text-white space-y-2.5 cursor-pointer hover:opacity-95 transition-opacity"
                 >
-                  <ArrowUpLeft size={10} className="text-white" />
-                </span>
-                <span>13 Blocs &amp; ATS</span>
-              </motion.button>
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold text-[#C4B5FD]">
+                      <Sparkles size={11} />
+                      Analyseur ATS IA
+                    </span>
+                    <span className="text-[11px] font-mono tabular-nums font-bold text-white">
+                      92 %
+                    </span>
+                  </div>
+                  <p className="text-sm font-bold leading-snug">
+                    Optimisez votre CV pour chaque offre
+                  </p>
+                  <div className="h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
+                    <div className="h-full w-[92%] rounded-full bg-gradient-to-r from-[#9E81FA] to-[#C4B5FD]" />
+                  </div>
+                  <p className="text-[10px] text-white/70">
+                    React · TypeScript · API REST · CI/CD
+                  </p>
+                </div>
+
+                {/* Mini Template Header Row */}
+                <div className="flex items-center justify-between pt-0.5">
+                  <span className="text-[11px] font-bold text-[#0D0E12]">
+                    Modèles populaires
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRoute('templates');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="text-[10px] font-semibold text-[#6D4AFF] hover:underline cursor-pointer"
+                  >
+                    Voir tout
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* RIGHT WHITE FRAME: Live A4 Preview + Floating Badges */}
+            <div className="hidden sm:block relative w-[250px] lg:w-[270px] lg:-ml-6 z-10 rounded-t-[34px] border-[8px] border-b-0 border-[#121318] bg-white shadow-[0_24px_60px_rgba(17,17,20,0.18)] overflow-visible">
+              <div className="rounded-t-[26px] overflow-hidden bg-white p-3 pb-0 space-y-2">
+                <div className="flex items-center justify-between px-1">
+                  <span className="text-[11px] font-bold text-[#0D0E12]">
+                    Aperçu A4
+                  </span>
+                  <span className="text-[9.5px] font-mono tabular-nums text-[#6B6B7C]">
+                    210×297 mm
+                  </span>
+                </div>
+                <div className="rounded-t-xl border border-[#ECEAF5] overflow-hidden shadow-xs">
+                  <MiniA4Preview
+                    doc={demoDoc}
+                    template={jonathanTemplate}
+                    widthPx={214}
+                  />
+                </div>
+              </div>
+
+              {/* Floating Purple & White Pills on Right Edge */}
+              <div className="hidden lg:flex flex-col gap-2 absolute top-16 -right-12 xl:-right-14 z-30">
+                <div className="px-3.5 py-2 rounded-full bg-gradient-to-r from-[#8E70FD] to-[#7451F0] text-white text-[10.5px] font-semibold shadow-[0_10px_24px_rgba(116,81,240,0.34)] whitespace-nowrap flex items-center gap-1.5">
+                  <Check size={12} strokeWidth={2.8} />
+                  <span>Format A4 vectoriel</span>
+                </div>
+                <div className="px-3.5 py-2 rounded-full bg-white border border-[#ECEAF5] text-[#0D0E12] text-[10.5px] font-semibold shadow-[0_10px_24px_rgba(13,14,18,0.10)] whitespace-nowrap flex items-center gap-1.5">
+                  <Layers size={12} className="text-[#7C5CFA]" />
+                  <span>13 rubriques guidées</span>
+                </div>
+              </div>
             </div>
           </div>
-        </section>
-      </div>
+        </div>
+      </section>
 
-      {/* SECTION 2: 3 VISUAL-FIRST CV CARDS */}
-      <section className="py-16 lg:py-24 bg-white border-b border-[#DCE7F0]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-12">
-          <div className="max-w-2xl mx-auto text-center space-y-3">
-            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#0057B8]">
-              Studio Wemantche CV Go
-            </p>
-            <h2 className="text-2xl sm:text-4xl font-extrabold text-[#0B1F33] leading-tight text-balance">
-              Des Outils Conçus Pour Vos CV
+      {/* 2. BENTO GRID: "Tout ce qu'il vous faut. Rien de superflu." */}
+      <section
+        id="fonctionnalites"
+        className="py-16 sm:py-24 bg-white scroll-mt-16"
+      >
+        <div className="max-w-[1160px] mx-auto px-4 sm:px-6 space-y-12">
+          <div className="max-w-xl mx-auto text-center space-y-3">
+            <h2 className="font-display text-[1.95rem] sm:text-[2.6rem] font-extrabold tracking-[-0.03em] leading-[1.12] text-[#0D0E12] text-balance">
+              Tout Ce Qu&apos;il Vous Faut.
+              <br />
+              Rien De Superflu.
             </h2>
-            <p className="text-sm sm:text-base text-[#5B7083] leading-relaxed">
-              Transformez votre parcours en un CV structuré, lisible par les logiciels de recrutement (ATS) et prêt à envoyer en PDF.
+            <p className="text-[14px] sm:text-[15px] text-[#6B6B7C] leading-relaxed">
+              Une suite complète de création de CV et de lettres pensée pour la
+              clarté, la rapidité et la compatibilité ATS.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {/* CARD 1: Éditeur CV A4 & Import (Real Three.js 3D Ribbon) */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
+            {/* Row 1 Left */}
+            <article
+              onClick={openImportModal}
+              className="group rounded-[24px] bg-[#F6F6FA] hover:bg-[#F2F0FA] border border-[#EFEFF6] p-6 sm:p-7 flex flex-col justify-between gap-6 transition-colors cursor-pointer"
+            >
+              <div className="space-y-4">
+                <div className="w-11 h-11 rounded-2xl bg-[#EAE4FF] text-[#6D4AFF] flex items-center justify-center">
+                  <FileUp size={20} strokeWidth={2} />
+                </div>
+                <div className="space-y-2">
+                  <h3 className="text-[17px] font-bold text-[#0D0E12]">
+                    Import IA PDF &amp; Word
+                  </h3>
+                  <p className="text-[13.5px] text-[#6B6B7C] leading-relaxed">
+                    Importez votre ancien CV et laissez nos agents ranger chaque
+                    expérience et formation dans les bonnes rubriques.
+                  </p>
+                </div>
+              </div>
+              <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#0D0E12] group-hover:text-[#6D4AFF] transition-colors">
+                <span>En savoir plus</span>
+                <ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </article>
+
+            {/* Row 1 Center — Tall Violet Spotlight Card with REAL CVRenderer */}
             <article
               onClick={() => openStudioTab('editor')}
-              onMouseEnter={() => setHoveredCard('ribbon')}
-              onMouseLeave={() => setHoveredCard(null)}
-              className="group relative overflow-hidden rounded-3xl min-h-[350px] sm:min-h-[380px] p-6 sm:p-7 flex flex-col justify-between bg-gradient-to-br from-[#0057B8] via-[#0057B8] to-[#063B73] shadow-lg shadow-[#0057B8]/20 cursor-pointer transition-transform duration-300 hover:-translate-y-1"
+              className="md:row-span-2 relative overflow-hidden rounded-[26px] bg-gradient-to-b from-[#B9A0FA] via-[#9C7CFA] to-[#7F5DF5] p-6 pb-0 flex flex-col items-center justify-between text-center gap-4 shadow-[0_20px_50px_rgba(124,92,250,0.22)] cursor-pointer group min-h-[340px]"
             >
-              {/* Subtle luminous corner glow */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -top-16 -left-16 w-56 h-56 rounded-full bg-[#00B8D9]/25 blur-2xl"
-              />
-
-              {/* Real Three.js 3D Flowing Ribbon */}
-              <SilentErrorBoundary>
-                <Suspense fallback={null}>
-                  <Card3DShape variant="ribbon" hovered={hoveredCard === 'ribbon'} />
-                </Suspense>
-              </SilentErrorBoundary>
-
-              {/* Top Header */}
-              <div className="relative z-10 space-y-2.5 max-w-[92%]">
-                <h3 className="text-2xl font-bold text-white leading-[1.15] tracking-tight">
-                  Éditeur CV A4
-                  <br />
-                  &amp; Import IA
-                </h3>
-                <p className="text-xs sm:text-[13px] text-white/85 leading-relaxed">
-                  Importez votre ancien CV PDF ou Word, modifiez chaque champ sans perte de données et exportez un PDF fidèle à l&apos;aperçu.
+              <div className="space-y-1.5 pt-2 text-white">
+                <p className="text-xs font-semibold text-white/85">
+                  Rendu A4 en direct
                 </p>
+                <h3 className="text-xl font-extrabold tracking-tight">
+                  Studio CV Intuitif
+                </h3>
               </div>
 
-              {/* Bottom Action Bar */}
-              <div className="relative z-10 flex items-center justify-between gap-3 pt-6">
-                <span className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-white text-[#0B1F33] text-[11px] font-semibold shadow-xs">
-                  Création guidée
-                </span>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openStudioTab('editor');
-                  }}
-                  aria-label="Ouvrir l'éditeur de CV"
-                  className="w-8 h-8 rounded-full bg-white text-[#0057B8] hover:bg-[#EAF2F8] flex items-center justify-center shadow-xs transition-transform duration-200 group-hover:scale-105 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-                >
-                  <ArrowRight size={15} />
-                </button>
+              <div className="relative w-[228px] rounded-t-[28px] border-[7px] border-b-0 border-[#121318] bg-white shadow-[0_18px_40px_rgba(17,17,20,0.28)] overflow-hidden transition-transform duration-300 group-hover:-translate-y-1.5">
+                <MiniA4Preview
+                  doc={demoDoc}
+                  template={cobaltTemplate}
+                  widthPx={214}
+                />
               </div>
             </article>
 
-            {/* CARD 2: Analyseur ATS & Entretien (Real Three.js 3D Gear) */}
+            {/* Row 1 Right */}
             <article
-              onClick={() => openStudioTab('ats')}
-              onMouseEnter={() => setHoveredCard('gear')}
-              onMouseLeave={() => setHoveredCard(null)}
-              className="group relative overflow-hidden rounded-3xl min-h-[350px] sm:min-h-[380px] p-6 sm:p-7 flex flex-col justify-between bg-gradient-to-br from-[#0057B8] via-[#0057B8] to-[#063B73] shadow-lg shadow-[#0057B8]/20 cursor-pointer transition-transform duration-300 hover:-translate-y-1"
+              onClick={() => openDashboardTab('ats')}
+              className="group rounded-[24px] bg-[#F6F6FA] hover:bg-[#F2F0FA] border border-[#EFEFF6] p-6 sm:p-7 flex flex-col justify-between gap-6 transition-colors cursor-pointer"
             >
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -top-16 -left-16 w-56 h-56 rounded-full bg-[#00B8D9]/20 blur-2xl"
-              />
-
-              {/* Real Three.js 3D Extruded Gear */}
-              <SilentErrorBoundary>
-                <Suspense fallback={null}>
-                  <Card3DShape variant="gear" hovered={hoveredCard === 'gear'} />
-                </Suspense>
-              </SilentErrorBoundary>
-
-              {/* Top Header */}
-              <div className="relative z-10 space-y-2.5 max-w-[92%]">
-                <h3 className="text-2xl font-bold text-white leading-[1.15] tracking-tight">
-                  Analyseur ATS
-                  <br />
-                  &amp; Entretien
-                </h3>
-                <p className="text-xs sm:text-[13px] text-white/85 leading-relaxed">
-                  Comparez votre CV à une offre réelle, repérez les mots-clés manquants et préparez vos questions d&apos;entretien.
-                </p>
+              <div className="space-y-4">
+                <div className="w-11 h-11 rounded-2xl bg-[#EAE4FF] text-[#6D4AFF] flex items-center justify-center">
+                  <Target size={20} strokeWidth={2} />
+                </div>
+                <div className="space-y-2">
+                  <h3 className="text-[17px] font-bold text-[#0D0E12]">
+                    Analyseur ATS ciblé
+                  </h3>
+                  <p className="text-[13.5px] text-[#6B6B7C] leading-relaxed">
+                    Comparez votre CV à une offre d&apos;emploi réelle pour
+                    repérer immédiatement les mots-clés attendus.
+                  </p>
+                </div>
               </div>
-
-              {/* Bottom Action Bar */}
-              <div className="relative z-10 flex items-center justify-between gap-3 pt-6">
-                <span className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-white text-[#0B1F33] text-[11px] font-semibold shadow-xs">
-                  Compatibilité ATS
-                </span>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openStudioTab('ats');
-                  }}
-                  aria-label="Tester mon CV avec l'ATS"
-                  className="w-8 h-8 rounded-full bg-white text-[#0057B8] hover:bg-[#EAF2F8] flex items-center justify-center shadow-xs transition-transform duration-200 group-hover:scale-105 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-                >
-                  <ArrowRight size={15} />
-                </button>
-              </div>
+              <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#0D0E12] group-hover:text-[#6D4AFF] transition-colors">
+                <span>En savoir plus</span>
+                <ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" />
+              </span>
             </article>
 
-            {/* CARD 3: 6 Modèles A4 Fidèles (Real Three.js 3D Concentric Rings) */}
+            {/* Row 2 Left */}
             <article
+              onClick={() => openDashboardTab('letter')}
+              className="group rounded-[24px] bg-[#F6F6FA] hover:bg-[#F2F0FA] border border-[#EFEFF6] p-6 sm:p-7 flex flex-col justify-between gap-6 transition-colors cursor-pointer"
+            >
+              <div className="space-y-4">
+                <div className="w-11 h-11 rounded-2xl bg-[#EAE4FF] text-[#6D4AFF] flex items-center justify-center">
+                  <FileText size={20} strokeWidth={2} />
+                </div>
+                <div className="space-y-2">
+                  <h3 className="text-[17px] font-bold text-[#0D0E12]">
+                    Lettre de motivation
+                  </h3>
+                  <p className="text-[13.5px] text-[#6B6B7C] leading-relaxed">
+                    Rédigez une lettre assortie à votre CV avec vos coordonnées
+                    reprises automatiquement et export PDF.
+                  </p>
+                </div>
+              </div>
+              <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#0D0E12] group-hover:text-[#6D4AFF] transition-colors">
+                <span>En savoir plus</span>
+                <ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </article>
+
+            {/* Row 2 Right */}
+            <article
+              onClick={() => openDashboardTab('overview')}
+              className="group rounded-[24px] bg-[#F6F6FA] hover:bg-[#F2F0FA] border border-[#EFEFF6] p-6 sm:p-7 flex flex-col justify-between gap-6 transition-colors cursor-pointer"
+            >
+              <div className="space-y-4">
+                <div className="w-11 h-11 rounded-2xl bg-[#EAE4FF] text-[#6D4AFF] flex items-center justify-center">
+                  <ShieldCheck size={20} strokeWidth={2} />
+                </div>
+                <div className="space-y-2">
+                  <h3 className="text-[17px] font-bold text-[#0D0E12]">
+                    Données confidentielles
+                  </h3>
+                  <p className="text-[13.5px] text-[#6B6B7C] leading-relaxed">
+                    Sauvegarde locale sécurisée dans votre navigateur : dupliquez
+                    ou supprimez vos CV à tout moment.
+                  </p>
+                </div>
+              </div>
+              <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#0D0E12] group-hover:text-[#6D4AFF] transition-colors">
+                <span>En savoir plus</span>
+                <ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </article>
+          </div>
+
+          {/* Centered Violet Pill CTA below Bento */}
+          <div className="flex justify-center pt-2">
+            <button
+              type="button"
               onClick={() => {
                 setRoute('templates');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              onMouseEnter={() => setHoveredCard('rings')}
-              onMouseLeave={() => setHoveredCard(null)}
-              className="group relative overflow-hidden rounded-3xl min-h-[350px] sm:min-h-[380px] p-6 sm:p-7 flex flex-col justify-between bg-gradient-to-br from-[#0057B8] via-[#0057B8] to-[#063B73] shadow-lg shadow-[#0057B8]/20 cursor-pointer transition-transform duration-300 hover:-translate-y-1"
+              className="h-11 pl-6 pr-2 rounded-full bg-gradient-to-r from-[#8E70FD] to-[#7451F0] hover:from-[#9C80FF] hover:to-[#7E5CF6] text-white text-[13.5px] font-semibold inline-flex items-center gap-3 shadow-[0_12px_28px_rgba(124,92,250,0.30)] hover:-translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
             >
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -top-16 -left-16 w-56 h-56 rounded-full bg-[#6C4CE6]/20 blur-2xl"
-              />
+              <span>Explorer les 20 modèles</span>
+              <span className="w-7.5 h-7.5 rounded-full bg-white text-[#6D4AFF] flex items-center justify-center shrink-0">
+                <ArrowRight size={14} strokeWidth={2.5} />
+              </span>
+            </button>
+          </div>
+        </div>
+      </section>
 
-              {/* Real Three.js 3D Concentric Rings */}
-              <SilentErrorBoundary>
-                <Suspense fallback={null}>
-                  <Card3DShape variant="rings" hovered={hoveredCard === 'rings'} />
-                </Suspense>
-              </SilentErrorBoundary>
+      {/* 3. SOFT LAVENDER BAND: "Pourquoi les candidats choisissent Wemantche" */}
+      <section className="py-16 sm:py-24 bg-[#F5F2FF] border-y border-[#EAE4FA]">
+        <div className="max-w-[1160px] mx-auto px-4 sm:px-6 space-y-12">
+          <div className="max-w-xl mx-auto text-center space-y-3">
+            <h2 className="font-display text-[1.95rem] sm:text-[2.6rem] font-extrabold tracking-[-0.03em] leading-[1.12] text-[#0D0E12] text-balance">
+              Pourquoi Les Candidats
+              <br />
+              Choisissent Wemantche
+            </h2>
+            <p className="text-[14px] sm:text-[15px] text-[#6B6B7C] leading-relaxed">
+              Trois étapes fluides pour passer de vos notes brutes à un dossier
+              de candidature prêt à envoyer.
+            </p>
+          </div>
 
-              {/* Top Header */}
-              <div className="relative z-10 space-y-2.5 max-w-[92%]">
-                <h3 className="text-2xl font-bold text-white leading-[1.15] tracking-tight">
-                  20 Modèles A4
-                  <br />
-                  100 % Gratuits
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {/* Card 1: Rédaction & Entretien IA */}
+            <article
+              onClick={() => openStudioTab('interview')}
+              className="rounded-[26px] bg-white border border-[#ECE8F8] p-6 pb-0 flex flex-col justify-between gap-6 overflow-hidden shadow-[0_10px_30px_rgba(124,92,250,0.06)] hover:-translate-y-1 transition-transform cursor-pointer"
+            >
+              <div className="space-y-3">
+                <div className="w-10 h-10 rounded-full bg-[#EFEAFF] text-[#6D4AFF] flex items-center justify-center">
+                  <MessageSquare size={18} />
+                </div>
+                <h3 className="text-[17px] font-bold text-[#0D0E12]">
+                  Rédaction Assistée par IA
                 </h3>
-                <p className="text-xs sm:text-[13px] text-white/85 leading-relaxed">
-                  Explorez 20 designs fidèles avec fonds et couleurs personnalisables et 13 rubriques modulables prêtes à imprimer.
+                <p className="text-[13px] text-[#6B6B7C] leading-relaxed">
+                  Reformulez vos expériences avec des verbes d&apos;action et
+                  préparez vos réponses d&apos;entretien en un clic.
                 </p>
               </div>
+              <div className="rounded-t-2xl border border-b-0 border-[#ECE8F8] bg-[#FAF9FF] p-3.5 space-y-2">
+                <div className="rounded-xl bg-white border border-[#ECEAF5] p-2.5 text-[11px] text-[#4A4A5A]">
+                  « Résume mon expérience React avec des résultats chiffrés »
+                </div>
+                <div className="rounded-xl bg-gradient-to-r from-[#8E70FD] to-[#7451F0] p-2.5 text-[11px] text-white font-medium">
+                  Pilotage technique de 5 développeurs · −42 % de temps de chargement.
+                </div>
+              </div>
+            </article>
 
-              {/* Bottom Action Bar */}
-              <div className="relative z-10 flex items-center justify-between gap-3 pt-6">
-                <span className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-white text-[#0B1F33] text-[11px] font-semibold shadow-xs">
-                  Galerie complète
-                </span>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setRoute('templates');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  aria-label="Explorer les 20 modèles de CV"
-                  className="w-8 h-8 rounded-full bg-white text-[#0057B8] hover:bg-[#EAF2F8] flex items-center justify-center shadow-xs transition-transform duration-200 group-hover:scale-105 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-                >
-                  <ArrowRight size={15} />
-                </button>
+            {/* Card 2: Suivi candidatures */}
+            <article
+              onClick={() => openDashboardTab('applications')}
+              className="rounded-[26px] bg-white border border-[#ECE8F8] p-6 pb-0 flex flex-col justify-between gap-6 overflow-hidden shadow-[0_10px_30px_rgba(124,92,250,0.06)] hover:-translate-y-1 transition-transform cursor-pointer"
+            >
+              <div className="space-y-3">
+                <div className="w-10 h-10 rounded-full bg-[#EFEAFF] text-[#6D4AFF] flex items-center justify-center">
+                  <Layers size={18} />
+                </div>
+                <h3 className="text-[17px] font-bold text-[#0D0E12]">
+                  Suivi des Candidatures
+                </h3>
+                <p className="text-[13px] text-[#6B6B7C] leading-relaxed">
+                  Centralisez vos offres, relances et entretiens dans un tableau
+                  de bord clair sans tableur compliqué.
+                </p>
+              </div>
+              <div className="rounded-t-2xl border border-b-0 border-[#ECE8F8] bg-[#FAF9FF] p-3.5 space-y-2">
+                {[
+                  { co: 'AfriTech Solutions', status: 'Entretien', tone: 'bg-[#EAE4FF] text-[#6D4AFF]' },
+                  { co: 'Atlantique Numérique', status: 'Envoyée', tone: 'bg-[#EFEFF6] text-[#4A4A5A]' },
+                ].map((row) => (
+                  <div
+                    key={row.co}
+                    className="rounded-xl bg-white border border-[#ECEAF5] px-3 py-2.5 flex items-center justify-between gap-2"
+                  >
+                    <span className="text-[11.5px] font-semibold text-[#0D0E12] truncate">
+                      {row.co}
+                    </span>
+                    <span className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full shrink-0 ${row.tone}`}>
+                      {row.status}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </article>
+
+            {/* Card 3: Prêt en 3 étapes (Mini A4 Templates!) */}
+            <article
+              onClick={() => openStudioTab('editor')}
+              className="rounded-[26px] bg-white border border-[#ECE8F8] p-6 pb-0 flex flex-col justify-between gap-6 overflow-hidden shadow-[0_10px_30px_rgba(124,92,250,0.06)] hover:-translate-y-1 transition-transform cursor-pointer"
+            >
+              <div className="space-y-3">
+                <div className="w-10 h-10 rounded-full bg-[#EFEAFF] text-[#6D4AFF] flex items-center justify-center">
+                  <Sparkles size={18} />
+                </div>
+                <h3 className="text-[17px] font-bold text-[#0D0E12]">
+                  Prêt en 3 Étapes
+                </h3>
+                <p className="text-[13px] text-[#6B6B7C] leading-relaxed">
+                  Choisissez un modèle, complétez vos rubriques et téléchargez
+                  immédiatement un PDF A4 prêt à envoyer.
+                </p>
+              </div>
+              <div className="flex items-end justify-center gap-3 pt-1">
+                <div className="rounded-t-xl border border-b-0 border-[#ECEAF5] overflow-hidden shadow-sm">
+                  <MiniA4Preview
+                    doc={demoDoc}
+                    template={mathewTemplate}
+                    widthPx={116}
+                  />
+                </div>
+                <div className="rounded-t-xl border border-b-0 border-[#ECEAF5] overflow-hidden shadow-sm">
+                  <MiniA4Preview
+                    doc={demoDoc}
+                    template={jonathanTemplate}
+                    widthPx={116}
+                  />
+                </div>
               </div>
             </article>
           </div>
         </div>
       </section>
 
-      {/* SECTION 3: PARCOURS CV (4 ELEVATED CARDS + PROGRESS RAIL + PINCHING HAND) */}
-      <section className="relative overflow-hidden py-16 lg:py-24 bg-gradient-to-br from-[#F4F8FC] via-white to-[#EAF2F8] border-b border-[#DCE7F0]">
-        {/* Ambient Corner Glows */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[#0057B8]/10 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-28 -right-20 w-[440px] h-[440px] rounded-full bg-[#00B8D9]/12 blur-3xl"
-        />
-
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 relative z-10">
-          {/* Header Row */}
-          <div className="mb-10 lg:mb-12">
-            <div className="space-y-2">
-              <h2 className="text-3xl sm:text-4xl lg:text-[2.65rem] font-extrabold tracking-[-0.03em] leading-none text-[#0B1F33]">
-                Parcours{' '}
-                <span className="bg-gradient-to-r from-[#0057B8] to-[#6C4CE6] bg-clip-text text-transparent">
-                  CV
-                </span>
-              </h2>
-              <p className="text-xs sm:text-sm text-[#5B7083] leading-relaxed max-w-md">
-                Passez de l&apos;import ou de la saisie à l&apos;export PDF A4{' '}
-                <strong className="font-semibold text-[#0B1F33]">
-                  et préparez vos entretiens.
-                </strong>
-              </p>
-              <div
-                aria-hidden="true"
-                className="w-14 h-1 rounded-full bg-gradient-to-r from-[#0057B8] to-[#00B8D9] pt-0.5"
-              />
-            </div>
+      {/* 4. REAL A4 TEMPLATES SHOWCASE CAROUSEL */}
+      <section
+        id="modeles"
+        className="py-16 sm:py-20 bg-gradient-to-b from-white via-[#F9F7FF] to-white scroll-mt-16"
+      >
+        <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-10">
+          <div className="max-w-xl mx-auto text-center space-y-2.5">
+            <h2 className="font-display text-[1.9rem] sm:text-[2.45rem] font-extrabold tracking-[-0.03em] text-[#0D0E12] text-balance">
+              20 Modèles A4 Fidèles et Gratuits
+            </h2>
+            <p className="text-[14px] text-[#6B6B7C]">
+              Cliquez sur un modèle pour l&apos;ouvrir instantanément dans le Studio CV.
+            </p>
           </div>
 
-          {/* Workflow Track + 4 Elevated Cards */}
-          <div className="relative w-full">
-            {/* Desktop Horizontal Connector & Step Nodes */}
-            <div className="hidden lg:grid grid-cols-4 gap-4 items-center relative mb-6">
-              <div
-                aria-hidden="true"
-                className="absolute top-1/2 left-[12.5%] right-[12.5%] h-[2.5px] -translate-y-1/2 rounded-full bg-gradient-to-r from-[#0057B8] via-[#00B8D9] to-[#6C4CE6] overflow-hidden"
-              >
-                <motion.div
-                  initial={{ x: '-100%' }}
-                  animate={{ x: '220%' }}
-                  transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut', repeatDelay: 0.7 }}
-                  className="h-full w-1/3 bg-gradient-to-r from-transparent via-white to-transparent opacity-85"
-                />
-              </div>
-
-              {WORKFLOW_STEPS.map((phase) => {
-                const isLast = phase.step === 4;
-                const isActive = hoveredPhase === phase.step;
-                return (
-                  <div key={phase.step} className="flex justify-center relative z-10">
-                    {isLast ? (
-                      <div className="relative flex items-center justify-center">
-                        {/* Celebratory Spark Marks above-left of final node */}
-                        <svg
-                          aria-hidden="true"
-                          viewBox="0 0 28 24"
-                          className="w-6 h-5 absolute -top-5 -left-6 text-[#0057B8]"
-                          fill="none"
-                        >
-                          <path
-                            d="M6 16 L2 9 M14 11 L13 3"
-                            stroke="currentColor"
-                            strokeWidth="2.4"
-                            strokeLinecap="round"
-                          />
-                        </svg>
-
-                        <motion.span
-                          animate={{ scale: isActive ? 1.12 : 1 }}
-                          transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                          className="relative z-10 w-11 h-11 rounded-full bg-gradient-to-br from-[#0057B8] to-[#063B73] text-white text-sm font-bold font-mono tabular-nums flex items-center justify-center ring-4 ring-[#0057B8]/20 shadow-[0_0_24px_rgba(0,87,184,0.35)]"
-                        >
-                          {phase.step}
-                        </motion.span>
-
-                        {/* Hand pinching the right rim of Step 4 from the right viewport edge */}
-                        <img
-                          src="/assets/aistudio/Main_noire_en_geste_de_pincement_68f8345e.webp"
-                          alt=""
-                          aria-hidden="true"
-                          width={760}
-                          height={507}
-                          loading="eager"
-                          decoding="async"
-                          referrerPolicy="no-referrer"
-                          className="hidden lg:block pointer-events-none select-none absolute z-20 max-w-none h-auto lg:w-[410px] lg:left-[28px] lg:top-[18px] xl:w-[475px] xl:left-[44px] xl:top-[16px] 2xl:w-[535px] 2xl:left-[38px] 2xl:top-[12px] drop-shadow-[0_18px_32px_rgba(11,31,51,0.18)]"
-                        />
-                      </div>
-                    ) : (
-                      <motion.span
-                        animate={{ scale: isActive ? 1.18 : 1 }}
-                        transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                        className={`w-7 h-7 rounded-full ${phase.nodeBg} text-white flex items-center justify-center shadow-[0_4px_12px_rgba(0,87,184,0.22)] ring-2 ring-white`}
-                      >
-                        <Check size={13} strokeWidth={2.8} />
-                      </motion.span>
-                    )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 justify-items-center">
+            {showcaseTemplates
+              .slice(carouselOffset, carouselOffset + visibleCount)
+              .map((tpl) => (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() => handleOpenTemplate(tpl)}
+                  className="group w-full max-w-[260px] rounded-[22px] bg-white border border-[#ECE8F8] p-3 shadow-[0_10px_28px_rgba(17,17,20,0.05)] hover:shadow-[0_18px_42px_rgba(124,92,250,0.16)] hover:-translate-y-1 transition-all text-left cursor-pointer"
+                >
+                  <div className="rounded-xl overflow-hidden border border-[#F0EEF8] flex justify-center bg-white">
+                    <MiniA4Preview
+                      doc={demoDoc}
+                      template={tpl}
+                      widthPx={228}
+                    />
                   </div>
-                );
-              })}
-            </div>
-
-            {/* 4 Step Cards with Floating Top Icon Medallions */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-y-14 gap-x-5 lg:gap-4 items-stretch pt-2">
-              {WORKFLOW_STEPS.map((phase, idx) => {
-                const isLast = phase.step === 4;
-                const StepIcon = phase.Icon;
-
-                const handlePhaseAction = () => {
-                  openStudioTab(phase.target);
-                };
-
-                return (
-                  <motion.article
-                    key={phase.step}
-                    initial={{ opacity: 0, y: 16 }}
-                    whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true, amount: 0.2 }}
-                    transition={{ duration: 0.35, delay: idx * 0.07, ease: [0.16, 1, 0.3, 1] }}
-                    onMouseEnter={() => setHoveredPhase(phase.step)}
-                    onMouseLeave={() => setHoveredPhase(null)}
-                    onClick={handlePhaseAction}
-                    className={`group relative rounded-[24px] px-5 pb-6 pt-13 text-center flex flex-col justify-between transition-all duration-200 hover:-translate-y-1 cursor-pointer ${
-                      isLast
-                        ? 'bg-gradient-to-br from-[#0057B8] via-[#0057B8] to-[#063B73] text-white shadow-[0_22px_50px_rgba(6,59,115,0.28)]'
-                        : 'bg-white border border-[#DCE7F0] text-[#0B1F33] shadow-[0_12px_32px_rgba(11,31,51,0.06)] hover:border-[#0057B8]/40 hover:shadow-[0_18px_40px_rgba(0,87,184,0.12)]'
-                    }`}
-                  >
-                    {/* Overlapping Circular Icon Medallion */}
-                    <div
-                      className={`-mt-21 mx-auto mb-3 w-18 h-18 rounded-full border flex items-center justify-center relative transition-transform duration-200 group-hover:scale-105 ${
-                        isLast
-                          ? `${phase.medallionBg} shadow-[0_12px_28px_rgba(11,31,51,0.28)]`
-                          : `${phase.medallionBg} shadow-[0_10px_26px_rgba(0,87,184,0.10)]`
-                      }`}
-                    >
-                      <StepIcon size={26} strokeWidth={2} className={phase.iconColor} />
-                    </div>
-
-                    {/* Card Text Content (Preserving Existing Parcours CV Content) */}
-                    <div className="space-y-2">
-                      <div
-                        className={`text-[11px] font-bold font-mono uppercase tracking-wider ${phase.phaseColor}`}
-                      >
-                        Phase {phase.step}
-                      </div>
-
-                      <h3
-                        className={`text-sm font-extrabold leading-snug ${
-                          isLast ? 'text-white' : 'text-[#0B1F33]'
-                        }`}
-                      >
-                        {phase.title}
-                      </h3>
-
-                      <p
-                        className={`text-xs leading-relaxed ${
-                          isLast ? 'text-white/90' : 'text-[#5B7083]'
-                        }`}
-                      >
-                        {phase.description}
+                  <div className="pt-3 px-1 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-bold text-[#0D0E12] truncate">
+                        {tpl.name}
+                      </p>
+                      <p className="text-[11px] text-[#6B6B7C] truncate">
+                        {tpl.style}
                       </p>
                     </div>
+                    <span className="text-[10.5px] font-mono tabular-nums font-semibold text-[#6D4AFF] bg-[#F5F2FF] px-2 py-0.5 rounded-full shrink-0">
+                      ATS {tpl.ats}%
+                    </span>
+                  </div>
+                </button>
+              ))}
+          </div>
 
-                    {/* Card Footer Action */}
-                    <div className="pt-5">
-                      {isLast ? (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handlePhaseAction();
-                          }}
-                          className="inline-flex items-center justify-center gap-1.5 px-5 py-2 rounded-full bg-white hover:bg-[#EAF2F8] text-[#063B73] text-xs font-bold shadow-[0_8px_20px_rgba(11,31,51,0.22)] whitespace-nowrap cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-                        >
-                          <Rocket size={13} className="text-[#0057B8]" />
-                          <span>Commencer</span>
-                          <ArrowRight size={13} />
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handlePhaseAction();
-                          }}
-                          className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-[#0057B8] group-hover:text-[#063B73] transition-colors cursor-pointer"
-                        >
-                          <CheckCircle2 size={14} className="text-[#0057B8] shrink-0" />
-                          <span>Inclus</span>
-                          <ArrowRight
-                            size={12}
-                            className="opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200"
-                          />
-                        </button>
-                      )}
-                    </div>
-                  </motion.article>
-                );
-              })}
+          {/* Circular pagination buttons matching reference */}
+          <div className="flex items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => setCarouselOffset((prev) => Math.max(0, prev - 1))}
+              disabled={carouselOffset === 0}
+              aria-label="Modèles précédents"
+              className="w-9 h-9 rounded-full border border-[#E6E2F5] bg-white text-[#0D0E12] hover:bg-[#F5F2FF] disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setCarouselOffset((prev) => Math.min(maxOffset, prev + 1))
+              }
+              disabled={carouselOffset >= maxOffset}
+              aria-label="Modèles suivants"
+              className="w-9 h-9 rounded-full border border-[#E6E2F5] bg-white text-[#0D0E12] hover:bg-[#F5F2FF] disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* 5. PRICING / CREDITS PLANS */}
+      <section id="tarifs" className="py-16 sm:py-24 bg-white scroll-mt-16">
+        <div className="max-w-[1080px] mx-auto px-4 sm:px-6 space-y-12">
+          <div className="max-w-lg mx-auto text-center space-y-2.5">
+            <h2 className="font-display text-[1.95rem] sm:text-[2.6rem] font-extrabold tracking-[-0.03em] leading-[1.12] text-[#0D0E12] text-balance">
+              Des Formules Flexibles Pour Chaque Candidat
+            </h2>
+            <p className="text-[14px] text-[#6B6B7C]">
+              Commencez gratuitement sans carte bancaire. Rechargez des crédits
+              uniquement pour l&apos;IA.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
+            {/* Plan 1: Gratuit */}
+            <article className="rounded-[24px] bg-[#F6F6FA] border border-[#ECEAF5] p-7 flex flex-col justify-between gap-8">
+              <div className="space-y-5">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-8 h-8 rounded-full bg-[#EAE4FF] text-[#6D4AFF] flex items-center justify-center">
+                    <FileText size={15} />
+                  </span>
+                  <h3 className="text-[16px] font-bold text-[#0D0E12]">
+                    Gratuit
+                  </h3>
+                </div>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="font-display text-[2.2rem] font-extrabold tracking-tight tabular-nums text-[#0D0E12]">
+                    0 FCFA
+                  </span>
+                  <span className="text-xs text-[#6B6B7C]">à vie</span>
+                </div>
+                <ul className="space-y-3 text-[13px] text-[#4A4A5A]">
+                  {[
+                    '20 modèles de CV A4 gratuits',
+                    '13 rubriques modulables',
+                    'Import depuis PDF & Word',
+                    'Lettre de motivation assortie',
+                    'Export PDF A4 haute fidélité',
+                  ].map((feat) => (
+                    <li key={feat} className="flex items-start gap-2.5">
+                      <Check
+                        size={15}
+                        className="text-[#7C5CFA] shrink-0 mt-0.5"
+                        strokeWidth={2.5}
+                      />
+                      <span>{feat}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => openStudioTab('editor')}
+                className="w-full h-11 rounded-full bg-white hover:bg-[#F5F2FF] border border-[#DCD7F0] text-[#0D0E12] text-[13px] font-semibold transition-colors cursor-pointer"
+              >
+                Commencer gratuitement
+              </button>
+            </article>
+
+            {/* Plan 2: Highlighted Violet Card (Candidature) */}
+            <article className="rounded-[24px] bg-gradient-to-b from-[#9E81FA] via-[#8360F4] to-[#6F4AEF] text-white p-7 flex flex-col justify-between gap-8 shadow-[0_24px_56px_rgba(116,81,240,0.30)]">
+              <div className="space-y-5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-8 h-8 rounded-full bg-white/20 text-white flex items-center justify-center">
+                      <Sparkles size={15} />
+                    </span>
+                    <h3 className="text-[16px] font-bold">
+                      {popularPack.label}
+                    </h3>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-white text-[#6D4AFF] text-[10.5px] font-bold whitespace-nowrap">
+                    Populaire
+                  </span>
+                </div>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="font-display text-[2.2rem] font-extrabold tracking-tight tabular-nums text-white">
+                    {popularPack.price.toLocaleString('fr-FR')} FCFA
+                  </span>
+                  <span className="text-xs text-white/80">
+                    / {popularPack.credits} crédits
+                  </span>
+                </div>
+                <ul className="space-y-3 text-[13px] text-white/92">
+                  {[
+                    'Tout le plan Gratuit inclus',
+                    'Analyseur ATS ciblé par offre',
+                    'Réécriture IA & mode JSON',
+                    'Génération lettre personnalisée',
+                    'Simulation d’entretien IA',
+                  ].map((feat) => (
+                    <li key={feat} className="flex items-start gap-2.5">
+                      <Check
+                        size={15}
+                        className="text-white shrink-0 mt-0.5"
+                        strokeWidth={2.5}
+                      />
+                      <span>{feat}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => openDashboardTab('credits')}
+                className="w-full h-11 rounded-full bg-white hover:bg-[#F5F2FF] text-[#6D4AFF] text-[13px] font-bold transition-colors cursor-pointer shadow-sm"
+              >
+                Choisir ce pack
+              </button>
+            </article>
+
+            {/* Plan 3: Intensif */}
+            <article className="rounded-[24px] bg-[#F6F6FA] border border-[#ECEAF5] p-7 flex flex-col justify-between gap-8">
+              <div className="space-y-5">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-8 h-8 rounded-full bg-[#EAE4FF] text-[#6D4AFF] flex items-center justify-center">
+                    <Layers size={15} />
+                  </span>
+                  <h3 className="text-[16px] font-bold text-[#0D0E12]">
+                    {intensivePack.label}
+                  </h3>
+                </div>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="font-display text-[2.2rem] font-extrabold tracking-tight tabular-nums text-[#0D0E12]">
+                    {intensivePack.price.toLocaleString('fr-FR')} FCFA
+                  </span>
+                  <span className="text-xs text-[#6B6B7C]">
+                    / {intensivePack.credits} crédits
+                  </span>
+                </div>
+                <ul className="space-y-3 text-[13px] text-[#4A4A5A]">
+                  {[
+                    'Tout le pack Candidature',
+                    '500 crédits IA sans expiration',
+                    'Multiples déclinaisons de CV',
+                    'Suivi illimité de candidatures',
+                    'Idéal recherche active ou coachs',
+                  ].map((feat) => (
+                    <li key={feat} className="flex items-start gap-2.5">
+                      <Check
+                        size={15}
+                        className="text-[#7C5CFA] shrink-0 mt-0.5"
+                        strokeWidth={2.5}
+                      />
+                      <span>{feat}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => openDashboardTab('credits')}
+                className="w-full h-11 rounded-full bg-white hover:bg-[#F5F2FF] border border-[#DCD7F0] text-[#0D0E12] text-[13px] font-semibold transition-colors cursor-pointer"
+              >
+                Voir les packs
+              </button>
+            </article>
+          </div>
+
+          <div className="flex justify-center pt-1">
+            <button
+              type="button"
+              onClick={() => openDashboardTab('credits')}
+              className="h-10 pl-5 pr-1.5 rounded-full bg-gradient-to-r from-[#8E70FD] to-[#7451F0] text-white text-[13px] font-semibold inline-flex items-center gap-2.5 shadow-[0_10px_24px_rgba(124,92,250,0.26)] hover:-translate-y-0.5 transition-all cursor-pointer"
+            >
+              <span>Comparer tous les packs</span>
+              <span className="w-7 h-7 rounded-full bg-white text-[#6D4AFF] flex items-center justify-center shrink-0">
+                <ArrowRight size={13} strokeWidth={2.5} />
+              </span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* 6. VIBRANT VIOLET FULL-WIDTH CTA BANNER */}
+      <section className="py-6 sm:py-10 bg-white">
+        <div className="max-w-[1160px] mx-auto px-4 sm:px-6">
+          <div
+            className="relative overflow-hidden rounded-[28px] sm:rounded-[34px] px-6 py-14 sm:px-12 sm:py-16 text-center text-white shadow-[0_26px_64px_rgba(116,81,240,0.26)]"
+            style={{
+              backgroundImage:
+                'radial-gradient(60% 80% at 15% 15%, rgba(255,255,255,0.28) 0%, transparent 65%), linear-gradient(135deg, #A386FA 0%, #8360F4 48%, #7049EE 100%)',
+            }}
+          >
+            <div className="relative z-10 max-w-xl mx-auto space-y-5">
+              <h2 className="font-display text-[1.9rem] sm:text-[2.6rem] font-extrabold tracking-[-0.03em] leading-[1.12] text-white text-balance">
+                Prenez Le Contrôle De Votre Carrière Avec Wemantche
+              </h2>
+              <p className="text-[13.5px] sm:text-[14.5px] text-white/88 leading-relaxed max-w-md mx-auto">
+                Ouvrez le studio A4 dès maintenant, importez votre CV ou
+                parcourez les 20 modèles gratuits prêts à imprimer.
+              </p>
+
+              {/* Framed white quick-launch preview (echoing centered QR tile in reference!) */}
+              <div className="flex justify-center pt-1">
+                <button
+                  type="button"
+                  onClick={() => openStudioTab('editor')}
+                  aria-label="Ouvrir le studio CV Wemantche"
+                  className="bg-white rounded-2xl p-3 shadow-[0_14px_34px_rgba(17,17,20,0.18)] hover:scale-[1.03] transition-transform cursor-pointer"
+                >
+                  <svg
+                    viewBox="0 0 84 84"
+                    className="w-20 h-20 text-[#0D0E12]"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path d="M4 4h26v26H4V4zm6 6v14h14V10H10zm4 4h6v6h-6v-6zM54 4h26v26H54V4zm6 6v14h14V10H60zm4 4h6v6h-6v-6zM4 54h26v26H4V54zm6 6v14h14V60H10zm4 4h6v6h-6v-6zM38 4h8v8h-8V4zm0 16h8v10h-8V20zm-16 18h10v8H22v-8zm-18 0h10v8H4v-8zm34 0h16v8H38v-8zm22 0h10v8H60v-8zm14 0h6v18h-6V38zM38 54h10v8H38v-8zm16 0h14v8H54v-8zm-16 16h8v10h-8V70zm16 0h10v10H54V70zm16 0h10v10H70V70z" />
+                  </svg>
+                </button>
+              </div>
+
+              <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => openStudioTab('editor')}
+                  className="h-11 px-5 rounded-xl bg-[#0D0E12] hover:bg-[#1E1F28] text-white text-[13px] font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
+                >
+                  <FileText size={15} />
+                  <span>Créer mon CV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRoute('templates');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="h-11 px-5 rounded-xl bg-white/18 hover:bg-white/26 border border-white/30 text-white text-[13px] font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
+                >
+                  <span>Voir les modèles</span>
+                  <ArrowRight size={15} />
+                </button>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* SECTION 4 & 4B: LIVE A4 ENGINE -> ADMISSION DOSSIER 3D HANDOFF */}
-      <div ref={handoffRef} className="relative overflow-x-clip">
-        <SilentErrorBoundary fallback={<div className="min-h-[680px] bg-white" />}>
-          <Suspense fallback={<div className="min-h-[680px] bg-white" />}>
-            <LiveA4PreviewSection
-              selectedTemplateId={previewTemplateId}
-              onSelectTemplateId={(id) => {
-                setPreviewTemplateId(id);
-                setPreviewAccent(null);
-              }}
-              selectedAccent={previewAccent}
-              onSelectAccent={setPreviewAccent}
-              handoffProgress={scrollYProgress}
-              onSendToDossier={handleSendToDossier}
-            />
-          </Suspense>
-        </SilentErrorBoundary>
-
-        <SilentErrorBoundary fallback={<div className="min-h-[540px] bg-[#F4F8FC]" />}>
-          <Suspense fallback={<div className="min-h-[540px] bg-[#F4F8FC]" />}>
-            <DossierAdmissionSection
-              selectedTemplateId={previewTemplateId}
-              selectedAccent={previewAccent}
-              insertionProgress={scrollInsertion}
-              cvPresent={handoffArrived}
-              sectionRef={dossierSectionRef}
-            />
-          </Suspense>
-        </SilentErrorBoundary>
-      </div>
-
-      {/* SECTION 5: CV PDF VS CV EN LIGNE */}
-      <SilentErrorBoundary fallback={<div className="min-h-[480px] bg-white" />}>
-        <Suspense fallback={<div className="min-h-[480px] bg-white" />}>
-          <FormatComparisonSection />
-        </Suspense>
-      </SilentErrorBoundary>
-
-      {/* SECTION 6: QUESTIONS FRÉQUENTES (FAQ) */}
-      <section className="py-16 lg:py-24 bg-[#F4F8FC] border-b border-[#DCE7F0]">
+      {/* 7. FAQ ACCORDÉON */}
+      <section id="faq" className="py-16 sm:py-20 bg-white scroll-mt-16">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 space-y-10">
-          <div className="text-center space-y-3">
-            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#0057B8]">
-              Questions fréquentes
-            </p>
-            <h2 className="text-2xl sm:text-4xl font-extrabold text-[#0B1F33] leading-tight text-balance">
-              Tout Savoir Avant de Commencer
+          <div className="text-center space-y-2.5">
+            <h2 className="font-display text-[1.9rem] sm:text-[2.45rem] font-extrabold tracking-[-0.03em] text-[#0D0E12] text-balance">
+              Questions Fréquentes
             </h2>
-            <p className="text-sm sm:text-base text-[#5B7083] leading-relaxed">
-              Retrouvez les réponses essentielles sur l&apos;import PDF/Word, l&apos;analyse ATS et la sauvegarde de vos documents.
+            <p className="text-[14px] text-[#6B6B7C]">
+              Tout savoir sur l&apos;import PDF/Word, l&apos;analyse ATS et vos
+              données.
             </p>
           </div>
 
@@ -737,7 +1087,7 @@ export function HomeView() {
               return (
                 <div
                   key={item.question}
-                  className="bg-white border border-[#DCE7F0] rounded-2xl overflow-hidden transition-colors"
+                  className="bg-[#F6F6FA] border border-[#ECEAF5] rounded-2xl overflow-hidden"
                 >
                   <h3>
                     <button
@@ -746,14 +1096,14 @@ export function HomeView() {
                       aria-expanded={isOpen}
                       aria-controls={panelId}
                       onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
-                      className="w-full px-5 sm:px-6 py-4 sm:py-5 flex items-center justify-between gap-4 text-left cursor-pointer hover:bg-[#F4F8FC]/60 transition-colors focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#0057B8]"
+                      className="w-full px-5 sm:px-6 py-4 flex items-center justify-between gap-4 text-left cursor-pointer hover:bg-[#F2EFFA] transition-colors"
                     >
-                      <span className="text-sm sm:text-base font-bold text-[#0B1F33] leading-snug">
+                      <span className="text-[14px] sm:text-[15px] font-bold text-[#0D0E12] leading-snug">
                         {item.question}
                       </span>
                       <ChevronDown
                         size={18}
-                        className={`shrink-0 text-[#0057B8] transition-transform duration-200 ${
+                        className={`shrink-0 text-[#7C5CFA] transition-transform duration-200 ${
                           isOpen ? 'rotate-180' : ''
                         }`}
                       />
@@ -772,7 +1122,7 @@ export function HomeView() {
                         transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
                         className="overflow-hidden"
                       >
-                        <div className="px-5 sm:px-6 pb-5 pt-1 text-sm text-[#5B7083] leading-relaxed border-t border-[#DCE7F0]/60">
+                        <div className="px-5 sm:px-6 pb-5 pt-1 text-[13.5px] text-[#5B5B6D] leading-relaxed border-t border-[#E6E2F5]/70">
                           {item.answer}
                         </div>
                       </motion.div>
@@ -785,75 +1135,86 @@ export function HomeView() {
         </div>
       </section>
 
-      {/* SECTION 6: BANDEAU FINAL D'APPEL À L'ACTION */}
-      <section className="py-16 lg:py-24 bg-white">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6">
-          <div
-            className="relative overflow-hidden rounded-[22px] sm:rounded-[30px] px-6 py-14 sm:px-14 sm:py-20 text-center text-white border border-white/60 shadow-[0_28px_72px_rgba(0,87,184,0.22)]"
-            style={{
-              backgroundColor: '#0057B8',
-              backgroundImage: [
-                'radial-gradient(45% 75% at 8% 14%, rgba(255, 255, 255, 0.50) 0%, rgba(108, 76, 230, 0.28) 46%, transparent 78%)',
-                'radial-gradient(50% 65% at 92% 12%, rgba(108, 76, 230, 0.45) 0%, rgba(0, 184, 217, 0.16) 52%, transparent 82%)',
-                'radial-gradient(60% 70% at 50% 100%, rgba(0, 87, 184, 0.90) 0%, rgba(6, 59, 115, 0.65) 100%)',
-                'linear-gradient(135deg, #6C4CE6 0%, #0057B8 55%, #063B73 100%)',
-              ].join(', '),
-            }}
-          >
-            {/* Left Sculpted White Tilted Element */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none select-none absolute -bottom-16 -left-16 sm:-bottom-14 sm:-left-10 lg:-bottom-12 lg:-left-6 w-40 h-28 sm:w-64 sm:h-44 lg:w-80 lg:h-54 rotate-[11deg] opacity-90 sm:opacity-100"
+      {/* 8. TESTIMONIALS 2x2 GRID: "De vrais parcours. De vrais résultats." */}
+      <section className="pt-8 pb-20 sm:pb-24 bg-white">
+        <div className="max-w-[980px] mx-auto px-4 sm:px-6 space-y-10">
+          <div className="text-center space-y-2">
+            <h2 className="font-display text-[1.95rem] sm:text-[2.5rem] font-extrabold tracking-[-0.03em] text-[#0D0E12] text-balance">
+              De Vrais Parcours. De Vrais Résultats.
+            </h2>
+            <p className="text-[14px] text-[#6B6B7C]">
+              Des candidats satisfaits qui préparent leurs entretiens avec
+              Wemantche.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            {currentTestimonials.map((t) => (
+              <article
+                key={t.name}
+                className="rounded-[20px] bg-[#F6F6FA] border border-[#EFEFF6] p-6 space-y-4 flex flex-col justify-between"
+              >
+                <div className="space-y-3.5">
+                  <div className="flex items-center gap-3">
+                    <img
+                      src={t.avatar}
+                      alt={t.name}
+                      width={40}
+                      height={40}
+                      loading="lazy"
+                      className="w-10 h-10 rounded-full object-cover border border-white shadow-xs shrink-0"
+                      referrerPolicy="no-referrer"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-[13.5px] font-bold text-[#0D0E12] truncate">
+                        {t.name}
+                      </p>
+                      <p className="text-[11.5px] text-[#6B6B7C] truncate">
+                        {t.role}
+                      </p>
+                    </div>
+                  </div>
+                  <p className="text-[13px] text-[#4A4A5A] leading-relaxed">
+                    « {t.quote} »
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1" aria-label={`${t.stars} étoiles sur 5`}>
+                  {Array.from({ length: t.stars }).map((_, sIdx) => (
+                    <Star
+                      key={sIdx}
+                      size={14}
+                      className="text-[#F5A623] fill-[#F5A623]"
+                    />
+                  ))}
+                </div>
+              </article>
+            ))}
+          </div>
+
+          <div className="flex items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() =>
+                setTestimonialPage((p) =>
+                  p === 0 ? TESTIMONIAL_PAGES.length - 1 : p - 1
+                )
+              }
+              aria-label="Avis précédents"
+              className="w-9 h-9 rounded-full border border-[#E6E2F5] bg-white text-[#0D0E12] hover:bg-[#F5F2FF] flex items-center justify-center transition-colors cursor-pointer"
             >
-              <svg viewBox="0 0 320 220" className="w-full h-full drop-shadow-[0_14px_30px_rgba(6,59,115,0.22)]" fill="none">
-                <rect x="4" y="4" width="312" height="212" rx="18" fill="#FFFFFF" />
-                <path d="M12 204 L160 104 L308 204" fill="#F4F8FC" />
-                <path d="M8 18 L148 118 C155 123 165 123 172 118 L312 18" stroke="#DCE7F0" strokeWidth="2.5" />
-                <path d="M10 14 L150 112 C156 116 164 116 170 112 L310 14 C306 7 299 4 290 4 L30 4 C21 4 14 7 10 14 Z" fill="#FFFFFF" />
-                <path d="M16 196 L112 116 M304 196 L208 116" stroke="#EAF2F8" strokeWidth="2" />
-              </svg>
-            </div>
-
-            {/* Right Sculpted White Tilted Element */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none select-none absolute -bottom-16 -right-16 sm:-bottom-14 sm:-right-10 lg:-bottom-12 lg:-right-6 w-40 h-28 sm:w-64 sm:h-44 lg:w-80 lg:h-54 -rotate-[11deg] opacity-90 sm:opacity-100"
+              <ChevronLeft size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setTestimonialPage((p) => (p + 1) % TESTIMONIAL_PAGES.length)
+              }
+              aria-label="Avis suivants"
+              className="w-9 h-9 rounded-full border border-[#E6E2F5] bg-white text-[#0D0E12] hover:bg-[#F5F2FF] flex items-center justify-center transition-colors cursor-pointer"
             >
-              <svg viewBox="0 0 320 220" className="w-full h-full drop-shadow-[0_14px_30px_rgba(6,59,115,0.22)]" fill="none">
-                <rect x="4" y="4" width="312" height="212" rx="18" fill="#FFFFFF" />
-                <path d="M12 204 L160 104 L308 204" fill="#F4F8FC" />
-                <path d="M8 18 L148 118 C155 123 165 123 172 118 L312 18" stroke="#DCE7F0" strokeWidth="2.5" />
-                <path d="M10 14 L150 112 C156 116 164 116 170 112 L310 14 C306 7 299 4 290 4 L30 4 C21 4 14 7 10 14 Z" fill="#FFFFFF" />
-                <path d="M16 196 L112 116 M304 196 L208 116" stroke="#EAF2F8" strokeWidth="2" />
-              </svg>
-            </div>
-
-            <div className="relative z-10 max-w-xl mx-auto space-y-4 sm:space-y-5">
-              <h2 className="text-[1.85rem] sm:text-4xl lg:text-[2.75rem] font-bold tracking-[-0.025em] text-white leading-[1.12] text-balance">
-                <span className="block">Créez votre prochain CV</span>
-                <span className="block mt-1">
-                  et passez à{' '}
-                  <span className="font-editorial italic font-normal tracking-normal px-0.5">
-                    l&apos;action
-                  </span>
-                </span>
-              </h2>
-
-              <p className="text-xs sm:text-sm text-white/90 leading-relaxed max-w-sm sm:max-w-md mx-auto">
-                Ouvrez l&apos;éditeur guidé ou importez votre CV existant (PDF/Word) pour optimiser votre profil et exporter votre PDF A4.
-              </p>
-
-              <div className="pt-2 flex items-center justify-center">
-                <button
-                  type="button"
-                  onClick={() => openStudioTab('editor')}
-                  className="px-6 py-3 bg-[#0B1F33] hover:bg-[#063B73] text-white text-xs sm:text-sm font-semibold rounded-xl shadow-[0_12px_28px_rgba(11,31,51,0.30)] hover:-translate-y-0.5 transition-all inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-                >
-                  <span>Créer mon CV</span>
-                  <ArrowUpRight size={15} />
-                </button>
-              </div>
-            </div>
+              <ChevronRight size={16} />
+            </button>
           </div>
         </div>
       </section>
