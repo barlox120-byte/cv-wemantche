@@ -9,7 +9,6 @@ export function Navbar() {
     setRoute,
     dashboardTab,
     openDashboardTab,
-    studioSubTab,
     openStudioTab,
     user,
   } = useWemantche();
@@ -47,7 +46,7 @@ export function Navbar() {
     {
       id: 'studio-editor',
       label: 'Studio CV',
-      active: isInDashboard && dashboardTab === 'studio' && studioSubTab !== 'ats',
+      active: isInDashboard && dashboardTab === 'studio',
       action: () => openStudioTab('editor'),
     },
     {
@@ -57,15 +56,19 @@ export function Navbar() {
       action: () => openDashboardTab('letter'),
     },
     {
-      id: 'studio-ats',
+      id: 'ats',
       label: 'Analyseur ATS',
-      active: isInDashboard && dashboardTab === 'studio' && studioSubTab === 'ats',
-      action: () => openStudioTab('ats'),
+      active: isInDashboard && dashboardTab === 'ats',
+      action: () => openDashboardTab('ats'),
     },
     {
       id: 'dashboard',
       label: 'Dashboard',
-      active: isInDashboard && dashboardTab !== 'studio' && dashboardTab !== 'letter',
+      active:
+        isInDashboard &&
+        dashboardTab !== 'studio' &&
+        dashboardTab !== 'letter' &&
+        dashboardTab !== 'ats',
       action: () => openDashboardTab('overview'),
     },
   ];

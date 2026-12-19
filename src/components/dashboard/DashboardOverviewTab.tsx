@@ -595,11 +595,11 @@ export function DashboardOverviewTab({
 
               <button
                 type="button"
-                onClick={() => openStudioTab('ats')}
+                onClick={() => openDashboardTab('ats')}
                 className={`h-10 px-3 rounded-lg bg-[#F8FAFC] hover:bg-[#EAF2F8] border border-[#E2E8F0] text-left text-xs font-semibold text-[#0B1F33] flex items-center gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
               >
                 <Target size={15} className="text-[#0057B8] shrink-0" />
-                <span className="truncate">Analyseur ATS IA</span>
+                <span className="truncate">ATS CV + Lettre</span>
               </button>
 
               <button

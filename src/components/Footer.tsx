@@ -74,7 +74,7 @@ export function Footer() {
               <li>
                 <button
                   type="button"
-                  onClick={() => openStudioTab('ats')}
+                  onClick={() => openDashboardTab('ats')}
                   className="hover:text-[#0057B8] transition-colors cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0057B8]"
                 >
                   Analyseur ATS IA

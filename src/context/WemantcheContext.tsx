@@ -73,6 +73,10 @@ interface WemantcheContextValue {
   cvList: CVDocument[];
   activeCv: CVDocument;
   setActiveCv: (updater: CVDocument | ((prev: CVDocument) => CVDocument)) => void;
+  updateCvById: (
+    id: string,
+    updater: CVDocument | ((prev: CVDocument) => CVDocument)
+  ) => void;
   selectCv: (id: string) => void;
   createNewCv: (templateId?: string) => void;
   importStructuredCv: (
@@ -94,12 +98,17 @@ interface WemantcheContextValue {
   setActiveLetter: (
     updater: CoverLetterDocument | ((prev: CoverLetterDocument) => CoverLetterDocument)
   ) => void;
+  updateLetterById: (
+    id: string,
+    updater: CoverLetterDocument | ((prev: CoverLetterDocument) => CoverLetterDocument)
+  ) => void;
   selectLetter: (id: string) => void;
   createNewLetter: (opts?: {
     cvId?: string;
     company?: string;
     role?: string;
     location?: string;
+    stayOnCurrentTab?: boolean;
   }) => CoverLetterDocument;
   openCoverLetterForCv: (
     cvId: string,
@@ -302,7 +311,9 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       notify(
         tab === 'letter'
           ? 'Connectez-vous pour rédiger votre lettre de motivation.'
-          : 'Connectez-vous pour accéder au dashboard.',
+          : tab === 'ats'
+            ? 'Connectez-vous pour utiliser l’analyseur ATS CV + Lettre.'
+            : 'Connectez-vous pour accéder au dashboard.',
         'info'
       );
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -313,6 +324,10 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
   };
 
   const openStudioTab = (tab: StudioSubTab) => {
+    if (tab === 'ats') {
+      openDashboardTab('ats');
+      return;
+    }
     setStudioSubTab(tab);
     setDashboardTab('studio');
     if (!userRef.current) {
@@ -595,16 +610,23 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     }, 900);
   };
 
-  const setActiveCv = (updater: CVDocument | ((prev: CVDocument) => CVDocument)) => {
+  const updateCvById = (
+    id: string,
+    updater: CVDocument | ((prev: CVDocument) => CVDocument)
+  ) => {
     setCvList((prev) =>
       prev.map((doc) => {
-        if (doc.id !== activeCv.id) return doc;
+        if (doc.id !== id) return doc;
         const next = typeof updater === 'function' ? updater(doc) : updater;
         const updatedDoc = { ...next, updatedAt: new Date().toISOString() };
         scheduleCvDbSync(updatedDoc);
         return updatedDoc;
       })
     );
+  };
+
+  const setActiveCv = (updater: CVDocument | ((prev: CVDocument) => CVDocument)) => {
+    updateCvById(activeCv.id, updater);
   };
 
   const selectCv = (id: string) => {
@@ -827,18 +849,25 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     }, 900);
   };
 
-  const setActiveLetter = (
+  const updateLetterById = (
+    id: string,
     updater: CoverLetterDocument | ((prev: CoverLetterDocument) => CoverLetterDocument)
   ) => {
     setCoverLetters((prev) =>
       prev.map((doc) => {
-        if (doc.id !== activeLetter.id) return doc;
+        if (doc.id !== id) return doc;
         const next = typeof updater === 'function' ? updater(doc) : updater;
         const updatedDoc = { ...next, updatedAt: new Date().toISOString() };
         scheduleLetterDbSync(updatedDoc);
         return updatedDoc;
       })
     );
+  };
+
+  const setActiveLetter = (
+    updater: CoverLetterDocument | ((prev: CoverLetterDocument) => CoverLetterDocument)
+  ) => {
+    updateLetterById(activeLetter.id, updater);
   };
 
   const selectLetter = (id: string) => {
@@ -856,6 +885,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     company?: string;
     role?: string;
     location?: string;
+    stayOnCurrentTab?: boolean;
   }): CoverLetterDocument => {
     const sourceCv =
       (opts?.cvId ? cvList.find((c) => c.id === opts.cvId) : undefined) || activeCv;
@@ -867,11 +897,13 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     });
     setCoverLetters((prev) => [newLetter, ...prev]);
     setActiveLetterId(newLetter.id);
-    setDashboardTab('letter');
-    if (!userRef.current) {
-      setRouteState('login');
-    } else {
-      setRouteState('workspace');
+    if (!opts?.stayOnCurrentTab) {
+      setDashboardTab('letter');
+      if (!userRef.current) {
+        setRouteState('login');
+      } else {
+        setRouteState('workspace');
+      }
     }
     notify('Nouvelle lettre de motivation créée.', 'success');
     if (sessionToken) {
@@ -1030,6 +1062,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         cvList,
         activeCv,
         setActiveCv,
+        updateCvById,
         selectCv,
         createNewCv,
         importStructuredCv,
@@ -1044,6 +1077,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         coverLetters,
         activeLetter,
         setActiveLetter,
+        updateLetterById,
         selectLetter,
         createNewLetter,
         openCoverLetterForCv,

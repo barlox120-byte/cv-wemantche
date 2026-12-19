@@ -3,7 +3,7 @@ import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI } from '@google/genai';
 import multer from 'multer';
 import mammoth from 'mammoth';
 import { getDb, getPool, isDatabaseConfigured } from './src/db/index.ts';
@@ -94,15 +94,113 @@ const cvUpload = multer({
   },
 });
 
-// Initialize GoogleGenAI server-side client
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: {
-    headers: {
-      'User-Agent': 'aistudio-build',
-    }
+// Groq AI Client (OpenAI-compatible REST endpoint, zero extra SDK dependency)
+const GROQ_API_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
+const DEFAULT_GROQ_MODEL = 'qwen/qwen3-32b';
+
+function getGroqApiKey(): string {
+  return (process.env.GROQ_API || process.env.GROQ_API_KEY || '').trim();
+}
+
+function getGroqModel(): string {
+  return (process.env.GROQ_MODEL || DEFAULT_GROQ_MODEL).trim() || DEFAULT_GROQ_MODEL;
+}
+
+class AiConfigError extends Error {
+  statusCode: number;
+  constructor(message: string, statusCode = 503) {
+    super(message);
+    this.statusCode = statusCode;
   }
-});
+}
+
+function parseJsonFromModelText(raw: string): any {
+  const cleaned = raw
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
+  try {
+    return JSON.parse(cleaned || '{}');
+  } catch {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1));
+    }
+    throw new Error('La réponse JSON renvoyée par le modèle IA est invalide.');
+  }
+}
+
+async function callGroqJson(params: {
+  systemInstruction: string;
+  prompt: string;
+  temperature?: number;
+  maxTokens?: number;
+}): Promise<any> {
+  const apiKey = getGroqApiKey();
+  if (!apiKey) {
+    throw new AiConfigError(
+      'Clé GROQ_API manquante sur le serveur. Configurez GROQ_API dans les variables d’environnement.',
+      503
+    );
+  }
+
+  const model = getGroqModel();
+  const response = await fetch(GROQ_API_ENDPOINT, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        {
+          role: 'system',
+          content: `${params.systemInstruction}\n\nIMPORTANT : Réponds uniquement avec un objet JSON valide, sans texte avant ou après, sans bloc markdown.`,
+        },
+        {
+          role: 'user',
+          content: params.prompt,
+        },
+      ],
+      response_format: { type: 'json_object' },
+      reasoning_format: 'parsed',
+      temperature: params.temperature ?? 0.3,
+      max_tokens: params.maxTokens ?? 4096,
+    }),
+  });
+
+  const payload = await response.json().catch(() => ({} as any));
+  if (!response.ok) {
+    const msg =
+      payload?.error?.message ||
+      `Erreur Groq API (HTTP ${response.status}) sur le modèle ${model}.`;
+    throw new AiConfigError(msg, response.status >= 400 && response.status < 600 ? response.status : 502);
+  }
+
+  const content = payload?.choices?.[0]?.message?.content;
+  if (typeof content !== 'string' || !content.trim()) {
+    throw new Error('Le modèle Groq Qwen n’a renvoyé aucun contenu JSON exploitable.');
+  }
+
+  return parseJsonFromModelText(content);
+}
+
+// Optional Gemini client used solely for binary PDF OCR when GEMINI_API_KEY is configured
+const geminiPdfClient = process.env.GEMINI_API_KEY?.trim()
+  ? new GoogleGenAI({
+      apiKey: process.env.GEMINI_API_KEY.trim(),
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    })
+  : null;
 
 // AI API Endpoints
 app.post('/api/ai/enhance-bullet', async (req, res) => {
@@ -112,80 +210,151 @@ app.post('/api/ai/enhance-bullet', async (req, res) => {
       return res.status(400).json({ error: 'Texte requis' });
     }
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: `En tant qu'expert en recrutement et rédaction professionnelle pour CV (standard international et marché francophone/africain), améliore cette description de tâche ou d'expérience pour le poste de "${role || 'Professionnel'}". 
-Rends-la percutante, orientée résultats avec des verbes d'action forts et des metrics suggérées si pertinent.
+    const result = await callGroqJson({
+      systemInstruction:
+        "Tu es un expert en recrutement et rédaction professionnelle de CV (standard international et marché francophone/africain). Tu renvoies strictement un objet JSON avec les clés enhancedText (string) et keyHighlight (string).",
+      prompt: `Améliore cette description de tâche ou d'expérience pour le poste de "${role || 'Professionnel'}".
+Rends-la percutante, orientée résultats avec des verbes d'action forts et des métriques suggérées si pertinent.
 Texte original : "${text}"
 
-Réponds uniquement sous forme de JSON structuré avec :
+Schéma JSON exact attendu :
 {
   "enhancedText": "Le texte amélioré et percutant",
   "keyHighlight": "Point fort mis en avant"
 }`,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            enhancedText: { type: Type.STRING },
-            keyHighlight: { type: Type.STRING }
-          },
-          required: ['enhancedText', 'keyHighlight']
-        }
-      }
+      temperature: 0.4,
     });
 
-    const result = JSON.parse(response.text || '{}');
-    res.json(result);
+    res.json({
+      enhancedText: typeof result?.enhancedText === 'string' ? result.enhancedText.trim() : '',
+      keyHighlight: typeof result?.keyHighlight === 'string' ? result.keyHighlight.trim() : '',
+    });
   } catch (error: any) {
     console.error('Enhance bullet error:', error);
-    res.status(500).json({ error: error.message || 'Erreur lors de l\'amélioration par IA' });
+    const status = error instanceof AiConfigError ? error.statusCode : 500;
+    res.status(status).json({ error: error.message || "Erreur lors de l'amélioration par IA" });
   }
 });
 
 app.post('/api/ai/ats-analysis', async (req, res) => {
   try {
-    const { cvData, jobDescription } = req.body;
+    const {
+      cvData,
+      coverLetterData,
+      jobDescription,
+      targetRole,
+      company,
+    } = req.body ?? {};
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: `Analyse ce CV par rapport à l'offre d'emploi pour calculer un score ATS (de 0 à 100), identifier les forces, les lacunes et les mots-clés manquants.
+    const cleanJob = typeof jobDescription === 'string' ? jobDescription.trim() : '';
+    if (!cleanJob || cleanJob.length < 15) {
+      return res.status(400).json({
+        error: 'Collez le texte complet de l’offre d’emploi (au moins 15 caractères).',
+      });
+    }
 
-CV Data : ${JSON.stringify(cvData)}
-Offre d'emploi : ${jobDescription}
+    const hasCoverLetter = Boolean(
+      coverLetterData &&
+        typeof coverLetterData === 'object' &&
+        (coverLetterData.content?.hook ||
+          coverLetterData.content?.valuePitch ||
+          coverLetterData.content?.companyFit ||
+          coverLetterData.meta?.objectLine)
+    );
 
-Renvoie un JSON strictement structuré :
+    const clampScore = (val: unknown) =>
+      Math.min(100, Math.max(0, Math.round(Number(val) || 0)));
+
+    const letterTextBlock = hasCoverLetter
+      ? `Lettre de motivation (JSON) : ${JSON.stringify({
+          objectLine: coverLetterData.meta?.objectLine || '',
+          company: coverLetterData.recipient?.company || '',
+          recipientName: coverLetterData.recipient?.recipientName || '',
+          tone: coverLetterData.tone || '',
+          salutation: coverLetterData.content?.salutation || '',
+          hook: coverLetterData.content?.hook || '',
+          valuePitch: coverLetterData.content?.valuePitch || '',
+          companyFit: coverLetterData.content?.companyFit || '',
+          extraParagraphs: Array.isArray(coverLetterData.content?.extraParagraphs)
+            ? coverLetterData.content.extraParagraphs
+            : [],
+          closing: coverLetterData.content?.closing || '',
+        })}`
+      : 'Lettre de motivation : NON FOURNIE (évalue uniquement le CV, mets letterScore et alignmentScore à 0).';
+
+    const parsed = await callGroqJson({
+      systemInstruction:
+        "Tu es un expert senior en recrutement et systèmes ATS (marché francophone & international). Tu renvoies strictement un objet JSON valide en français respectant exactement le schéma demandé, sans inventer de diplômes ni d'expériences inexistants.",
+      prompt: `Analyse conjointement le CV${hasCoverLetter ? ', la lettre de motivation' : ''} et l'offre d'emploi ci-dessous.
+
+Contexte cible :
+- Poste visé : ${typeof targetRole === 'string' && targetRole.trim() ? targetRole.trim() : 'Déduire de l’offre'}
+- Entreprise : ${typeof company === 'string' && company.trim() ? company.trim() : 'Déduire de l’offre'}
+
+CV (JSON) : ${JSON.stringify(cvData || {})}
+${letterTextBlock}
+Offre d'emploi : ${cleanJob}
+
+Consignes :
+- Calcule un score ATS global ("atsScore", entier 0-100)${hasCoverLetter ? ' combinant le CV (55%), la lettre de motivation (25%) et la cohérence CV↔Lettre↔Offre (20%).' : ' basé sur le CV.'}
+- Donne "cvScore" (entier 0-100), "letterScore" (entier 0-100${hasCoverLetter ? '' : ', mets 0'}), "alignmentScore" (entier 0-100${hasCoverLetter ? ', cohérence faits/ton/arguments entre le CV, la lettre et l’offre' : ', mets 0'}).
+- Liste les mots-clés trouvés dans le CV ("cvKeywordsMatched"), dans la lettre ("letterKeywordsMatched"), et les mots-clés critiques manquants ("missingKeywords").
+- Sépare clairement les recommandations concrètes pour le CV ("cvRecommendations") et pour la lettre de motivation ("letterRecommendations").
+
+Schéma JSON exact attendu :
 {
-  "atsScore": 85,
-  "summary": "Résumé de l'adéquation",
-  "strengths": ["Force 1", "Force 2"],
+  "atsScore": 78,
+  "cvScore": 80,
+  "letterScore": 75,
+  "alignmentScore": 76,
+  "summary": "Résumé clair en français",
+  "strengths": ["Force 1"],
   "weaknesses": ["Lacune 1"],
-  "missingKeywords": ["Mot-clé 1", "Mot-clé 2"],
-  "recommendations": ["Recommandation 1"]
+  "cvKeywordsMatched": ["Mot-clé CV"],
+  "letterKeywordsMatched": ["Mot-clé lettre"],
+  "missingKeywords": ["Mot-clé manquant"],
+  "cvRecommendations": ["Action CV"],
+  "letterRecommendations": ["Action lettre"],
+  "recommendations": ["Action globale"]
 }`,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            atsScore: { type: Type.INTEGER },
-            summary: { type: Type.STRING },
-            strengths: { type: Type.ARRAY, items: { type: Type.STRING } },
-            weaknesses: { type: Type.ARRAY, items: { type: Type.STRING } },
-            missingKeywords: { type: Type.ARRAY, items: { type: Type.STRING } },
-            recommendations: { type: Type.ARRAY, items: { type: Type.STRING } }
-          },
-          required: ['atsScore', 'summary', 'strengths', 'weaknesses', 'missingKeywords', 'recommendations']
-        }
-      }
+      temperature: 0.25,
     });
+    const cleanArr = (arr: unknown): string[] =>
+      Array.isArray(arr)
+        ? arr
+            .map((v) => (typeof v === 'string' ? v.trim() : ''))
+            .filter(Boolean)
+        : [];
 
-    const result = JSON.parse(response.text || '{}');
-    res.json(result);
+    const cvRecommendations = cleanArr(parsed.cvRecommendations);
+    const letterRecommendations = cleanArr(parsed.letterRecommendations);
+    const recommendations = cleanArr(parsed.recommendations);
+
+    return res.json({
+      atsScore: clampScore(parsed.atsScore),
+      cvScore: clampScore(parsed.cvScore),
+      letterScore: hasCoverLetter ? clampScore(parsed.letterScore) : 0,
+      alignmentScore: hasCoverLetter ? clampScore(parsed.alignmentScore) : 0,
+      hasCoverLetter,
+      summary: typeof parsed.summary === 'string' ? parsed.summary.trim() : '',
+      strengths: cleanArr(parsed.strengths),
+      weaknesses: cleanArr(parsed.weaknesses),
+      cvKeywordsMatched: cleanArr(parsed.cvKeywordsMatched),
+      letterKeywordsMatched: hasCoverLetter ? cleanArr(parsed.letterKeywordsMatched) : [],
+      missingKeywords: cleanArr(parsed.missingKeywords),
+      cvRecommendations,
+      letterRecommendations: hasCoverLetter ? letterRecommendations : [],
+      recommendations:
+        recommendations.length > 0
+          ? recommendations
+          : [...cvRecommendations, ...(hasCoverLetter ? letterRecommendations : [])],
+    });
   } catch (error: any) {
     console.error('ATS Analysis error:', error);
-    res.status(500).json({ error: error.message || 'Erreur lors de l\'analyse ATS' });
+    const status = error instanceof AiConfigError ? error.statusCode : 500;
+    return res.status(status).json({
+      error: error.message || "Erreur lors de l'analyse ATS",
+    });
   }
 });
 
@@ -193,48 +362,31 @@ app.post('/api/ai/interview-prep', async (req, res) => {
   try {
     const { targetJob, cvSummary } = req.body;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: `Génère 5 questions d'entretien d'embauche pertinentes et des conseils pour y répondre pour le poste de "${targetJob}", en tenant compte du profil : ${cvSummary}.
+    const result = await callGroqJson({
+      systemInstruction:
+        "Tu es un coach senior en recrutement francophone. Tu renvoies strictement un objet JSON avec la clé questions (tableau de 5 objets ayant question, intention, advice).",
+      prompt: `Génère 5 questions d'entretien d'embauche pertinentes et des conseils pour y répondre pour le poste de "${targetJob}", en tenant compte du profil : ${cvSummary}.
 
-Renvoie un JSON structuré :
+Schéma JSON exact attendu :
 {
   "questions": [
     {
       "question": "Question 1",
       "intention": "Ce que cherche à évaluer le recruteur",
-      "advice": "Conseil pour réussir sa réponse"
+      "advice": "Conseil concret pour réussir sa réponse"
     }
   ]
 }`,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            questions: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  question: { type: Type.STRING },
-                  intention: { type: Type.STRING },
-                  advice: { type: Type.STRING }
-                },
-                required: ['question', 'intention', 'advice']
-              }
-            }
-          },
-          required: ['questions']
-        }
-      }
+      temperature: 0.5,
     });
 
-    const result = JSON.parse(response.text || '{}');
-    res.json(result);
+    res.json({
+      questions: Array.isArray(result?.questions) ? result.questions : [],
+    });
   } catch (error: any) {
     console.error('Interview prep error:', error);
-    res.status(500).json({ error: error.message || 'Erreur lors de la préparation d\'entretien' });
+    const status = error instanceof AiConfigError ? error.statusCode : 500;
+    res.status(status).json({ error: error.message || "Erreur lors de la préparation d'entretien" });
   }
 });
 
@@ -253,9 +405,10 @@ app.post('/api/ai/cover-letter', async (req, res) => {
       });
     }
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: `Rédige une lettre de motivation professionnelle en français (format A4, 240 à 320 mots au total, sans aucun texte entre crochets ni variables à remplacer) adaptée au marché francophone et international.
+    const result = await callGroqJson({
+      systemInstruction:
+        "Tu es un rédacteur exécutif francophone spécialisé en lettres de motivation A4. Tu n'inventes jamais de diplômes, employeurs ou chiffres absents de cvData, et tu ne laisses aucun texte entre crochets.",
+      prompt: `Rédige une lettre de motivation professionnelle en français (format A4, 240 à 320 mots au total, sans aucun texte entre crochets ni variables à remplacer) adaptée au marché francophone et international.
 
 Données réelles du candidat (CV) :
 ${JSON.stringify(cvData || {})}
@@ -267,32 +420,30 @@ Cible de la candidature :
 - Ton souhaité : ${cleanTone} (formel | moderne | percutant | academique)
 - Offre d'emploi / Contexte : ${cleanJobDesc || 'Non précisé'}
 
-RÈGLES STRICTES :
-1. Appuie-toi uniquement sur les vraies compétences, expériences et formations présentes dans cvData (n'invente aucun diplôme, employeur ou chiffre fictif).
-2. Rédige des paragraphes fluides, crédibles et percutants prêts à être imprimés sur une page A4.
-3. Réponds uniquement en JSON strict.`,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            objectLine: { type: Type.STRING },
-            salutation: { type: Type.STRING },
-            hook: { type: Type.STRING },
-            valuePitch: { type: Type.STRING },
-            companyFit: { type: Type.STRING },
-            closing: { type: Type.STRING },
-          },
-          required: ['objectLine', 'salutation', 'hook', 'valuePitch', 'companyFit', 'closing'],
-        },
-      },
+Schéma JSON exact attendu :
+{
+  "objectLine": "Candidature au poste de ...",
+  "salutation": "Madame, Monsieur,",
+  "hook": "Paragraphe d'accroche",
+  "valuePitch": "Paragraphe sur les compétences et réalisations prouvées",
+  "companyFit": "Paragraphe sur l'adéquation avec l'entreprise et l'offre",
+  "closing": "Formule de clôture et de politesse professionnelle"
+}`,
+      temperature: 0.45,
     });
 
-    const result = JSON.parse(response.text || '{}');
-    return res.json(result);
+    return res.json({
+      objectLine: typeof result?.objectLine === 'string' ? result.objectLine.trim() : '',
+      salutation: typeof result?.salutation === 'string' ? result.salutation.trim() : '',
+      hook: typeof result?.hook === 'string' ? result.hook.trim() : '',
+      valuePitch: typeof result?.valuePitch === 'string' ? result.valuePitch.trim() : '',
+      companyFit: typeof result?.companyFit === 'string' ? result.companyFit.trim() : '',
+      closing: typeof result?.closing === 'string' ? result.closing.trim() : '',
+    });
   } catch (error: any) {
     console.error('Cover letter AI error:', error);
-    return res.status(500).json({
+    const status = error instanceof AiConfigError ? error.statusCode : 500;
+    return res.status(status).json({
       error: error?.message || 'Erreur lors de la rédaction de la lettre par IA.',
     });
   }
@@ -355,7 +506,13 @@ app.post('/api/ai/cv-import/extract', (req, res) => {
         extractedText = (result.value || '').trim();
       } else if (isPdf) {
         sourceFormat = 'PDF';
-        const pdfResponse = await ai.models.generateContent({
+        if (!geminiPdfClient) {
+          return res.status(503).json({
+            error:
+              'La lecture directe de PDF nécessite GEMINI_API_KEY (Groq Qwen traite uniquement le texte). Importez votre CV au format Word (.docx) ou texte (.txt), ou utilisez le Studio IA (JSON).',
+          });
+        }
+        const pdfResponse = await geminiPdfClient.models.generateContent({
           model: 'gemini-4-hydrogen',
           contents: {
             parts: [
@@ -407,6 +564,126 @@ app.post('/api/ai/cv-import/extract', (req, res) => {
   });
 });
 
+
+function sanitizeStructuredCvPayload(parsed: any, fallbackTitle = 'CV importé') {
+  const safeStr = (val: unknown) =>
+    typeof val === 'string' ? val.trim() : '';
+
+  const sanitizeExpList = (arr: unknown) =>
+    Array.isArray(arr)
+      ? arr
+          .filter((item) => item && typeof item === 'object')
+          .map((item: any) => ({
+            role: safeStr(item.role),
+            company: safeStr(item.company),
+            location: safeStr(item.location),
+            period: safeStr(item.period),
+            description: safeStr(item.description),
+          }))
+          .filter((item) => item.role || item.company || item.description)
+      : [];
+
+  const sanitizeStrList = (arr: unknown) =>
+    Array.isArray(arr) ? arr.map((s) => safeStr(s)).filter(Boolean) : [];
+
+  const personalRaw =
+    parsed?.personal && typeof parsed.personal === 'object'
+      ? parsed.personal
+      : {};
+
+  const structuredCv = {
+    docTitle:
+      safeStr(parsed?.docTitle) ||
+      (safeStr(personalRaw.fullName)
+        ? `CV — ${safeStr(personalRaw.fullName)}`
+        : fallbackTitle),
+    personal: {
+      fullName: safeStr(personalRaw.fullName),
+      title: safeStr(personalRaw.title),
+      email: safeStr(personalRaw.email),
+      phone: safeStr(personalRaw.phone),
+      location: safeStr(personalRaw.location),
+      linkedin: safeStr(personalRaw.linkedin),
+      website: safeStr(personalRaw.website),
+      summary: safeStr(personalRaw.summary),
+    },
+    experiences: sanitizeExpList(parsed?.experiences),
+    education: Array.isArray(parsed?.education)
+      ? parsed.education
+          .filter((item: unknown) => item && typeof item === 'object')
+          .map((item: any) => ({
+            degree: safeStr(item.degree),
+            school: safeStr(item.school),
+            year: safeStr(item.year),
+            details: safeStr(item.details),
+          }))
+          .filter((item: any) => item.degree || item.school)
+      : [],
+    skills: Array.isArray(parsed?.skills)
+      ? parsed.skills
+          .filter((item: unknown) => item && typeof item === 'object')
+          .map((item: any) => ({
+            name: safeStr(item.name),
+            level: Math.min(5, Math.max(1, Math.round(Number(item.level) || 4))),
+          }))
+          .filter((item: any) => item.name)
+      : [],
+    languages: Array.isArray(parsed?.languages)
+      ? parsed.languages
+          .filter((item: unknown) => item && typeof item === 'object')
+          .map((item: any) => ({
+            name: safeStr(item.name),
+            level: safeStr(item.level),
+          }))
+          .filter((item: any) => item.name)
+      : [],
+    certifications: Array.isArray(parsed?.certifications)
+      ? parsed.certifications
+          .filter((item: unknown) => item && typeof item === 'object')
+          .map((item: any) => ({
+            title: safeStr(item.title),
+            issuer: safeStr(item.issuer),
+            year: safeStr(item.year),
+          }))
+          .filter((item: any) => item.title || item.issuer)
+      : [],
+    projects: Array.isArray(parsed?.projects)
+      ? parsed.projects
+          .filter((item: unknown) => item && typeof item === 'object')
+          .map((item: any) => ({
+            title: safeStr(item.title),
+            role: safeStr(item.role),
+            period: safeStr(item.period),
+            description: safeStr(item.description),
+          }))
+          .filter((item: any) => item.title || item.description)
+      : [],
+    internships: sanitizeExpList(parsed?.internships),
+    volunteering: sanitizeExpList(parsed?.volunteering),
+    publications: sanitizeStrList(parsed?.publications),
+    achievements: sanitizeStrList(parsed?.achievements),
+    interests: sanitizeStrList(parsed?.interests),
+    references: safeStr(parsed?.references),
+  };
+
+  const filledSections: string[] = [];
+  if (structuredCv.personal.fullName || structuredCv.personal.summary) filledSections.push('profile');
+  if (structuredCv.experiences.length) filledSections.push('experiences');
+  if (structuredCv.education.length) filledSections.push('education');
+  if (structuredCv.skills.length) filledSections.push('skills');
+  if (structuredCv.languages.length) filledSections.push('languages');
+  if (structuredCv.certifications.length) filledSections.push('certifications');
+  if (structuredCv.projects.length) filledSections.push('projects');
+  if (structuredCv.internships.length) filledSections.push('internships');
+  if (structuredCv.volunteering.length) filledSections.push('volunteering');
+  if (structuredCv.publications.length) filledSections.push('publications');
+  if (structuredCv.achievements.length) filledSections.push('achievements');
+  if (structuredCv.interests.length) filledSections.push('interests');
+  if (structuredCv.references) filledSections.push('references');
+
+  return { structuredCv, filledSections };
+}
+
 // Agent 2: Remplisseur JSON IA (strictement sans rien inventer ni ajouter)
 app.post('/api/ai/cv-import/fill', async (req, res) => {
   try {
@@ -425,293 +702,38 @@ app.post('/api/ai/cv-import/fill', async (req, res) => {
 
     const boundedText = rawText.slice(0, 80000);
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: `Voici le texte brut extrait du CV (${fileName || 'document'}).\nRange chaque information exactement dans la case JSON correspondante sans rien ajouter d'autre :\n\n---\n${boundedText}\n---`,
-      config: {
-        systemInstruction:
-          "Tu es l'Agent Remplisseur JSON de Wemantche. Ta mission unique est de trier, classer et ranger fidèlement les informations du texte source dans les champs du schéma JSON.\nRÈGLES STRICTES :\n1. N'AJOUTE, n'invente, ne reformule avec de faux détails et n'extrapole JAMAIS aucune information absente du texte fourni.\n2. Si une rubrique ou un champ est absent du texte source, laisse impérativement une chaîne vide \"\" ou un tableau vide [].\n3. Pour skills.level (entier de 1 à 5), utilise 4 si aucun niveau chiffré n'est mentionné.\n4. Pour docTitle, utilise simplement le nom ou le titre du poste trouvé dans le CV (ou \"CV importé\" si absent).",
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            docTitle: { type: Type.STRING },
-            personal: {
-              type: Type.OBJECT,
-              properties: {
-                fullName: { type: Type.STRING },
-                title: { type: Type.STRING },
-                email: { type: Type.STRING },
-                phone: { type: Type.STRING },
-                location: { type: Type.STRING },
-                linkedin: { type: Type.STRING },
-                website: { type: Type.STRING },
-                summary: { type: Type.STRING },
-              },
-              required: [
-                'fullName',
-                'title',
-                'email',
-                'phone',
-                'location',
-                'linkedin',
-                'website',
-                'summary',
-              ],
-            },
-            experiences: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  role: { type: Type.STRING },
-                  company: { type: Type.STRING },
-                  location: { type: Type.STRING },
-                  period: { type: Type.STRING },
-                  description: { type: Type.STRING },
-                },
-                required: ['role', 'company', 'location', 'period', 'description'],
-              },
-            },
-            education: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  degree: { type: Type.STRING },
-                  school: { type: Type.STRING },
-                  year: { type: Type.STRING },
-                  details: { type: Type.STRING },
-                },
-                required: ['degree', 'school', 'year', 'details'],
-              },
-            },
-            skills: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  name: { type: Type.STRING },
-                  level: { type: Type.INTEGER },
-                },
-                required: ['name', 'level'],
-              },
-            },
-            languages: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  name: { type: Type.STRING },
-                  level: { type: Type.STRING },
-                },
-                required: ['name', 'level'],
-              },
-            },
-            certifications: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  title: { type: Type.STRING },
-                  issuer: { type: Type.STRING },
-                  year: { type: Type.STRING },
-                },
-                required: ['title', 'issuer', 'year'],
-              },
-            },
-            projects: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  title: { type: Type.STRING },
-                  role: { type: Type.STRING },
-                  period: { type: Type.STRING },
-                  description: { type: Type.STRING },
-                },
-                required: ['title', 'role', 'period', 'description'],
-              },
-            },
-            internships: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  role: { type: Type.STRING },
-                  company: { type: Type.STRING },
-                  location: { type: Type.STRING },
-                  period: { type: Type.STRING },
-                  description: { type: Type.STRING },
-                },
-                required: ['role', 'company', 'location', 'period', 'description'],
-              },
-            },
-            volunteering: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  role: { type: Type.STRING },
-                  company: { type: Type.STRING },
-                  location: { type: Type.STRING },
-                  period: { type: Type.STRING },
-                  description: { type: Type.STRING },
-                },
-                required: ['role', 'company', 'location', 'period', 'description'],
-              },
-            },
-            publications: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-            },
-            achievements: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-            },
-            interests: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-            },
-            references: { type: Type.STRING },
-          },
-          required: [
-            'docTitle',
-            'personal',
-            'experiences',
-            'education',
-            'skills',
-            'languages',
-            'certifications',
-            'projects',
-            'internships',
-            'volunteering',
-            'publications',
-            'achievements',
-            'interests',
-            'references',
-          ],
-        },
-      },
+    const parsed = await callGroqJson({
+      systemInstruction:
+        "Tu es l'Agent Remplisseur JSON de Wemantche. Ta mission unique est de trier, classer et ranger fidèlement les informations du texte source dans les champs du schéma JSON.\nRÈGLES STRICTES :\n1. N'AJOUTE, n'invente, ne reformule avec de faux détails et n'extrapole JAMAIS aucune information absente du texte fourni.\n2. Si une rubrique ou un champ est absent du texte source, laisse impérativement une chaîne vide \"\" ou un tableau vide [].\n3. Pour skills.level (entier de 1 à 5), utilise 4 si aucun niveau chiffré n'est mentionné.\n4. Pour docTitle, utilise simplement le nom ou le titre du poste trouvé dans le CV (ou \"CV importé\" si absent).",
+      prompt: `Voici le texte brut extrait du CV (${fileName || 'document'}).
+Range chaque information exactement dans le schéma JSON suivant sans rien ajouter d'autre :
+
+{
+  "docTitle": "",
+  "personal": { "fullName": "", "title": "", "email": "", "phone": "", "location": "", "linkedin": "", "website": "", "summary": "" },
+  "experiences": [{ "role": "", "company": "", "location": "", "period": "", "description": "" }],
+  "education": [{ "degree": "", "school": "", "year": "", "details": "" }],
+  "skills": [{ "name": "", "level": 4 }],
+  "languages": [{ "name": "", "level": "" }],
+  "certifications": [{ "title": "", "issuer": "", "year": "" }],
+  "projects": [{ "title": "", "role": "", "period": "", "description": "" }],
+  "internships": [{ "role": "", "company": "", "location": "", "period": "", "description": "" }],
+  "volunteering": [{ "role": "", "company": "", "location": "", "period": "", "description": "" }],
+  "publications": [],
+  "achievements": [],
+  "interests": [],
+  "references": ""
+}
+
+---
+${boundedText}
+---`,
+      temperature: 0.1,
     });
-
-    const parsed = JSON.parse(response.text || '{}');
-
-    const safeStr = (val: unknown) =>
-      typeof val === 'string' ? val.trim() : '';
-
-    const sanitizeExpList = (arr: unknown) =>
-      Array.isArray(arr)
-        ? arr
-            .filter((item) => item && typeof item === 'object')
-            .map((item: any) => ({
-              role: safeStr(item.role),
-              company: safeStr(item.company),
-              location: safeStr(item.location),
-              period: safeStr(item.period),
-              description: safeStr(item.description),
-            }))
-            .filter((item) => item.role || item.company || item.description)
-        : [];
-
-    const sanitizeStrList = (arr: unknown) =>
-      Array.isArray(arr)
-        ? arr.map((s) => safeStr(s)).filter(Boolean)
-        : [];
-
-    const personalRaw = parsed?.personal && typeof parsed.personal === 'object'
-      ? parsed.personal
-      : {};
-
-    const structuredCv = {
-      docTitle:
-        safeStr(parsed?.docTitle) ||
-        (safeStr(personalRaw.fullName)
-          ? `CV — ${safeStr(personalRaw.fullName)}`
-          : fileName.replace(/\.[^.]+$/, '') || 'CV importé'),
-      personal: {
-        fullName: safeStr(personalRaw.fullName),
-        title: safeStr(personalRaw.title),
-        email: safeStr(personalRaw.email),
-        phone: safeStr(personalRaw.phone),
-        location: safeStr(personalRaw.location),
-        linkedin: safeStr(personalRaw.linkedin),
-        website: safeStr(personalRaw.website),
-        summary: safeStr(personalRaw.summary),
-      },
-      experiences: sanitizeExpList(parsed?.experiences),
-      education: Array.isArray(parsed?.education)
-        ? parsed.education
-            .filter((item: unknown) => item && typeof item === 'object')
-            .map((item: any) => ({
-              degree: safeStr(item.degree),
-              school: safeStr(item.school),
-              year: safeStr(item.year),
-              details: safeStr(item.details),
-            }))
-            .filter((item: any) => item.degree || item.school)
-        : [],
-      skills: Array.isArray(parsed?.skills)
-        ? parsed.skills
-            .filter((item: unknown) => item && typeof item === 'object')
-            .map((item: any) => ({
-              name: safeStr(item.name),
-              level: Math.min(5, Math.max(1, Number(item.level) || 4)),
-            }))
-            .filter((item: any) => item.name)
-        : [],
-      languages: Array.isArray(parsed?.languages)
-        ? parsed.languages
-            .filter((item: unknown) => item && typeof item === 'object')
-            .map((item: any) => ({
-              name: safeStr(item.name),
-              level: safeStr(item.level),
-            }))
-            .filter((item: any) => item.name)
-        : [],
-      certifications: Array.isArray(parsed?.certifications)
-        ? parsed.certifications
-            .filter((item: unknown) => item && typeof item === 'object')
-            .map((item: any) => ({
-              title: safeStr(item.title),
-              issuer: safeStr(item.issuer),
-              year: safeStr(item.year),
-            }))
-            .filter((item: any) => item.title || item.issuer)
-        : [],
-      projects: Array.isArray(parsed?.projects)
-        ? parsed.projects
-            .filter((item: unknown) => item && typeof item === 'object')
-            .map((item: any) => ({
-              title: safeStr(item.title),
-              role: safeStr(item.role),
-              period: safeStr(item.period),
-              description: safeStr(item.description),
-            }))
-            .filter((item: any) => item.title || item.description)
-        : [],
-      internships: sanitizeExpList(parsed?.internships),
-      volunteering: sanitizeExpList(parsed?.volunteering),
-      publications: sanitizeStrList(parsed?.publications),
-      achievements: sanitizeStrList(parsed?.achievements),
-      interests: sanitizeStrList(parsed?.interests),
-      references: safeStr(parsed?.references),
-    };
-
-    const filledSections: string[] = [];
-    if (structuredCv.personal.fullName || structuredCv.personal.summary) filledSections.push('profile');
-    if (structuredCv.experiences.length) filledSections.push('experiences');
-    if (structuredCv.education.length) filledSections.push('education');
-    if (structuredCv.skills.length) filledSections.push('skills');
-    if (structuredCv.languages.length) filledSections.push('languages');
-    if (structuredCv.certifications.length) filledSections.push('certifications');
-    if (structuredCv.projects.length) filledSections.push('projects');
-    if (structuredCv.internships.length) filledSections.push('internships');
-    if (structuredCv.volunteering.length) filledSections.push('volunteering');
-    if (structuredCv.publications.length) filledSections.push('publications');
-    if (structuredCv.achievements.length) filledSections.push('achievements');
-    if (structuredCv.interests.length) filledSections.push('interests');
-    if (structuredCv.references) filledSections.push('references');
+    const { structuredCv, filledSections } = sanitizeStructuredCvPayload(
+      parsed,
+      fileName.replace(/\.[^.]+$/, '') || 'CV importé'
+    );
 
     return res.json({
       structuredCv,
@@ -719,10 +741,113 @@ app.post('/api/ai/cv-import/fill', async (req, res) => {
     });
   } catch (error: any) {
     console.error('CV fill agent error:', error);
-    return res.status(500).json({
+    const status = error instanceof AiConfigError ? error.statusCode : 500;
+    return res.status(status).json({
       error:
         error?.message ||
         "Erreur de l'Agent Remplisseur JSON lors de la structuration du CV.",
+    });
+  }
+});
+
+// Studio CV IA: Génère ou enrichit un CV complet au format JSON structuré Wemantche
+app.post('/api/ai/fill-cv-json', async (req, res) => {
+  try {
+    const modeRaw = req.body?.mode;
+    const mode: 'create' | 'enrich' | 'tailor' =
+      modeRaw === 'enrich' || modeRaw === 'tailor' ? modeRaw : 'create';
+    const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
+    const jobDescription =
+      typeof req.body?.jobDescription === 'string'
+        ? req.body.jobDescription.trim()
+        : '';
+    const currentCv =
+      req.body?.currentCv && typeof req.body.currentCv === 'object'
+        ? req.body.currentCv
+        : null;
+
+    if (mode === 'create' && prompt.length < 15) {
+      return res.status(400).json({
+        error: 'Décrivez votre parcours, vos expériences ou vos compétences (au moins 15 caractères).',
+      });
+    }
+    if (mode === 'tailor' && jobDescription.length < 15 && prompt.length < 10) {
+      return res.status(400).json({
+        error: 'Collez l’offre d’emploi cible ou précisez vos consignes d’adaptation.',
+      });
+    }
+    if (mode === 'enrich' && !currentCv && prompt.length < 10) {
+      return res.status(400).json({
+        error: 'Fournissez un CV existant ou des consignes pour l’enrichir.',
+      });
+    }
+
+    const modeDirective =
+      mode === 'create'
+        ? "Construis le JSON complet du CV à partir des notes du candidat. Organise chaque information dans la bonne rubrique, rédige un résumé professionnel clair et des descriptions orientées résultats avec verbes d'action sans jamais inventer de diplômes, d'entreprises, de dates ou de chiffres fictifs."
+        : mode === 'tailor'
+          ? "Adapte le CV actuel (JSON) à l'offre d'emploi cible en mettant en valeur les expériences, réalisations et compétences déjà réelles du candidat qui correspondent le mieux à l'annonce, et en intégrant les consignes du candidat. N'invente aucun diplôme, employeur ou compétence non soutenue par le profil."
+          : "Enrichis le CV actuel (JSON) en améliorant la clarté, l'impact des descriptions (verbes d'action) et la structuration des rubriques, tout en intégrant les ajouts fournis dans les consignes du candidat. Préserve tous les faits réels existants.";
+
+    const parsed = await callGroqJson({
+      systemInstruction:
+        `Tu es l'architecte JSON du Studio CV IA de Wemantche. Tu remplis et perfectionnes des CV professionnels francophones au format JSON structuré.\n${modeDirective}\nRÈGLES :\n1. Ne jamais inventer d'employeurs, de diplômes, de certifications ni de coordonnées.\n2. Si une information n'est pas fournie et absente du CV actuel, laisse "" ou [].\n3. Pour skills.level (1 à 5), reste cohérent et réaliste (4 par défaut).\n4. Écris dans un français professionnel naturel et percutant.`,
+      prompt: `Mode : ${mode}
+Consignes / Notes du candidat :
+${prompt || 'Aucune consigne supplémentaire.'}
+
+${jobDescription ? `Offre d'emploi cible :\n${jobDescription.slice(0, 20000)}\n` : ''}
+${currentCv ? `CV actuel (JSON) :\n${JSON.stringify(currentCv).slice(0, 40000)}` : ''}
+
+Renvoie strictement ce schéma JSON :
+{
+  "structuredCv": {
+    "docTitle": "",
+    "personal": { "fullName": "", "title": "", "email": "", "phone": "", "location": "", "linkedin": "", "website": "", "summary": "" },
+    "experiences": [{ "role": "", "company": "", "location": "", "period": "", "description": "" }],
+    "education": [{ "degree": "", "school": "", "year": "", "details": "" }],
+    "skills": [{ "name": "", "level": 4 }],
+    "languages": [{ "name": "", "level": "" }],
+    "certifications": [{ "title": "", "issuer": "", "year": "" }],
+    "projects": [{ "title": "", "role": "", "period": "", "description": "" }],
+    "internships": [{ "role": "", "company": "", "location": "", "period": "", "description": "" }],
+    "volunteering": [{ "role": "", "company": "", "location": "", "period": "", "description": "" }],
+    "publications": [],
+    "achievements": [],
+    "interests": [],
+    "references": ""
+  },
+  "summary": "Court résumé en français (1-2 phrases)",
+  "changesApplied": ["Amélioration 1", "Amélioration 2"]
+}`,
+      temperature: 0.3,
+    });
+    const { structuredCv, filledSections } = sanitizeStructuredCvPayload(
+      parsed?.structuredCv || parsed,
+      'CV IA'
+    );
+    const changesApplied = Array.isArray(parsed?.changesApplied)
+      ? parsed.changesApplied
+          .map((item: unknown) => (typeof item === 'string' ? item.trim() : ''))
+          .filter(Boolean)
+      : [];
+
+    return res.json({
+      structuredCv,
+      filledSections,
+      summary:
+        typeof parsed?.summary === 'string' && parsed.summary.trim()
+          ? parsed.summary.trim()
+          : 'JSON structuré mis à jour par l’IA.',
+      changesApplied,
+    });
+  } catch (error: any) {
+    console.error('Studio AI JSON error:', error);
+    const status = error instanceof AiConfigError ? error.statusCode : 500;
+    return res.status(status).json({
+      error:
+        error?.message ||
+        'Erreur lors de la génération du JSON structuré par l’IA.',
     });
   }
 });

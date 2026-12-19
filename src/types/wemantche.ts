@@ -9,12 +9,30 @@ export type DashboardTab =
   | 'overview'
   | 'studio'
   | 'letter'
+  | 'ats'
   | 'documents'
   | 'applications'
   | 'credits'
   | 'settings';
 
 export type StudioSubTab = 'editor' | 'ats' | 'interview';
+
+export interface AtsAnalysisResult {
+  atsScore: number;
+  cvScore: number;
+  letterScore: number;
+  alignmentScore: number;
+  hasCoverLetter: boolean;
+  summary: string;
+  strengths: string[];
+  weaknesses: string[];
+  cvKeywordsMatched: string[];
+  letterKeywordsMatched: string[];
+  missingKeywords: string[];
+  cvRecommendations: string[];
+  letterRecommendations: string[];
+  recommendations: string[];
+}
 
 export type CoverLetterTone = 'formel' | 'moderne' | 'percutant' | 'academique';
 

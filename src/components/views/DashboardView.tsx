@@ -39,6 +39,9 @@ const CVStudioView = lazyWithRetry(() =>
 const CoverLetterView = lazyWithRetry(() =>
   import('./CoverLetterView').then((m) => ({ default: m.CoverLetterView }))
 );
+const ATSAnalyzerView = lazyWithRetry(() =>
+  import('./ATSAnalyzerView').then((m) => ({ default: m.ATSAnalyzerView }))
+);
 
 interface SidebarNavItem {
   id: string;
@@ -152,10 +155,7 @@ export function DashboardView() {
       id: 'studio-editor',
       label: 'Studio CV A4',
       icon: FileEdit,
-      isActive:
-        dashboardTab === 'studio' &&
-        studioSubTab !== 'ats' &&
-        studioSubTab !== 'interview',
+      isActive: dashboardTab === 'studio' && studioSubTab !== 'interview',
       onSelect: () => {
         openStudioTab('editor');
         closeMobile();
@@ -173,12 +173,12 @@ export function DashboardView() {
       },
     },
     {
-      id: 'studio-ats',
+      id: 'ats',
       label: 'Analyseur ATS',
       icon: Target,
-      isActive: dashboardTab === 'studio' && studioSubTab === 'ats',
+      isActive: dashboardTab === 'ats',
       onSelect: () => {
-        openStudioTab('ats');
+        setDashboardTab('ats');
         closeMobile();
       },
     },
@@ -220,12 +220,6 @@ export function DashboardView() {
 
   const getActiveMeta = (): { title: string; subtitle: string } => {
     if (dashboardTab === 'studio') {
-      if (studioSubTab === 'ats') {
-        return {
-          title: 'Analyseur ATS',
-          subtitle: "Comparez votre CV à une offre réelle et repérez les mots-clés manquants.",
-        };
-      }
       if (studioSubTab === 'interview') {
         return {
           title: 'Entretien IA',
@@ -234,7 +228,7 @@ export function DashboardView() {
       }
       return {
         title: 'Studio CV A4',
-        subtitle: '20 modèles A4 gratuits et 13 rubriques modulables prêtes à imprimer.',
+        subtitle: 'Studio Simple manuel ou Studio IA assisté par JSON avec aperçu A4 en direct.',
       };
     }
 
@@ -246,6 +240,10 @@ export function DashboardView() {
       letter: {
         title: 'Lettres de motivation',
         subtitle: `${LETTER_LAYOUT_CONFIGS.length} mises en page et en-têtes vectoriels multi-pages A4.`,
+      },
+      ats: {
+        title: 'Analyseur ATS',
+        subtitle: 'Évaluez ensemble votre CV et votre lettre de motivation face à une offre d’emploi.',
       },
       documents: {
         title: 'Mes documents',
@@ -834,6 +832,19 @@ export function DashboardView() {
                     }
                   >
                     <CoverLetterView embedded />
+                  </Suspense>
+                </SilentErrorBoundary>
+              )}
+              {dashboardTab === 'ats' && (
+                <SilentErrorBoundary>
+                  <Suspense
+                    fallback={
+                      <div className="min-h-[60vh] flex items-center justify-center">
+                        <div className="w-7 h-7 rounded-full border-2 border-[#DCE7F0] border-t-[#0057B8] animate-spin" />
+                      </div>
+                    }
+                  >
+                    <ATSAnalyzerView />
                   </Suspense>
                 </SilentErrorBoundary>
               )}

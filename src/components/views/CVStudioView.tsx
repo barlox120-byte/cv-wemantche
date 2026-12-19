@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
-  CheckCircle2,
+  Braces,
   Copy,
   Download,
   FileEdit,
@@ -13,42 +12,25 @@ import {
   Plus,
   Printer,
   RefreshCw,
-  Target,
+  Sparkles,
   Upload,
-  User,
 } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
 import { CV_TEMPLATES } from '../../data/cvTemplates';
-import { CV_SECTION_META } from '../../data/defaultData';
 import { CVRenderer } from '../renderers/CVRenderer';
-import { CVDocument, CVSectionKey } from '../../types/wemantche';
+import { CVSectionKey } from '../../types/wemantche';
 import { StudioSectionsEditor } from '../studio/StudioSectionsEditor';
 import { StudioStructureManager } from '../studio/StudioStructureManager';
 import { StudioTemplatePicker } from '../studio/StudioTemplatePicker';
+import { StudioAIJsonPanel } from '../studio/StudioAIJsonPanel';
+import { computeCvCompleteness } from '../../utils/cvJsonHelpers';
 import { apiUrl, parseApiJson } from '../../utils/api';
 
-type StudioWorkspaceTool =
-  | 'editor'
-  | 'structure'
-  | 'templates'
-  | 'ats'
-  | 'interview';
+type StudioMode = 'simple' | 'ai' | 'interview';
+type SimpleSubTab = 'content' | 'templates' | 'structure';
 
-function computeCompleteness(doc: CVDocument): number {
-  const checks = [
-    Boolean(doc.personal.fullName.trim()),
-    Boolean(doc.personal.title.trim()),
-    Boolean(doc.personal.email.trim()),
-    Boolean(doc.personal.phone.trim() || doc.personal.location.trim()),
-    doc.personal.summary.trim().length >= 30,
-    doc.experiences.length >= 1,
-    doc.education.length >= 1,
-    doc.skills.length >= 3,
-    doc.languages.length >= 1,
-  ];
-  const passed = checks.filter(Boolean).length;
-  return Math.round((passed / checks.length) * 100);
-}
+const FOCUS_RING =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0057B8]/40 focus-visible:ring-offset-1';
 
 export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
   const {
@@ -58,10 +40,6 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
     selectCv,
     createNewCv,
     duplicateCv,
-    user,
-    creditsBalance,
-    setRoute,
-    openDashboardTab,
     notify,
     studioSubTab,
     setStudioSubTab,
@@ -69,24 +47,16 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
     openCoverLetterForCv,
   } = useWemantche();
 
-  const [studioTool, setStudioTool] = useState<StudioWorkspaceTool>(studioSubTab);
+  const [studioMode, setStudioMode] = useState<StudioMode>(
+    studioSubTab === 'interview' ? 'interview' : 'simple'
+  );
+  const [simpleTab, setSimpleTab] = useState<SimpleSubTab>('content');
   const [activeSection, setActiveSection] = useState<CVSectionKey | 'all'>('all');
   const [mobilePane, setMobilePane] = useState<'edit' | 'preview'>('edit');
-  const [previewZoom, setPreviewZoom] = useState<0.75 | 0.9 | 1>(1);
+  const [previewZoom, setPreviewZoom] = useState<0.75 | 0.9 | 1>(0.9);
   const [cvPageCount, setCvPageCount] = useState(1);
 
-  // AI states
-  const [atsJobDesc, setAtsJobDesc] = useState('');
-  const [atsLoading, setAtsLoading] = useState(false);
-  const [atsResult, setAtsResult] = useState<{
-    atsScore: number;
-    summary: string;
-    strengths: string[];
-    weaknesses: string[];
-    missingKeywords: string[];
-    recommendations: string[];
-  } | null>(null);
-
+  // Interview IA state
   const [interviewJob, setInterviewJob] = useState(
     activeCv.personal.title || 'Développeur Full-Stack'
   );
@@ -97,19 +67,21 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
 
   const jsonInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Keep studioTool aligned when Navbar/Footer navigates directly to editor / ats / interview
   useEffect(() => {
-    setStudioTool(studioSubTab);
+    if (studioSubTab === 'interview') {
+      setStudioMode('interview');
+    } else if (studioMode === 'interview') {
+      setStudioMode('simple');
+    }
   }, [studioSubTab]);
 
-  // Keep default interview job aligned if user switches active CV
   useEffect(() => {
     if (activeCv.personal.title) {
       setInterviewJob(activeCv.personal.title);
     }
   }, [activeCv.id, activeCv.personal.title]);
 
-  const completeness = useMemo(() => computeCompleteness(activeCv), [activeCv]);
+  const completeness = useMemo(() => computeCvCompleteness(activeCv), [activeCv]);
 
   const activeTemplate = useMemo(
     () =>
@@ -117,41 +89,10 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
     [activeCv.templateId]
   );
 
-  const activeVisibleSectionCount = useMemo(
-    () =>
-      activeCv.sectionOrder.filter((s) => !activeCv.hiddenSections.includes(s)).length,
-    [activeCv.sectionOrder, activeCv.hiddenSections]
-  );
-
-  const switchTool = (next: StudioWorkspaceTool) => {
-    setStudioTool(next);
-    if (next === 'editor' || next === 'ats' || next === 'interview') {
-      setStudioSubTab(next);
-    }
+  const switchMode = (next: StudioMode) => {
+    setStudioMode(next);
+    setStudioSubTab(next === 'interview' ? 'interview' : 'editor');
     setMobilePane('edit');
-  };
-
-  const handleRunAts = async () => {
-    if (!atsJobDesc.trim()) {
-      notify('Collez d’abord le texte de l’offre d’emploi.', 'error');
-      return;
-    }
-    setAtsLoading(true);
-    try {
-      const res = await fetch(apiUrl('/api/ai/ats-analysis'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cvData: activeCv, jobDescription: atsJobDesc }),
-      });
-      const data = await parseApiJson<any>(res, 'Erreur lors de l’analyse ATS');
-      setAtsResult(data);
-      notify('Analyse ATS terminée.', 'success');
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Erreur ATS';
-      notify(message, 'error');
-    } finally {
-      setAtsLoading(false);
-    }
   };
 
   const handleInterviewPrep = async () => {
@@ -217,57 +158,7 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
       }
     };
     reader.readAsText(file);
-  };
-
-  const sidebarNavItems: {
-    id: StudioWorkspaceTool;
-    label: string;
-    icon: React.ComponentType<{ size?: number; className?: string }>;
-    meta?: string;
-  }[] = [
-    {
-      id: 'editor',
-      label: 'Contenu du CV',
-      icon: FileEdit,
-      meta: `${activeVisibleSectionCount}/13`,
-    },
-    {
-      id: 'templates',
-      label: 'Modèles & Couleur',
-      icon: Palette,
-      meta: `${CV_TEMPLATES.length}`,
-    },
-    {
-      id: 'structure',
-      label: 'Rubriques & Ordre',
-      icon: Layers,
-      meta: `${activeCv.sectionOrder.length}`,
-    },
-    {
-      id: 'ats',
-      label: 'Analyseur ATS',
-      icon: Target,
-      meta: atsResult ? `${atsResult.atsScore}%` : undefined,
-    },
-    {
-      id: 'interview',
-      label: 'Entretien IA',
-      icon: MessageSquare,
-    },
-  ];
-
-  const sectionCountMap: Partial<Record<CVSectionKey, number>> = {
-    experiences: activeCv.experiences.length,
-    education: activeCv.education.length,
-    skills: activeCv.skills.length,
-    languages: activeCv.languages.length,
-    certifications: activeCv.certifications.length,
-    projects: activeCv.projects.length,
-    internships: activeCv.internships.length,
-    volunteering: activeCv.volunteering.length,
-    achievements: activeCv.achievements.length,
-    publications: activeCv.publications.length,
-    interests: activeCv.interests.length,
+    e.target.value = '';
   };
 
   return (
@@ -278,22 +169,15 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
           : 'max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4'
       }
     >
-      {/* TOP STUDIO WORKSPACE HEADER */}
-      <div className="no-print bg-white border border-[#DCE7F0] rounded-2xl px-4 sm:px-5 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        {/* Left: Breadcrumb, Document Switcher & Title */}
-        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-          <span className="text-xs font-semibold text-[#5B7083] whitespace-nowrap">
-            Studio CV
-          </span>
-          <span className="text-[#DCE7F0]" aria-hidden="true">
-            /
-          </span>
-
+      {/* CLEAN SINGLE-ROW STUDIO TOOLBAR */}
+      <div className="no-print bg-white border border-[#DCE7F0] rounded-2xl px-4 py-3 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        {/* Left: Document Selector & Title */}
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <select
             aria-label="Sélectionner un document CV"
             value={activeCv.id}
             onChange={(e) => selectCv(e.target.value)}
-            className="px-2.5 py-1.5 text-xs font-semibold text-[#0B1F33] bg-[#F4F8FC] border border-[#DCE7F0] rounded-lg max-w-[200px] truncate cursor-pointer focus:outline-none focus:border-[#0057B8]"
+            className={`h-9 px-2.5 text-xs font-semibold text-[#0B1F33] bg-[#F4F8FC] border border-[#DCE7F0] rounded-lg min-w-0 flex-1 sm:flex-none sm:max-w-[185px] truncate cursor-pointer ${FOCUS_RING}`}
           >
             {cvList.map((doc) => (
               <option key={doc.id} value={doc.id}>
@@ -310,68 +194,89 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
               setActiveCv((prev) => ({ ...prev, docTitle: e.target.value }))
             }
             placeholder="Nom du CV"
-            className="px-2.5 py-1.5 text-xs font-medium text-[#0B1F33] bg-white border border-[#DCE7F0] rounded-lg w-44 sm:w-56 focus:outline-none focus:border-[#0057B8]"
+            className={`hidden sm:block h-9 px-2.5 text-xs font-medium text-[#0B1F33] bg-white border border-[#DCE7F0] rounded-lg w-40 2xl:w-48 focus:border-[#0057B8] ${FOCUS_RING}`}
           />
 
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => createNewCv(activeCv.templateId)}
-              className="px-2.5 py-1.5 text-xs font-semibold text-[#0057B8] bg-[#EAF2F8] hover:bg-[#DCE7F0] rounded-lg inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-            >
-              <Plus size={13} />
-              <span>Nouveau</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => duplicateCv(activeCv.id)}
-              title="Dupliquer ce CV"
-              className="px-2.5 py-1.5 text-xs font-medium text-[#5B7083] hover:text-[#0B1F33] bg-[#F4F8FC] hover:bg-[#EAF2F8] border border-[#DCE7F0] rounded-lg inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-            >
-              <Copy size={12} />
-              <span className="hidden sm:inline">Dupliquer</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => createNewCv(activeCv.templateId)}
+            title="Nouveau CV"
+            aria-label="Nouveau CV"
+            className={`h-9 w-9 text-[#0057B8] bg-[#EAF2F8] hover:bg-[#DCE7F0] rounded-lg flex items-center justify-center shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
+          >
+            <Plus size={15} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => duplicateCv(activeCv.id)}
+            title="Dupliquer ce CV"
+            aria-label="Dupliquer ce CV"
+            className={`h-9 w-9 text-[#5B7083] hover:text-[#0B1F33] bg-[#F4F8FC] hover:bg-[#EAF2F8] border border-[#DCE7F0] rounded-lg flex items-center justify-center shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
+          >
+            <Copy size={13} />
+          </button>
         </div>
 
-        {/* Right: Completeness, JSON Backup & Primary PDF Export */}
-        <div className="flex flex-wrap items-center justify-between lg:justify-end gap-3 shrink-0">
-          <div className="flex items-center gap-2.5 pr-1">
-            <div className="text-right">
-              <div className="text-[11px] text-[#5B7083]">
-                Complétude{' '}
-                <span className="font-mono font-bold tabular-nums text-[#0B1F33]">
-                  {completeness}%
-                </span>
-              </div>
-              <div className="w-24 h-1.5 bg-[#EAF2F8] rounded-full overflow-hidden mt-0.5">
-                <div
-                  className="h-full bg-[#0057B8] rounded-full transition-all duration-200"
-                  style={{ width: `${completeness}%` }}
-                />
-              </div>
-            </div>
-          </div>
+        {/* Center: Primary Dual-Studio Switch (Simple vs IA JSON) */}
+        <div
+          role="tablist"
+          aria-label="Choisir le Studio CV"
+          className="flex items-center p-1 bg-[#F4F8FC] border border-[#DCE7F0] rounded-xl w-full sm:w-auto sm:self-start xl:self-center shrink-0"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={studioMode === 'simple'}
+            onClick={() => switchMode('simple')}
+            className={`flex-1 sm:flex-none h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING} ${
+              studioMode === 'simple'
+                ? 'bg-white text-[#0057B8] shadow-xs'
+                : 'text-[#5B7083] hover:text-[#0B1F33]'
+            }`}
+          >
+            <FileEdit size={13} />
+            <span>Studio Simple</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={studioMode === 'ai'}
+            onClick={() => switchMode('ai')}
+            className={`flex-1 sm:flex-none h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING} ${
+              studioMode === 'ai'
+                ? 'bg-white text-[#0057B8] shadow-xs'
+                : 'text-[#5B7083] hover:text-[#0B1F33]'
+            }`}
+          >
+            <Sparkles size={13} />
+            <span>Studio IA (JSON)</span>
+          </button>
+        </div>
 
+        {/* Right: Concise Utility & Export Actions */}
+        <div className="flex items-center justify-between sm:justify-start gap-1.5 shrink-0">
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => openCoverLetterForCv(activeCv.id)}
-              title="Rédiger une lettre de motivation assortie à ce CV"
-              className="px-2.5 py-1.5 text-xs font-semibold text-[#0B1F33] bg-[#F4F8FC] hover:bg-[#EAF2F8] border border-[#DCE7F0] rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              title="Ouvrir une lettre assortie à ce CV"
+              className={`h-9 px-2.5 text-xs font-semibold text-[#0B1F33] bg-[#F4F8FC] hover:bg-[#EAF2F8] border border-[#DCE7F0] rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
             >
               <Mail size={13} className="text-[#0057B8]" />
-              <span>Lettre assortie</span>
+              <span>Lettre</span>
             </button>
+
             <button
               type="button"
               onClick={openImportModal}
-              title="Importer un CV PDF ou Word via les 3 agents IA"
-              className="px-2.5 py-1.5 text-xs font-semibold text-[#0057B8] bg-[#EAF2F8] hover:bg-[#DCE7F0] rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              title="Importer un CV PDF ou Word"
+              className={`h-9 px-2.5 text-xs font-semibold text-[#0057B8] bg-[#EAF2F8] hover:bg-[#DCE7F0] rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
             >
               <FileUp size={13} />
-              <span>PDF / Word</span>
+              <span className="hidden sm:inline">Importer</span>
             </button>
+
             <input
               ref={jsonInputRef}
               type="file"
@@ -382,8 +287,9 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
             <button
               type="button"
               onClick={() => jsonInputRef.current?.click()}
-              title="Importer un CV JSON"
-              className="p-2 text-[#5B7083] hover:text-[#0057B8] bg-[#F4F8FC] border border-[#DCE7F0] rounded-lg cursor-pointer transition-colors"
+              title="Importer un fichier JSON"
+              aria-label="Importer un fichier JSON"
+              className={`hidden sm:flex h-9 w-9 text-[#5B7083] hover:text-[#0057B8] bg-[#F4F8FC] hover:bg-[#EAF2F8] border border-[#DCE7F0] rounded-lg items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
             >
               <Upload size={14} />
             </button>
@@ -391,19 +297,21 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
               type="button"
               onClick={handleExportJson}
               title="Exporter en JSON"
-              className="p-2 text-[#5B7083] hover:text-[#0057B8] bg-[#F4F8FC] border border-[#DCE7F0] rounded-lg cursor-pointer transition-colors"
+              aria-label="Exporter en JSON"
+              className={`hidden sm:flex h-9 w-9 text-[#5B7083] hover:text-[#0057B8] bg-[#F4F8FC] hover:bg-[#EAF2F8] border border-[#DCE7F0] rounded-lg items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
             >
               <Download size={14} />
             </button>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="px-4 py-2 bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-            >
-              <Printer size={14} />
-              <span>Exporter PDF A4</span>
-            </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className={`h-9 px-3.5 bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
+          >
+            <Printer size={14} />
+            <span>PDF A4</span>
+          </button>
         </div>
       </div>
 
@@ -416,7 +324,7 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
             mobilePane === 'edit' ? 'bg-white text-[#0057B8] shadow-xs' : 'text-[#5B7083]'
           }`}
         >
-          Atelier &amp; Outils
+          {studioMode === 'ai' ? 'Studio IA' : studioMode === 'interview' ? 'Entretien' : 'Éditeur'}
         </button>
         <button
           type="button"
@@ -425,177 +333,99 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
             mobilePane === 'preview' ? 'bg-white text-[#0057B8] shadow-xs' : 'text-[#5B7083]'
           }`}
         >
-          Aperçu A4 en direct
+          Aperçu A4
         </button>
       </div>
 
-      {/* 3-COLUMN STUDIO DASHBOARD WORKSPACE */}
+      {/* CLEAN 2-PANE WORKSPACE (EDITOR + LIVE A4) */}
       <div className="flex flex-col lg:flex-row gap-4 items-start">
-        {/* COLUMN 1: LEFT STUDIO SIDEBAR */}
-        <aside
-          aria-label="Navigation du Studio CV"
-          className={`no-print w-full lg:w-60 xl:w-64 shrink-0 bg-white border border-[#DCE7F0] rounded-2xl p-3.5 space-y-5 ${
-            mobilePane === 'preview' ? 'hidden lg:block' : ''
-          }`}
-        >
-          {/* Main Studio Modules */}
-          <div className="space-y-1">
-            <div className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[#5B7083]">
-              Outils du studio
-            </div>
-            {sidebarNavItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = studioTool === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => switchTool(item.id)}
-                  className={`w-full px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                    isActive
-                      ? 'bg-[#EAF2F8] text-[#0057B8]'
-                      : 'text-[#5B7083] hover:text-[#0B1F33] hover:bg-[#F4F8FC]'
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-2.5 truncate">
-                    <Icon size={15} className="shrink-0" />
-                    <span className="truncate">{item.label}</span>
-                  </span>
-                  {item.meta && (
-                    <span className="font-mono text-[11px] tabular-nums shrink-0 opacity-80">
-                      {item.meta}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Quick Section Jump (when in Editor mode on Desktop) */}
-          {studioTool === 'editor' && (
-            <div className="hidden lg:block pt-4 border-t border-[#DCE7F0] space-y-1">
-              <div className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[#5B7083]">
-                Accès rapide rubriques
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveSection('all')}
-                className={`w-full px-2.5 py-1.5 rounded-lg text-xs text-left flex items-center justify-between cursor-pointer transition-colors ${
-                  activeSection === 'all'
-                    ? 'bg-[#F4F8FC] text-[#0057B8] font-semibold'
-                    : 'text-[#5B7083] hover:text-[#0B1F33]'
-                }`}
-              >
-                <span>Tout afficher</span>
-                <span className="font-mono text-[11px] tabular-nums">13</span>
-              </button>
-              {(Object.keys(CV_SECTION_META) as CVSectionKey[]).map((key) => {
-                const count = sectionCountMap[key];
-                const isHidden = activeCv.hiddenSections.includes(key);
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setActiveSection(key)}
-                    className={`w-full px-2.5 py-1.5 rounded-lg text-xs text-left flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                      activeSection === key
-                        ? 'bg-[#F4F8FC] text-[#0057B8] font-semibold'
-                        : 'text-[#5B7083] hover:text-[#0B1F33]'
-                    }`}
-                  >
-                    <span className={isHidden ? 'line-through opacity-60 truncate' : 'truncate'}>
-                      {CV_SECTION_META[key]?.short || key}
-                    </span>
-                    {typeof count === 'number' && (
-                      <span className="font-mono text-[11px] tabular-nums shrink-0">
-                        {count}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Account & Credits Summary */}
-          <div className="pt-4 border-t border-[#DCE7F0] space-y-2.5">
-            {user ? (
-              <>
-                <div className="flex items-center gap-2.5 px-1">
-                  <div className="w-8 h-8 rounded-lg bg-[#EAF2F8] text-[#0057B8] flex items-center justify-center shrink-0">
-                    <User size={15} />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-[#0B1F33] truncate">
-                      {user.fullName}
-                    </div>
-                    <div className="text-[11px] text-[#5B7083] font-mono tabular-nums">
-                      {creditsBalance} crédits disponibles
-                    </div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => openDashboardTab('documents')}
-                  className="w-full py-2 px-3 rounded-lg bg-[#F4F8FC] hover:bg-[#EAF2F8] border border-[#DCE7F0] text-xs font-semibold text-[#0B1F33] cursor-pointer transition-colors"
-                >
-                  Gérer mes CV &amp; crédits
-                </button>
-              </>
-            ) : (
-              <div className="space-y-2 px-1">
-                <div className="text-xs font-bold text-[#0B1F33]">
-                  Sauvegarde locale active
-                </div>
-                <p className="text-[11px] text-[#5B7083] leading-relaxed">
-                  Connectez-vous pour ouvrir votre espace et recevoir 50 crédits offerts.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setRoute('login')}
-                  className="w-full py-2 px-3 rounded-lg bg-[#063B73] hover:bg-[#0057B8] text-white text-xs font-semibold cursor-pointer transition-colors"
-                >
-                  Se connecter
-                </button>
-              </div>
-            )}
-          </div>
-        </aside>
-
-        {/* COLUMN 2: CENTER STUDIO WORKSPACE PANE */}
+        {/* LEFT PANE: EDITOR / AI JSON / INTERVIEW */}
         <section
-          aria-label="Espace d'édition du Studio CV"
+          aria-label="Zone d'édition du Studio CV"
           className={`no-print flex-1 min-w-0 w-full bg-white border border-[#DCE7F0] rounded-2xl overflow-hidden ${
             mobilePane === 'preview' ? 'hidden lg:block' : ''
           }`}
         >
-          {/* Mobile / Tablet Quick Tool Switcher */}
-          <div className="px-5 py-3.5 border-b border-[#DCE7F0] bg-[#F4F8FC] flex items-center justify-between gap-3">
-            <div>
-              <h1 className="text-sm font-bold text-[#0B1F33]">
-                {studioTool === 'editor' && 'Édition du contenu'}
-                {studioTool === 'templates' && 'Modèles & couleur d’accent'}
-                {studioTool === 'structure' && 'Structure & ordre des 13 rubriques'}
-                {studioTool === 'ats' && 'Analyseur de compatibilité ATS'}
-                {studioTool === 'interview' && 'Préparation aux entretiens'}
-              </h1>
-              <p className="text-xs text-[#5B7083]">
-                {studioTool === 'editor' &&
-                  'Modifiez vos informations : l’aperçu A4 se met à jour instantanément.'}
-                {studioTool === 'templates' &&
-                  'Passez librement d’un modèle à l’autre et ajustez la couleur d’accent.'}
-                {studioTool === 'structure' &&
-                  'Activez, masquez ou réordonnez chaque rubrique sur la page.'}
-                {studioTool === 'ats' &&
-                  'Comparez votre CV avec une offre pour identifier les mots-clés attendus.'}
-                {studioTool === 'interview' &&
-                  'Entraînez-vous avec 5 questions adaptées à votre profil et au poste.'}
-              </p>
-            </div>
-          </div>
+          {/* Quiet Contextual Sub-Bar */}
+          {studioMode === 'simple' && (
+            <div className="px-4 sm:px-5 border-b border-[#DCE7F0] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-1 overflow-x-auto">
+                {(
+                  [
+                    { id: 'content', label: 'Contenu', icon: FileEdit },
+                    { id: 'templates', label: `Modèles (${CV_TEMPLATES.length})`, icon: Palette },
+                    { id: 'structure', label: 'Structure', icon: Layers },
+                  ] as {
+                    id: SimpleSubTab;
+                    label: string;
+                    icon: React.ComponentType<{ size?: number; className?: string }>;
+                  }[]
+                ).map((tab) => {
+                  const Icon = tab.icon;
+                  const active = simpleTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setSimpleTab(tab.id)}
+                      className={`relative h-12 px-3 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING} ${
+                        active ? 'text-[#0057B8]' : 'text-[#5B7083] hover:text-[#0B1F33]'
+                      }`}
+                    >
+                      <Icon size={14} />
+                      <span>{tab.label}</span>
+                      {active && (
+                        <span className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-[#0057B8]" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
 
-          <div className="p-5 sm:p-6 lg:max-h-[calc(100vh-195px)] lg:overflow-y-auto">
-            {studioTool === 'editor' && (
+              <div className="hidden sm:flex items-center gap-2 shrink-0 text-[11px] text-[#5B7083]">
+                <span>Complétude</span>
+                <span className="font-mono font-bold tabular-nums text-[#0B1F33]">
+                  {completeness}%
+                </span>
+              </div>
+            </div>
+          )}
+
+          {studioMode === 'ai' && (
+            <div className="px-4 sm:px-5 py-3.5 border-b border-[#DCE7F0] bg-[#F8FAFC] flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Braces size={15} className="text-[#0057B8] shrink-0" />
+                <span className="text-xs font-bold text-[#0B1F33] truncate">
+                  Studio IA · JSON structuré
+                </span>
+              </div>
+              <span className="text-[11px] font-mono tabular-nums text-[#5B7083] whitespace-nowrap shrink-0">
+                {completeness}% complet
+              </span>
+            </div>
+          )}
+
+          {studioMode === 'interview' && (
+            <div className="px-5 py-3.5 border-b border-[#DCE7F0] bg-[#F8FAFC] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <MessageSquare size={15} className="text-[#0057B8] shrink-0" />
+                <span className="text-xs font-bold text-[#0B1F33] truncate">
+                  Préparation aux entretiens
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => switchMode('simple')}
+                className="text-xs font-semibold text-[#0057B8] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Retour au Studio
+              </button>
+            </div>
+          )}
+
+          {/* Pane Body */}
+          <div className="p-4 sm:p-6 lg:max-h-[calc(100vh-190px)] lg:overflow-y-auto">
+            {studioMode === 'simple' && simpleTab === 'content' && (
               <StudioSectionsEditor
                 activeCv={activeCv}
                 setActiveCv={setActiveCv}
@@ -605,7 +435,7 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
               />
             )}
 
-            {studioTool === 'templates' && (
+            {studioMode === 'simple' && simpleTab === 'templates' && (
               <StudioTemplatePicker
                 activeCv={activeCv}
                 setActiveCv={setActiveCv}
@@ -613,7 +443,7 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
               />
             )}
 
-            {studioTool === 'structure' && (
+            {studioMode === 'simple' && simpleTab === 'structure' && (
               <StudioStructureManager
                 activeCv={activeCv}
                 setActiveCv={setActiveCv}
@@ -621,115 +451,16 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
               />
             )}
 
-            {studioTool === 'ats' && (
-              <div className="space-y-5">
-                <div>
-                  <label
-                    htmlFor="ats-job-desc"
-                    className="block text-xs font-semibold text-[#0B1F33] mb-1.5"
-                  >
-                    Texte de l&apos;offre d&apos;emploi
-                  </label>
-                  <textarea
-                    id="ats-job-desc"
-                    rows={7}
-                    value={atsJobDesc}
-                    onChange={(e) => setAtsJobDesc(e.target.value)}
-                    placeholder="Collez ici les missions, responsabilités et compétences demandées dans l'annonce..."
-                    className="w-full px-3.5 py-2.5 text-sm border border-[#DCE7F0] rounded-xl focus:outline-none focus:border-[#0057B8]"
-                  />
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleRunAts}
-                  disabled={atsLoading}
-                  className="w-full py-2.5 px-4 bg-[#0057B8] hover:bg-[#063B73] text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 transition-colors"
-                >
-                  {atsLoading ? (
-                    <RefreshCw size={16} className="animate-spin" />
-                  ) : (
-                    <Target size={16} />
-                  )}
-                  <span>
-                    {atsLoading ? 'Analyse en cours…' : 'Calculer mon score ATS'}
-                  </span>
-                </button>
-
-                {atsResult && (
-                  <div className="p-5 rounded-xl bg-[#F4F8FC] border border-[#DCE7F0] space-y-4">
-                    <div className="flex items-center justify-between gap-4 pb-3 border-b border-[#DCE7F0]">
-                      <div>
-                        <h3 className="text-sm font-bold text-[#0B1F33]">
-                          Résultat de l&apos;analyse
-                        </h3>
-                        <p className="text-xs text-[#5B7083] mt-0.5">
-                          {atsResult.summary}
-                        </p>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <div className="text-2xl font-extrabold text-[#0057B8] font-mono tabular-nums">
-                          {atsResult.atsScore}%
-                        </div>
-                        <div className="text-[11px] text-[#5B7083]">Score ATS</div>
-                      </div>
-                    </div>
-
-                    <div className="space-y-3 text-xs">
-                      <div>
-                        <h4 className="font-bold text-emerald-700 mb-1">
-                          Points forts identifiés
-                        </h4>
-                        <ul className="space-y-1">
-                          {atsResult.strengths?.map((s, i) => (
-                            <li key={i} className="flex items-start gap-1.5 text-[#0B1F33]">
-                              <CheckCircle2
-                                size={14}
-                                className="text-emerald-600 shrink-0 mt-0.5"
-                              />
-                              <span>{s}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-
-                      {atsResult.missingKeywords?.length > 0 && (
-                        <div>
-                          <h4 className="font-bold text-amber-800 mb-1">
-                            Mots-clés absents du CV
-                          </h4>
-                          <p className="text-[#5B7083]">
-                            {atsResult.missingKeywords.join(' · ')}
-                          </p>
-                        </div>
-                      )}
-
-                      {atsResult.recommendations?.length > 0 && (
-                        <div>
-                          <h4 className="font-bold text-[#0B1F33] mb-1">
-                            Recommandations
-                          </h4>
-                          <ul className="space-y-1 text-[#5B7083]">
-                            {atsResult.recommendations.map((r, i) => (
-                              <li key={i} className="flex items-start gap-1.5">
-                                <AlertTriangle
-                                  size={13}
-                                  className="text-[#0057B8] shrink-0 mt-0.5"
-                                />
-                                <span>{r}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
+            {studioMode === 'ai' && (
+              <StudioAIJsonPanel
+                activeCv={activeCv}
+                setActiveCv={setActiveCv}
+                notify={notify}
+              />
             )}
 
-            {studioTool === 'interview' && (
-              <div className="space-y-5">
+            {studioMode === 'interview' && (
+              <div className="space-y-5 max-w-2xl">
                 <div>
                   <label
                     htmlFor="interview-job"
@@ -742,7 +473,7 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
                     type="text"
                     value={interviewJob}
                     onChange={(e) => setInterviewJob(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm border border-[#DCE7F0] rounded-xl focus:outline-none focus:border-[#0057B8]"
+                    className={`w-full h-10 px-3.5 text-sm border border-[#DCE7F0] rounded-xl focus:border-[#0057B8] ${FOCUS_RING}`}
                   />
                 </div>
 
@@ -750,20 +481,20 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
                   type="button"
                   onClick={handleInterviewPrep}
                   disabled={interviewLoading}
-                  className="w-full py-2.5 px-4 bg-[#0057B8] hover:bg-[#063B73] text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 transition-colors"
+                  className={`h-10 px-5 bg-[#0057B8] hover:bg-[#063B73] text-white text-sm font-semibold rounded-xl inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 transition-colors ${FOCUS_RING}`}
                 >
                   {interviewLoading ? (
-                    <RefreshCw size={16} className="animate-spin" />
+                    <RefreshCw size={15} className="animate-spin" />
                   ) : (
-                    <MessageSquare size={16} />
+                    <MessageSquare size={15} />
                   )}
                   <span>
-                    {interviewLoading ? 'Préparation…' : 'Générer mes questions'}
+                    {interviewLoading ? 'Préparation…' : 'Générer 5 questions ciblées'}
                   </span>
                 </button>
 
                 {interviewResult?.questions && (
-                  <div className="space-y-3">
+                  <div className="space-y-3 pt-1">
                     {interviewResult.questions.map((q, i) => (
                       <div
                         key={i}
@@ -789,28 +520,32 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
           </div>
         </section>
 
-        {/* COLUMN 3: LIVE A4 DRAFTING ARTBOARD */}
+        {/* RIGHT PANE: STICKY LIVE A4 PREVIEW */}
         <aside
           aria-label="Aperçu A4 en direct"
-          className={`w-full lg:w-[430px] xl:w-[495px] shrink-0 space-y-3 lg:sticky lg:top-22 ${
+          className={`w-full lg:w-[440px] xl:w-[510px] shrink-0 space-y-3 lg:sticky lg:top-[72px] ${
             mobilePane === 'edit' ? 'hidden lg:block' : ''
           }`}
         >
-          {/* Artboard Controls */}
-          <div className="no-print bg-white px-4 py-2.5 rounded-2xl border border-[#DCE7F0] flex items-center justify-between gap-3">
+          {/* Compact Preview Toolbar */}
+          <div className="no-print bg-white px-3.5 py-2.5 rounded-2xl border border-[#DCE7F0] flex items-center justify-between gap-2">
             <div className="min-w-0 text-xs text-[#5B7083] truncate">
               <strong className="text-[#0B1F33]">{activeTemplate.name}</strong>
               {' · '}
               <span className="font-mono tabular-nums">
-                A4 · {cvPageCount} {cvPageCount > 1 ? 'pages' : 'page'}
+                {cvPageCount} {cvPageCount > 1 ? 'pages' : 'page'} A4
               </span>
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                onClick={() => switchTool('templates')}
-                className="px-2.5 py-1 text-[11px] font-semibold text-[#0057B8] bg-[#EAF2F8] hover:bg-[#DCE7F0] rounded-lg inline-flex items-center gap-1 cursor-pointer transition-colors"
+                onClick={() => {
+                  setStudioMode('simple');
+                  setSimpleTab('templates');
+                  setMobilePane('edit');
+                }}
+                className={`h-7 px-2.5 text-[11px] font-semibold text-[#0057B8] bg-[#EAF2F8] hover:bg-[#DCE7F0] rounded-lg inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
               >
                 <Palette size={12} />
                 <span>Modèles</span>
@@ -825,7 +560,7 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
                     key={z}
                     type="button"
                     onClick={() => setPreviewZoom(z)}
-                    className={`px-2 py-1 text-[11px] font-mono tabular-nums rounded-md cursor-pointer transition-colors ${
+                    className={`px-2 py-0.5 text-[11px] font-mono tabular-nums rounded-md cursor-pointer transition-colors ${
                       previewZoom === z
                         ? 'bg-white text-[#0057B8] font-bold shadow-xs'
                         : 'text-[#5B7083] hover:text-[#0B1F33]'
@@ -839,7 +574,7 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
           </div>
 
           {/* A4 Drafting Surface */}
-          <div className="bg-[#EAF2F8] p-3 sm:p-4 rounded-2xl border border-[#DCE7F0] overflow-auto">
+          <div className="bg-[#EAF2F8] p-3 rounded-2xl border border-[#DCE7F0] overflow-auto">
             <div
               className="print-reset-transform mx-auto transition-transform duration-150 origin-top"
               style={{

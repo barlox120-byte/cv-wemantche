@@ -44,7 +44,7 @@ export function DashboardApplicationsTab({
     deleteApplication,
     cvList,
     activeCv,
-    openStudioTab,
+    openDashboardTab,
     openCoverLetterForCv,
   } = useWemantche();
 
@@ -397,7 +397,7 @@ export function DashboardApplicationsTab({
                           </button>
                           <button
                             type="button"
-                            onClick={() => openStudioTab('ats')}
+                            onClick={() => openDashboardTab('ats')}
                             title="Tester l'offre dans l'Analyseur ATS"
                             className={`h-8 px-2.5 text-[11px] font-semibold text-[#0057B8] bg-[#EAF2F8] hover:bg-[#0057B8] hover:text-white rounded-lg inline-flex items-center gap-1 cursor-pointer transition-colors ${FOCUS_RING}`}
                           >
@@ -489,7 +489,7 @@ export function DashboardApplicationsTab({
                       </button>
                       <button
                         type="button"
-                        onClick={() => openStudioTab('ats')}
+                        onClick={() => openDashboardTab('ats')}
                         className={`h-9 px-3 text-xs font-semibold text-[#0057B8] bg-[#EAF2F8] rounded-lg inline-flex items-center gap-1 cursor-pointer ${FOCUS_RING}`}
                       >
                         <Target size={13} />
