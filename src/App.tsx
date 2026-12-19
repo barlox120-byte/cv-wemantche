@@ -46,7 +46,7 @@ function AppShell() {
     effectiveRoute === 'studio';
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F4F8FC] text-[#0B1F33]">
+    <div className="min-h-screen flex flex-col bg-[#F4F8FF] text-[#050A38]">
       {!isStandaloneView && <Navbar />}
 
       <main

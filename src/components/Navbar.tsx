@@ -129,8 +129,8 @@ export function Navbar() {
         <div
           className={`h-[70px] sm:h-[74px] px-4 sm:px-5 rounded-2xl border backdrop-blur-xl flex items-center justify-between gap-5 transition-all duration-200 ${
             scrolled
-              ? 'bg-white/95 border-[#DFDAEE] shadow-[0_16px_42px_rgba(13,14,18,0.11)]'
-              : 'bg-white/90 border-[#E8E4F3]/95 shadow-[0_10px_32px_rgba(13,14,18,0.07)]'
+              ? 'bg-white/95 border-[#DCE9FD] shadow-[0_16px_42px_rgba(5,10,56,0.10)]'
+              : 'bg-white/90 border-[#E1EAF8]/95 shadow-[0_10px_32px_rgba(5,10,56,0.06)]'
           }`}
         >
           {/* Zone 1: Brand wordmark */}
@@ -140,9 +140,9 @@ export function Navbar() {
               e.preventDefault();
               scrollToHomeSection('accueil');
             }}
-            className="flex items-center gap-3 whitespace-nowrap shrink-0 rounded-xl pr-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C5CFA]"
+            className="flex items-center gap-3 whitespace-nowrap shrink-0 rounded-xl pr-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B56A4]"
           >
-            <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#8A6AFD] to-[#6E49EB] p-0.5 flex items-center justify-center shadow-[0_5px_14px_rgba(124,92,250,0.28)] shrink-0">
+            <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0B56A4] via-[#1D4ED8] to-[#082A73] p-0.5 flex items-center justify-center shadow-[0_5px_14px_rgba(11,86,164,0.28)] shrink-0">
               <img
                 src="/images/wemantche-logo.jpg"
                 alt="Wemantche"
@@ -154,7 +154,7 @@ export function Navbar() {
                 referrerPolicy="no-referrer"
               />
             </span>
-            <span className="font-display text-[18px] sm:text-[19px] font-bold tracking-[-0.02em] text-[#0D0E12]">
+            <span className="font-display text-[18px] sm:text-[19px] font-bold tracking-[-0.02em] text-[#050A38]">
               Wemantche
             </span>
           </a>
@@ -169,10 +169,10 @@ export function Navbar() {
                 key={item.id}
                 type="button"
                 onClick={item.action}
-                className={`relative px-3.5 py-2 rounded-[10px] text-[14.5px] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C5CFA] ${
+                className={`relative px-3.5 py-2 rounded-[10px] text-[14.5px] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B56A4] ${
                   item.active
-                    ? 'text-[#6D4AFF] bg-[#F3EFFF] font-semibold'
-                    : 'text-[#525264] hover:text-[#0D0E12] hover:bg-[#F6F5FA] font-medium'
+                    ? 'text-[#0B56A4] bg-[#E7F0FF] font-semibold'
+                    : 'text-[#64748B] hover:text-[#050A38] hover:bg-[#F4F8FF] font-medium'
                 }`}
               >
                 {item.label}
@@ -185,10 +185,10 @@ export function Navbar() {
             <button
               type="button"
               onClick={handlePrimaryAction}
-              className="hidden sm:inline-flex items-center gap-3 pl-5 pr-2 h-11.5 text-[14px] font-semibold text-white bg-[#0D0E12] hover:bg-[#1E1F28] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-[0_8px_20px_rgba(13,14,18,0.16)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C5CFA]"
+              className="hidden sm:inline-flex items-center gap-3 pl-5 pr-2 h-11.5 text-[14px] font-semibold text-white bg-[#050A38] hover:bg-[#0B56A4] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-[0_8px_20px_rgba(5,10,56,0.18)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B56A4]"
             >
               <span>{user ? 'Mon espace' : 'Créer mon CV'}</span>
-              <span className="w-8 h-8 rounded-lg bg-white text-[#0D0E12] flex items-center justify-center shrink-0">
+              <span className="w-8 h-8 rounded-lg bg-white text-[#050A38] flex items-center justify-center shrink-0">
                 <ArrowRight size={15} strokeWidth={2.4} />
               </span>
             </button>
@@ -198,7 +198,7 @@ export function Navbar() {
               onClick={() => setMobileOpen((o) => !o)}
               aria-label={mobileOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
               aria-expanded={mobileOpen}
-              className="md:hidden w-11 h-11 inline-flex items-center justify-center rounded-xl text-[#0D0E12] hover:bg-[#F5F2FF] transition-colors cursor-pointer"
+              className="md:hidden w-11 h-11 inline-flex items-center justify-center rounded-xl text-[#050A38] hover:bg-[#F4F8FF] transition-colors cursor-pointer"
             >
               {mobileOpen ? <X size={22} /> : <Menu size={22} />}
             </button>
@@ -214,7 +214,7 @@ export function Navbar() {
               exit={{ opacity: 0, y: -6, scale: 0.99 }}
               transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
               aria-label="Menu mobile"
-              className="md:hidden mt-2 rounded-2xl bg-white/95 backdrop-blur-xl border border-[#E5E2F2] shadow-[0_14px_36px_rgba(13,14,18,0.12)] p-2 flex flex-col gap-1"
+              className="md:hidden mt-2 rounded-2xl bg-white/95 backdrop-blur-xl border border-[#E1EAF8] shadow-[0_14px_36px_rgba(5,10,56,0.12)] p-2 flex flex-col gap-1"
             >
               {navItems.map((item) => (
                 <button
@@ -223,8 +223,8 @@ export function Navbar() {
                   onClick={item.action}
                   className={`w-full text-left px-3.5 py-2.5 min-h-[44px] rounded-xl text-sm flex items-center justify-between transition-colors cursor-pointer ${
                     item.active
-                      ? 'bg-[#F3EFFF] text-[#6D4AFF] font-semibold'
-                      : 'text-[#4A4A5A] hover:bg-[#F6F5FA] font-medium'
+                      ? 'bg-[#E7F0FF] text-[#0B56A4] font-semibold'
+                      : 'text-[#64748B] hover:bg-[#F4F8FF] font-medium'
                   }`}
                 >
                   <span>{item.label}</span>
@@ -233,7 +233,7 @@ export function Navbar() {
               <button
                 type="button"
                 onClick={handlePrimaryAction}
-                className="mt-1 w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0D0E12] hover:bg-[#1E1F28] text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
+                className="mt-1 w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#050A38] hover:bg-[#0B56A4] text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
               >
                 <span>{user ? 'Mon espace' : 'Créer mon CV'}</span>
                 <ArrowRight size={15} />

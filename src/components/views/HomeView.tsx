@@ -228,20 +228,20 @@ export function HomeView() {
   const currentTestimonials = TESTIMONIAL_PAGES[testimonialPage];
 
   return (
-    <div className="bg-white text-[#0D0E12] pt-[98px] sm:pt-[108px]">
+    <div className="bg-white text-[#050A38] pt-[98px] sm:pt-[108px]">
       {/* 1. FRAMED PASTEL GRADIENT HERO CARD */}
       <section
         id="accueil"
         className="max-w-[1360px] mx-auto px-3 sm:px-5 lg:px-8 pb-8 sm:pb-12"
       >
         <div
-          className="relative overflow-hidden rounded-[24px] sm:rounded-[32px] border border-[#E7E3F5] pt-10 sm:pt-14 lg:pt-16 px-4 sm:px-8 shadow-[0_24px_70px_-28px_rgba(93,65,209,0.18)]"
+          className="relative overflow-hidden rounded-[24px] sm:rounded-[32px] border border-[#DCE9FD] pt-10 sm:pt-14 lg:pt-16 px-4 sm:px-8 shadow-[0_24px_70px_-28px_rgba(11,86,164,0.14)]"
           style={{
             backgroundImage: [
-              'radial-gradient(60% 80% at 12% 24%, rgba(190, 173, 252, 0.72) 0%, rgba(221, 214, 254, 0.34) 48%, transparent 78%)',
-              'radial-gradient(56% 78% at 88% 30%, rgba(252, 214, 180, 0.74) 0%, rgba(254, 232, 212, 0.36) 50%, transparent 80%)',
+              'radial-gradient(60% 80% at 12% 24%, rgba(147, 197, 253, 0.55) 0%, rgba(219, 234, 254, 0.32) 48%, transparent 78%)',
+              'radial-gradient(56% 78% at 88% 30%, rgba(186, 230, 253, 0.58) 0%, rgba(219, 234, 254, 0.32) 50%, transparent 80%)',
               'radial-gradient(52% 48% at 50% 0%, rgba(255, 255, 255, 0.96) 0%, transparent 76%)',
-              'linear-gradient(135deg, #E4DFFE 0%, #FAF9FE 50%, #FDE7D4 100%)',
+              'linear-gradient(135deg, #DBEAFE 0%, #FFFFFF 50%, #E0F2FE 100%)',
             ].join(', '),
           }}
         >
@@ -251,7 +251,7 @@ export function HomeView() {
             className="pointer-events-none absolute inset-0 opacity-45"
             style={{
               backgroundImage:
-                'radial-gradient(rgba(109, 74, 255, 0.14) 1px, transparent 1px)',
+                'radial-gradient(rgba(11, 86, 164, 0.10) 1px, transparent 1px)',
               backgroundSize: '24px 24px',
               maskImage:
                 'radial-gradient(ellipse 68% 54% at 50% 24%, black 20%, transparent 100%)',
@@ -274,22 +274,22 @@ export function HomeView() {
             className="relative z-10 max-w-3xl mx-auto text-center space-y-5"
           >
             {/* Refined kicker with softly rounded square corners */}
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white/90 backdrop-blur-md border border-[#E6E2F5] shadow-[0_4px_14px_rgba(124,92,250,0.08)]">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white/90 backdrop-blur-md border border-[#DCE9FD] shadow-[0_4px_14px_rgba(11,86,164,0.08)]">
               <span
                 aria-hidden="true"
-                className="w-1.5 h-1.5 rounded-full bg-[#7C5CFA]"
+                className="w-1.5 h-1.5 rounded-full bg-[#0B56A4]"
               />
-              <span className="text-[11.5px] font-semibold text-[#544F68] tracking-[-0.01em]">
+              <span className="text-[11.5px] font-semibold text-[#0B56A4] tracking-[-0.01em]">
                 20 modèles A4 gratuits · Analyseur ATS IA
               </span>
             </div>
 
-            <h1 className="font-display text-[2.1rem] sm:text-[3.05rem] lg:text-[3.8rem] font-extrabold tracking-[-0.038em] leading-[1.07] text-[#0D0E12] text-balance">
+            <h1 className="font-display text-[2.1rem] sm:text-[3.05rem] lg:text-[3.8rem] font-extrabold tracking-[-0.038em] leading-[1.07] text-[#050A38] text-balance">
               Créez Votre CV Parfait,
               <br className="hidden sm:inline" /> À Tout Moment.
             </h1>
 
-            <p className="text-[14.5px] sm:text-[15.5px] lg:text-[16px] text-[#555568] leading-[1.6] max-w-[560px] mx-auto">
+            <p className="text-[14.5px] sm:text-[15.5px] lg:text-[16px] text-[#475569] leading-[1.6] max-w-[560px] mx-auto">
               Concevez des CV A4 compatibles ATS, importez votre ancien PDF ou
               Word, adaptez vos expériences par IA et exportez en PDF fidèle.
             </p>
@@ -299,7 +299,7 @@ export function HomeView() {
               <button
                 type="button"
                 onClick={() => openStudioTab('editor')}
-                className="group h-[50px] px-5 rounded-xl bg-[#0D0E12] hover:bg-[#191A22] border border-white/10 text-white inline-flex items-center gap-3 transition-all duration-200 hover:-translate-y-0.5 shadow-[0_14px_30px_-6px_rgba(13,14,18,0.34)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C5CFA]"
+                className="group h-[50px] px-5 rounded-xl bg-[#050A38] hover:bg-[#0B56A4] border border-white/10 text-white inline-flex items-center gap-3 transition-all duration-200 hover:-translate-y-0.5 shadow-[0_14px_30px_-6px_rgba(5,10,56,0.34)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B56A4]"
               >
                 <span className="w-7 h-7 rounded-lg bg-white/12 flex items-center justify-center shrink-0">
                   <FileText size={16} className="text-white" />
@@ -317,13 +317,13 @@ export function HomeView() {
               <button
                 type="button"
                 onClick={openImportModal}
-                className="group h-[50px] px-5 rounded-xl bg-white/92 hover:bg-white border border-[#DED8F2] text-[#0D0E12] inline-flex items-center gap-3 transition-all duration-200 hover:-translate-y-0.5 shadow-[0_10px_26px_-8px_rgba(93,65,209,0.16)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C5CFA]"
+                className="group h-[50px] px-5 rounded-xl bg-white/92 hover:bg-white border border-[#CFE1FD] text-[#050A38] inline-flex items-center gap-3 transition-all duration-200 hover:-translate-y-0.5 shadow-[0_10px_26px_-8px_rgba(11,86,164,0.12)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B56A4]"
               >
-                <span className="w-7 h-7 rounded-lg bg-[#F2EEFF] text-[#6D4AFF] flex items-center justify-center shrink-0">
+                <span className="w-7 h-7 rounded-lg bg-[#E7F0FF] text-[#0B56A4] flex items-center justify-center shrink-0">
                   <Upload size={15} strokeWidth={2.2} />
                 </span>
                 <span className="text-left leading-tight">
-                  <span className="block text-[9.5px] text-[#6B6B7C] font-medium tracking-[0.01em]">
+                  <span className="block text-[9.5px] text-[#64748B] font-medium tracking-[0.01em]">
                     PDF &amp; Word · IA
                   </span>
                   <span className="block text-[13.5px] font-bold">
@@ -356,7 +356,7 @@ export function HomeView() {
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') openStudioTab('interview');
                 }}
-                className="w-full h-full rounded-t-[20px] bg-gradient-to-br from-[#141521] via-[#10111A] to-[#1D1738] border border-b-0 border-white/15 shadow-[0_26px_60px_-14px_rgba(13,14,18,0.42)] overflow-hidden flex flex-col cursor-pointer group transition-transform duration-300 hover:-translate-y-1.5"
+                className="w-full h-full rounded-t-[20px] bg-gradient-to-br from-[#050A38] via-[#082A73] to-[#0B56A4] border border-b-0 border-white/15 shadow-[0_26px_60px_-14px_rgba(5,10,56,0.42)] overflow-hidden flex flex-col cursor-pointer group transition-transform duration-300 hover:-translate-y-1.5"
               >
                 {/* Minimal window header */}
                 <div className="px-4 py-2.5 border-b border-white/10 flex items-center justify-between bg-white/[0.03]">
@@ -372,7 +372,7 @@ export function HomeView() {
 
                 <div className="p-4 lg:p-5 flex-1 flex flex-col justify-between gap-3">
                   <div className="space-y-2">
-                    <span className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-[#B9A4FF]">
+                    <span className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-[#93C5FD]">
                       <MessageSquare size={12} />
                       Simulation ciblée
                     </span>
@@ -385,7 +385,7 @@ export function HomeView() {
                     <div className="rounded-xl bg-white/[0.07] border border-white/10 px-3 py-2 text-[10.5px] text-white/80 leading-snug">
                       « Présentez un projet React où vous avez amélioré les performances. »
                     </div>
-                    <div className="flex items-center justify-between text-[10px] text-[#B9A4FF] font-semibold">
+                    <div className="flex items-center justify-between text-[10px] text-[#93C5FD] font-semibold">
                       <span>Questions techniques &amp; RH</span>
                       <ArrowRight size={12} className="transition-transform group-hover:translate-x-0.5" />
                     </div>
@@ -394,7 +394,7 @@ export function HomeView() {
               </div>
 
               {/* Floating White Social Proof Card (outside overflow-hidden — zero clipping) */}
-              <div className="hidden lg:block absolute top-10 -left-16 xl:-left-22 z-30 w-[184px] rounded-2xl bg-white/95 backdrop-blur-md border border-[#EAE6F7] shadow-[0_18px_42px_-10px_rgba(13,14,18,0.16)] p-3.5 space-y-2">
+              <div className="hidden lg:block absolute top-10 -left-16 xl:-left-22 z-30 w-[184px] rounded-2xl bg-white/95 backdrop-blur-md border border-[#E1EAF8] shadow-[0_18px_42px_-10px_rgba(5,10,56,0.16)] p-3.5 space-y-2">
                 <div className="flex -space-x-2">
                   {[AVATAR_1, AVATAR_2, AVATAR_3].map((src, i) => (
                     <img
@@ -409,10 +409,10 @@ export function HomeView() {
                   ))}
                 </div>
                 <div className="space-y-0.5">
-                  <p className="text-[11px] font-bold text-[#0D0E12] leading-tight">
+                  <p className="text-[11px] font-bold text-[#050A38] leading-tight">
                     20+ Modèles A4 Gratuits
                   </p>
-                  <p className="text-[10px] text-[#6B6B7C] leading-tight">
+                  <p className="text-[10px] text-[#64748B] leading-tight">
                     Compatibles ATS &amp; PDF net
                   </p>
                 </div>
@@ -426,25 +426,25 @@ export function HomeView() {
               transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
               className="relative z-20 w-full max-w-[390px] sm:max-w-[440px] lg:max-w-[468px] h-[278px] sm:h-[322px] lg:h-[354px] shrink-0"
             >
-              <div className="w-full h-full rounded-t-[22px] bg-white border border-b-0 border-[#E2DDF3] shadow-[0_32px_80px_-16px_rgba(44,35,84,0.28)] ring-1 ring-black/[0.03] overflow-hidden flex flex-col">
+              <div className="w-full h-full rounded-t-[22px] bg-white border border-b-0 border-[#CFE1FD] shadow-[0_32px_80px_-16px_rgba(5,10,56,0.24)] ring-1 ring-black/[0.03] overflow-hidden flex flex-col">
                 {/* Sleek SaaS browser/workbench chrome */}
-                <div className="px-4 py-2.5 bg-[#FAF9FE] border-b border-[#ECE8F8] flex items-center justify-between gap-3 shrink-0">
+                <div className="px-4 py-2.5 bg-[#F8FBFF] border-b border-[#E1EAF8] flex items-center justify-between gap-3 shrink-0">
                   <div className="flex items-center gap-1.5 shrink-0">
                     <span className="w-2.5 h-2.5 rounded-full bg-[#FF5F57]/85" />
                     <span className="w-2.5 h-2.5 rounded-full bg-[#FEBC2E]/85" />
                     <span className="w-2.5 h-2.5 rounded-full bg-[#28C840]/85" />
                   </div>
-                  <div className="hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white border border-[#ECE8F8] text-[10px] font-medium text-[#5A5A6B] truncate">
-                    <FileText size={10} className="text-[#7C5CFA] shrink-0" />
+                  <div className="hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white border border-[#E1EAF8] text-[10px] font-medium text-[#64748B] truncate">
+                    <FileText size={10} className="text-[#0B56A4] shrink-0" />
                     <span className="truncate">CV_Koffi_Mensah_A4.pdf</span>
                   </div>
-                  <span className="text-[10px] font-semibold text-[#6D4AFF] bg-[#F2EEFF] px-2 py-0.5 rounded-md shrink-0">
+                  <span className="text-[10px] font-semibold text-[#0B56A4] bg-[#E7F0FF] px-2 py-0.5 rounded-md shrink-0">
                     A4 Prêt
                   </span>
                 </div>
 
                 {/* Inner Studio Split: ATS Insights Left + Real A4 Sheet Right */}
-                <div className="flex-1 grid grid-cols-1 sm:grid-cols-12 gap-3.5 p-4 bg-gradient-to-b from-white to-[#FAF9FE] overflow-hidden">
+                <div className="flex-1 grid grid-cols-1 sm:grid-cols-12 gap-3.5 p-4 bg-gradient-to-b from-white to-[#F8FBFF] overflow-hidden">
                   {/* Left: Candidate + ATS Card */}
                   <div className="sm:col-span-6 flex flex-col gap-3 min-w-0">
                     <div className="flex items-center gap-2.5">
@@ -453,14 +453,14 @@ export function HomeView() {
                         alt="Koffi Mensah"
                         width={36}
                         height={36}
-                        className="w-9 h-9 rounded-xl object-cover ring-1 ring-[#EAE6F6] shrink-0"
+                        className="w-9 h-9 rounded-xl object-cover ring-1 ring-[#E1EAF8] shrink-0"
                         referrerPolicy="no-referrer"
                       />
                       <div className="min-w-0">
-                        <p className="text-[12px] font-bold text-[#0D0E12] truncate">
+                        <p className="text-[12px] font-bold text-[#050A38] truncate">
                           Koffi Mensah
                         </p>
-                        <p className="text-[10px] text-[#6B6B7C] truncate">
+                        <p className="text-[10px] text-[#64748B] truncate">
                           Ingénieur Full-Stack
                         </p>
                       </div>
@@ -473,10 +473,10 @@ export function HomeView() {
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') openDashboardTab('ats');
                       }}
-                      className="rounded-xl bg-gradient-to-br from-[#12131D] via-[#1A1B2B] to-[#322663] p-3.5 text-white space-y-2.5 cursor-pointer hover:brightness-105 transition-all shadow-[0_14px_28px_-10px_rgba(24,25,39,0.45)]"
+                      className="rounded-xl bg-gradient-to-br from-[#050A38] via-[#082A73] to-[#0B56A4] p-3.5 text-white space-y-2.5 cursor-pointer hover:brightness-105 transition-all shadow-[0_14px_28px_-10px_rgba(5,10,56,0.38)]"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#C8BAFF]">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#BAE6FD]">
                           <Sparkles size={11} />
                           Analyseur ATS IA
                         </span>
@@ -488,15 +488,15 @@ export function HomeView() {
                         Optimisez votre CV pour chaque offre
                       </p>
                       <div className="h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
-                        <div className="h-full w-[92%] rounded-full bg-gradient-to-r from-[#8E70FD] via-[#B49EFF] to-[#E2D9FF]" />
+                        <div className="h-full w-[92%] rounded-full bg-gradient-to-r from-[#38BDF8] via-[#60A5FA] to-[#DBEAFE]" />
                       </div>
                       <p className="text-[9.5px] text-white/75 font-medium truncate">
                         React · TypeScript · API REST · CI/CD
                       </p>
                     </div>
 
-                    <div className="hidden sm:flex items-center justify-between pt-0.5 mt-auto border-t border-[#EFEBF8]">
-                      <span className="text-[10.5px] font-semibold text-[#4A4A5A]">
+                    <div className="hidden sm:flex items-center justify-between pt-0.5 mt-auto border-t border-[#E1EAF8]">
+                      <span className="text-[10.5px] font-semibold text-[#334155]">
                         Modèles populaires
                       </span>
                       <button
@@ -505,7 +505,7 @@ export function HomeView() {
                           setRoute('templates');
                           window.scrollTo({ top: 0, behavior: 'smooth' });
                         }}
-                        className="text-[10.5px] font-semibold text-[#6D4AFF] hover:underline cursor-pointer"
+                        className="text-[10.5px] font-semibold text-[#0B56A4] hover:underline cursor-pointer"
                       >
                         Voir tout
                       </button>
@@ -523,7 +523,7 @@ export function HomeView() {
                       }
                     }}
                     aria-label="Ouvrir le modèle Mathew Gold dans le studio"
-                    className="hidden sm:flex sm:col-span-6 justify-center items-start rounded-t-xl border border-b-0 border-[#E8E4F3] bg-white shadow-[0_8px_24px_-8px_rgba(13,14,18,0.12)] overflow-hidden cursor-pointer hover:border-[#8E70FD] transition-colors"
+                    className="hidden sm:flex sm:col-span-6 justify-center items-start rounded-t-xl border border-b-0 border-[#DCE9FD] bg-white shadow-[0_8px_24px_-8px_rgba(5,10,56,0.12)] overflow-hidden cursor-pointer hover:border-[#1D4ED8] transition-colors"
                   >
                     <MiniA4Preview
                       doc={demoDoc}
@@ -551,18 +551,18 @@ export function HomeView() {
                     openTemplateInStudio(jonathanTemplate.id);
                   }
                 }}
-                className="w-full h-full rounded-t-[20px] bg-white border border-b-0 border-[#E4E0F2] shadow-[0_24px_56px_-14px_rgba(13,14,18,0.18)] overflow-hidden flex flex-col cursor-pointer group transition-transform duration-300 hover:-translate-y-1.5"
+                className="w-full h-full rounded-t-[20px] bg-white border border-b-0 border-[#DCE9FD] shadow-[0_24px_56px_-14px_rgba(5,10,56,0.18)] overflow-hidden flex flex-col cursor-pointer group transition-transform duration-300 hover:-translate-y-1.5"
               >
-                <div className="px-4 py-2.5 bg-[#FAF9FE] border-b border-[#ECE8F8] flex items-center justify-between shrink-0">
-                  <span className="text-[11px] font-bold text-[#0D0E12]">
+                <div className="px-4 py-2.5 bg-[#F8FBFF] border-b border-[#E1EAF8] flex items-center justify-between shrink-0">
+                  <span className="text-[11px] font-bold text-[#050A38]">
                     Aperçu A4
                   </span>
-                  <span className="text-[9.5px] font-mono tabular-nums text-[#6B6B7C]">
+                  <span className="text-[9.5px] font-mono tabular-nums text-[#64748B]">
                     210×297 mm
                   </span>
                 </div>
-                <div className="flex-1 p-3 pb-0 bg-[#F6F5FB] flex justify-center overflow-hidden">
-                  <div className="rounded-t-lg border border-b-0 border-[#E5E2F0] overflow-hidden shadow-xs bg-white">
+                <div className="flex-1 p-3 pb-0 bg-[#F4F8FF] flex justify-center overflow-hidden">
+                  <div className="rounded-t-lg border border-b-0 border-[#DCE9FD] overflow-hidden shadow-xs bg-white">
                     <MiniA4Preview
                       doc={demoDoc}
                       template={jonathanTemplate}
@@ -574,12 +574,12 @@ export function HomeView() {
 
               {/* Floating Chips on Right Edge (outside overflow-hidden — zero clipping) */}
               <div className="hidden lg:flex flex-col items-start gap-2 absolute top-11 -right-14 xl:-right-20 z-30">
-                <div className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#8E70FD] to-[#6F4AEF] text-white text-[10.5px] font-semibold shadow-[0_14px_28px_-6px_rgba(116,81,240,0.42)] whitespace-nowrap flex items-center gap-1.5 border border-white/20">
+                <div className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#0B56A4] to-[#1D4ED8] text-white text-[10.5px] font-semibold shadow-[0_14px_28px_-6px_rgba(11,86,164,0.36)] whitespace-nowrap flex items-center gap-1.5 border border-white/20">
                   <Check size={12} strokeWidth={2.8} />
                   <span>Format A4 vectoriel</span>
                 </div>
-                <div className="px-3.5 py-2 rounded-xl bg-white/95 backdrop-blur-md border border-[#EAE6F7] text-[#0D0E12] text-[10.5px] font-semibold shadow-[0_14px_28px_-8px_rgba(13,14,18,0.14)] whitespace-nowrap flex items-center gap-1.5">
-                  <Layers size={12} className="text-[#7C5CFA]" />
+                <div className="px-3.5 py-2 rounded-xl bg-white/95 backdrop-blur-md border border-[#E1EAF8] text-[#050A38] text-[10.5px] font-semibold shadow-[0_14px_28px_-8px_rgba(5,10,56,0.14)] whitespace-nowrap flex items-center gap-1.5">
+                  <Layers size={12} className="text-[#0B56A4]" />
                   <span>13 rubriques guidées</span>
                 </div>
               </div>
@@ -595,12 +595,12 @@ export function HomeView() {
       >
         <div className="max-w-[1160px] mx-auto px-4 sm:px-6 space-y-12">
           <div className="max-w-xl mx-auto text-center space-y-3">
-            <h2 className="font-display text-[1.95rem] sm:text-[2.6rem] font-extrabold tracking-[-0.03em] leading-[1.12] text-[#0D0E12] text-balance">
+            <h2 className="font-display text-[1.95rem] sm:text-[2.6rem] font-extrabold tracking-[-0.03em] leading-[1.12] text-[#050A38] text-balance">
               Tout Ce Qu&apos;il Vous Faut.
               <br />
               Rien De Superflu.
             </h2>
-            <p className="text-[14px] sm:text-[15px] text-[#6B6B7C] leading-relaxed">
+            <p className="text-[14px] sm:text-[15px] text-[#64748B] leading-relaxed">
               Une suite complète de création de CV et de lettres pensée pour la
               clarté, la rapidité et la compatibilité ATS.
             </p>
@@ -610,23 +610,23 @@ export function HomeView() {
             {/* Row 1 Left */}
             <article
               onClick={openImportModal}
-              className="group rounded-[24px] bg-[#F6F6FA] hover:bg-[#F2F0FA] border border-[#EFEFF6] p-6 sm:p-7 flex flex-col justify-between gap-6 transition-colors cursor-pointer"
+              className="group rounded-[24px] bg-[#F4F8FF] hover:bg-[#EDF5FF] border border-[#E1EAF8] p-6 sm:p-7 flex flex-col justify-between gap-6 transition-colors cursor-pointer"
             >
               <div className="space-y-4">
-                <div className="w-11 h-11 rounded-2xl bg-[#EAE4FF] text-[#6D4AFF] flex items-center justify-center">
+                <div className="w-11 h-11 rounded-2xl bg-[#DBEAFE] text-[#0B56A4] flex items-center justify-center">
                   <FileUp size={20} strokeWidth={2} />
                 </div>
                 <div className="space-y-2">
-                  <h3 className="text-[17px] font-bold text-[#0D0E12]">
+                  <h3 className="text-[17px] font-bold text-[#050A38]">
                     Import IA PDF &amp; Word
                   </h3>
-                  <p className="text-[13.5px] text-[#6B6B7C] leading-relaxed">
+                  <p className="text-[13.5px] text-[#64748B] leading-relaxed">
                     Importez votre ancien CV et laissez nos agents ranger chaque
                     expérience et formation dans les bonnes rubriques.
                   </p>
                 </div>
               </div>
-              <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#0D0E12] group-hover:text-[#6D4AFF] transition-colors">
+              <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#050A38] group-hover:text-[#0B56A4] transition-colors">
                 <span>En savoir plus</span>
                 <ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" />
               </span>
@@ -635,7 +635,7 @@ export function HomeView() {
             {/* Row 1 Center — Tall Violet Spotlight Card with REAL CVRenderer */}
             <article
               onClick={() => openStudioTab('editor')}
-              className="md:row-span-2 relative overflow-hidden rounded-[26px] bg-gradient-to-b from-[#B9A0FA] via-[#9C7CFA] to-[#7F5DF5] p-6 pb-0 flex flex-col items-center justify-between text-center gap-4 shadow-[0_20px_50px_rgba(124,92,250,0.22)] cursor-pointer group min-h-[340px]"
+              className="md:row-span-2 relative overflow-hidden rounded-[26px] bg-gradient-to-b from-[#2563EB] via-[#1D4ED8] to-[#0B56A4] p-6 pb-0 flex flex-col items-center justify-between text-center gap-4 shadow-[0_20px_50px_rgba(11,86,164,0.22)] cursor-pointer group min-h-[340px]"
             >
               <div className="space-y-1.5 pt-2 text-white">
                 <p className="text-xs font-semibold text-white/85">
@@ -658,23 +658,23 @@ export function HomeView() {
             {/* Row 1 Right */}
             <article
               onClick={() => openDashboardTab('ats')}
-              className="group rounded-[24px] bg-[#F6F6FA] hover:bg-[#F2F0FA] border border-[#EFEFF6] p-6 sm:p-7 flex flex-col justify-between gap-6 transition-colors cursor-pointer"
+              className="group rounded-[24px] bg-[#F4F8FF] hover:bg-[#EDF5FF] border border-[#E1EAF8] p-6 sm:p-7 flex flex-col justify-between gap-6 transition-colors cursor-pointer"
             >
               <div className="space-y-4">
-                <div className="w-11 h-11 rounded-2xl bg-[#EAE4FF] text-[#6D4AFF] flex items-center justify-center">
+                <div className="w-11 h-11 rounded-2xl bg-[#DBEAFE] text-[#0B56A4] flex items-center justify-center">
                   <Target size={20} strokeWidth={2} />
                 </div>
                 <div className="space-y-2">
-                  <h3 className="text-[17px] font-bold text-[#0D0E12]">
+                  <h3 className="text-[17px] font-bold text-[#050A38]">
                     Analyseur ATS ciblé
                   </h3>
-                  <p className="text-[13.5px] text-[#6B6B7C] leading-relaxed">
+                  <p className="text-[13.5px] text-[#64748B] leading-relaxed">
                     Comparez votre CV à une offre d&apos;emploi réelle pour
                     repérer immédiatement les mots-clés attendus.
                   </p>
                 </div>
               </div>
-              <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#0D0E12] group-hover:text-[#6D4AFF] transition-colors">
+              <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#050A38] group-hover:text-[#0B56A4] transition-colors">
                 <span>En savoir plus</span>
                 <ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" />
               </span>
@@ -683,23 +683,23 @@ export function HomeView() {
             {/* Row 2 Left */}
             <article
               onClick={() => openDashboardTab('letter')}
-              className="group rounded-[24px] bg-[#F6F6FA] hover:bg-[#F2F0FA] border border-[#EFEFF6] p-6 sm:p-7 flex flex-col justify-between gap-6 transition-colors cursor-pointer"
+              className="group rounded-[24px] bg-[#F4F8FF] hover:bg-[#EDF5FF] border border-[#E1EAF8] p-6 sm:p-7 flex flex-col justify-between gap-6 transition-colors cursor-pointer"
             >
               <div className="space-y-4">
-                <div className="w-11 h-11 rounded-2xl bg-[#EAE4FF] text-[#6D4AFF] flex items-center justify-center">
+                <div className="w-11 h-11 rounded-2xl bg-[#DBEAFE] text-[#0B56A4] flex items-center justify-center">
                   <FileText size={20} strokeWidth={2} />
                 </div>
                 <div className="space-y-2">
-                  <h3 className="text-[17px] font-bold text-[#0D0E12]">
+                  <h3 className="text-[17px] font-bold text-[#050A38]">
                     Lettre de motivation
                   </h3>
-                  <p className="text-[13.5px] text-[#6B6B7C] leading-relaxed">
+                  <p className="text-[13.5px] text-[#64748B] leading-relaxed">
                     Rédigez une lettre assortie à votre CV avec vos coordonnées
                     reprises automatiquement et export PDF.
                   </p>
                 </div>
               </div>
-              <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#0D0E12] group-hover:text-[#6D4AFF] transition-colors">
+              <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#050A38] group-hover:text-[#0B56A4] transition-colors">
                 <span>En savoir plus</span>
                 <ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" />
               </span>
@@ -708,23 +708,23 @@ export function HomeView() {
             {/* Row 2 Right */}
             <article
               onClick={() => openDashboardTab('overview')}
-              className="group rounded-[24px] bg-[#F6F6FA] hover:bg-[#F2F0FA] border border-[#EFEFF6] p-6 sm:p-7 flex flex-col justify-between gap-6 transition-colors cursor-pointer"
+              className="group rounded-[24px] bg-[#F4F8FF] hover:bg-[#EDF5FF] border border-[#E1EAF8] p-6 sm:p-7 flex flex-col justify-between gap-6 transition-colors cursor-pointer"
             >
               <div className="space-y-4">
-                <div className="w-11 h-11 rounded-2xl bg-[#EAE4FF] text-[#6D4AFF] flex items-center justify-center">
+                <div className="w-11 h-11 rounded-2xl bg-[#DBEAFE] text-[#0B56A4] flex items-center justify-center">
                   <ShieldCheck size={20} strokeWidth={2} />
                 </div>
                 <div className="space-y-2">
-                  <h3 className="text-[17px] font-bold text-[#0D0E12]">
+                  <h3 className="text-[17px] font-bold text-[#050A38]">
                     Données confidentielles
                   </h3>
-                  <p className="text-[13.5px] text-[#6B6B7C] leading-relaxed">
+                  <p className="text-[13.5px] text-[#64748B] leading-relaxed">
                     Sauvegarde locale sécurisée dans votre navigateur : dupliquez
                     ou supprimez vos CV à tout moment.
                   </p>
                 </div>
               </div>
-              <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#0D0E12] group-hover:text-[#6D4AFF] transition-colors">
+              <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#050A38] group-hover:text-[#0B56A4] transition-colors">
                 <span>En savoir plus</span>
                 <ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" />
               </span>
@@ -739,10 +739,10 @@ export function HomeView() {
                 setRoute('templates');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="h-11 pl-6 pr-2 rounded-full bg-gradient-to-r from-[#8E70FD] to-[#7451F0] hover:from-[#9C80FF] hover:to-[#7E5CF6] text-white text-[13.5px] font-semibold inline-flex items-center gap-3 shadow-[0_12px_28px_rgba(124,92,250,0.30)] hover:-translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
+              className="h-11 pl-6 pr-2 rounded-full bg-gradient-to-r from-[#0B56A4] to-[#1D4ED8] hover:from-[#1D4ED8] hover:to-[#082A73] text-white text-[13.5px] font-semibold inline-flex items-center gap-3 shadow-[0_12px_28px_rgba(11,86,164,0.28)] hover:-translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
             >
               <span>Explorer les 20 modèles</span>
-              <span className="w-7.5 h-7.5 rounded-full bg-white text-[#6D4AFF] flex items-center justify-center shrink-0">
+              <span className="w-7.5 h-7.5 rounded-full bg-white text-[#0B56A4] flex items-center justify-center shrink-0">
                 <ArrowRight size={14} strokeWidth={2.5} />
               </span>
             </button>
@@ -751,15 +751,15 @@ export function HomeView() {
       </section>
 
       {/* 3. SOFT LAVENDER BAND: "Pourquoi les candidats choisissent Wemantche" */}
-      <section className="py-16 sm:py-24 bg-[#F5F2FF] border-y border-[#EAE4FA]">
+      <section className="py-16 sm:py-24 bg-[#F4F8FF] border-y border-[#DCE9FD]">
         <div className="max-w-[1160px] mx-auto px-4 sm:px-6 space-y-12">
           <div className="max-w-xl mx-auto text-center space-y-3">
-            <h2 className="font-display text-[1.95rem] sm:text-[2.6rem] font-extrabold tracking-[-0.03em] leading-[1.12] text-[#0D0E12] text-balance">
+            <h2 className="font-display text-[1.95rem] sm:text-[2.6rem] font-extrabold tracking-[-0.03em] leading-[1.12] text-[#050A38] text-balance">
               Pourquoi Les Candidats
               <br />
               Choisissent Wemantche
             </h2>
-            <p className="text-[14px] sm:text-[15px] text-[#6B6B7C] leading-relaxed">
+            <p className="text-[14px] sm:text-[15px] text-[#64748B] leading-relaxed">
               Trois étapes fluides pour passer de vos notes brutes à un dossier
               de candidature prêt à envoyer.
             </p>
@@ -769,25 +769,25 @@ export function HomeView() {
             {/* Card 1: Rédaction & Entretien IA */}
             <article
               onClick={() => openStudioTab('interview')}
-              className="rounded-[26px] bg-white border border-[#ECE8F8] p-6 pb-0 flex flex-col justify-between gap-6 overflow-hidden shadow-[0_10px_30px_rgba(124,92,250,0.06)] hover:-translate-y-1 transition-transform cursor-pointer"
+              className="rounded-[26px] bg-white border border-[#E1EAF8] p-6 pb-0 flex flex-col justify-between gap-6 overflow-hidden shadow-[0_10px_30px_rgba(11,86,164,0.06)] hover:-translate-y-1 transition-transform cursor-pointer"
             >
               <div className="space-y-3">
-                <div className="w-10 h-10 rounded-full bg-[#EFEAFF] text-[#6D4AFF] flex items-center justify-center">
+                <div className="w-10 h-10 rounded-full bg-[#DBEAFE] text-[#0B56A4] flex items-center justify-center">
                   <MessageSquare size={18} />
                 </div>
-                <h3 className="text-[17px] font-bold text-[#0D0E12]">
+                <h3 className="text-[17px] font-bold text-[#050A38]">
                   Rédaction Assistée par IA
                 </h3>
-                <p className="text-[13px] text-[#6B6B7C] leading-relaxed">
+                <p className="text-[13px] text-[#64748B] leading-relaxed">
                   Reformulez vos expériences avec des verbes d&apos;action et
                   préparez vos réponses d&apos;entretien en un clic.
                 </p>
               </div>
-              <div className="rounded-t-2xl border border-b-0 border-[#ECE8F8] bg-[#FAF9FF] p-3.5 space-y-2">
-                <div className="rounded-xl bg-white border border-[#ECEAF5] p-2.5 text-[11px] text-[#4A4A5A]">
+              <div className="rounded-t-2xl border border-b-0 border-[#E1EAF8] bg-[#F4F8FF] p-3.5 space-y-2">
+                <div className="rounded-xl bg-white border border-[#E1EAF8] p-2.5 text-[11px] text-[#334155]">
                   « Résume mon expérience React avec des résultats chiffrés »
                 </div>
-                <div className="rounded-xl bg-gradient-to-r from-[#8E70FD] to-[#7451F0] p-2.5 text-[11px] text-white font-medium">
+                <div className="rounded-xl bg-gradient-to-r from-[#0B56A4] to-[#1D4ED8] p-2.5 text-[11px] text-white font-medium">
                   Pilotage technique de 5 développeurs · −42 % de temps de chargement.
                 </div>
               </div>
@@ -796,30 +796,30 @@ export function HomeView() {
             {/* Card 2: Suivi candidatures */}
             <article
               onClick={() => openDashboardTab('applications')}
-              className="rounded-[26px] bg-white border border-[#ECE8F8] p-6 pb-0 flex flex-col justify-between gap-6 overflow-hidden shadow-[0_10px_30px_rgba(124,92,250,0.06)] hover:-translate-y-1 transition-transform cursor-pointer"
+              className="rounded-[26px] bg-white border border-[#E1EAF8] p-6 pb-0 flex flex-col justify-between gap-6 overflow-hidden shadow-[0_10px_30px_rgba(11,86,164,0.06)] hover:-translate-y-1 transition-transform cursor-pointer"
             >
               <div className="space-y-3">
-                <div className="w-10 h-10 rounded-full bg-[#EFEAFF] text-[#6D4AFF] flex items-center justify-center">
+                <div className="w-10 h-10 rounded-full bg-[#DBEAFE] text-[#0B56A4] flex items-center justify-center">
                   <Layers size={18} />
                 </div>
-                <h3 className="text-[17px] font-bold text-[#0D0E12]">
+                <h3 className="text-[17px] font-bold text-[#050A38]">
                   Suivi des Candidatures
                 </h3>
-                <p className="text-[13px] text-[#6B6B7C] leading-relaxed">
+                <p className="text-[13px] text-[#64748B] leading-relaxed">
                   Centralisez vos offres, relances et entretiens dans un tableau
                   de bord clair sans tableur compliqué.
                 </p>
               </div>
-              <div className="rounded-t-2xl border border-b-0 border-[#ECE8F8] bg-[#FAF9FF] p-3.5 space-y-2">
+              <div className="rounded-t-2xl border border-b-0 border-[#E1EAF8] bg-[#F4F8FF] p-3.5 space-y-2">
                 {[
-                  { co: 'AfriTech Solutions', status: 'Entretien', tone: 'bg-[#EAE4FF] text-[#6D4AFF]' },
-                  { co: 'Atlantique Numérique', status: 'Envoyée', tone: 'bg-[#EFEFF6] text-[#4A4A5A]' },
+                  { co: 'AfriTech Solutions', status: 'Entretien', tone: 'bg-[#D1FAE5] text-[#059669]' },
+                  { co: 'Atlantique Numérique', status: 'Envoyée', tone: 'bg-[#E1EAF8] text-[#334155]' },
                 ].map((row) => (
                   <div
                     key={row.co}
-                    className="rounded-xl bg-white border border-[#ECEAF5] px-3 py-2.5 flex items-center justify-between gap-2"
+                    className="rounded-xl bg-white border border-[#E1EAF8] px-3 py-2.5 flex items-center justify-between gap-2"
                   >
-                    <span className="text-[11.5px] font-semibold text-[#0D0E12] truncate">
+                    <span className="text-[11.5px] font-semibold text-[#050A38] truncate">
                       {row.co}
                     </span>
                     <span className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full shrink-0 ${row.tone}`}>
@@ -833,29 +833,29 @@ export function HomeView() {
             {/* Card 3: Prêt en 3 étapes (Mini A4 Templates!) */}
             <article
               onClick={() => openStudioTab('editor')}
-              className="rounded-[26px] bg-white border border-[#ECE8F8] p-6 pb-0 flex flex-col justify-between gap-6 overflow-hidden shadow-[0_10px_30px_rgba(124,92,250,0.06)] hover:-translate-y-1 transition-transform cursor-pointer"
+              className="rounded-[26px] bg-white border border-[#E1EAF8] p-6 pb-0 flex flex-col justify-between gap-6 overflow-hidden shadow-[0_10px_30px_rgba(11,86,164,0.06)] hover:-translate-y-1 transition-transform cursor-pointer"
             >
               <div className="space-y-3">
-                <div className="w-10 h-10 rounded-full bg-[#EFEAFF] text-[#6D4AFF] flex items-center justify-center">
+                <div className="w-10 h-10 rounded-full bg-[#DBEAFE] text-[#0B56A4] flex items-center justify-center">
                   <Sparkles size={18} />
                 </div>
-                <h3 className="text-[17px] font-bold text-[#0D0E12]">
+                <h3 className="text-[17px] font-bold text-[#050A38]">
                   Prêt en 3 Étapes
                 </h3>
-                <p className="text-[13px] text-[#6B6B7C] leading-relaxed">
+                <p className="text-[13px] text-[#64748B] leading-relaxed">
                   Choisissez un modèle, complétez vos rubriques et téléchargez
                   immédiatement un PDF A4 prêt à envoyer.
                 </p>
               </div>
               <div className="flex items-end justify-center gap-3 pt-1">
-                <div className="rounded-t-xl border border-b-0 border-[#ECEAF5] overflow-hidden shadow-sm">
+                <div className="rounded-t-xl border border-b-0 border-[#E1EAF8] overflow-hidden shadow-sm">
                   <MiniA4Preview
                     doc={demoDoc}
                     template={mathewTemplate}
                     widthPx={116}
                   />
                 </div>
-                <div className="rounded-t-xl border border-b-0 border-[#ECEAF5] overflow-hidden shadow-sm">
+                <div className="rounded-t-xl border border-b-0 border-[#E1EAF8] overflow-hidden shadow-sm">
                   <MiniA4Preview
                     doc={demoDoc}
                     template={jonathanTemplate}
@@ -871,14 +871,14 @@ export function HomeView() {
       {/* 4. REAL A4 TEMPLATES SHOWCASE CAROUSEL */}
       <section
         id="modeles"
-        className="py-16 sm:py-20 bg-gradient-to-b from-white via-[#F9F7FF] to-white scroll-mt-16"
+        className="py-16 sm:py-20 bg-gradient-to-b from-white via-[#F4F8FF] to-white scroll-mt-16"
       >
         <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-10">
           <div className="max-w-xl mx-auto text-center space-y-2.5">
-            <h2 className="font-display text-[1.9rem] sm:text-[2.45rem] font-extrabold tracking-[-0.03em] text-[#0D0E12] text-balance">
+            <h2 className="font-display text-[1.9rem] sm:text-[2.45rem] font-extrabold tracking-[-0.03em] text-[#050A38] text-balance">
               20 Modèles A4 Fidèles et Gratuits
             </h2>
-            <p className="text-[14px] text-[#6B6B7C]">
+            <p className="text-[14px] text-[#64748B]">
               Cliquez sur un modèle pour l&apos;ouvrir instantanément dans le Studio CV.
             </p>
           </div>
@@ -891,9 +891,9 @@ export function HomeView() {
                   key={tpl.id}
                   type="button"
                   onClick={() => handleOpenTemplate(tpl)}
-                  className="group w-full max-w-[260px] rounded-[22px] bg-white border border-[#ECE8F8] p-3 shadow-[0_10px_28px_rgba(17,17,20,0.05)] hover:shadow-[0_18px_42px_rgba(124,92,250,0.16)] hover:-translate-y-1 transition-all text-left cursor-pointer"
+                  className="group w-full max-w-[260px] rounded-[22px] bg-white border border-[#E1EAF8] p-3 shadow-[0_10px_28px_rgba(17,17,20,0.05)] hover:shadow-[0_18px_42px_rgba(11,86,164,0.16)] hover:-translate-y-1 transition-all text-left cursor-pointer"
                 >
-                  <div className="rounded-xl overflow-hidden border border-[#F0EEF8] flex justify-center bg-white">
+                  <div className="rounded-xl overflow-hidden border border-[#E1EAF8] flex justify-center bg-white">
                     <MiniA4Preview
                       doc={demoDoc}
                       template={tpl}
@@ -902,14 +902,14 @@ export function HomeView() {
                   </div>
                   <div className="pt-3 px-1 flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="text-[13px] font-bold text-[#0D0E12] truncate">
+                      <p className="text-[13px] font-bold text-[#050A38] truncate">
                         {tpl.name}
                       </p>
-                      <p className="text-[11px] text-[#6B6B7C] truncate">
+                      <p className="text-[11px] text-[#64748B] truncate">
                         {tpl.style}
                       </p>
                     </div>
-                    <span className="text-[10.5px] font-mono tabular-nums font-semibold text-[#6D4AFF] bg-[#F5F2FF] px-2 py-0.5 rounded-full shrink-0">
+                    <span className="text-[10.5px] font-mono tabular-nums font-semibold text-[#0B56A4] bg-[#F4F8FF] px-2 py-0.5 rounded-full shrink-0">
                       ATS {tpl.ats}%
                     </span>
                   </div>
@@ -924,7 +924,7 @@ export function HomeView() {
               onClick={() => setCarouselOffset((prev) => Math.max(0, prev - 1))}
               disabled={carouselOffset === 0}
               aria-label="Modèles précédents"
-              className="w-9 h-9 rounded-full border border-[#E6E2F5] bg-white text-[#0D0E12] hover:bg-[#F5F2FF] disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-full border border-[#DCE9FD] bg-white text-[#050A38] hover:bg-[#F4F8FF] disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center transition-colors cursor-pointer"
             >
               <ChevronLeft size={16} />
             </button>
@@ -935,7 +935,7 @@ export function HomeView() {
               }
               disabled={carouselOffset >= maxOffset}
               aria-label="Modèles suivants"
-              className="w-9 h-9 rounded-full border border-[#E6E2F5] bg-white text-[#0D0E12] hover:bg-[#F5F2FF] disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-full border border-[#DCE9FD] bg-white text-[#050A38] hover:bg-[#F4F8FF] disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center transition-colors cursor-pointer"
             >
               <ChevronRight size={16} />
             </button>
@@ -947,10 +947,10 @@ export function HomeView() {
       <section id="tarifs" className="py-16 sm:py-24 bg-white scroll-mt-16">
         <div className="max-w-[1080px] mx-auto px-4 sm:px-6 space-y-12">
           <div className="max-w-lg mx-auto text-center space-y-2.5">
-            <h2 className="font-display text-[1.95rem] sm:text-[2.6rem] font-extrabold tracking-[-0.03em] leading-[1.12] text-[#0D0E12] text-balance">
+            <h2 className="font-display text-[1.95rem] sm:text-[2.6rem] font-extrabold tracking-[-0.03em] leading-[1.12] text-[#050A38] text-balance">
               Des Formules Flexibles Pour Chaque Candidat
             </h2>
-            <p className="text-[14px] text-[#6B6B7C]">
+            <p className="text-[14px] text-[#64748B]">
               Commencez gratuitement sans carte bancaire. Rechargez des crédits
               uniquement pour l&apos;IA.
             </p>
@@ -958,23 +958,23 @@ export function HomeView() {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
             {/* Plan 1: Gratuit */}
-            <article className="rounded-[24px] bg-[#F6F6FA] border border-[#ECEAF5] p-7 flex flex-col justify-between gap-8">
+            <article className="rounded-[24px] bg-[#F4F8FF] border border-[#E1EAF8] p-7 flex flex-col justify-between gap-8">
               <div className="space-y-5">
                 <div className="flex items-center gap-2.5">
-                  <span className="w-8 h-8 rounded-full bg-[#EAE4FF] text-[#6D4AFF] flex items-center justify-center">
+                  <span className="w-8 h-8 rounded-full bg-[#DBEAFE] text-[#0B56A4] flex items-center justify-center">
                     <FileText size={15} />
                   </span>
-                  <h3 className="text-[16px] font-bold text-[#0D0E12]">
+                  <h3 className="text-[16px] font-bold text-[#050A38]">
                     Gratuit
                   </h3>
                 </div>
                 <div className="flex items-baseline gap-1.5">
-                  <span className="font-display text-[2.2rem] font-extrabold tracking-tight tabular-nums text-[#0D0E12]">
+                  <span className="font-display text-[2.2rem] font-extrabold tracking-tight tabular-nums text-[#050A38]">
                     0 FCFA
                   </span>
-                  <span className="text-xs text-[#6B6B7C]">à vie</span>
+                  <span className="text-xs text-[#64748B]">à vie</span>
                 </div>
-                <ul className="space-y-3 text-[13px] text-[#4A4A5A]">
+                <ul className="space-y-3 text-[13px] text-[#334155]">
                   {[
                     '20 modèles de CV A4 gratuits',
                     '13 rubriques modulables',
@@ -985,7 +985,7 @@ export function HomeView() {
                     <li key={feat} className="flex items-start gap-2.5">
                       <Check
                         size={15}
-                        className="text-[#7C5CFA] shrink-0 mt-0.5"
+                        className="text-[#0B56A4] shrink-0 mt-0.5"
                         strokeWidth={2.5}
                       />
                       <span>{feat}</span>
@@ -997,14 +997,14 @@ export function HomeView() {
               <button
                 type="button"
                 onClick={() => openStudioTab('editor')}
-                className="w-full h-11 rounded-full bg-white hover:bg-[#F5F2FF] border border-[#DCD7F0] text-[#0D0E12] text-[13px] font-semibold transition-colors cursor-pointer"
+                className="w-full h-11 rounded-full bg-white hover:bg-[#F4F8FF] border border-[#CFE1FD] text-[#050A38] text-[13px] font-semibold transition-colors cursor-pointer"
               >
                 Commencer gratuitement
               </button>
             </article>
 
             {/* Plan 2: Highlighted Violet Card (Candidature) */}
-            <article className="rounded-[24px] bg-gradient-to-b from-[#9E81FA] via-[#8360F4] to-[#6F4AEF] text-white p-7 flex flex-col justify-between gap-8 shadow-[0_24px_56px_rgba(116,81,240,0.30)]">
+            <article className="rounded-[24px] bg-gradient-to-b from-[#0B56A4] via-[#1D4ED8] to-[#082A73] text-white p-7 flex flex-col justify-between gap-8 shadow-[0_24px_56px_rgba(11,86,164,0.28)]">
               <div className="space-y-5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
@@ -1015,7 +1015,7 @@ export function HomeView() {
                       {popularPack.label}
                     </h3>
                   </div>
-                  <span className="px-2.5 py-1 rounded-full bg-white text-[#6D4AFF] text-[10.5px] font-bold whitespace-nowrap">
+                  <span className="px-2.5 py-1 rounded-full bg-white text-[#0B56A4] text-[10.5px] font-bold whitespace-nowrap">
                     Populaire
                   </span>
                 </div>
@@ -1050,32 +1050,32 @@ export function HomeView() {
               <button
                 type="button"
                 onClick={() => openDashboardTab('credits')}
-                className="w-full h-11 rounded-full bg-white hover:bg-[#F5F2FF] text-[#6D4AFF] text-[13px] font-bold transition-colors cursor-pointer shadow-sm"
+                className="w-full h-11 rounded-full bg-white hover:bg-[#F4F8FF] text-[#0B56A4] text-[13px] font-bold transition-colors cursor-pointer shadow-sm"
               >
                 Choisir ce pack
               </button>
             </article>
 
             {/* Plan 3: Intensif */}
-            <article className="rounded-[24px] bg-[#F6F6FA] border border-[#ECEAF5] p-7 flex flex-col justify-between gap-8">
+            <article className="rounded-[24px] bg-[#F4F8FF] border border-[#E1EAF8] p-7 flex flex-col justify-between gap-8">
               <div className="space-y-5">
                 <div className="flex items-center gap-2.5">
-                  <span className="w-8 h-8 rounded-full bg-[#EAE4FF] text-[#6D4AFF] flex items-center justify-center">
+                  <span className="w-8 h-8 rounded-full bg-[#DBEAFE] text-[#0B56A4] flex items-center justify-center">
                     <Layers size={15} />
                   </span>
-                  <h3 className="text-[16px] font-bold text-[#0D0E12]">
+                  <h3 className="text-[16px] font-bold text-[#050A38]">
                     {intensivePack.label}
                   </h3>
                 </div>
                 <div className="flex items-baseline gap-1.5">
-                  <span className="font-display text-[2.2rem] font-extrabold tracking-tight tabular-nums text-[#0D0E12]">
+                  <span className="font-display text-[2.2rem] font-extrabold tracking-tight tabular-nums text-[#050A38]">
                     {intensivePack.price.toLocaleString('fr-FR')} FCFA
                   </span>
-                  <span className="text-xs text-[#6B6B7C]">
+                  <span className="text-xs text-[#64748B]">
                     / {intensivePack.credits} crédits
                   </span>
                 </div>
-                <ul className="space-y-3 text-[13px] text-[#4A4A5A]">
+                <ul className="space-y-3 text-[13px] text-[#334155]">
                   {[
                     'Tout le pack Candidature',
                     '500 crédits IA sans expiration',
@@ -1086,7 +1086,7 @@ export function HomeView() {
                     <li key={feat} className="flex items-start gap-2.5">
                       <Check
                         size={15}
-                        className="text-[#7C5CFA] shrink-0 mt-0.5"
+                        className="text-[#0B56A4] shrink-0 mt-0.5"
                         strokeWidth={2.5}
                       />
                       <span>{feat}</span>
@@ -1098,7 +1098,7 @@ export function HomeView() {
               <button
                 type="button"
                 onClick={() => openDashboardTab('credits')}
-                className="w-full h-11 rounded-full bg-white hover:bg-[#F5F2FF] border border-[#DCD7F0] text-[#0D0E12] text-[13px] font-semibold transition-colors cursor-pointer"
+                className="w-full h-11 rounded-full bg-white hover:bg-[#F4F8FF] border border-[#CFE1FD] text-[#050A38] text-[13px] font-semibold transition-colors cursor-pointer"
               >
                 Voir les packs
               </button>
@@ -1109,10 +1109,10 @@ export function HomeView() {
             <button
               type="button"
               onClick={() => openDashboardTab('credits')}
-              className="h-10 pl-5 pr-1.5 rounded-full bg-gradient-to-r from-[#8E70FD] to-[#7451F0] text-white text-[13px] font-semibold inline-flex items-center gap-2.5 shadow-[0_10px_24px_rgba(124,92,250,0.26)] hover:-translate-y-0.5 transition-all cursor-pointer"
+              className="h-10 pl-5 pr-1.5 rounded-full bg-gradient-to-r from-[#0B56A4] to-[#1D4ED8] text-white text-[13px] font-semibold inline-flex items-center gap-2.5 shadow-[0_10px_24px_rgba(11,86,164,0.24)] hover:-translate-y-0.5 transition-all cursor-pointer"
             >
               <span>Comparer tous les packs</span>
-              <span className="w-7 h-7 rounded-full bg-white text-[#6D4AFF] flex items-center justify-center shrink-0">
+              <span className="w-7 h-7 rounded-full bg-white text-[#0B56A4] flex items-center justify-center shrink-0">
                 <ArrowRight size={13} strokeWidth={2.5} />
               </span>
             </button>
@@ -1124,12 +1124,12 @@ export function HomeView() {
       <section className="py-8 sm:py-12 bg-white">
         <div className="max-w-[1160px] mx-auto px-4 sm:px-6">
           <div
-            className="relative overflow-hidden rounded-[26px] sm:rounded-[34px] px-6 py-16 sm:px-14 sm:py-22 text-center text-white shadow-[0_28px_68px_-18px_rgba(45,127,249,0.40)]"
+            className="relative overflow-hidden rounded-[26px] sm:rounded-[34px] px-6 py-16 sm:px-14 sm:py-22 text-center text-white shadow-[0_28px_68px_-18px_rgba(11,86,164,0.34)]"
             style={{
               backgroundImage: [
-                'radial-gradient(56% 72% at 50% 108%, rgba(190, 224, 255, 0.85) 0%, transparent 72%)',
+                'radial-gradient(56% 72% at 50% 108%, rgba(96, 165, 250, 0.45) 0%, transparent 72%)',
                 'radial-gradient(40% 55% at 15% 18%, rgba(92, 165, 255, 0.55) 0%, transparent 75%)',
-                'linear-gradient(180deg, #3383F9 0%, #58A0FF 52%, #8DC4FF 100%)',
+                'linear-gradient(135deg, #0B56A4 0%, #1D4ED8 52%, #082A73 100%)',
               ].join(', '),
             }}
           >
@@ -1186,8 +1186,8 @@ export function HomeView() {
               <defs>
                 <linearGradient id="ctaPctGrad" x1="0%" y1="0%" x2="100%" y2="100%">
                   <stop offset="0%" stopColor="#FFFFFF" />
-                  <stop offset="48%" stopColor="#FCE7F3" />
-                  <stop offset="100%" stopColor="#E9C7FF" />
+                  <stop offset="48%" stopColor="#DBEAFE" />
+                  <stop offset="100%" stopColor="#BAE6FD" />
                 </linearGradient>
               </defs>
               <line
@@ -1229,7 +1229,7 @@ export function HomeView() {
               <defs>
                 <linearGradient id="ctaSailLeft" x1="0%" y1="0%" x2="100%" y2="100%">
                   <stop offset="0%" stopColor="#FFFFFF" />
-                  <stop offset="100%" stopColor="#C4B5FD" />
+                  <stop offset="100%" stopColor="#BAE6FD" />
                 </linearGradient>
                 <linearGradient id="ctaSailRight" x1="0%" y1="0%" x2="100%" y2="100%">
                   <stop offset="0%" stopColor="#F5F3FF" />
@@ -1321,7 +1321,7 @@ export function HomeView() {
                 <button
                   type="button"
                   onClick={() => openStudioTab('editor')}
-                  className="h-11 px-6 rounded-xl bg-white hover:bg-[#F4F8FF] text-[#1D5ED7] text-[13.5px] font-bold inline-flex items-center gap-2 shadow-[0_12px_28px_-6px_rgba(16,58,138,0.28)] transition-all hover:-translate-y-0.5 cursor-pointer"
+                  className="h-11 px-6 rounded-xl bg-white hover:bg-[#F4F8FF] text-[#0B56A4] text-[13.5px] font-bold inline-flex items-center gap-2 shadow-[0_12px_28px_-6px_rgba(16,58,138,0.28)] transition-all hover:-translate-y-0.5 cursor-pointer"
                 >
                   <FileText size={16} />
                   <span>Créer mon CV</span>
@@ -1347,10 +1347,10 @@ export function HomeView() {
       <section id="faq" className="py-16 sm:py-20 bg-white scroll-mt-16">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 space-y-10">
           <div className="text-center space-y-2.5">
-            <h2 className="font-display text-[1.9rem] sm:text-[2.45rem] font-extrabold tracking-[-0.03em] text-[#0D0E12] text-balance">
+            <h2 className="font-display text-[1.9rem] sm:text-[2.45rem] font-extrabold tracking-[-0.03em] text-[#050A38] text-balance">
               Questions Fréquentes
             </h2>
-            <p className="text-[14px] text-[#6B6B7C]">
+            <p className="text-[14px] text-[#64748B]">
               Tout savoir sur l&apos;import PDF/Word, l&apos;analyse ATS et vos
               données.
             </p>
@@ -1365,7 +1365,7 @@ export function HomeView() {
               return (
                 <div
                   key={item.question}
-                  className="bg-[#F6F6FA] border border-[#ECEAF5] rounded-2xl overflow-hidden"
+                  className="bg-[#F4F8FF] border border-[#E1EAF8] rounded-2xl overflow-hidden"
                 >
                   <h3>
                     <button
@@ -1374,14 +1374,14 @@ export function HomeView() {
                       aria-expanded={isOpen}
                       aria-controls={panelId}
                       onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
-                      className="w-full px-5 sm:px-6 py-4 flex items-center justify-between gap-4 text-left cursor-pointer hover:bg-[#F2EFFA] transition-colors"
+                      className="w-full px-5 sm:px-6 py-4 flex items-center justify-between gap-4 text-left cursor-pointer hover:bg-[#EDF5FF] transition-colors"
                     >
-                      <span className="text-[14px] sm:text-[15px] font-bold text-[#0D0E12] leading-snug">
+                      <span className="text-[14px] sm:text-[15px] font-bold text-[#050A38] leading-snug">
                         {item.question}
                       </span>
                       <ChevronDown
                         size={18}
-                        className={`shrink-0 text-[#7C5CFA] transition-transform duration-200 ${
+                        className={`shrink-0 text-[#0B56A4] transition-transform duration-200 ${
                           isOpen ? 'rotate-180' : ''
                         }`}
                       />
@@ -1400,7 +1400,7 @@ export function HomeView() {
                         transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
                         className="overflow-hidden"
                       >
-                        <div className="px-5 sm:px-6 pb-5 pt-1 text-[13.5px] text-[#5B5B6D] leading-relaxed border-t border-[#E6E2F5]/70">
+                        <div className="px-5 sm:px-6 pb-5 pt-1 text-[13.5px] text-[#475569] leading-relaxed border-t border-[#DCE9FD]/70">
                           {item.answer}
                         </div>
                       </motion.div>
@@ -1417,10 +1417,10 @@ export function HomeView() {
       <section className="pt-8 pb-20 sm:pb-24 bg-white">
         <div className="max-w-[980px] mx-auto px-4 sm:px-6 space-y-10">
           <div className="text-center space-y-2">
-            <h2 className="font-display text-[1.95rem] sm:text-[2.5rem] font-extrabold tracking-[-0.03em] text-[#0D0E12] text-balance">
+            <h2 className="font-display text-[1.95rem] sm:text-[2.5rem] font-extrabold tracking-[-0.03em] text-[#050A38] text-balance">
               De Vrais Parcours. De Vrais Résultats.
             </h2>
-            <p className="text-[14px] text-[#6B6B7C]">
+            <p className="text-[14px] text-[#64748B]">
               Des candidats satisfaits qui préparent leurs entretiens avec
               Wemantche.
             </p>
@@ -1430,7 +1430,7 @@ export function HomeView() {
             {currentTestimonials.map((t) => (
               <article
                 key={t.name}
-                className="rounded-[20px] bg-[#F6F6FA] border border-[#EFEFF6] p-6 space-y-4 flex flex-col justify-between"
+                className="rounded-[20px] bg-[#F4F8FF] border border-[#E1EAF8] p-6 space-y-4 flex flex-col justify-between"
               >
                 <div className="space-y-3.5">
                   <div className="flex items-center gap-3">
@@ -1444,15 +1444,15 @@ export function HomeView() {
                       referrerPolicy="no-referrer"
                     />
                     <div className="min-w-0">
-                      <p className="text-[13.5px] font-bold text-[#0D0E12] truncate">
+                      <p className="text-[13.5px] font-bold text-[#050A38] truncate">
                         {t.name}
                       </p>
-                      <p className="text-[11.5px] text-[#6B6B7C] truncate">
+                      <p className="text-[11.5px] text-[#64748B] truncate">
                         {t.role}
                       </p>
                     </div>
                   </div>
-                  <p className="text-[13px] text-[#4A4A5A] leading-relaxed">
+                  <p className="text-[13px] text-[#334155] leading-relaxed">
                     « {t.quote} »
                   </p>
                 </div>
@@ -1479,7 +1479,7 @@ export function HomeView() {
                 )
               }
               aria-label="Avis précédents"
-              className="w-9 h-9 rounded-full border border-[#E6E2F5] bg-white text-[#0D0E12] hover:bg-[#F5F2FF] flex items-center justify-center transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-full border border-[#DCE9FD] bg-white text-[#050A38] hover:bg-[#F4F8FF] flex items-center justify-center transition-colors cursor-pointer"
             >
               <ChevronLeft size={16} />
             </button>
@@ -1489,7 +1489,7 @@ export function HomeView() {
                 setTestimonialPage((p) => (p + 1) % TESTIMONIAL_PAGES.length)
               }
               aria-label="Avis suivants"
-              className="w-9 h-9 rounded-full border border-[#E6E2F5] bg-white text-[#0D0E12] hover:bg-[#F5F2FF] flex items-center justify-center transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-full border border-[#DCE9FD] bg-white text-[#050A38] hover:bg-[#F4F8FF] flex items-center justify-center transition-colors cursor-pointer"
             >
               <ChevronRight size={16} />
             </button>

@@ -9,16 +9,16 @@
   --font-cinzel: "Cinzel", Georgia, serif;
   --font-signature: "Dancing Script", "Playfair Display", Georgia, cursive;
 
-  --color-wm-primary: #0057B8;
-  --color-wm-primary-dark: #063B73;
-  --color-wm-ai: #00B8D9;
-  --color-wm-innovation: #6C4CE6;
+  --color-wm-primary: #0B56A4;
+  --color-wm-primary-dark: #082A73;
+  --color-wm-ai: #1D4ED8;
+  --color-wm-innovation: #059669;
   --color-wm-white: #FFFFFF;
-  --color-wm-soft: #F4F8FC;
-  --color-wm-surface: #EAF2F8;
-  --color-wm-text: #0B1F33;
-  --color-wm-muted: #5B7083;
-  --color-wm-border: #DCE7F0;
+  --color-wm-soft: #F4F8FF;
+  --color-wm-surface: #E7F0FF;
+  --color-wm-text: #050A38;
+  --color-wm-muted: #64748B;
+  --color-wm-border: #E1EAF8;
 }
 
 @layer base {
