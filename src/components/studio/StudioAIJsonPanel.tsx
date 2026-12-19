@@ -33,17 +33,17 @@ const FOCUS_RING =
 const MODE_OPTIONS: { id: AiJsonMode; label: string; hint: string }[] = [
   {
     id: 'create',
-    label: 'Depuis mes notes',
+    label: 'Notes',
     hint: 'Collez un texte libre, un résumé LinkedIn ou vos expériences en vrac : l’IA remplit le JSON complet.',
   },
   {
     id: 'tailor',
-    label: 'Adapter à une offre',
+    label: 'Offre cible',
     hint: 'Optimise la formulation et la mise en avant de vos expériences réelles selon une annonce cible.',
   },
   {
     id: 'enrich',
-    label: 'Enrichir le CV actif',
+    label: 'Enrichir',
     hint: 'Reformule avec des verbes d’action et intègre vos nouvelles consignes dans le JSON existant.',
   },
 ];
@@ -266,7 +266,7 @@ export function StudioAIJsonPanel({
         <div
           role="tablist"
           aria-label="Mode de remplissage IA"
-          className="inline-flex flex-wrap gap-1 p-1 bg-[#F4F8FC] border border-[#DCE7F0] rounded-xl"
+          className="grid grid-cols-3 gap-1 p-1 bg-[#F4F8FC] border border-[#DCE7F0] rounded-xl"
         >
           {MODE_OPTIONS.map((opt) => {
             const active = aiMode === opt.id;
@@ -277,7 +277,7 @@ export function StudioAIJsonPanel({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setAiMode(opt.id)}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING} ${
+                className={`py-1.5 px-2 text-xs font-semibold rounded-lg whitespace-nowrap truncate text-center cursor-pointer transition-colors ${FOCUS_RING} ${
                   active
                     ? 'bg-white text-[#0057B8] shadow-xs'
                     : 'text-[#5B7083] hover:text-[#0B1F33]'

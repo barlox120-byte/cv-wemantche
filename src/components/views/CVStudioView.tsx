@@ -1,36 +1,55 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Braces,
+  Briefcase,
   Copy,
   Download,
+  Eye,
   FileEdit,
   FileUp,
+  GraduationCap,
   Layers,
   Mail,
   MessageSquare,
+  Minus,
+  MoreHorizontal,
   Palette,
   Plus,
   Printer,
   RefreshCw,
+  SlidersHorizontal,
   Sparkles,
+  Star,
   Upload,
+  User,
 } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
-import { CV_TEMPLATES } from '../../data/cvTemplates';
 import { CVRenderer } from '../renderers/CVRenderer';
-import { CVSectionKey } from '../../types/wemantche';
-import { StudioSectionsEditor } from '../studio/StudioSectionsEditor';
-import { StudioStructureManager } from '../studio/StudioStructureManager';
-import { StudioTemplatePicker } from '../studio/StudioTemplatePicker';
+import {
+  StudioWorkbenchTabs,
+  WorkbenchTab,
+} from '../studio/StudioWorkbenchTabs';
 import { StudioAIJsonPanel } from '../studio/StudioAIJsonPanel';
-import { computeCvCompleteness } from '../../utils/cvJsonHelpers';
 import { apiUrl, parseApiJson } from '../../utils/api';
 
-type StudioMode = 'simple' | 'ai' | 'interview';
-type SimpleSubTab = 'content' | 'templates' | 'structure';
+type ActivePanelTab = WorkbenchTab | 'ia' | 'interview';
 
 const FOCUS_RING =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0057B8]/40 focus-visible:ring-offset-1';
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0057B8]/40';
+
+const A4_BASE_PX = 794;
+
+const WORKBENCH_TABS: {
+  id: WorkbenchTab;
+  label: string;
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+}[] = [
+  { id: 'profil', label: 'Profil', icon: User },
+  { id: 'experiences', label: 'Expériences', icon: Briefcase },
+  { id: 'formation', label: 'Formation', icon: GraduationCap },
+  { id: 'competences', label: 'Compétences', icon: Star },
+  { id: 'plus', label: 'Plus', icon: Layers },
+  { id: 'design', label: 'Design', icon: Palette },
+];
 
 export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
   const {
@@ -47,13 +66,15 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
     openCoverLetterForCv,
   } = useWemantche();
 
-  const [studioMode, setStudioMode] = useState<StudioMode>(
-    studioSubTab === 'interview' ? 'interview' : 'simple'
+  const [activeTab, setActiveTab] = useState<ActivePanelTab>(
+    studioSubTab === 'interview' ? 'interview' : 'profil'
   );
-  const [simpleTab, setSimpleTab] = useState<SimpleSubTab>('content');
-  const [activeSection, setActiveSection] = useState<CVSectionKey | 'all'>('all');
-  const [mobilePane, setMobilePane] = useState<'edit' | 'preview'>('edit');
-  const [previewZoom, setPreviewZoom] = useState<0.75 | 0.9 | 1>(0.9);
+  const [mobileView, setMobileView] = useState<'editor' | 'preview'>('editor');
+  const [actionsOpen, setActionsOpen] = useState(false);
+
+  // Preview auto-zoom state (null = auto-fit preview stage width)
+  const [manualZoom, setManualZoom] = useState<number | null>(null);
+  const [autoZoom, setAutoZoom] = useState<number>(68);
   const [cvPageCount, setCvPageCount] = useState(1);
 
   // Interview IA state
@@ -65,13 +86,44 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
     questions: { question: string; intention: string; advice: string }[];
   } | null>(null);
 
+  const previewScrollRef = useRef<HTMLDivElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
   const jsonInputRef = useRef<HTMLInputElement | null>(null);
+
+  const effectiveZoom = manualZoom ?? autoZoom;
+
+  const recalcAutoZoom = useCallback(() => {
+    const el = previewScrollRef.current;
+    if (!el || el.clientWidth === 0) return;
+    const isNarrow = el.clientWidth < 520;
+    const horizontalPad = isNarrow ? 28 : 72;
+    const widthFit = Math.round(((el.clientWidth - horizontalPad) / A4_BASE_PX) * 100);
+    if (isNarrow) {
+      setAutoZoom(Math.min(100, Math.max(42, widthFit)));
+      return;
+    }
+    const availableHeight = Math.max(520, el.clientHeight - 92);
+    const heightFit = Math.round((availableHeight / 1123) * 100);
+    setAutoZoom(Math.min(82, Math.max(48, Math.min(widthFit, heightFit + 12))));
+  }, []);
+
+  useEffect(() => {
+    recalcAutoZoom();
+    const el = previewScrollRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', recalcAutoZoom);
+      return () => window.removeEventListener('resize', recalcAutoZoom);
+    }
+    const ro = new ResizeObserver(recalcAutoZoom);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [recalcAutoZoom, mobileView]);
 
   useEffect(() => {
     if (studioSubTab === 'interview') {
-      setStudioMode('interview');
-    } else if (studioMode === 'interview') {
-      setStudioMode('simple');
+      setActiveTab('interview');
+    } else if (activeTab === 'interview') {
+      setActiveTab('profil');
     }
   }, [studioSubTab]);
 
@@ -81,18 +133,27 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
     }
   }, [activeCv.id, activeCv.personal.title]);
 
-  const completeness = useMemo(() => computeCvCompleteness(activeCv), [activeCv]);
+  useEffect(() => {
+    const onOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setActionsOpen(false);
+      }
+    };
+    if (actionsOpen) {
+      document.addEventListener('mousedown', onOutside);
+      return () => document.removeEventListener('mousedown', onOutside);
+    }
+  }, [actionsOpen]);
 
-  const activeTemplate = useMemo(
-    () =>
-      CV_TEMPLATES.find((t) => t.id === activeCv.templateId) || CV_TEMPLATES[0],
-    [activeCv.templateId]
-  );
-
-  const switchMode = (next: StudioMode) => {
-    setStudioMode(next);
+  const selectPanelTab = (next: ActivePanelTab) => {
+    setActiveTab(next);
     setStudioSubTab(next === 'interview' ? 'interview' : 'editor');
-    setMobilePane('edit');
+    setMobileView('editor');
+  };
+
+  const changeZoom = (delta: number) => {
+    const next = Math.min(120, Math.max(40, effectiveZoom + delta));
+    setManualZoom(next);
   };
 
   const handleInterviewPrep = async () => {
@@ -110,12 +171,17 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
           cvSummary: `${activeCv.personal.title}. ${activeCv.personal.summary}`,
         }),
       });
-      const data = await parseApiJson<any>(res, 'Erreur lors de la génération');
+      const data = await parseApiJson<any>(
+        res,
+        'Erreur lors de la génération'
+      );
       setInterviewResult(data);
       notify('Questions d’entretien générées.', 'success');
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Erreur simulateur';
-      notify(message, 'error');
+      notify(
+        err instanceof Error ? err.message : 'Erreur simulateur',
+        'error'
+      );
     } finally {
       setInterviewLoading(false);
     }
@@ -134,6 +200,7 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
     a.click();
     URL.revokeObjectURL(url);
     notify('Sauvegarde JSON téléchargée.', 'success');
+    setActionsOpen(false);
   };
 
   const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -159,299 +226,253 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
     };
     reader.readAsText(file);
     e.target.value = '';
+    setActionsOpen(false);
   };
+
+  const previewSheetWidth = Math.round(A4_BASE_PX * (effectiveZoom / 100));
 
   return (
     <div
-      className={
+      className={`flex flex-col overflow-hidden bg-[#F4F8FC] ${
         embedded
-          ? 'space-y-4'
-          : 'max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4'
-      }
+          ? 'h-[calc(100vh-56px)]'
+          : 'h-[calc(100vh-64px)] border-t border-[#DCE7F0]'
+      }`}
     >
-      {/* CLEAN SINGLE-ROW STUDIO TOOLBAR */}
-      <div className="no-print bg-white border border-[#DCE7F0] rounded-2xl px-4 py-3 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-        {/* Left: Document Selector & Title */}
-        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <select
-            aria-label="Sélectionner un document CV"
-            value={activeCv.id}
-            onChange={(e) => selectCv(e.target.value)}
-            className={`h-9 px-2.5 text-xs font-semibold text-[#0B1F33] bg-[#F4F8FC] border border-[#DCE7F0] rounded-lg min-w-0 flex-1 sm:flex-none sm:max-w-[185px] truncate cursor-pointer ${FOCUS_RING}`}
-          >
-            {cvList.map((doc) => (
-              <option key={doc.id} value={doc.id}>
-                {doc.docTitle || doc.personal.fullName}
-              </option>
-            ))}
-          </select>
+      {/* Hidden JSON file input */}
+      <input
+        ref={jsonInputRef}
+        type="file"
+        accept=".json"
+        onChange={handleImportJson}
+        className="hidden"
+      />
 
-          <input
-            type="text"
-            aria-label="Nom du document CV"
-            value={activeCv.docTitle}
-            onChange={(e) =>
-              setActiveCv((prev) => ({ ...prev, docTitle: e.target.value }))
-            }
-            placeholder="Nom du CV"
-            className={`hidden sm:block h-9 px-2.5 text-xs font-medium text-[#0B1F33] bg-white border border-[#DCE7F0] rounded-lg w-40 2xl:w-48 focus:border-[#0057B8] ${FOCUS_RING}`}
-          />
-
-          <button
-            type="button"
-            onClick={() => createNewCv(activeCv.templateId)}
-            title="Nouveau CV"
-            aria-label="Nouveau CV"
-            className={`h-9 w-9 text-[#0057B8] bg-[#EAF2F8] hover:bg-[#DCE7F0] rounded-lg flex items-center justify-center shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
-          >
-            <Plus size={15} />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => duplicateCv(activeCv.id)}
-            title="Dupliquer ce CV"
-            aria-label="Dupliquer ce CV"
-            className={`h-9 w-9 text-[#5B7083] hover:text-[#0B1F33] bg-[#F4F8FC] hover:bg-[#EAF2F8] border border-[#DCE7F0] rounded-lg flex items-center justify-center shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
-          >
-            <Copy size={13} />
-          </button>
-        </div>
-
-        {/* Center: Primary Dual-Studio Switch (Simple vs IA JSON) */}
-        <div
-          role="tablist"
-          aria-label="Choisir le Studio CV"
-          className="flex items-center p-1 bg-[#F4F8FC] border border-[#DCE7F0] rounded-xl w-full sm:w-auto sm:self-start xl:self-center shrink-0"
+      {/* Mobile View Switcher (mirrors cv.wema-ai.site) */}
+      <div className="no-print lg:hidden flex items-center gap-1.5 px-3 py-2 bg-white border-b border-[#DCE7F0] shrink-0">
+        <button
+          type="button"
+          onClick={() => setMobileView('editor')}
+          className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 border cursor-pointer transition-colors ${FOCUS_RING} ${
+            mobileView === 'editor'
+              ? 'bg-[#EAF2F8] border-[#0057B8]/40 text-[#0057B8]'
+              : 'bg-transparent border-[#DCE7F0] text-[#5B7083]'
+          }`}
         >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={studioMode === 'simple'}
-            onClick={() => switchMode('simple')}
-            className={`flex-1 sm:flex-none h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING} ${
-              studioMode === 'simple'
-                ? 'bg-white text-[#0057B8] shadow-xs'
-                : 'text-[#5B7083] hover:text-[#0B1F33]'
-            }`}
-          >
-            <FileEdit size={13} />
-            <span>Studio Simple</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={studioMode === 'ai'}
-            onClick={() => switchMode('ai')}
-            className={`flex-1 sm:flex-none h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING} ${
-              studioMode === 'ai'
-                ? 'bg-white text-[#0057B8] shadow-xs'
-                : 'text-[#5B7083] hover:text-[#0B1F33]'
-            }`}
-          >
-            <Sparkles size={13} />
-            <span>Studio IA (JSON)</span>
-          </button>
-        </div>
+          <FileEdit size={13} />
+          <span>Éditeur</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileView('preview')}
+          className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 border cursor-pointer transition-colors ${FOCUS_RING} ${
+            mobileView === 'preview'
+              ? 'bg-[#EAF2F8] border-[#0057B8]/40 text-[#0057B8]'
+              : 'bg-transparent border-[#DCE7F0] text-[#5B7083]'
+          }`}
+        >
+          <Eye size={13} />
+          <span>Aperçu A4</span>
+        </button>
+      </div>
 
-        {/* Right: Concise Utility & Export Actions */}
-        <div className="flex items-center justify-between sm:justify-start gap-1.5 shrink-0">
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => openCoverLetterForCv(activeCv.id)}
-              title="Ouvrir une lettre assortie à ce CV"
-              className={`h-9 px-2.5 text-xs font-semibold text-[#0B1F33] bg-[#F4F8FC] hover:bg-[#EAF2F8] border border-[#DCE7F0] rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
-            >
-              <Mail size={13} className="text-[#0057B8]" />
-              <span>Lettre</span>
-            </button>
+      {/* EDGE-TO-EDGE SPLIT WORKBENCH (LEFT PANEL + RIGHT LIVE A4 DESK) */}
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[372px_1fr] xl:grid-cols-[396px_1fr] overflow-hidden">
+        {/* ──── LEFT PANEL : EDITOR ──── */}
+        <aside
+          aria-label="Panneau d'édition du Studio CV"
+          className={`no-print flex flex-col bg-white border-r border-[#DCE7F0] min-h-0 overflow-hidden ${
+            mobileView === 'preview' ? 'hidden lg:flex' : 'flex'
+          }`}
+        >
+          {/* 1. Panel Topbar (Éditeur + Télécharger PDF) */}
+          <div className="shrink-0 px-3.5 py-2.5 bg-[#F4F8FC] border-b border-[#DCE7F0] flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2 text-[13px] font-bold text-[#0B1F33] whitespace-nowrap">
+              <SlidersHorizontal size={14} className="text-[#0057B8]" />
+              <span>Éditeur</span>
+            </span>
 
             <button
               type="button"
-              onClick={openImportModal}
-              title="Importer un CV PDF ou Word"
-              className={`h-9 px-2.5 text-xs font-semibold text-[#0057B8] bg-[#EAF2F8] hover:bg-[#DCE7F0] rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
+              onClick={() => window.print()}
+              className={`h-8 px-3 rounded-lg bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors shadow-xs ${FOCUS_RING}`}
             >
-              <FileUp size={13} />
-              <span className="hidden sm:inline">Importer</span>
-            </button>
-
-            <input
-              ref={jsonInputRef}
-              type="file"
-              accept=".json"
-              onChange={handleImportJson}
-              className="hidden"
-            />
-            <button
-              type="button"
-              onClick={() => jsonInputRef.current?.click()}
-              title="Importer un fichier JSON"
-              aria-label="Importer un fichier JSON"
-              className={`hidden sm:flex h-9 w-9 text-[#5B7083] hover:text-[#0057B8] bg-[#F4F8FC] hover:bg-[#EAF2F8] border border-[#DCE7F0] rounded-lg items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
-            >
-              <Upload size={14} />
-            </button>
-            <button
-              type="button"
-              onClick={handleExportJson}
-              title="Exporter en JSON"
-              aria-label="Exporter en JSON"
-              className={`hidden sm:flex h-9 w-9 text-[#5B7083] hover:text-[#0057B8] bg-[#F4F8FC] hover:bg-[#EAF2F8] border border-[#DCE7F0] rounded-lg items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
-            >
-              <Download size={14} />
+              <Printer size={13} />
+              <span>Télécharger PDF</span>
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className={`h-9 px-3.5 bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
-          >
-            <Printer size={14} />
-            <span>PDF A4</span>
-          </button>
-        </div>
-      </div>
+          {/* 2. Slim Document Strip (Select + New + Actions Menu) */}
+          <div className="shrink-0 px-3 py-2 bg-white border-b border-[#E6EEF5] flex items-center gap-1.5">
+            <select
+              aria-label="Sélectionner un document CV"
+              value={activeCv.id}
+              onChange={(e) => selectCv(e.target.value)}
+              className={`flex-1 min-w-0 h-8 px-2 text-xs font-semibold text-[#0B1F33] bg-[#F4F8FC] border border-[#DCE7F0] rounded-lg truncate cursor-pointer ${FOCUS_RING}`}
+            >
+              {cvList.map((doc) => (
+                <option key={doc.id} value={doc.id}>
+                  {doc.docTitle || doc.personal.fullName || 'CV sans titre'}
+                </option>
+              ))}
+            </select>
 
-      {/* MOBILE PANE SWITCHER */}
-      <div className="no-print lg:hidden flex p-1 bg-[#EAF2F8] rounded-xl border border-[#DCE7F0]">
-        <button
-          type="button"
-          onClick={() => setMobilePane('edit')}
-          className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-            mobilePane === 'edit' ? 'bg-white text-[#0057B8] shadow-xs' : 'text-[#5B7083]'
-          }`}
-        >
-          {studioMode === 'ai' ? 'Studio IA' : studioMode === 'interview' ? 'Entretien' : 'Éditeur'}
-        </button>
-        <button
-          type="button"
-          onClick={() => setMobilePane('preview')}
-          className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-            mobilePane === 'preview' ? 'bg-white text-[#0057B8] shadow-xs' : 'text-[#5B7083]'
-          }`}
-        >
-          Aperçu A4
-        </button>
-      </div>
+            <button
+              type="button"
+              onClick={() => createNewCv(activeCv.templateId)}
+              title="Nouveau CV"
+              aria-label="Nouveau CV"
+              className={`w-8 h-8 rounded-lg bg-[#EAF2F8] hover:bg-[#DCE7F0] text-[#0057B8] flex items-center justify-center shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
+            >
+              <Plus size={14} />
+            </button>
 
-      {/* CLEAN 2-PANE WORKSPACE (EDITOR + LIVE A4) */}
-      <div className="flex flex-col lg:flex-row gap-4 items-start">
-        {/* LEFT PANE: EDITOR / AI JSON / INTERVIEW */}
-        <section
-          aria-label="Zone d'édition du Studio CV"
-          className={`no-print flex-1 min-w-0 w-full bg-white border border-[#DCE7F0] rounded-2xl overflow-hidden ${
-            mobilePane === 'preview' ? 'hidden lg:block' : ''
-          }`}
-        >
-          {/* Quiet Contextual Sub-Bar */}
-          {studioMode === 'simple' && (
-            <div className="px-4 sm:px-5 border-b border-[#DCE7F0] flex items-center justify-between gap-3">
-              <div className="flex items-center gap-1 overflow-x-auto">
-                {(
-                  [
-                    { id: 'content', label: 'Contenu', icon: FileEdit },
-                    { id: 'templates', label: `Modèles (${CV_TEMPLATES.length})`, icon: Palette },
-                    { id: 'structure', label: 'Structure', icon: Layers },
-                  ] as {
-                    id: SimpleSubTab;
-                    label: string;
-                    icon: React.ComponentType<{ size?: number; className?: string }>;
-                  }[]
-                ).map((tab) => {
-                  const Icon = tab.icon;
-                  const active = simpleTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setSimpleTab(tab.id)}
-                      className={`relative h-12 px-3 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING} ${
-                        active ? 'text-[#0057B8]' : 'text-[#5B7083] hover:text-[#0B1F33]'
-                      }`}
-                    >
-                      <Icon size={14} />
-                      <span>{tab.label}</span>
-                      {active && (
-                        <span className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-[#0057B8]" />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="hidden sm:flex items-center gap-2 shrink-0 text-[11px] text-[#5B7083]">
-                <span>Complétude</span>
-                <span className="font-mono font-bold tabular-nums text-[#0B1F33]">
-                  {completeness}%
-                </span>
-              </div>
-            </div>
-          )}
-
-          {studioMode === 'ai' && (
-            <div className="px-4 sm:px-5 py-3.5 border-b border-[#DCE7F0] bg-[#F8FAFC] flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <Braces size={15} className="text-[#0057B8] shrink-0" />
-                <span className="text-xs font-bold text-[#0B1F33] truncate">
-                  Studio IA · JSON structuré
-                </span>
-              </div>
-              <span className="text-[11px] font-mono tabular-nums text-[#5B7083] whitespace-nowrap shrink-0">
-                {completeness}% complet
-              </span>
-            </div>
-          )}
-
-          {studioMode === 'interview' && (
-            <div className="px-5 py-3.5 border-b border-[#DCE7F0] bg-[#F8FAFC] flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2 min-w-0">
-                <MessageSquare size={15} className="text-[#0057B8] shrink-0" />
-                <span className="text-xs font-bold text-[#0B1F33] truncate">
-                  Préparation aux entretiens
-                </span>
-              </div>
+            <div ref={menuRef} className="relative shrink-0">
               <button
                 type="button"
-                onClick={() => switchMode('simple')}
-                className="text-xs font-semibold text-[#0057B8] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                onClick={() => setActionsOpen((v) => !v)}
+                aria-label="Plus d'actions sur ce CV"
+                aria-expanded={actionsOpen}
+                className={`w-8 h-8 rounded-lg bg-[#F4F8FC] hover:bg-[#EAF2F8] border border-[#DCE7F0] text-[#5B7083] hover:text-[#0B1F33] flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
               >
-                Retour au Studio
+                <MoreHorizontal size={15} />
               </button>
+
+              {actionsOpen && (
+                <div className="absolute right-0 mt-1.5 w-60 bg-white border border-[#DCE7F0] rounded-xl shadow-lg shadow-[#0B1F33]/10 p-2 z-40 space-y-1">
+                  <div className="px-2 py-1.5 space-y-1 border-b border-[#E6EEF5] mb-1">
+                    <label
+                      htmlFor="cv-doc-title-input"
+                      className="block text-[10px] font-semibold text-[#5B7083]"
+                    >
+                      Nom du fichier CV
+                    </label>
+                    <input
+                      id="cv-doc-title-input"
+                      type="text"
+                      value={activeCv.docTitle}
+                      onChange={(e) =>
+                        setActiveCv((prev) => ({
+                          ...prev,
+                          docTitle: e.target.value,
+                        }))
+                      }
+                      className="w-full h-7 px-2 text-xs text-[#0B1F33] bg-[#F4F8FC] border border-[#DCE7F0] rounded-md focus:outline-none focus:border-[#0057B8]"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      duplicateCv(activeCv.id);
+                      setActionsOpen(false);
+                    }}
+                    className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[#0B1F33] hover:bg-[#F4F8FC] flex items-center gap-2 cursor-pointer"
+                  >
+                    <Copy size={13} className="text-[#5B7083]" />
+                    <span>Dupliquer ce CV</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      openCoverLetterForCv(activeCv.id);
+                      setActionsOpen(false);
+                    }}
+                    className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[#0B1F33] hover:bg-[#F4F8FC] flex items-center gap-2 cursor-pointer"
+                  >
+                    <Mail size={13} className="text-[#0057B8]" />
+                    <span>Lettre assortie à ce CV</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      openImportModal();
+                      setActionsOpen(false);
+                    }}
+                    className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[#0B1F33] hover:bg-[#F4F8FC] flex items-center gap-2 cursor-pointer"
+                  >
+                    <FileUp size={13} className="text-[#0057B8]" />
+                    <span>Importer PDF / Word</span>
+                  </button>
+                  <div className="border-t border-[#E6EEF5] pt-1 mt-1 space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => jsonInputRef.current?.click()}
+                      className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[#0B1F33] hover:bg-[#F4F8FC] flex items-center gap-2 cursor-pointer"
+                    >
+                      <Upload size={13} className="text-[#5B7083]" />
+                      <span>Importer un JSON</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleExportJson}
+                      className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[#0B1F33] hover:bg-[#F4F8FC] flex items-center gap-2 cursor-pointer"
+                    >
+                      <Download size={13} className="text-[#5B7083]" />
+                      <span>Exporter en JSON</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
-          )}
+          </div>
 
-          {/* Pane Body */}
-          <div className="p-4 sm:p-6 lg:max-h-[calc(100vh-190px)] lg:overflow-y-auto">
-            {studioMode === 'simple' && simpleTab === 'content' && (
-              <StudioSectionsEditor
+          {/* 3. Signature 3-Column Icon+Label Tab Grid + Full-Width Studio IA Row */}
+          <div
+            role="tablist"
+            aria-label="Sections de l'éditeur CV"
+            className="shrink-0 grid grid-cols-3 bg-[#F4F8FC] border-b border-[#DCE7F0]"
+          >
+            {WORKBENCH_TABS.map((t) => {
+              const Icon = t.icon;
+              const isActive = activeTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => selectPanelTab(t.id)}
+                  className={`py-2 px-1 flex flex-col items-center justify-center gap-1 text-[10.5px] font-semibold border-b-2 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING} ${
+                    isActive
+                      ? 'text-[#0057B8] border-[#0057B8] bg-[#EAF2F8]/80'
+                      : 'text-[#5B7083] border-transparent hover:text-[#0B1F33] hover:bg-white/60'
+                  }`}
+                >
+                  <Icon size={14} />
+                  <span>{t.label}</span>
+                </button>
+              );
+            })}
+
+            {/* Full-width Studio IA (JSON) bar — mirrors cv.wema-ai.site Assistant IA */}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'ia'}
+              onClick={() => selectPanelTab('ia')}
+              className={`col-span-3 py-2 px-3 border-t border-[#DCE7F0] border-b-2 flex items-center justify-center gap-1.5 text-[11.5px] font-bold cursor-pointer transition-colors ${FOCUS_RING} ${
+                activeTab === 'ia'
+                  ? 'bg-[#0057B8] text-white border-b-[#063B73]'
+                  : 'bg-[#EAF2F8] hover:bg-[#DCE7F0]/80 text-[#0057B8] border-b-transparent'
+              }`}
+            >
+              <Sparkles size={13} />
+              <span>Studio IA · Remplissage JSON</span>
+            </button>
+          </div>
+
+          {/* 4. Scrollable Tab Body */}
+          <div className="flex-1 min-h-0 overflow-y-auto p-3.5 bg-white">
+            {activeTab !== 'ia' && activeTab !== 'interview' && (
+              <StudioWorkbenchTabs
+                tab={activeTab}
                 activeCv={activeCv}
                 setActiveCv={setActiveCv}
-                activeSection={activeSection}
-                onSelectSection={setActiveSection}
                 notify={notify}
               />
             )}
 
-            {studioMode === 'simple' && simpleTab === 'templates' && (
-              <StudioTemplatePicker
-                activeCv={activeCv}
-                setActiveCv={setActiveCv}
-                notify={notify}
-              />
-            )}
-
-            {studioMode === 'simple' && simpleTab === 'structure' && (
-              <StudioStructureManager
-                activeCv={activeCv}
-                setActiveCv={setActiveCv}
-                notify={notify}
-              />
-            )}
-
-            {studioMode === 'ai' && (
+            {activeTab === 'ia' && (
               <StudioAIJsonPanel
                 activeCv={activeCv}
                 setActiveCv={setActiveCv}
@@ -459,12 +480,26 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
               />
             )}
 
-            {studioMode === 'interview' && (
-              <div className="space-y-5 max-w-2xl">
+            {activeTab === 'interview' && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#DCE7F0]">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0B1F33]">
+                    <MessageSquare size={14} className="text-[#0057B8]" />
+                    <span>Préparation aux entretiens</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => selectPanelTab('profil')}
+                    className="text-[11px] font-semibold text-[#0057B8] hover:underline cursor-pointer"
+                  >
+                    Retour
+                  </button>
+                </div>
+
                 <div>
                   <label
                     htmlFor="interview-job"
-                    className="block text-xs font-semibold text-[#0B1F33] mb-1.5"
+                    className="block text-[11px] font-medium text-[#5B7083] mb-1"
                   >
                     Poste ciblé
                   </label>
@@ -473,7 +508,7 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
                     type="text"
                     value={interviewJob}
                     onChange={(e) => setInterviewJob(e.target.value)}
-                    className={`w-full h-10 px-3.5 text-sm border border-[#DCE7F0] rounded-xl focus:border-[#0057B8] ${FOCUS_RING}`}
+                    className={`w-full h-9 px-3 text-[13px] bg-white border border-[#DCE7F0] rounded-lg focus:outline-none focus:border-[#0057B8] ${FOCUS_RING}`}
                   />
                 </div>
 
@@ -481,35 +516,41 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
                   type="button"
                   onClick={handleInterviewPrep}
                   disabled={interviewLoading}
-                  className={`h-10 px-5 bg-[#0057B8] hover:bg-[#063B73] text-white text-sm font-semibold rounded-xl inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 transition-colors ${FOCUS_RING}`}
+                  className={`w-full h-9 px-4 bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold rounded-lg inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 transition-colors ${FOCUS_RING}`}
                 >
                   {interviewLoading ? (
-                    <RefreshCw size={15} className="animate-spin" />
+                    <RefreshCw size={14} className="animate-spin" />
                   ) : (
-                    <MessageSquare size={15} />
+                    <MessageSquare size={14} />
                   )}
                   <span>
-                    {interviewLoading ? 'Préparation…' : 'Générer 5 questions ciblées'}
+                    {interviewLoading
+                      ? 'Préparation…'
+                      : 'Générer 5 questions ciblées'}
                   </span>
                 </button>
 
                 {interviewResult?.questions && (
-                  <div className="space-y-3 pt-1">
+                  <div className="space-y-2.5 pt-1">
                     {interviewResult.questions.map((q, i) => (
                       <div
                         key={i}
-                        className="p-4 rounded-xl bg-[#F4F8FC] border border-[#DCE7F0] space-y-2 text-xs"
+                        className="p-3 rounded-xl bg-[#F4F8FC] border border-[#DCE7F0] space-y-1.5 text-xs"
                       >
                         <div className="font-bold text-[#0B1F33]">
-                          <span className="font-mono tabular-nums">{i + 1}.</span>{' '}
+                          <span className="font-mono tabular-nums">
+                            {i + 1}.
+                          </span>{' '}
                           {q.question}
                         </div>
-                        <p className="text-[#5B7083]">
-                          <strong className="text-[#0B1F33]">Objectif recruteur :</strong>{' '}
+                        <p className="text-[#5B7083] leading-relaxed">
+                          <strong className="text-[#0B1F33]">
+                            Objectif :
+                          </strong>{' '}
                           {q.intention}
                         </p>
-                        <p className="text-[#063B73] bg-white p-2.5 rounded-lg border border-[#DCE7F0]">
-                          <strong>Conseil de réponse :</strong> {q.advice}
+                        <p className="text-[#063B73] bg-white p-2 rounded-lg border border-[#DCE7F0] leading-relaxed">
+                          <strong>Conseil :</strong> {q.advice}
                         </p>
                       </div>
                     ))}
@@ -518,75 +559,69 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
               </div>
             )}
           </div>
-        </section>
+        </aside>
 
-        {/* RIGHT PANE: STICKY LIVE A4 PREVIEW */}
-        <aside
+        {/* ──── RIGHT PANEL : FULL-HEIGHT A4 DRAFTING CANVAS ──── */}
+        <section
           aria-label="Aperçu A4 en direct"
-          className={`w-full lg:w-[440px] xl:w-[510px] shrink-0 space-y-3 lg:sticky lg:top-[72px] ${
-            mobilePane === 'edit' ? 'hidden lg:block' : ''
+          className={`relative bg-[#D5E2EE] min-h-0 flex flex-col overflow-hidden ${
+            mobileView === 'editor' ? 'hidden lg:flex' : 'flex'
           }`}
         >
-          {/* Compact Preview Toolbar */}
-          <div className="no-print bg-white px-3.5 py-2.5 rounded-2xl border border-[#DCE7F0] flex items-center justify-between gap-2">
-            <div className="min-w-0 text-xs text-[#5B7083] truncate">
-              <strong className="text-[#0B1F33]">{activeTemplate.name}</strong>
-              {' · '}
-              <span className="font-mono tabular-nums">
-                {cvPageCount} {cvPageCount > 1 ? 'pages' : 'page'} A4
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  setStudioMode('simple');
-                  setSimpleTab('templates');
-                  setMobilePane('edit');
-                }}
-                className={`h-7 px-2.5 text-[11px] font-semibold text-[#0057B8] bg-[#EAF2F8] hover:bg-[#DCE7F0] rounded-lg inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
-              >
-                <Palette size={12} />
-                <span>Modèles</span>
-              </button>
-              <div
-                className="flex items-center p-0.5 bg-[#F4F8FC] border border-[#DCE7F0] rounded-lg"
-                role="group"
-                aria-label="Zoom de l'aperçu A4"
-              >
-                {([0.75, 0.9, 1] as const).map((z) => (
-                  <button
-                    key={z}
-                    type="button"
-                    onClick={() => setPreviewZoom(z)}
-                    className={`px-2 py-0.5 text-[11px] font-mono tabular-nums rounded-md cursor-pointer transition-colors ${
-                      previewZoom === z
-                        ? 'bg-white text-[#0057B8] font-bold shadow-xs'
-                        : 'text-[#5B7083] hover:text-[#0B1F33]'
-                    }`}
-                  >
-                    {Math.round(z * 100)}%
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* A4 Drafting Surface */}
-          <div className="bg-[#EAF2F8] p-3 rounded-2xl border border-[#DCE7F0] overflow-auto">
-            <div
-              className="print-reset-transform mx-auto transition-transform duration-150 origin-top"
-              style={{
-                transform: previewZoom !== 1 ? `scale(${previewZoom})` : undefined,
-                marginBottom:
-                  previewZoom !== 1 ? `${(previewZoom - 1) * 100}%` : undefined,
-              }}
+          {/* Floating Top-Right Translucent Zoom Bar (mirrors cv.wema-ai.site) */}
+          <div
+            className="no-print absolute top-3 right-3.5 z-20 flex items-center gap-1.5 bg-[#0B1F33]/82 backdrop-blur-md text-white rounded-lg px-2 py-1 shadow-md"
+            role="group"
+            aria-label="Contrôle du zoom A4"
+          >
+            <button
+              type="button"
+              onClick={() => changeZoom(-10)}
+              aria-label="Réduire le zoom"
+              className="w-6 h-6 rounded-md bg-white/12 hover:bg-white/24 flex items-center justify-center cursor-pointer transition-colors"
             >
-              <CVRenderer doc={activeCv} onPageCountChange={setCvPageCount} />
+              <Minus size={11} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setManualZoom(null)}
+              title="Ajuster automatiquement à la fenêtre"
+              className="min-w-[40px] px-1 text-[11px] font-mono tabular-nums text-white/90 hover:text-white cursor-pointer"
+            >
+              {effectiveZoom}%
+            </button>
+            <button
+              type="button"
+              onClick={() => changeZoom(10)}
+              aria-label="Agrandir le zoom"
+              className="w-6 h-6 rounded-md bg-white/12 hover:bg-white/24 flex items-center justify-center cursor-pointer transition-colors"
+            >
+              <Plus size={11} />
+            </button>
+            <span className="text-white/30 text-[10px]" aria-hidden="true">
+              |
+            </span>
+            <span className="text-[10.5px] font-mono tabular-nums text-white/80 pr-0.5 whitespace-nowrap">
+              A4{cvPageCount > 1 ? ` · ${cvPageCount}p` : ''}
+            </span>
+          </div>
+
+          {/* Scrollable Centered Sheet Stage */}
+          <div
+            ref={previewScrollRef}
+            className="flex-1 min-h-0 overflow-auto px-3 sm:px-6 pt-14 pb-10 flex justify-center items-start"
+          >
+            <div
+              className="print-reset-transform shrink-0"
+              style={{ width: `${previewSheetWidth}px` }}
+            >
+              <CVRenderer
+                doc={activeCv}
+                onPageCountChange={setCvPageCount}
+              />
             </div>
           </div>
-        </aside>
+        </section>
       </div>
     </div>
   );
