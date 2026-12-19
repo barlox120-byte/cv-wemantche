@@ -1,6 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Download, LogOut, Save, Shield, Trash2, User } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
+
+const FOCUS_RING =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0057B8]/40 focus-visible:ring-offset-1';
 
 export function DashboardSettingsTab() {
   const {
@@ -18,6 +21,11 @@ export function DashboardSettingsTab() {
   const [fullName, setFullName] = useState(user?.fullName || '');
   const [email, setEmail] = useState(user?.email || '');
   const [confirmClear, setConfirmClear] = useState(false);
+
+  useEffect(() => {
+    setFullName(user?.fullName || '');
+    setEmail(user?.email || '');
+  }, [user?.fullName, user?.email]);
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,16 +57,29 @@ export function DashboardSettingsTab() {
     notify('Sauvegarde complète du tableau de bord téléchargée.', 'success');
   };
 
+  const workspaceStats = [
+    { label: 'CV A4', value: cvList.length },
+    { label: 'Lettres', value: coverLetters.length },
+    { label: 'Candidatures', value: applications.length },
+    { label: 'Opérations', value: transactions.length },
+  ];
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       {/* Account Profile */}
-      <section className="lg:col-span-7 bg-white p-6 rounded-2xl border border-[#DCE7F0] space-y-5">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#EAF2F8] text-[#0057B8] flex items-center justify-center shrink-0">
-            {user?.role === 'administrateur' ? <Shield size={19} /> : <User size={19} />}
+      <section
+        aria-labelledby="settings-profile-heading"
+        className="lg:col-span-7 bg-white p-5 sm:p-6 rounded-xl border border-[#DCE7F0] space-y-5"
+      >
+        <div className="flex items-center gap-3 pb-4 border-b border-[#E2E8F0]">
+          <div className="w-10 h-10 rounded-lg bg-[#EAF2F8] text-[#0057B8] flex items-center justify-center shrink-0">
+            {user?.role === 'administrateur' ? <Shield size={18} /> : <User size={18} />}
           </div>
-          <div>
-            <h2 className="text-base font-bold text-[#0B1F33]">
+          <div className="min-w-0">
+            <h2
+              id="settings-profile-heading"
+              className="text-sm font-bold text-[#0B1F33]"
+            >
               Profil &amp; Session
             </h2>
             <p className="text-xs text-[#5B7083]">
@@ -69,42 +90,44 @@ export function DashboardSettingsTab() {
 
         <form onSubmit={handleSaveProfile} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
+            <div className="space-y-1.5">
               <label
                 htmlFor="dash-profile-name"
-                className="block text-xs font-semibold text-[#0B1F33] mb-1.5"
+                className="block text-xs font-semibold text-[#0B1F33]"
               >
                 Nom complet
               </label>
               <input
                 id="dash-profile-name"
                 type="text"
+                autoComplete="name"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                className="w-full px-3.5 py-2 text-sm border border-[#DCE7F0] rounded-xl text-[#0B1F33] focus:outline-none focus:border-[#0057B8]"
+                className={`w-full h-10 px-3 text-sm bg-white border border-[#DCE7F0] rounded-lg text-[#0B1F33] focus:border-[#0057B8] ${FOCUS_RING}`}
               />
             </div>
-            <div>
+            <div className="space-y-1.5">
               <label
                 htmlFor="dash-profile-email"
-                className="block text-xs font-semibold text-[#0B1F33] mb-1.5"
+                className="block text-xs font-semibold text-[#0B1F33]"
               >
                 Adresse e-mail
               </label>
               <input
                 id="dash-profile-email"
                 type="email"
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full px-3.5 py-2 text-sm border border-[#DCE7F0] rounded-xl text-[#0B1F33] focus:outline-none focus:border-[#0057B8]"
+                className={`w-full h-10 px-3 text-sm bg-white border border-[#DCE7F0] rounded-lg text-[#0B1F33] focus:border-[#0057B8] ${FOCUS_RING}`}
               />
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#F1F5F9]">
             <button
               type="submit"
-              className="px-4 py-2 bg-gradient-to-r from-[#0057B8] to-[#063B73] hover:from-[#063B73] hover:to-[#0057B8] text-white text-xs font-semibold rounded-full inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+              className={`h-9 px-4 bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
             >
               <Save size={14} />
               <span>Enregistrer les modifications</span>
@@ -113,7 +136,7 @@ export function DashboardSettingsTab() {
             <button
               type="button"
               onClick={logoutUser}
-              className="px-4 py-2 text-xs font-semibold text-[#5B7083] hover:text-[#0B1F33] border border-[#DCE7F0] rounded-full inline-flex items-center gap-1.5 cursor-pointer"
+              className={`h-9 px-3.5 text-xs font-semibold text-[#475569] hover:text-[#0B1F33] bg-white hover:bg-[#F4F8FC] border border-[#DCE7F0] rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
             >
               <LogOut size={14} />
               <span>Se déconnecter</span>
@@ -123,57 +146,93 @@ export function DashboardSettingsTab() {
       </section>
 
       {/* Workspace Backup & Reset */}
-      <section className="lg:col-span-5 bg-white p-6 rounded-2xl border border-[#DCE7F0] space-y-5 flex flex-col justify-between">
+      <section
+        aria-labelledby="settings-backup-heading"
+        className="lg:col-span-5 bg-white p-5 sm:p-6 rounded-xl border border-[#DCE7F0] space-y-5"
+      >
         <div className="space-y-3">
-          <h2 className="text-base font-bold text-[#0B1F33]">
-            Sauvegarde &amp; Export
-          </h2>
-          <p className="text-xs text-[#5B7083] leading-relaxed">
-            Exportez l&apos;ensemble de vos CV ({cvList.length}), vos lettres de motivation ({coverLetters.length}), votre suivi de candidatures ({applications.length}) et votre historique de crédits au format JSON.
-          </p>
+          <div className="space-y-0.5">
+            <h2
+              id="settings-backup-heading"
+              className="text-sm font-bold text-[#0B1F33]"
+            >
+              Sauvegarde &amp; Export
+            </h2>
+            <p className="text-xs text-[#5B7083] leading-relaxed">
+              Téléchargez une archive JSON complète de votre espace local.
+            </p>
+          </div>
+
+          <dl className="grid grid-cols-2 gap-2.5">
+            {workspaceStats.map((stat) => (
+              <div
+                key={stat.label}
+                className="px-3 py-2.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-between gap-2"
+              >
+                <dt className="text-xs text-[#5B7083]">{stat.label}</dt>
+                <dd className="text-sm font-semibold text-[#0B1F33] font-mono tabular-nums">
+                  {stat.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
 
           <button
             type="button"
             onClick={handleExportWorkspaceBackup}
-            className="w-full py-2.5 px-4 bg-[#EAF2F8] hover:bg-[#DCE7F0] border border-[#DCE7F0] text-xs font-semibold text-[#0057B8] rounded-full inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            className={`w-full h-10 px-4 bg-[#EAF2F8] hover:bg-[#DCE7F0] border border-[#DCE7F0] text-xs font-semibold text-[#0057B8] rounded-lg inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
           >
             <Download size={14} />
             <span>Exporter une sauvegarde JSON complète</span>
           </button>
         </div>
 
-        <div className="pt-4 border-t border-[#DCE7F0] space-y-3">
-          <div className="text-xs font-semibold text-[#0B1F33]">
-            Réinitialisation locale
+        <div className="pt-4 border-t border-[#E2E8F0] space-y-3">
+          <div className="space-y-0.5">
+            <div className="text-xs font-semibold text-[#0B1F33]">
+              Réinitialisation locale
+            </div>
+            <p className="text-[11px] text-[#64748B]">
+              Supprime les données enregistrées dans ce navigateur.
+            </p>
           </div>
+
           {!confirmClear ? (
             <button
               type="button"
               onClick={() => setConfirmClear(true)}
-              className="px-4 py-2 text-xs font-semibold text-red-700 border border-red-200 rounded-xl hover:bg-red-50 inline-flex items-center gap-1.5 cursor-pointer"
+              className={`h-9 px-3.5 text-xs font-semibold text-red-700 border border-red-200 rounded-lg hover:bg-red-50 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
             >
               <Trash2 size={14} />
               <span>Effacer le cache local</span>
             </button>
           ) : (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  clearAllData();
-                  setConfirmClear(false);
-                }}
-                className="px-3.5 py-2 bg-red-600 text-white text-xs font-semibold rounded-lg cursor-pointer"
-              >
-                Confirmer la suppression
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmClear(false)}
-                className="px-3.5 py-2 border border-[#DCE7F0] text-xs font-medium rounded-lg cursor-pointer"
-              >
-                Annuler
-              </button>
+            <div
+              role="alert"
+              className="p-3 rounded-lg bg-red-50 border border-red-200 space-y-2.5"
+            >
+              <p className="text-xs font-medium text-red-800">
+                Confirmez-vous la suppression définitive du cache local ?
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearAllData();
+                    setConfirmClear(false);
+                  }}
+                  className={`h-9 px-3.5 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-lg whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+                >
+                  Confirmer la suppression
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear(false)}
+                  className={`h-9 px-3.5 bg-white hover:bg-[#F8FAFC] border border-[#DCE7F0] text-[#0B1F33] text-xs font-medium rounded-lg whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+                >
+                  Annuler
+                </button>
+              </div>
             </div>
           )}
         </div>

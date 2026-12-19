@@ -9,12 +9,17 @@ import {
   Mail,
   MessageSquare,
   Plus,
-  Sparkles,
   Target,
 } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
 import { CV_TEMPLATES, DEFAULT_CV_TEMPLATE } from '../../data/cvTemplates';
+import { LETTER_LAYOUT_CONFIGS, getLetterLayoutConfig } from '../../data/letterheads';
 import { CVDocument, JobApplicationStatus } from '../../types/wemantche';
+import { computeLetterMetrics } from '../../utils/coverLetterHelpers';
+import { paginateCoverLetter } from '../../utils/coverLetterPagination';
+
+const FOCUS_RING =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0057B8]/40 focus-visible:ring-offset-1';
 
 function getCompletenessDetails(doc: CVDocument) {
   const checks = [
@@ -34,7 +39,6 @@ function getCompletenessDetails(doc: CVDocument) {
     pct,
     passed,
     total: checks.length,
-    remaining: checks.length - passed,
   };
 }
 
@@ -56,143 +60,13 @@ function countFilledRubrics(doc: CVDocument): number {
   return count;
 }
 
-const STATUS_META: Record<
-  JobApplicationStatus,
-  { label: string; textColor: string; bgColor: string; avatarBg: string }
-> = {
-  todo: {
-    label: 'À postuler',
-    textColor: 'text-[#5B7083]',
-    bgColor: 'bg-[#F4F8FC]',
-    avatarBg: 'bg-[#EAF2F8] text-[#0B1F33]',
-  },
-  applied: {
-    label: 'Envoyée',
-    textColor: 'text-[#0057B8]',
-    bgColor: 'bg-[#EAF2F8]',
-    avatarBg: 'bg-[#DCE7F0] text-[#063B73]',
-  },
-  interview: {
-    label: 'Entretien',
-    textColor: 'text-amber-700',
-    bgColor: 'bg-amber-50',
-    avatarBg: 'bg-amber-100 text-amber-800',
-  },
-  offer: {
-    label: 'Offre reçue',
-    textColor: 'text-emerald-700',
-    bgColor: 'bg-emerald-50',
-    avatarBg: 'bg-emerald-100 text-emerald-800',
-  },
-  rejected: {
-    label: 'Refusée',
-    textColor: 'text-red-700',
-    bgColor: 'bg-red-50',
-    avatarBg: 'bg-red-100 text-red-700',
-  },
+const STATUS_LABELS: Record<JobApplicationStatus, { label: string; dot: string }> = {
+  todo: { label: 'À postuler', dot: 'text-[#64748B]' },
+  applied: { label: 'Envoyée', dot: 'text-[#0057B8]' },
+  interview: { label: 'Entretien', dot: 'text-amber-700' },
+  offer: { label: 'Offre reçue', dot: 'text-emerald-700' },
+  rejected: { label: 'Refusée', dot: 'text-red-700' },
 };
-
-function SemicircleProgressGauge({ pct }: { pct: number }) {
-  const clamped = Math.max(0, Math.min(100, pct));
-  const r = 78;
-  const cx = 110;
-  const cy = 98;
-  const arcLen = Math.PI * r;
-  const completedLen = (clamped / 100) * arcLen;
-  const tipLen = clamped > 12 ? Math.min(26, completedLen * 0.35) : 0;
-
-  return (
-    <div className="flex flex-col items-center">
-      <div className="relative w-full max-w-[230px]">
-        <svg viewBox="0 0 220 116" className="w-full h-auto overflow-visible">
-          <defs>
-            <pattern
-              id="wm-hatch-arc"
-              width="7"
-              height="7"
-              patternTransform="rotate(45 0 0)"
-              patternUnits="userSpaceOnUse"
-            >
-              <line
-                x1="0"
-                y1="0"
-                x2="0"
-                y2="7"
-                stroke="#CBD8E6"
-                strokeWidth="3.2"
-              />
-            </pattern>
-          </defs>
-
-          {/* Background Striped Semicircle Track */}
-          <path
-            d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`}
-            fill="none"
-            stroke="url(#wm-hatch-arc)"
-            strokeWidth="24"
-            strokeLinecap="round"
-          />
-
-          {/* Primary Blue Completed Arc */}
-          {clamped > 0 && (
-            <path
-              d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`}
-              fill="none"
-              stroke="#0057B8"
-              strokeWidth="24"
-              strokeLinecap="round"
-              strokeDasharray={`${completedLen} ${arcLen}`}
-            />
-          )}
-
-          {/* Cyan/Navy Highlight Tip */}
-          {tipLen > 0 && (
-            <path
-              d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`}
-              fill="none"
-              stroke="#063B73"
-              strokeWidth="24"
-              strokeLinecap="round"
-              strokeDasharray={`${tipLen} ${arcLen}`}
-              strokeDashoffset={-(completedLen - tipLen)}
-            />
-          )}
-        </svg>
-
-        <div className="absolute inset-x-0 bottom-1 text-center">
-          <div className="text-3xl font-extrabold text-[#0B1F33] font-mono tabular-nums leading-none">
-            {clamped}%
-          </div>
-          <div className="text-[11px] font-medium text-[#5B7083] mt-1">
-            CV actif complété
-          </div>
-        </div>
-      </div>
-
-      {/* Bottom Legend */}
-      <div className="mt-4 flex items-center justify-center gap-4 text-[11px] font-medium text-[#5B7083]">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-[#0057B8]" />
-          <span>Complété</span>
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-[#063B73]" />
-          <span>Prêt ATS</span>
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span
-            className="w-2.5 h-2.5 rounded-full border border-[#CBD8E6]"
-            style={{
-              backgroundImage:
-                'repeating-linear-gradient(-45deg, #CBD8E6 0, #CBD8E6 1.5px, transparent 1.5px, transparent 4px)',
-            }}
-          />
-          <span>Restant</span>
-        </span>
-      </div>
-    </div>
-  );
-}
 
 export function DashboardOverviewTab({
   searchQuery = '',
@@ -205,6 +79,8 @@ export function DashboardOverviewTab({
     selectCv,
     createNewCv,
     coverLetters,
+    selectLetter,
+    createNewLetter,
     openCoverLetterForCv,
     applications,
     creditsBalance,
@@ -214,36 +90,51 @@ export function DashboardOverviewTab({
     setRoute,
   } = useWemantche();
 
-  const [chartMode, setChartMode] = useState<'cv' | 'apps'>('cv');
-  const [selectedBarIdx, setSelectedBarIdx] = useState<number>(2);
+  const [activityTab, setActivityTab] = useState<'cvs' | 'letters' | 'apps'>('cvs');
+  const [breakdownMode, setBreakdownMode] = useState<'cv' | 'apps'>('cv');
 
-  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const q = searchQuery.trim().toLowerCase();
 
-  const filteredCvs = useMemo(() => {
-    if (!normalizedQuery) return cvList;
-    return cvList.filter((doc) => {
-      const hay = `${doc.docTitle} ${doc.personal.fullName} ${doc.personal.title}`.toLowerCase();
-      return hay.includes(normalizedQuery);
-    });
-  }, [cvList, normalizedQuery]);
+  const filteredCvs = useMemo(
+    () =>
+      !q
+        ? cvList
+        : cvList.filter((doc) =>
+            `${doc.docTitle} ${doc.personal.fullName} ${doc.personal.title}`
+              .toLowerCase()
+              .includes(q)
+          ),
+    [cvList, q]
+  );
 
-  const filteredApps = useMemo(() => {
-    if (!normalizedQuery) return applications;
-    return applications.filter((a) =>
-      `${a.company} ${a.role} ${a.location || ''}`
-        .toLowerCase()
-        .includes(normalizedQuery)
-    );
-  }, [applications, normalizedQuery]);
+  const filteredLetters = useMemo(
+    () =>
+      !q
+        ? coverLetters
+        : coverLetters.filter((l) =>
+            `${l.docTitle} ${l.recipient.company} ${l.meta.objectLine}`
+              .toLowerCase()
+              .includes(q)
+          ),
+    [coverLetters, q]
+  );
+
+  const filteredApps = useMemo(
+    () =>
+      !q
+        ? applications
+        : applications.filter((a) =>
+            `${a.company} ${a.role} ${a.location || ''}`.toLowerCase().includes(q)
+          ),
+    [applications, q]
+  );
 
   const activeDetails = useMemo(() => getCompletenessDetails(activeCv), [activeCv]);
   const activeRubricsCount = useMemo(() => countFilledRubrics(activeCv), [activeCv]);
-
   const readyCvCount = useMemo(
     () => cvList.filter((doc) => getCompletenessDetails(doc).pct === 100).length,
     [cvList]
   );
-
   const interviewApps = useMemo(
     () => applications.filter((a) => a.status === 'interview'),
     [applications]
@@ -252,10 +143,9 @@ export function DashboardOverviewTab({
     () => applications.filter((a) => a.status === 'offer'),
     [applications]
   );
-  const nextInterview = interviewApps[0] || applications[0];
 
-  const chartBars = useMemo(() => {
-    if (chartMode === 'cv') {
+  const breakdownRows = useMemo(() => {
+    if (breakdownMode === 'cv') {
       const profileChecks = [
         activeCv.personal.fullName.trim(),
         activeCv.personal.title.trim(),
@@ -264,519 +154,463 @@ export function DashboardOverviewTab({
       ].filter(Boolean).length;
 
       return [
-        {
-          label: 'Pro',
-          pct: Math.round((profileChecks / 4) * 100),
-          detail: `${profileChecks}/4 champs`,
-        },
-        {
-          label: 'Exp',
-          pct: Math.min(100, activeCv.experiences.length * 45),
-          detail: `${activeCv.experiences.length} poste(s)`,
-        },
-        {
-          label: 'For',
-          pct: Math.min(100, activeCv.education.length * 45),
-          detail: `${activeCv.education.length} diplôme(s)`,
-        },
-        {
-          label: 'Com',
-          pct: Math.min(100, Math.round((activeCv.skills.length / 6) * 100)),
-          detail: `${activeCv.skills.length} compétence(s)`,
-        },
-        {
-          label: 'Lan',
-          pct: Math.min(100, Math.round((activeCv.languages.length / 3) * 100)),
-          detail: `${activeCv.languages.length} langue(s)`,
-        },
-        {
-          label: 'Prj',
-          pct: Math.min(100, activeCv.projects.length * 45),
-          detail: `${activeCv.projects.length} projet(s)`,
-        },
-        {
-          label: 'Crt',
-          pct: Math.min(100, activeCv.certifications.length * 45),
-          detail: `${activeCv.certifications.length} certif.`,
-        },
+        { label: 'Profil & contact', value: `${profileChecks}/4`, pct: Math.round((profileChecks / 4) * 100) },
+        { label: 'Expériences', value: `${activeCv.experiences.length}`, pct: Math.min(100, activeCv.experiences.length * 50) },
+        { label: 'Formations', value: `${activeCv.education.length}`, pct: Math.min(100, activeCv.education.length * 50) },
+        { label: 'Compétences', value: `${activeCv.skills.length}`, pct: Math.min(100, Math.round((activeCv.skills.length / 6) * 100)) },
+        { label: 'Langues', value: `${activeCv.languages.length}`, pct: Math.min(100, Math.round((activeCv.languages.length / 3) * 100)) },
+        { label: 'Projets', value: `${activeCv.projects.length}`, pct: Math.min(100, activeCv.projects.length * 50) },
+        { label: 'Certifications', value: `${activeCv.certifications.length}`, pct: Math.min(100, activeCv.certifications.length * 50) },
       ];
     }
 
-    const counts = {
-      todo: applications.filter((a) => a.status === 'todo').length,
-      applied: applications.filter((a) => a.status === 'applied').length,
-      interview: applications.filter((a) => a.status === 'interview').length,
-      offer: applications.filter((a) => a.status === 'offer').length,
-      rejected: applications.filter((a) => a.status === 'rejected').length,
-    };
-    const maxVal = Math.max(
-      1,
-      counts.todo,
-      counts.applied,
-      counts.interview,
-      counts.offer,
-      counts.rejected,
-      cvList.length
+    const total = Math.max(1, applications.length);
+    return (['todo', 'applied', 'interview', 'offer', 'rejected'] as JobApplicationStatus[]).map(
+      (status) => {
+        const count = applications.filter((a) => a.status === status).length;
+        return {
+          label: STATUS_LABELS[status].label,
+          value: `${count}`,
+          pct: applications.length === 0 ? 0 : Math.round((count / total) * 100),
+        };
+      }
     );
-
-    return [
-      { label: 'À f.', pct: Math.round((counts.todo / maxVal) * 100), detail: `${counts.todo}` },
-      { label: 'Env.', pct: Math.round((counts.applied / maxVal) * 100), detail: `${counts.applied}` },
-      { label: 'Ent.', pct: Math.round((counts.interview / maxVal) * 100), detail: `${counts.interview}` },
-      { label: 'Off.', pct: Math.round((counts.offer / maxVal) * 100), detail: `${counts.offer}` },
-      { label: 'Ref.', pct: Math.round((counts.rejected / maxVal) * 100), detail: `${counts.rejected}` },
-      { label: 'Tot.', pct: Math.min(100, applications.length * 20), detail: `${applications.length}` },
-      { label: 'CV', pct: Math.round((cvList.length / maxVal) * 100), detail: `${cvList.length}` },
-    ];
-  }, [chartMode, activeCv, applications, cvList.length]);
-
-  const safeSelectedBar = Math.min(selectedBarIdx, chartBars.length - 1);
+  }, [breakdownMode, activeCv, applications]);
 
   return (
-    <div className="space-y-4">
-      {/* Row 1: 4 Equal KPI Cards aligned to Wemantche services */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {/* Card 1: CV créés (Hero Wemantche Blue) */}
-        <article className="rounded-2xl bg-gradient-to-br from-[#0057B8] to-[#063B73] text-white p-5 flex flex-col justify-between gap-4 shadow-[0_12px_28px_rgba(0,87,184,0.20)]">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-semibold text-white/95">CV A4 créés</span>
-            <button
-              type="button"
-              onClick={() => openDashboardTab('documents')}
-              aria-label="Ouvrir mes CV"
-              className="w-8 h-8 rounded-full bg-white text-[#0057B8] hover:scale-105 flex items-center justify-center transition-transform cursor-pointer shrink-0"
-            >
-              <ArrowUpRight size={15} />
-            </button>
+    <div className="space-y-6">
+      {/* Row 1: 4 Calm Flat KPI Cards */}
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+        <button
+          type="button"
+          onClick={() => openDashboardTab('documents')}
+          className={`bg-white border border-[#DCE7F0] hover:border-[#0057B8]/50 rounded-xl p-4 sm:p-5 text-left transition-colors cursor-pointer flex flex-col justify-between gap-3 ${FOCUS_RING}`}
+        >
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#5B7083]">
+            <span>CV A4 créés</span>
+            <ArrowUpRight size={14} className="text-[#94A3B8] shrink-0" />
           </div>
-          <div className="text-4xl font-bold font-mono tabular-nums leading-none">
+          <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-[#0B1F33] leading-none">
             {cvList.length}
           </div>
-          <div className="flex items-center gap-2 text-[11px] text-white/85">
-            <span className="px-1.5 py-0.5 rounded bg-white/15 border border-white/25 font-mono text-[10px]">
-              {readyCvCount} prêt(s)
-            </span>
-            <span className="truncate font-mono tabular-nums">
-              {coverLetters.length} lettre(s) A4
-            </span>
+          <div className="text-[11px] sm:text-xs text-[#64748B] tabular-nums">
+            {readyCvCount} {readyCvCount > 1 ? 'prêts' : 'prêt'} · {coverLetters.length}{' '}
+            {coverLetters.length > 1 ? 'lettres' : 'lettre'}
           </div>
-        </article>
+        </button>
 
-        {/* Card 2: Complétude CV actif */}
-        <article className="rounded-2xl bg-white border border-[#DCE7F0] p-5 flex flex-col justify-between gap-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-semibold text-[#0B1F33]">Complétude CV actif</span>
-            <button
-              type="button"
-              onClick={() => openStudioTab('editor')}
-              aria-label="Éditer le CV actif"
-              className="w-8 h-8 rounded-full border border-[#DCE7F0] text-[#0B1F33] hover:bg-[#EAF2F8] hover:text-[#0057B8] flex items-center justify-center transition-colors cursor-pointer shrink-0"
-            >
-              <ArrowUpRight size={15} />
-            </button>
+        <button
+          type="button"
+          onClick={() => openStudioTab('editor')}
+          className={`bg-white border border-[#DCE7F0] hover:border-[#0057B8]/50 rounded-xl p-4 sm:p-5 text-left transition-colors cursor-pointer flex flex-col justify-between gap-3 ${FOCUS_RING}`}
+        >
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#5B7083]">
+            <span>CV actif complété</span>
+            <ArrowUpRight size={14} className="text-[#94A3B8] shrink-0" />
           </div>
-          <div className="text-4xl font-bold font-mono tabular-nums text-[#0B1F33] leading-none">
+          <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-[#0B1F33] leading-none">
             {activeDetails.pct}%
           </div>
-          <div className="flex items-center gap-2 text-[11px] text-[#5B7083]">
-            <span className="px-1.5 py-0.5 rounded bg-[#EAF2F8] text-[#0057B8] font-mono font-bold text-[10px] tabular-nums">
-              {activeRubricsCount}/13
-            </span>
-            <span className="truncate">rubriques renseignées</span>
+          <div className="space-y-1.5">
+            <div className="w-full h-1.5 bg-[#EAF2F8] rounded-full overflow-hidden">
+              <div
+                className="h-full bg-[#0057B8] rounded-full transition-all duration-200"
+                style={{ width: `${activeDetails.pct}%` }}
+              />
+            </div>
+            <div className="text-[11px] sm:text-xs text-[#64748B] tabular-nums">
+              {activeRubricsCount}/13 rubriques
+            </div>
           </div>
-        </article>
+        </button>
 
-        {/* Card 3: Suivi Candidatures */}
-        <article className="rounded-2xl bg-white border border-[#DCE7F0] p-5 flex flex-col justify-between gap-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-semibold text-[#0B1F33]">Candidatures</span>
-            <button
-              type="button"
-              onClick={() => openDashboardTab('applications')}
-              aria-label="Voir le suivi des candidatures"
-              className="w-8 h-8 rounded-full border border-[#DCE7F0] text-[#0B1F33] hover:bg-[#EAF2F8] hover:text-[#0057B8] flex items-center justify-center transition-colors cursor-pointer shrink-0"
-            >
-              <ArrowUpRight size={15} />
-            </button>
+        <button
+          type="button"
+          onClick={() => openDashboardTab('applications')}
+          className={`bg-white border border-[#DCE7F0] hover:border-[#0057B8]/50 rounded-xl p-4 sm:p-5 text-left transition-colors cursor-pointer flex flex-col justify-between gap-3 ${FOCUS_RING}`}
+        >
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#5B7083]">
+            <span>Candidatures</span>
+            <ArrowUpRight size={14} className="text-[#94A3B8] shrink-0" />
           </div>
-          <div className="text-4xl font-bold font-mono tabular-nums text-[#0B1F33] leading-none">
+          <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-[#0B1F33] leading-none">
             {applications.length}
           </div>
-          <div className="flex items-center gap-2 text-[11px] text-[#5B7083]">
-            <span className="px-1.5 py-0.5 rounded bg-[#EAF2F8] text-[#0057B8] font-mono font-bold text-[10px] tabular-nums">
-              {interviewApps.length} entr. · {offerApps.length} offre(s)
-            </span>
+          <div className="text-[11px] sm:text-xs text-[#64748B] tabular-nums">
+            {interviewApps.length} {interviewApps.length > 1 ? 'entretiens' : 'entretien'} ·{' '}
+            {offerApps.length} {offerApps.length > 1 ? 'offres' : 'offre'}
           </div>
-        </article>
+        </button>
 
-        {/* Card 4: Crédits IA */}
-        <article className="rounded-2xl bg-white border border-[#DCE7F0] p-5 flex flex-col justify-between gap-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-semibold text-[#0B1F33]">Crédits IA</span>
-            <button
-              type="button"
-              onClick={() => openDashboardTab('credits')}
-              aria-label="Gérer mes crédits IA"
-              className="w-8 h-8 rounded-full border border-[#DCE7F0] text-[#0B1F33] hover:bg-[#EAF2F8] hover:text-[#0057B8] flex items-center justify-center transition-colors cursor-pointer shrink-0"
-            >
-              <ArrowUpRight size={15} />
-            </button>
+        <button
+          type="button"
+          onClick={() => openDashboardTab('credits')}
+          className={`bg-white border border-[#DCE7F0] hover:border-[#0057B8]/50 rounded-xl p-4 sm:p-5 text-left transition-colors cursor-pointer flex flex-col justify-between gap-3 ${FOCUS_RING}`}
+        >
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#5B7083]">
+            <span>Crédits IA</span>
+            <ArrowUpRight size={14} className="text-[#94A3B8] shrink-0" />
           </div>
-          <div className="text-4xl font-bold font-mono tabular-nums text-[#0B1F33] leading-none">
+          <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-[#0B1F33] leading-none">
             {creditsBalance}
           </div>
-          <div className="text-[11px] text-[#5B7083] truncate">
-            Import, score ATS &amp; entretien IA
+          <div className="text-xs text-[#64748B] truncate">
+            1 crédit = 10 FCFA
           </div>
-        </article>
+        </button>
       </div>
 
-      {/* Row 2: Analytics + AI Career Services + Recent CVs */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        {/* Left: Striped Capsule Bar Chart */}
-        <section className="lg:col-span-5 bg-white rounded-2xl border border-[#DCE7F0] p-5 flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h2 className="text-sm font-bold text-[#0B1F33]">
-                {chartMode === 'cv' ? 'Analyse du CV actif' : 'Pipeline candidatures'}
-              </h2>
-              <p className="text-[11px] text-[#5B7083] mt-0.5">
-                {chartMode === 'cv'
-                  ? 'Remplissage des 7 rubriques principales'
-                  : 'Répartition de vos candidatures'}
-              </p>
-            </div>
-
-            <div className="flex items-center gap-1 p-0.5 rounded-full bg-[#F4F8FC] border border-[#DCE7F0]">
-              <button
-                type="button"
-                onClick={() => {
-                  setChartMode('cv');
-                  setSelectedBarIdx(2);
-                }}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer transition-colors ${
-                  chartMode === 'cv'
-                    ? 'bg-white text-[#0057B8] shadow-xs'
-                    : 'text-[#5B7083] hover:text-[#0B1F33]'
-                }`}
-              >
-                CV
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setChartMode('apps');
-                  setSelectedBarIdx(1);
-                }}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer transition-colors ${
-                  chartMode === 'apps'
-                    ? 'bg-white text-[#0057B8] shadow-xs'
-                    : 'text-[#5B7083] hover:text-[#0B1F33]'
-                }`}
-              >
-                Offres
-              </button>
-            </div>
-          </div>
-
-          {/* 7 Capsule Bars */}
-          <div className="mt-8 grid grid-cols-7 gap-2.5 items-end h-40">
-            {chartBars.map((bar, idx) => {
-              const isSelected = idx === safeSelectedBar;
-              const isStrong = bar.pct >= 50;
-              const heightPct = Math.max(36, bar.pct);
-
-              const capsuleStyle: React.CSSProperties = isSelected
-                ? {
-                    height: `${heightPct}%`,
-                    backgroundColor: '#00B8D9',
-                  }
-                : isStrong
-                  ? {
-                      height: `${heightPct}%`,
-                      backgroundColor: idx % 2 === 1 ? '#0057B8' : '#063B73',
-                    }
-                  : {
-                      height: `${heightPct}%`,
-                      backgroundImage:
-                        'repeating-linear-gradient(-45deg, #CBD8E6 0px, #CBD8E6 2px, transparent 2px, transparent 7px)',
-                      border: '1px solid #DCE7F0',
-                    };
-
-              return (
+      {/* Row 2: Balanced 2-Column Workspace */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Left: Unified Recent Activity Switcher (CVs / Letters / Applications) */}
+        <section className="lg:col-span-7 bg-white rounded-xl border border-[#DCE7F0] overflow-hidden">
+          <div className="px-4 sm:px-5 pt-4 pb-3 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
+            <div
+              role="tablist"
+              aria-label="Éléments récents"
+              className="flex items-center gap-1 p-1 bg-[#F4F8FC] rounded-lg"
+            >
+              {(
+                [
+                  { id: 'cvs', label: `CV (${filteredCvs.length})` },
+                  { id: 'letters', label: `Lettres (${filteredLetters.length})` },
+                  { id: 'apps', label: `Candidatures (${filteredApps.length})` },
+                ] as const
+              ).map((tab) => (
                 <button
-                  key={bar.label}
+                  key={tab.id}
                   type="button"
-                  onClick={() => setSelectedBarIdx(idx)}
-                  onMouseEnter={() => setSelectedBarIdx(idx)}
-                  className="h-full flex flex-col items-center justify-end gap-2 group cursor-pointer relative focus:outline-none"
+                  role="tab"
+                  aria-selected={activityTab === tab.id}
+                  onClick={() => setActivityTab(tab.id)}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap transition-colors cursor-pointer ${FOCUS_RING} ${
+                    activityTab === tab.id
+                      ? 'bg-white text-[#0B1F33] shadow-xs'
+                      : 'text-[#5B7083] hover:text-[#0B1F33]'
+                  }`}
                 >
-                  {isSelected && (
-                    <span className="absolute -top-6 px-2 py-0.5 rounded-full bg-white border border-[#DCE7F0] text-[10px] font-mono font-bold text-[#0057B8] shadow-xs whitespace-nowrap z-10 tabular-nums">
-                      {bar.pct}%
-                    </span>
-                  )}
-                  <div
-                    className="w-full max-w-[34px] rounded-full transition-all duration-200 group-hover:scale-[1.03]"
-                    style={capsuleStyle}
-                  />
-                  <span
-                    className={`text-[11px] font-semibold ${
-                      isSelected ? 'text-[#0057B8]' : 'text-[#5B7083]'
-                    }`}
-                  >
-                    {bar.label}
-                  </span>
+                  {tab.label}
                 </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* Center: Analyseur ATS & Entretien IA */}
-        <section className="lg:col-span-3 bg-white rounded-2xl border border-[#DCE7F0] p-5 flex flex-col justify-between gap-4">
-          <div className="space-y-2.5">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#0057B8]">
-              <Sparkles size={13} />
-              <span>Assistants IA</span>
+              ))}
             </div>
-            <div className="text-base font-bold text-[#0B1F33] leading-snug">
-              {nextInterview
-                ? `Entretien : ${nextInterview.company}`
-                : 'Score ATS & Entretien'}
-            </div>
-            <p className="text-xs text-[#5B7083] leading-relaxed">
-              {nextInterview
-                ? `${nextInterview.role} · ${nextInterview.appliedAt}`
-                : 'Mesurez votre adéquation avec une offre (0–100) et préparez 5 questions d’entretien.'}
-            </p>
-          </div>
-
-          <div className="space-y-2">
-            <button
-              type="button"
-              onClick={() => openStudioTab('ats')}
-              className="w-full py-2.5 px-4 rounded-full bg-gradient-to-r from-[#0057B8] to-[#063B73] hover:from-[#063B73] hover:to-[#0057B8] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
-            >
-              <Target size={14} />
-              <span>Lancer l&apos;analyse ATS</span>
-            </button>
 
             <button
               type="button"
-              onClick={() => openStudioTab('interview')}
-              className="w-full py-2 px-4 rounded-full bg-[#EAF2F8] hover:bg-[#DCE7F0] text-[#063B73] text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
+              onClick={() => {
+                if (activityTab === 'cvs') createNewCv(activeCv.templateId);
+                else if (activityTab === 'letters') createNewLetter({ cvId: activeCv.id });
+                else openDashboardTab('applications');
+              }}
+              className={`h-8 px-3 rounded-lg text-xs font-semibold text-[#0057B8] hover:bg-[#EAF2F8] inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${FOCUS_RING}`}
             >
-              <MessageSquare size={14} />
-              <span>Préparer un entretien</span>
-            </button>
-          </div>
-        </section>
-
-        {/* Right: Recent CVs List */}
-        <section className="lg:col-span-4 bg-white rounded-2xl border border-[#DCE7F0] p-5 flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-bold text-[#0B1F33]">Mes CV A4</h2>
-            <button
-              type="button"
-              onClick={() => createNewCv(activeCv.templateId)}
-              className="px-3 py-1 rounded-full border border-[#DCE7F0] hover:bg-[#EAF2F8] text-[11px] font-semibold text-[#0B1F33] inline-flex items-center gap-1 cursor-pointer transition-colors"
-            >
-              <Plus size={12} />
-              <span>Nouveau</span>
+              <Plus size={13} />
+              <span>
+                {activityTab === 'cvs'
+                  ? 'Nouveau CV'
+                  : activityTab === 'letters'
+                    ? 'Nouvelle lettre'
+                    : 'Gérer'}
+              </span>
             </button>
           </div>
 
-          {filteredCvs.length === 0 ? (
-            <div className="py-6 text-center text-xs text-[#5B7083]">
-              Aucun CV ne correspond à votre recherche.
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {filteredCvs.slice(0, 5).map((doc) => {
-                const tpl =
-                  CV_TEMPLATES.find((t) => t.id === doc.templateId) || DEFAULT_CV_TEMPLATE;
-                const rubricsCount = countFilledRubrics(doc);
-                const isCurrent = doc.id === activeCv.id;
+          {/* List Body */}
+          <div className="divide-y divide-[#F1F5F9]">
+            {activityTab === 'cvs' &&
+              (filteredCvs.length === 0 ? (
+                <div className="px-5 py-10 text-center text-xs text-[#64748B]">
+                  Aucun CV trouvé. Créez-en un ou importez votre PDF/Word.
+                </div>
+              ) : (
+                filteredCvs.slice(0, 6).map((doc) => {
+                  const tpl =
+                    CV_TEMPLATES.find((t) => t.id === doc.templateId) || DEFAULT_CV_TEMPLATE;
+                  const pct = getCompletenessDetails(doc).pct;
+                  const rubrics = countFilledRubrics(doc);
+                  const isActive = doc.id === activeCv.id;
 
-                return (
-                  <button
-                    key={doc.id}
-                    type="button"
-                    onClick={() => selectCv(doc.id)}
-                    className={`w-full flex items-center gap-3 p-1.5 -mx-1.5 rounded-xl text-left transition-colors cursor-pointer ${
-                      isCurrent ? 'bg-[#EAF2F8]/80' : 'hover:bg-[#F4F8FC]'
-                    }`}
-                  >
-                    <span
-                      className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 text-white"
-                      style={{ backgroundColor: doc.accentOverride || tpl.color.hex }}
+                  return (
+                    <div
+                      key={doc.id}
+                      className="px-4 sm:px-5 py-3 flex items-center justify-between gap-3 hover:bg-[#F8FAFC] transition-colors"
                     >
-                      <FileText size={14} />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-bold text-[#0B1F33] truncate">
-                        {doc.docTitle || doc.personal.fullName}
-                      </div>
-                      <div className="text-[11px] text-[#5B7083] truncate font-mono tabular-nums">
-                        {tpl.name} · {rubricsCount}/13 rubriques
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </section>
-      </div>
-
-      {/* Row 3: Applications List + Semicircle Progress Gauge + Wemantche Services Hub */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        {/* Left: Recent Applications */}
-        <section className="lg:col-span-5 bg-white rounded-2xl border border-[#DCE7F0] p-5 flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-bold text-[#0B1F33]">Suivi candidatures</h2>
-            <button
-              type="button"
-              onClick={() => openDashboardTab('applications')}
-              className="px-3 py-1 rounded-full border border-[#DCE7F0] hover:bg-[#EAF2F8] text-[11px] font-semibold text-[#0B1F33] inline-flex items-center gap-1 cursor-pointer transition-colors"
-            >
-              <Plus size={12} />
-              <span>Ajouter</span>
-            </button>
-          </div>
-
-          {filteredApps.length === 0 ? (
-            <div className="py-6 text-center space-y-2">
-              <Briefcase size={20} className="mx-auto text-[#5B7083]" />
-              <p className="text-xs text-[#5B7083]">
-                Aucune candidature enregistrée pour le moment.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {filteredApps.slice(0, 4).map((app) => {
-                const st = STATUS_META[app.status];
-                const initial = (app.company || 'C')[0]?.toUpperCase() || 'C';
-                return (
-                  <button
-                    key={app.id}
-                    type="button"
-                    onClick={() => openDashboardTab('applications')}
-                    className="w-full flex items-center justify-between gap-3 p-1.5 -mx-1.5 rounded-xl hover:bg-[#F4F8FC] text-left transition-colors cursor-pointer"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span
-                        className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 ${st.avatarBg}`}
+                      <button
+                        type="button"
+                        onClick={() => selectCv(doc.id)}
+                        className={`flex items-center gap-3 min-w-0 flex-1 text-left rounded-lg cursor-pointer ${FOCUS_RING}`}
                       >
-                        {initial}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-[#0B1F33] truncate">
-                          {app.company}
+                        <span
+                          className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 text-white"
+                          style={{ backgroundColor: doc.accentOverride || tpl.color.hex }}
+                        >
+                          <FileText size={14} />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-[13px] font-semibold text-[#0B1F33] truncate">
+                            {doc.docTitle || doc.personal.fullName}
+                            {isActive && (
+                              <span className="ml-2 text-[11px] font-medium text-[#0057B8]">
+                                Actif
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs text-[#64748B] truncate font-mono tabular-nums">
+                            {tpl.name} · {rubrics}/13 · {pct}%
+                          </div>
                         </div>
-                        <div className="text-[11px] text-[#5B7083] truncate">
-                          {app.role} ·{' '}
-                          <span className="font-mono tabular-nums">{app.appliedAt}</span>
-                        </div>
+                      </button>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => openCoverLetterForCv(doc.id)}
+                          className={`hidden sm:inline-flex h-8 px-2.5 rounded-lg text-xs font-medium text-[#475569] hover:text-[#0057B8] hover:bg-[#EAF2F8] items-center gap-1 cursor-pointer transition-colors ${FOCUS_RING}`}
+                        >
+                          <Mail size={13} />
+                          <span>Lettre</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => selectCv(doc.id)}
+                          className={`h-8 px-2.5 rounded-lg text-xs font-semibold text-[#0057B8] bg-[#EAF2F8] hover:bg-[#DCE7F0] inline-flex items-center cursor-pointer transition-colors ${FOCUS_RING}`}
+                        >
+                          Ouvrir
+                        </button>
                       </div>
                     </div>
+                  );
+                })
+              ))}
 
-                    <span
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-semibold shrink-0 ${st.bgColor} ${st.textColor}`}
+            {activityTab === 'letters' &&
+              (filteredLetters.length === 0 ? (
+                <div className="px-5 py-10 text-center text-xs text-[#64748B]">
+                  Aucune lettre enregistrée pour cette recherche.
+                </div>
+              ) : (
+                filteredLetters.slice(0, 6).map((letter) => {
+                  const stats = computeLetterMetrics(letter);
+                  const layout = getLetterLayoutConfig(letter.layoutStyle);
+                  const pages = paginateCoverLetter(letter).length;
+
+                  return (
+                    <div
+                      key={letter.id}
+                      className="px-4 sm:px-5 py-3 flex items-center justify-between gap-3 hover:bg-[#F8FAFC] transition-colors"
                     >
-                      {st.label}
-                    </span>
-                  </button>
-                );
-              })}
+                      <button
+                        type="button"
+                        onClick={() => selectLetter(letter.id)}
+                        className={`flex items-center gap-3 min-w-0 flex-1 text-left rounded-lg cursor-pointer ${FOCUS_RING}`}
+                      >
+                        <span
+                          className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 text-white"
+                          style={{ backgroundColor: letter.accentOverride || layout.defaultPrimary }}
+                        >
+                          <Mail size={14} />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-[13px] font-semibold text-[#0B1F33] truncate">
+                            {letter.docTitle}
+                          </div>
+                          <div className="text-xs text-[#64748B] truncate font-mono tabular-nums">
+                            {layout.shortLabel} · {stats.wordCount} mots · {pages} {pages > 1 ? 'pages' : 'page'}
+                          </div>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => selectLetter(letter.id)}
+                        className={`h-8 px-2.5 rounded-lg text-xs font-semibold text-[#0057B8] bg-[#EAF2F8] hover:bg-[#DCE7F0] inline-flex items-center cursor-pointer transition-colors shrink-0 ${FOCUS_RING}`}
+                      >
+                        Éditer
+                      </button>
+                    </div>
+                  );
+                })
+              ))}
+
+            {activityTab === 'apps' &&
+              (filteredApps.length === 0 ? (
+                <div className="px-5 py-10 text-center space-y-2">
+                  <Briefcase size={20} className="mx-auto text-[#94A3B8]" />
+                  <p className="text-xs text-[#64748B]">
+                    Aucune candidature enregistrée pour le moment.
+                  </p>
+                </div>
+              ) : (
+                filteredApps.slice(0, 6).map((app) => {
+                  const st = STATUS_LABELS[app.status];
+                  return (
+                    <div
+                      key={app.id}
+                      className="px-4 sm:px-5 py-3 flex items-center justify-between gap-3 hover:bg-[#F8FAFC] transition-colors"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => openDashboardTab('applications')}
+                        className={`min-w-0 flex-1 text-left rounded-lg cursor-pointer ${FOCUS_RING}`}
+                      >
+                        <div className="text-[13px] font-semibold text-[#0B1F33] truncate">
+                          {app.role}
+                        </div>
+                        <div className="text-xs text-[#64748B] truncate">
+                          {app.company} ·{' '}
+                          <span className="font-mono tabular-nums">{app.appliedAt}</span>
+                          {' · '}
+                          <span className={`font-medium ${st.dot}`}>{st.label}</span>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openCoverLetterForCv(app.cvId || activeCv.id, {
+                            company: app.company,
+                            role: app.role,
+                            location: app.location,
+                          })
+                        }
+                        className={`h-8 px-2.5 rounded-lg text-xs font-medium text-[#475569] hover:text-[#0057B8] hover:bg-[#EAF2F8] inline-flex items-center gap-1 cursor-pointer transition-colors shrink-0 ${FOCUS_RING}`}
+                      >
+                        <Mail size={13} />
+                        <span>Lettre</span>
+                      </button>
+                    </div>
+                  );
+                })
+              ))}
+          </div>
+
+          <div className="px-4 sm:px-5 py-3 bg-[#F8FAFC] border-t border-[#E2E8F0] flex items-center justify-between">
+            <span className="text-xs text-[#64748B]">
+              {activityTab === 'apps'
+                ? `${applications.length} candidature(s) suivies`
+                : `${cvList.length} CV · ${coverLetters.length} lettre(s)`}
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                openDashboardTab(activityTab === 'apps' ? 'applications' : 'documents')
+              }
+              className={`text-xs font-semibold text-[#0057B8] hover:underline inline-flex items-center gap-1 cursor-pointer rounded ${FOCUS_RING}`}
+            >
+              <span>Tout voir</span>
+              <ArrowRight size={13} />
+            </button>
+          </div>
+        </section>
+
+        {/* Right: Accurate Breakdown + Direct Shortcuts */}
+        <div className="lg:col-span-5 space-y-5">
+          {/* Proportional Section Breakdown */}
+          <section className="bg-white rounded-xl border border-[#DCE7F0] p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-[#0B1F33]">
+                {breakdownMode === 'cv' ? 'Progression du CV actif' : 'Répartition des offres'}
+              </h2>
+              <div className="flex items-center gap-1 p-0.5 bg-[#F4F8FC] rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setBreakdownMode('cv')}
+                  className={`px-2.5 py-1 text-[11px] font-semibold rounded-md cursor-pointer transition-colors ${FOCUS_RING} ${
+                    breakdownMode === 'cv'
+                      ? 'bg-white text-[#0B1F33] shadow-xs'
+                      : 'text-[#64748B] hover:text-[#0B1F33]'
+                  }`}
+                >
+                  CV
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBreakdownMode('apps')}
+                  className={`px-2.5 py-1 text-[11px] font-semibold rounded-md cursor-pointer transition-colors ${FOCUS_RING} ${
+                    breakdownMode === 'apps'
+                      ? 'bg-white text-[#0B1F33] shadow-xs'
+                      : 'text-[#64748B] hover:text-[#0B1F33]'
+                  }`}
+                >
+                  Offres
+                </button>
+              </div>
             </div>
-          )}
-        </section>
 
-        {/* Center: Semicircular CV Progress Gauge */}
-        <section className="lg:col-span-4 bg-white rounded-2xl border border-[#DCE7F0] p-5 flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-bold text-[#0B1F33]">Avancement du CV</h2>
+            <div className="space-y-3">
+              {breakdownRows.map((row) => (
+                <div key={row.label} className="space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-[#475569]">{row.label}</span>
+                    <span className="font-mono tabular-nums font-medium text-[#0B1F33]">
+                      {row.value}
+                    </span>
+                  </div>
+                  <div className="w-full h-1.5 bg-[#EAF2F8] rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-[#0057B8] rounded-full transition-all duration-200"
+                      style={{ width: `${row.pct}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+
             <button
               type="button"
-              onClick={() => openStudioTab('editor')}
-              className="text-[11px] font-semibold text-[#0057B8] hover:underline cursor-pointer"
+              onClick={() =>
+                breakdownMode === 'cv'
+                  ? openStudioTab('editor')
+                  : openDashboardTab('applications')
+              }
+              className={`w-full h-9 rounded-lg border border-[#DCE7F0] hover:bg-[#F4F8FC] text-xs font-semibold text-[#0B1F33] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
             >
-              Compléter
-            </button>
-          </div>
-
-          <SemicircleProgressGauge pct={activeDetails.pct} />
-        </section>
-
-        {/* Right: Wemantche Services Hub (replaces generic Time Tracker) */}
-        <section className="lg:col-span-3 relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#063B73] via-[#0057B8] to-[#0073E6] text-white p-5 flex flex-col justify-between gap-4 shadow-[0_12px_28px_rgba(6,59,115,0.22)]">
-          <svg
-            viewBox="0 0 240 180"
-            aria-hidden="true"
-            className="absolute inset-0 w-full h-full pointer-events-none opacity-45"
-            preserveAspectRatio="none"
-          >
-            <path
-              d="M-15 125C45 80 115 145 190 75C220 48 240 20 255 12"
-              fill="none"
-              stroke="#00B8D9"
-              strokeWidth="1.6"
-              opacity="0.4"
-            />
-            <path
-              d="M-20 150C60 105 130 170 205 100C235 72 250 45 265 35"
-              fill="none"
-              stroke="#93C5FD"
-              strokeWidth="1.3"
-              opacity="0.28"
-            />
-          </svg>
-
-          <div className="relative z-10 space-y-1">
-            <div className="text-sm font-bold text-white">Services Wemantche</div>
-            <p className="text-[11px] text-white/80 leading-snug">
-              Accès direct à nos outils CV A4 &amp; IA.
-            </p>
-          </div>
-
-          <div className="relative z-10 space-y-2">
-            <button
-              type="button"
-              onClick={openImportModal}
-              className="w-full px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-left text-xs font-semibold text-white flex items-center justify-between gap-2 transition-colors cursor-pointer"
-            >
-              <span className="inline-flex items-center gap-2 truncate">
-                <FileUp size={13} className="shrink-0 text-[#00B8D9]" />
-                <span className="truncate">Import PDF / Word</span>
+              <span>
+                {breakdownMode === 'cv' ? 'Compléter le CV actif' : 'Ouvrir le suivi'}
               </span>
-              <ArrowRight size={13} className="shrink-0" />
+              <ArrowRight size={13} className="text-[#0057B8]" />
             </button>
+          </section>
 
-            <button
-              type="button"
-              onClick={() => openStudioTab('editor')}
-              className="w-full px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-left text-xs font-semibold text-white flex items-center justify-between gap-2 transition-colors cursor-pointer"
-            >
-              <span className="inline-flex items-center gap-2 truncate">
-                <FileText size={13} className="shrink-0 text-[#93C5FD]" />
-                <span className="truncate">Éditeur CV · 13 rubriques</span>
-              </span>
-              <ArrowRight size={13} className="shrink-0" />
-            </button>
+          {/* Quiet Direct Actions Grid */}
+          <section className="bg-white rounded-xl border border-[#DCE7F0] p-5 space-y-3">
+            <h2 className="text-sm font-semibold text-[#0B1F33]">Accès rapides</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={openImportModal}
+                className={`h-10 px-3 rounded-lg bg-[#F8FAFC] hover:bg-[#EAF2F8] border border-[#E2E8F0] text-left text-xs font-semibold text-[#0B1F33] flex items-center gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
+              >
+                <FileUp size={15} className="text-[#0057B8] shrink-0" />
+                <span className="truncate">Importer PDF / Word</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => openCoverLetterForCv(activeCv.id)}
-              className="w-full px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-left text-xs font-semibold text-white flex items-center justify-between gap-2 transition-colors cursor-pointer"
-            >
-              <span className="inline-flex items-center gap-2 truncate">
-                <Mail size={13} className="shrink-0 text-[#93C5FD]" />
-                <span className="truncate">Lettre de motivation A4</span>
-              </span>
-              <ArrowRight size={13} className="shrink-0" />
-            </button>
+              <button
+                type="button"
+                onClick={() => openCoverLetterForCv(activeCv.id)}
+                className={`h-10 px-3 rounded-lg bg-[#F8FAFC] hover:bg-[#EAF2F8] border border-[#E2E8F0] text-left text-xs font-semibold text-[#0B1F33] flex items-center gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
+              >
+                <Mail size={15} className="text-[#0057B8] shrink-0" />
+                <span className="truncate">Lettre ({LETTER_LAYOUT_CONFIGS.length} modèles)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => openStudioTab('ats')}
+                className={`h-10 px-3 rounded-lg bg-[#F8FAFC] hover:bg-[#EAF2F8] border border-[#E2E8F0] text-left text-xs font-semibold text-[#0B1F33] flex items-center gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
+              >
+                <Target size={15} className="text-[#0057B8] shrink-0" />
+                <span className="truncate">Analyseur ATS IA</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => openStudioTab('interview')}
+                className={`h-10 px-3 rounded-lg bg-[#F8FAFC] hover:bg-[#EAF2F8] border border-[#E2E8F0] text-left text-xs font-semibold text-[#0B1F33] flex items-center gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
+              >
+                <MessageSquare size={15} className="text-[#0057B8] shrink-0" />
+                <span className="truncate">Préparer entretien</span>
+              </button>
+            </div>
 
             <button
               type="button"
@@ -784,16 +618,16 @@ export function DashboardOverviewTab({
                 setRoute('templates');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="w-full px-3 py-2 rounded-xl bg-white hover:bg-[#EAF2F8] text-left text-xs font-bold text-[#063B73] flex items-center justify-between gap-2 transition-colors cursor-pointer"
+              className={`w-full h-9 px-3 rounded-lg text-xs font-medium text-[#5B7083] hover:text-[#0057B8] hover:bg-[#F4F8FC] flex items-center justify-between cursor-pointer transition-colors ${FOCUS_RING}`}
             >
-              <span className="inline-flex items-center gap-2 truncate">
-                <LayoutTemplate size={13} className="shrink-0 text-[#0057B8]" />
-                <span className="truncate">20 modèles A4 gratuits</span>
+              <span className="inline-flex items-center gap-2">
+                <LayoutTemplate size={14} />
+                <span>Explorer les 20 modèles de CV A4</span>
               </span>
-              <ArrowRight size={13} className="shrink-0" />
+              <ArrowRight size={13} />
             </button>
-          </div>
-        </section>
+          </section>
+        </div>
       </div>
     </div>
   );

@@ -1,136 +1,248 @@
-import React, { useState } from 'react';
-import { CreditCard, Plus } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Coins, CreditCard, Plus } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
 import { CREDIT_PACKS } from '../../data/defaultData';
 
+const FOCUS_RING =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0057B8]/40 focus-visible:ring-offset-1';
+
+type TxFilter = 'all' | 'credit' | 'debit';
+
 export function DashboardCreditsTab() {
   const { creditsBalance, transactions, purchaseCredits } = useWemantche();
-  const [filterType, setFilterType] = useState<'all' | 'credit' | 'debit'>('all');
+  const [filterType, setFilterType] = useState<TxFilter>('all');
 
-  const filteredTx = transactions.filter((tx) => {
-    if (filterType === 'credit') return tx.amount >= 0;
-    if (filterType === 'debit') return tx.amount < 0;
-    return true;
-  });
+  const { totalAdded, totalSpent } = useMemo(() => {
+    let added = 0;
+    let spent = 0;
+    for (const tx of transactions) {
+      if (tx.amount >= 0) added += tx.amount;
+      else spent += Math.abs(tx.amount);
+    }
+    return { totalAdded: added, totalSpent: spent };
+  }, [transactions]);
+
+  const filteredTx = useMemo(
+    () =>
+      transactions.filter((tx) => {
+        if (filterType === 'credit') return tx.amount >= 0;
+        if (filterType === 'debit') return tx.amount < 0;
+        return true;
+      }),
+    [transactions, filterType]
+  );
+
+  const filterOptions: { id: TxFilter; label: string }[] = [
+    { id: 'all', label: 'Tout' },
+    { id: 'credit', label: 'Ajouts' },
+    { id: 'debit', label: 'Dépenses' },
+  ];
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      {/* Credit Packs */}
-      <section className="lg:col-span-5 bg-white p-6 rounded-2xl border border-[#DCE7F0] space-y-5">
-        <div className="flex items-start justify-between gap-4">
+    <div className="space-y-6">
+      {/* Compact flat balance summary row */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-white rounded-xl border border-[#DCE7F0] p-4 flex items-center justify-between gap-3">
+          <div className="space-y-0.5 min-w-0">
+            <div className="text-xs font-medium text-[#5B7083]">Solde disponible</div>
+            <div className="text-2xl font-bold text-[#0B1F33] font-mono tabular-nums">
+              {creditsBalance}
+              <span className="text-xs font-sans font-medium text-[#64748B] ml-1.5">
+                crédits
+              </span>
+            </div>
+            <div className="text-[11px] text-[#64748B] font-mono tabular-nums">
+              ≈ {(creditsBalance * 10).toLocaleString('fr-FR')} FCFA
+            </div>
+          </div>
+          <div className="w-10 h-10 rounded-lg bg-[#EAF2F8] text-[#0057B8] flex items-center justify-center shrink-0">
+            <Coins size={18} />
+          </div>
+        </div>
+
+        <div className="bg-white rounded-xl border border-[#DCE7F0] p-4 flex flex-col justify-center space-y-0.5">
+          <div className="text-xs font-medium text-[#5B7083]">Total ajouté</div>
+          <div className="text-2xl font-bold text-[#0057B8] font-mono tabular-nums">
+            +{totalAdded}
+          </div>
+          <div className="text-[11px] text-[#64748B]">
+            Crédits de bienvenue et recharges
+          </div>
+        </div>
+
+        <div className="bg-white rounded-xl border border-[#DCE7F0] p-4 flex flex-col justify-center space-y-0.5">
+          <div className="text-xs font-medium text-[#5B7083]">Total utilisé</div>
+          <div className="text-2xl font-bold text-[#0B1F33] font-mono tabular-nums">
+            -{totalSpent}
+          </div>
+          <div className="text-[11px] text-[#64748B]">
+            Imports, améliorations IA et analyses ATS
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Credit Packs */}
+        <section
+          aria-labelledby="credits-packs-heading"
+          className="lg:col-span-5 bg-white p-5 rounded-xl border border-[#DCE7F0] space-y-4"
+        >
           <div className="space-y-1">
-            <h2 className="text-base font-bold text-[#0B1F33] flex items-center gap-2">
-              <CreditCard size={17} className="text-[#0057B8]" />
+            <h2
+              id="credits-packs-heading"
+              className="text-sm font-bold text-[#0B1F33] flex items-center gap-2"
+            >
+              <CreditCard size={16} className="text-[#0057B8] shrink-0" />
               <span>Recharger des crédits</span>
             </h2>
-            <p className="text-xs text-[#5B7083]">
+            <p className="text-xs text-[#5B7083] leading-relaxed">
               Barème officiel : 1 crédit = 10 FCFA. Utilisable pour l&apos;import PDF/Word, l&apos;amélioration IA, le score ATS et la préparation d&apos;entretien.
             </p>
           </div>
-          <div className="px-3.5 py-2 rounded-xl bg-[#EAF2F8] border border-[#DCE7F0] text-right shrink-0">
-            <div className="text-lg font-extrabold text-[#0057B8] font-mono tabular-nums">
-              {creditsBalance}
-            </div>
-            <div className="text-[10px] font-medium text-[#5B7083]">Crédits</div>
-          </div>
-        </div>
 
-        <div className="space-y-2.5">
-          {CREDIT_PACKS.map((pack) => (
-            <div
-              key={pack.id}
-              className="flex items-center justify-between px-4 py-3 rounded-xl bg-[#F4F8FC] border border-[#DCE7F0] text-xs"
-            >
-              <div>
-                <div className="font-bold text-[#0B1F33] font-mono tabular-nums">
-                  {pack.credits} crédits
+          <div className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-xl overflow-hidden">
+            {CREDIT_PACKS.map((pack) => (
+              <div
+                key={pack.id}
+                className="flex items-center justify-between gap-3 px-4 py-3 bg-white hover:bg-[#F8FAFC] transition-colors"
+              >
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-[#0B1F33] font-mono tabular-nums">
+                    {pack.credits} crédits
+                  </div>
+                  <div className="text-xs text-[#64748B] truncate">Pack {pack.label}</div>
                 </div>
-                <div className="text-[#5B7083]">Pack {pack.label}</div>
+                <button
+                  type="button"
+                  onClick={() => purchaseCredits(pack.credits, pack.price, pack.label)}
+                  className={`h-9 px-3.5 bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold rounded-lg font-mono tabular-nums inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
+                >
+                  <Plus size={13} />
+                  <span>{pack.price.toLocaleString('fr-FR')} FCFA</span>
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => purchaseCredits(pack.credits, pack.price, pack.label)}
-                className="px-3.5 py-2 bg-gradient-to-r from-[#0057B8] to-[#063B73] hover:from-[#063B73] hover:to-[#0057B8] text-white font-semibold rounded-full font-mono tabular-nums inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-              >
-                <Plus size={12} />
-                <span>{pack.price.toLocaleString('fr-FR')} FCFA</span>
-              </button>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Transaction Ledger */}
-      <section className="lg:col-span-7 bg-white p-6 rounded-2xl border border-[#DCE7F0] space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-bold text-[#0B1F33]">
-              Historique des opérations
-            </h2>
-            <p className="text-xs text-[#5B7083]">
-              Suivi complet de vos crédits de bienvenue, recharges et usages IA.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-1 p-1 bg-[#F4F8FC] border border-[#DCE7F0] rounded-full self-start">
-            {(
-              [
-                { id: 'all', label: 'Tout' },
-                { id: 'credit', label: 'Ajouts' },
-                { id: 'debit', label: 'Dépenses' },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setFilterType(opt.id)}
-                className={`px-3 py-1 text-xs font-semibold rounded-full cursor-pointer transition-colors ${
-                  filterType === opt.id
-                    ? 'bg-white text-[#0057B8] shadow-xs'
-                    : 'text-[#5B7083] hover:text-[#0B1F33]'
-                }`}
-              >
-                {opt.label}
-              </button>
             ))}
           </div>
-        </div>
+        </section>
 
-        {filteredTx.length === 0 ? (
-          <div className="p-8 rounded-xl bg-[#F4F8FC] border border-[#DCE7F0] text-center text-xs text-[#5B7083]">
-            Aucune opération enregistrée dans cette catégorie pour le moment.
+        {/* Transaction Ledger */}
+        <section
+          aria-labelledby="credits-history-heading"
+          className="lg:col-span-7 bg-white p-5 rounded-xl border border-[#DCE7F0] space-y-4"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <h2
+                id="credits-history-heading"
+                className="text-sm font-bold text-[#0B1F33]"
+              >
+                Historique des opérations
+              </h2>
+              <p className="text-xs text-[#5B7083]">
+                {filteredTx.length} opération{filteredTx.length > 1 ? 's' : ''} affichée{filteredTx.length > 1 ? 's' : ''}.
+              </p>
+            </div>
+
+            <div
+              role="tablist"
+              aria-label="Filtrer les opérations"
+              className="inline-flex items-center p-1 bg-[#F4F8FC] border border-[#DCE7F0] rounded-lg self-start"
+            >
+              {filterOptions.map((opt) => {
+                const active = filterType === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setFilterType(opt.id)}
+                    className={`h-7 px-3 text-xs font-semibold rounded-md whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING} ${
+                      active
+                        ? 'bg-white text-[#0B1F33] shadow-2xs'
+                        : 'text-[#5B7083] hover:text-[#0B1F33]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-[#DCE7F0] text-[11px] font-bold uppercase tracking-wider text-[#5B7083]">
-                  <th className="py-2.5 pr-3">Libellé</th>
-                  <th className="py-2.5 px-3">Date</th>
-                  <th className="py-2.5 pl-3 text-right">Montant</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#DCE7F0]/70 text-xs">
+
+          {filteredTx.length === 0 ? (
+            <div className="p-8 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-center text-xs text-[#5B7083]">
+              Aucune opération enregistrée dans cette catégorie pour le moment.
+            </div>
+          ) : (
+            <>
+              {/* Desktop table */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-[#E2E8F0] text-[11px] font-semibold text-[#64748B]">
+                      <th scope="col" className="py-2.5 pr-3">
+                        Libellé
+                      </th>
+                      <th scope="col" className="py-2.5 px-3">
+                        Date
+                      </th>
+                      <th scope="col" className="py-2.5 pl-3 text-right">
+                        Montant
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F1F5F9] text-[13px]">
+                    {filteredTx.map((tx) => (
+                      <tr key={tx.id} className="hover:bg-[#F8FAFC] transition-colors">
+                        <td className="py-3 pr-3 font-medium text-[#0B1F33]">
+                          {tx.label}
+                        </td>
+                        <td className="py-3 px-3 text-xs font-mono tabular-nums text-[#64748B] whitespace-nowrap">
+                          {new Date(tx.createdAt).toLocaleDateString('fr-FR')}
+                        </td>
+                        <td
+                          className={`py-3 pl-3 text-right font-mono text-xs font-semibold tabular-nums whitespace-nowrap ${
+                            tx.amount >= 0 ? 'text-[#0057B8]' : 'text-[#0B1F33]'
+                          }`}
+                        >
+                          {tx.amount >= 0 ? `+${tx.amount}` : tx.amount} cr.
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile stacked list */}
+              <ul className="md:hidden divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-xl overflow-hidden">
                 {filteredTx.map((tx) => (
-                  <tr key={tx.id}>
-                    <td className="py-3 pr-3 font-medium text-[#0B1F33]">{tx.label}</td>
-                    <td className="py-3 px-3 font-mono tabular-nums text-[#5B7083] whitespace-nowrap">
-                      {new Date(tx.createdAt).toLocaleDateString('fr-FR')}
-                    </td>
-                    <td
-                      className={`py-3 pl-3 text-right font-mono font-bold tabular-nums whitespace-nowrap ${
+                  <li
+                    key={tx.id}
+                    className="px-3.5 py-3 flex items-center justify-between gap-3 bg-white"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="text-[13px] font-medium text-[#0B1F33] truncate">
+                        {tx.label}
+                      </div>
+                      <div className="text-[11px] font-mono tabular-nums text-[#64748B]">
+                        {new Date(tx.createdAt).toLocaleDateString('fr-FR')}
+                      </div>
+                    </div>
+                    <span
+                      className={`font-mono text-xs font-semibold tabular-nums whitespace-nowrap shrink-0 ${
                         tx.amount >= 0 ? 'text-[#0057B8]' : 'text-[#0B1F33]'
                       }`}
                     >
                       {tx.amount >= 0 ? `+${tx.amount}` : tx.amount} cr.
-                    </td>
-                  </tr>
+                    </span>
+                  </li>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+              </ul>
+            </>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

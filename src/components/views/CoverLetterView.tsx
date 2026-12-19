@@ -234,19 +234,19 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
   }[] = [
     {
       id: 'editor',
-      label: 'Rédaction & Blocs',
+      label: 'Contenu',
       icon: FileEdit,
-      meta: `${metrics.wordCount} m.`,
+      meta: `${metrics.wordCount}`,
     },
     {
       id: 'style',
-      label: 'Mise en page & En-têtes',
+      label: 'En-têtes & style',
       icon: Palette,
       meta: `${LETTER_LAYOUT_CONFIGS.length}`,
     },
     {
       id: 'assistant',
-      label: 'Structures & IA',
+      label: 'Assistant IA',
       icon: Wand2,
     },
   ];
@@ -273,7 +273,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
             aria-label="Sélectionner une lettre de motivation"
             value={activeLetter.id}
             onChange={(e) => selectLetter(e.target.value)}
-            className="px-2.5 py-1.5 text-xs font-semibold text-[#0B1F33] bg-[#F4F8FC] border border-[#DCE7F0] rounded-lg max-w-[200px] truncate cursor-pointer focus:outline-none focus:border-[#0057B8]"
+            className="px-2.5 py-1.5 text-xs font-semibold text-[#0B1F33] bg-[#F4F8FC] border border-[#DCE7F0] rounded-lg max-w-[165px] truncate cursor-pointer focus:outline-none focus:border-[#0057B8]"
           >
             {coverLetters.map((doc) => (
               <option key={doc.id} value={doc.id}>
@@ -290,7 +290,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
               setActiveLetter((prev) => ({ ...prev, docTitle: e.target.value }))
             }
             placeholder="Titre du document"
-            className="px-2.5 py-1.5 text-xs font-medium text-[#0B1F33] bg-white border border-[#DCE7F0] rounded-lg w-44 sm:w-56 focus:outline-none focus:border-[#0057B8]"
+            className="px-2.5 py-1.5 text-xs font-medium text-[#0B1F33] bg-white border border-[#DCE7F0] rounded-lg w-40 xl:w-48 focus:outline-none focus:border-[#0057B8]"
           />
 
           <div className="flex items-center gap-1.5">
@@ -393,7 +393,9 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
         {/* COLUMN 1: LEFT SIDEBAR */}
         <aside
           aria-label="Outils de la lettre de motivation"
-          className={`no-print w-full lg:w-60 xl:w-64 shrink-0 bg-white border border-[#DCE7F0] rounded-2xl p-3.5 space-y-5 ${
+          className={`no-print w-full ${
+            embedded ? 'lg:w-48 xl:w-52' : 'lg:w-60 xl:w-64'
+          } shrink-0 bg-white border border-[#DCE7F0] rounded-2xl p-3 space-y-5 ${
             mobilePane === 'preview' ? 'hidden lg:block' : ''
           }`}
         >
@@ -523,13 +525,13 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                 {/* Sender Coordinates */}
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-[#5B7083]">
-                      1. Expéditeur (vos coordonnées)
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-[#5B7083] truncate">
+                      1. Expéditeur (coordonnées)
                     </h3>
                     <button
                       type="button"
                       onClick={() => handleSyncFromCv(linkedCv.id)}
-                      className="text-[11px] font-semibold text-[#0057B8] hover:underline cursor-pointer"
+                      className="text-[11px] font-semibold text-[#0057B8] hover:underline cursor-pointer whitespace-nowrap shrink-0"
                     >
                       Reprendre du CV
                     </button>
@@ -1326,7 +1328,9 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
         {/* COLUMN 3: LIVE A4 PREVIEW */}
         <aside
           aria-label="Aperçu A4 de la lettre de motivation"
-          className={`w-full lg:w-[430px] xl:w-[495px] shrink-0 space-y-3 lg:sticky lg:top-22 ${
+          className={`w-full ${
+            embedded ? 'lg:w-[355px] xl:w-[400px]' : 'lg:w-[430px] xl:w-[495px]'
+          } shrink-0 space-y-3 lg:sticky lg:top-20 ${
             mobilePane === 'edit' ? 'hidden lg:block' : ''
           }`}
         >
