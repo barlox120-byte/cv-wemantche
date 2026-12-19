@@ -6,6 +6,7 @@ import {
   FileText,
   FileUp,
   LayoutTemplate,
+  Mail,
   MessageSquare,
   Plus,
   Sparkles,
@@ -203,6 +204,8 @@ export function DashboardOverviewTab({
     activeCv,
     selectCv,
     createNewCv,
+    coverLetters,
+    openCoverLetterForCv,
     applications,
     creditsBalance,
     openDashboardTab,
@@ -353,7 +356,9 @@ export function DashboardOverviewTab({
             <span className="px-1.5 py-0.5 rounded bg-white/15 border border-white/25 font-mono text-[10px]">
               {readyCvCount} prêt(s)
             </span>
-            <span className="truncate">Export PDF fidèle</span>
+            <span className="truncate font-mono tabular-nums">
+              {coverLetters.length} lettre(s) A4
+            </span>
           </div>
         </article>
 
@@ -757,6 +762,18 @@ export function DashboardOverviewTab({
               <span className="inline-flex items-center gap-2 truncate">
                 <FileText size={13} className="shrink-0 text-[#93C5FD]" />
                 <span className="truncate">Éditeur CV · 13 rubriques</span>
+              </span>
+              <ArrowRight size={13} className="shrink-0" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openCoverLetterForCv(activeCv.id)}
+              className="w-full px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-left text-xs font-semibold text-white flex items-center justify-between gap-2 transition-colors cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2 truncate">
+                <Mail size={13} className="shrink-0 text-[#93C5FD]" />
+                <span className="truncate">Lettre de motivation A4</span>
               </span>
               <ArrowRight size={13} className="shrink-0" />
             </button>

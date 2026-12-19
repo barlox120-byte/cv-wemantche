@@ -6,6 +6,7 @@ import {
   FileUp,
   Heart,
   LayoutGrid,
+  Mail,
   Plus,
   Search,
   Trash2,
@@ -13,6 +14,7 @@ import {
 import { useWemantche } from '../../context/WemantcheContext';
 import { CV_TEMPLATES, DEFAULT_CV_TEMPLATE } from '../../data/cvTemplates';
 import { CVDocument } from '../../types/wemantche';
+import { computeLetterMetrics } from '../../utils/coverLetterHelpers';
 
 function computeCompleteness(doc: CVDocument): number {
   const checks = [
@@ -41,6 +43,13 @@ export function DashboardDocumentsTab({
     createNewCv,
     duplicateCv,
     deleteCv,
+    coverLetters,
+    activeLetter,
+    selectLetter,
+    createNewLetter,
+    openCoverLetterForCv,
+    duplicateLetter,
+    deleteLetter,
     openImportModal,
     favoriteTemplateIds,
     openTemplateInStudio,
@@ -61,6 +70,16 @@ export function DashboardDocumentsTab({
         .includes(q);
     });
   }, [cvList, query, searchQuery]);
+
+  const filteredLetters = useMemo(() => {
+    const q = (query.trim() || searchQuery.trim()).toLowerCase();
+    if (!q) return coverLetters;
+    return coverLetters.filter((letter) =>
+      `${letter.docTitle} ${letter.recipient.company} ${letter.meta.objectLine} ${letter.sender.fullName}`
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [coverLetters, query, searchQuery]);
 
   const favoriteTemplates = useMemo(
     () => CV_TEMPLATES.filter((t) => favoriteTemplateIds.includes(t.id)),
@@ -243,14 +262,24 @@ export function DashboardDocumentsTab({
                 </div>
 
                 <div className="pt-2 border-t border-[#DCE7F0]/70 flex flex-wrap items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => selectCv(doc.id)}
-                    className="px-3.5 py-2 bg-gradient-to-r from-[#0057B8] to-[#063B73] hover:from-[#063B73] hover:to-[#0057B8] text-white text-xs font-semibold rounded-full inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-                  >
-                    <FileEdit size={13} />
-                    <span>Ouvrir dans Studio</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => selectCv(doc.id)}
+                      className="px-3.5 py-2 bg-gradient-to-r from-[#0057B8] to-[#063B73] hover:from-[#063B73] hover:to-[#0057B8] text-white text-xs font-semibold rounded-full inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <FileEdit size={13} />
+                      <span>Ouvrir dans Studio</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openCoverLetterForCv(doc.id)}
+                      className="px-3 py-2 bg-[#EAF2F8] hover:bg-[#DCE7F0] text-[#0057B8] text-xs font-semibold rounded-full inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <Mail size={13} />
+                      <span>Lettre</span>
+                    </button>
+                  </div>
 
                   <div className="flex items-center gap-1.5">
                     <button
@@ -287,6 +316,111 @@ export function DashboardDocumentsTab({
           })}
         </div>
       )}
+
+      {/* Saved Cover Letters Section */}
+      <section className="space-y-3 pt-2">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-[#0B1F33]">
+              Mes lettres de motivation ({coverLetters.length})
+            </h2>
+            <p className="text-xs text-[#5B7083]">
+              Lettres assorties à vos CV et prêtes à imprimer au format A4.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => createNewLetter({ cvId: activeCv.id })}
+            className="px-3.5 py-2 bg-[#EAF2F8] hover:bg-[#DCE7F0] text-[#0057B8] text-xs font-semibold rounded-full inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+          >
+            <Plus size={14} />
+            <span>Nouvelle lettre</span>
+          </button>
+        </div>
+
+        {filteredLetters.length === 0 ? (
+          <div className="bg-white p-6 rounded-2xl border border-[#DCE7F0] text-center text-xs text-[#5B7083]">
+            Aucune lettre ne correspond à votre recherche.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {filteredLetters.map((letter) => {
+              const isSelected = letter.id === activeLetter.id;
+              const stats = computeLetterMetrics(letter);
+              const tpl =
+                CV_TEMPLATES.find((t) => t.id === letter.templateId) || DEFAULT_CV_TEMPLATE;
+              const dotColor = letter.accentOverride || tpl.color.hex;
+              return (
+                <article
+                  key={letter.id}
+                  className={`bg-white p-5 rounded-2xl border flex flex-col justify-between gap-3 transition-colors ${
+                    isSelected
+                      ? 'border-[#0057B8] shadow-[0_6px_20px_rgba(0,87,184,0.10)]'
+                      : 'border-[#DCE7F0] hover:border-[#0057B8]/40'
+                  }`}
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-bold text-[#0B1F33] truncate">
+                          {letter.docTitle}
+                        </h3>
+                        <p className="text-xs text-[#5B7083] truncate">
+                          {letter.recipient.company || 'Destinataire'} · {letter.meta.objectLine}
+                        </p>
+                      </div>
+                      <span
+                        className="w-3 h-3 rounded-full shrink-0 mt-1 border border-black/10"
+                        style={{ backgroundColor: dotColor }}
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#5B7083]">
+                      <span className="font-semibold text-[#0B1F33]">{tpl.name}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono tabular-nums">{stats.wordCount} mots</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono tabular-nums">{stats.pct}%</span>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-[#DCE7F0]/70 flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => selectLetter(letter.id)}
+                      className="px-3.5 py-2 bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold rounded-full inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <Mail size={13} />
+                      <span>Éditer la lettre</span>
+                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => duplicateLetter(letter.id)}
+                        title="Dupliquer cette lettre"
+                        aria-label="Dupliquer cette lettre"
+                        className="p-2 text-[#5B7083] hover:text-[#0B1F33] bg-[#F4F8FC] border border-[#DCE7F0] rounded-full cursor-pointer"
+                      >
+                        <Copy size={13} />
+                      </button>
+                      {coverLetters.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => deleteLetter(letter.id)}
+                          title="Supprimer cette lettre"
+                          aria-label="Supprimer cette lettre"
+                          className="p-2 text-[#5B7083] hover:text-red-600 bg-[#F4F8FC] border border-[#DCE7F0] rounded-full cursor-pointer"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

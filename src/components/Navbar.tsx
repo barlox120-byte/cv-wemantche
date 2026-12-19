@@ -51,6 +51,12 @@ export function Navbar() {
       action: () => openStudioTab('editor'),
     },
     {
+      id: 'letter',
+      label: 'Lettre',
+      active: isInDashboard && dashboardTab === 'letter',
+      action: () => openDashboardTab('letter'),
+    },
+    {
       id: 'studio-ats',
       label: 'Analyseur ATS',
       active: isInDashboard && dashboardTab === 'studio' && studioSubTab === 'ats',
@@ -59,7 +65,7 @@ export function Navbar() {
     {
       id: 'dashboard',
       label: 'Dashboard',
-      active: isInDashboard && dashboardTab !== 'studio',
+      active: isInDashboard && dashboardTab !== 'studio' && dashboardTab !== 'letter',
       action: () => openDashboardTab('overview'),
     },
   ];
@@ -106,7 +112,7 @@ export function Navbar() {
           {/* Zone 2: Minimal typographic nav links */}
           <nav
             aria-label="Navigation principale"
-            className="hidden md:flex items-center gap-6 lg:gap-7"
+            className="hidden md:flex items-center gap-4 lg:gap-6"
           >
             {navItems.map((item) => (
               <button

@@ -7,6 +7,7 @@ import {
   FileEdit,
   FileUp,
   Layers,
+  Mail,
   MessageSquare,
   Palette,
   Plus,
@@ -65,6 +66,7 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
     studioSubTab,
     setStudioSubTab,
     openImportModal,
+    openCoverLetterForCv,
   } = useWemantche();
 
   const [studioTool, setStudioTool] = useState<StudioWorkspaceTool>(studioSubTab);
@@ -352,6 +354,15 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
           </div>
 
           <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => openCoverLetterForCv(activeCv.id)}
+              title="Rédiger une lettre de motivation assortie à ce CV"
+              className="px-2.5 py-1.5 text-xs font-semibold text-[#0B1F33] bg-[#F4F8FC] hover:bg-[#EAF2F8] border border-[#DCE7F0] rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+            >
+              <Mail size={13} className="text-[#0057B8]" />
+              <span>Lettre assortie</span>
+            </button>
             <button
               type="button"
               onClick={openImportModal}

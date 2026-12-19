@@ -1,4 +1,5 @@
-import { CVDocument, CreditPack, JobApplication } from '../types/wemantche';
+import { CVDocument, CoverLetterDocument, CreditPack, JobApplication } from '../types/wemantche';
+import { buildDefaultCoverLetter } from '../utils/coverLetterHelpers';
 
 export const CREDIT_PACKS: CreditPack[] = [
   { id: 'p50', credits: 50, price: 500, label: 'Découverte' },
@@ -123,3 +124,15 @@ export const INITIAL_CV_DOCUMENT: CVDocument = {
   ],
   hiddenSections: [],
 };
+
+export const INITIAL_COVER_LETTER_DOCUMENT: CoverLetterDocument = buildDefaultCoverLetter(
+  INITIAL_CV_DOCUMENT,
+  {
+    id: 'lm-demo-1',
+    docTitle: 'Lettre — Ingénieur Logiciel Full-Stack',
+    company: 'AfriTech Solutions',
+    role: 'Ingénieur Logiciel Full-Stack Senior',
+    location: 'Cotonou, Bénin',
+  }
+);
+

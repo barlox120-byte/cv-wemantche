@@ -410,6 +410,43 @@ try {
     }
 
     // -------------------------------------------------------------------------
+    // PUT /api/db/letters/:id
+    // -------------------------------------------------------------------------
+    if ($method === 'PUT' && preg_match('#^db/letters/([^/]+)$#', $route, $m)) {
+        $session = requireSession();
+        $pdo = requireDatabase();
+        $letterId = rawurldecode($m[1]);
+        $body = readJsonBody();
+
+        $letterPayload = $body['letter'] ?? null;
+        if (!is_array($letterPayload) || ($letterPayload['id'] ?? null) !== $letterId) {
+            sendJson(400, ['error' => 'Lettre de motivation invalide.']);
+        }
+
+        try {
+            $saved = upsertCoverLetterDb($pdo, (string) $session['uid'], $letterPayload);
+            sendJson(200, ['letter' => $saved]);
+        } catch (ConflictException $e) {
+            sendJson(403, ['error' => $e->getMessage()]);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // DELETE /api/db/letters/:id
+    // -------------------------------------------------------------------------
+    if ($method === 'DELETE' && preg_match('#^db/letters/([^/]+)$#', $route, $m)) {
+        $session = requireSession();
+        $pdo = requireDatabase();
+        $letterId = rawurldecode($m[1]);
+
+        $deleted = deleteCoverLetterDb($pdo, (string) $session['uid'], $letterId);
+        if (!$deleted) {
+            sendJson(404, ['error' => 'Lettre introuvable.']);
+        }
+        sendJson(200, ['ok' => true]);
+    }
+
+    // -------------------------------------------------------------------------
     // POST /api/db/credits/move
     // -------------------------------------------------------------------------
     if ($method === 'POST' && $route === 'db/credits/move') {

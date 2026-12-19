@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   LayoutTemplate,
   LogOut,
+  Mail,
   Menu,
   MessageSquare,
   Plus,
@@ -31,6 +32,9 @@ import { SilentErrorBoundary, lazyWithRetry } from '../SilentErrorBoundary';
 const CVStudioView = lazyWithRetry(() =>
   import('./CVStudioView').then((m) => ({ default: m.CVStudioView }))
 );
+const CoverLetterView = lazyWithRetry(() =>
+  import('./CoverLetterView').then((m) => ({ default: m.CoverLetterView }))
+);
 
 export function DashboardView() {
   const {
@@ -40,9 +44,11 @@ export function DashboardView() {
     user,
     creditsBalance,
     cvList,
+    coverLetters,
     applications,
     activeCv,
     createNewCv,
+    createNewLetter,
     openImportModal,
     openStudioTab,
     logoutUser,
@@ -94,6 +100,17 @@ export function DashboardView() {
         studioSubTab !== 'interview',
       onSelect: () => {
         openStudioTab('editor');
+        setMobileMenuOpen(false);
+      },
+    },
+    {
+      id: 'letter',
+      label: 'Lettre de motivation',
+      icon: Mail,
+      count: coverLetters.length,
+      isActive: dashboardTab === 'letter',
+      onSelect: () => {
+        setDashboardTab('letter');
         setMobileMenuOpen(false);
       },
     },
@@ -179,12 +196,17 @@ export function DashboardView() {
       overview: {
         title: 'Tableau de bord',
         subtitle:
-          'Pilotez vos CV A4, vos analyses ATS, vos préparations d’entretien et vos candidatures.',
+          'Pilotez vos CV A4, vos lettres de motivation, vos analyses ATS et vos candidatures.',
+      },
+      letter: {
+        title: 'Lettre de motivation A4',
+        subtitle:
+          'Rédigez une lettre assortie à votre CV, choisissez parmi 4 mises en page et exportez en PDF A4.',
       },
       documents: {
-        title: 'Mes CV enregistrés',
+        title: 'Mes CV & Lettres',
         subtitle:
-          'Importez un PDF/Word, dupliquez vos versions ciblées et exportez en A4 fidèle.',
+          'Importez un PDF/Word, gérez vos CV et lettres de motivation et exportez en A4 fidèle.',
       },
       applications: {
         title: 'Suivi candidatures',
@@ -553,6 +575,16 @@ export function DashboardView() {
 
             <button
               type="button"
+              onClick={() => handleSelectTab('letter')}
+              title="Lettre de motivation A4"
+              aria-label="Lettre de motivation A4"
+              className="w-9 h-9 rounded-full bg-white border border-[#DCE7F0] hover:border-[#0057B8]/50 text-[#5B7083] hover:text-[#0057B8] flex items-center justify-center cursor-pointer transition-colors"
+            >
+              <Mail size={15} />
+            </button>
+
+            <button
+              type="button"
               onClick={() => openStudioTab('ats')}
               title="Analyseur ATS IA"
               aria-label="Analyseur ATS IA"
@@ -603,14 +635,25 @@ export function DashboardView() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => createNewCv(activeCv.templateId)}
-              className="px-4 py-2.5 bg-gradient-to-r from-[#0057B8] to-[#063B73] hover:from-[#063B73] hover:to-[#0057B8] text-white text-xs font-semibold rounded-full inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors shadow-xs"
-            >
-              <Plus size={14} />
-              <span>Nouveau CV</span>
-            </button>
+            {dashboardTab === 'letter' ? (
+              <button
+                type="button"
+                onClick={() => createNewLetter({ cvId: activeCv.id })}
+                className="px-4 py-2.5 bg-gradient-to-r from-[#0057B8] to-[#063B73] hover:from-[#063B73] hover:to-[#0057B8] text-white text-xs font-semibold rounded-full inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors shadow-xs"
+              >
+                <Plus size={14} />
+                <span>Nouvelle lettre</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => createNewCv(activeCv.templateId)}
+                className="px-4 py-2.5 bg-gradient-to-r from-[#0057B8] to-[#063B73] hover:from-[#063B73] hover:to-[#0057B8] text-white text-xs font-semibold rounded-full inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors shadow-xs"
+              >
+                <Plus size={14} />
+                <span>Nouveau CV</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -638,6 +681,19 @@ export function DashboardView() {
                 }
               >
                 <CVStudioView embedded />
+              </Suspense>
+            </SilentErrorBoundary>
+          )}
+          {dashboardTab === 'letter' && (
+            <SilentErrorBoundary>
+              <Suspense
+                fallback={
+                  <div className="min-h-[60vh] flex items-center justify-center">
+                    <div className="w-7 h-7 rounded-full border-2 border-[#DCE7F0] border-t-[#0057B8] animate-spin" />
+                  </div>
+                }
+              >
+                <CoverLetterView embedded />
               </Suspense>
             </SilentErrorBoundary>
           )}

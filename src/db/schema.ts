@@ -19,6 +19,9 @@ import type {
   CVProject,
   CVSectionKey,
   CVSkill,
+  CoverLetterDocument,
+  CoverLetterStyle,
+  CoverLetterTone,
   CreditTransaction,
   JobApplicationStatus,
 } from '../types/wemantche.ts';
@@ -173,8 +176,32 @@ export const atsAnalyses = pgTable(
   (table) => [index('ats_analyses_user_created_idx').on(table.userId, table.createdAt)]
 );
 
+export const coverLetters = pgTable(
+  'cover_letters',
+  {
+    id: text('id').primaryKey(),
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    docTitle: text('doc_title').notNull(),
+    linkedCvId: text('linked_cv_id').notNull().default(''),
+    templateId: text('template_id').notNull().default('mathew-gold'),
+    accentOverride: text('accent_override'),
+    layoutStyle: text('layout_style').$type<CoverLetterStyle>().notNull().default('assorti-cv'),
+    tone: text('tone').$type<CoverLetterTone>().notNull().default('moderne'),
+    sender: jsonb('sender').$type<CoverLetterDocument['sender']>().notNull(),
+    recipient: jsonb('recipient').$type<CoverLetterDocument['recipient']>().notNull(),
+    meta: jsonb('meta').$type<CoverLetterDocument['meta']>().notNull(),
+    content: jsonb('content').$type<CoverLetterDocument['content']>().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index('cover_letters_user_updated_idx').on(table.userId, table.updatedAt)]
+);
+
 export const usersRelations = relations(users, ({ many }) => ({
   cvDocuments: many(cvDocuments),
+  coverLetters: many(coverLetters),
   creditTransactions: many(creditTransactions),
   jobApplications: many(jobApplications),
   atsAnalyses: many(atsAnalyses),
@@ -183,6 +210,13 @@ export const usersRelations = relations(users, ({ many }) => ({
 export const cvDocumentsRelations = relations(cvDocuments, ({ one }) => ({
   owner: one(users, {
     fields: [cvDocuments.userId],
+    references: [users.id],
+  }),
+}));
+
+export const coverLettersRelations = relations(coverLetters, ({ one }) => ({
+  owner: one(users, {
+    fields: [coverLetters.userId],
     references: [users.id],
   }),
 }));
@@ -213,6 +247,7 @@ export type NewUserRow = typeof users.$inferInsert;
 export type EmailOtpCodeRow = typeof emailOtpCodes.$inferSelect;
 export type CvDocumentRow = typeof cvDocuments.$inferSelect;
 export type NewCvDocumentRow = typeof cvDocuments.$inferInsert;
+export type CoverLetterRow = typeof coverLetters.$inferSelect;
 export type CreditTransactionRow = typeof creditTransactions.$inferSelect;
 export type JobApplicationRow = typeof jobApplications.$inferSelect;
 export type AtsAnalysisRow = typeof atsAnalyses.$inferSelect;

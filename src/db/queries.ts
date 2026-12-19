@@ -2,18 +2,21 @@ import { and, desc, eq, ilike, isNull, or, sql } from 'drizzle-orm';
 import type { WemantcheDatabase } from './index.ts';
 import {
   atsAnalyses,
+  coverLetters,
   creditTransactions,
   cvDocuments,
   emailOtpCodes,
   jobApplications,
   users,
   type AtsResultPayload,
+  type CoverLetterRow,
   type CvDocumentRow,
   type EmailOtpPurpose,
   type JobApplicationRow,
 } from './schema.ts';
 import type {
   CVDocument,
+  CoverLetterDocument,
   CreditTransaction,
   JobApplication,
   JobApplicationStatus,
@@ -100,6 +103,23 @@ export function mapRowToApplication(row: JobApplicationRow): JobApplication {
     appliedAt: row.appliedAt,
     jobUrl: row.jobUrl ?? undefined,
     notes: row.notes ?? undefined,
+  };
+}
+
+export function mapRowToCoverLetter(row: CoverLetterRow): CoverLetterDocument {
+  return {
+    id: row.id,
+    docTitle: row.docTitle,
+    linkedCvId: row.linkedCvId,
+    templateId: row.templateId,
+    accentOverride: row.accentOverride ?? undefined,
+    layoutStyle: row.layoutStyle,
+    tone: row.tone,
+    updatedAt: row.updatedAt.toISOString(),
+    sender: row.sender,
+    recipient: row.recipient,
+    meta: row.meta,
+    content: row.content,
   };
 }
 
@@ -504,12 +524,17 @@ export async function getWorkspaceForUser(db: WemantcheDatabase, userId: string)
 
     if (!userRow) return null;
 
-    const [cvRows, txRows, appRows] = await Promise.all([
+    const [cvRows, letterRows, txRows, appRows] = await Promise.all([
       db
         .select()
         .from(cvDocuments)
         .where(eq(cvDocuments.userId, userId))
         .orderBy(desc(cvDocuments.updatedAt)),
+      db
+        .select()
+        .from(coverLetters)
+        .where(eq(coverLetters.userId, userId))
+        .orderBy(desc(coverLetters.updatedAt)),
       db
         .select()
         .from(creditTransactions)
@@ -534,6 +559,7 @@ export async function getWorkspaceForUser(db: WemantcheDatabase, userId: string)
       favoriteTemplateIds: userRow.favoriteTemplateIds,
       activeCvId: userRow.activeCvId,
       cvList: cvRows.map(mapRowToCvDocument),
+      coverLetters: letterRows.map(mapRowToCoverLetter),
       transactions: txRows.map((tx) => ({
         id: tx.id,
         type: tx.type,
@@ -879,5 +905,86 @@ export async function updateUserFavoritesDb(
   } catch (error) {
     console.error('Database favorites update error:', error);
     throw new Error('Impossible de mettre à jour les modèles favoris.', { cause: error });
+  }
+}
+
+export async function upsertCoverLetterDb(
+  db: WemantcheDatabase,
+  userId: string,
+  letter: CoverLetterDocument
+): Promise<CoverLetterDocument> {
+  try {
+    const now = new Date();
+    const [saved] = await db.transaction(async (tx) => {
+      const existing = await tx
+        .select({ userId: coverLetters.userId })
+        .from(coverLetters)
+        .where(eq(coverLetters.id, letter.id))
+        .limit(1);
+
+      if (existing.length > 0 && existing[0].userId !== userId) {
+        throw new ConflictError('Accès non autorisé à cette lettre de motivation.');
+      }
+
+      const [row] = await tx
+        .insert(coverLetters)
+        .values({
+          id: letter.id,
+          userId,
+          docTitle: letter.docTitle,
+          linkedCvId: letter.linkedCvId || '',
+          templateId: letter.templateId || 'mathew-gold',
+          accentOverride: letter.accentOverride ?? null,
+          layoutStyle: letter.layoutStyle,
+          tone: letter.tone,
+          sender: letter.sender,
+          recipient: letter.recipient,
+          meta: letter.meta,
+          content: letter.content,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: coverLetters.id,
+          set: {
+            docTitle: letter.docTitle,
+            linkedCvId: letter.linkedCvId || '',
+            templateId: letter.templateId || 'mathew-gold',
+            accentOverride: letter.accentOverride ?? null,
+            layoutStyle: letter.layoutStyle,
+            tone: letter.tone,
+            sender: letter.sender,
+            recipient: letter.recipient,
+            meta: letter.meta,
+            content: letter.content,
+            updatedAt: now,
+          },
+        })
+        .returning();
+
+      return [row];
+    });
+
+    return mapRowToCoverLetter(saved);
+  } catch (error) {
+    if (error instanceof ConflictError) throw error;
+    console.error('Database cover letter upsert error:', error);
+    throw new Error('Impossible d’enregistrer la lettre de motivation.', { cause: error });
+  }
+}
+
+export async function deleteCoverLetterDb(
+  db: WemantcheDatabase,
+  userId: string,
+  letterId: string
+): Promise<boolean> {
+  try {
+    const deleted = await db
+      .delete(coverLetters)
+      .where(and(eq(coverLetters.id, letterId), eq(coverLetters.userId, userId)))
+      .returning({ id: coverLetters.id });
+    return deleted.length > 0;
+  } catch (error) {
+    console.error('Database cover letter delete error:', error);
+    throw new Error('Impossible de supprimer la lettre de motivation.', { cause: error });
   }
 }

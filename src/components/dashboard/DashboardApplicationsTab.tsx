@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Briefcase, Plus, Search, Target, Trash2 } from 'lucide-react';
+import { Briefcase, Mail, Plus, Search, Target, Trash2 } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
 import { JobApplicationStatus } from '../../types/wemantche';
 
@@ -42,6 +42,7 @@ export function DashboardApplicationsTab({
     cvList,
     activeCv,
     openStudioTab,
+    openCoverLetterForCv,
   } = useWemantche();
 
   const [query, setQuery] = useState('');
@@ -325,6 +326,21 @@ export function DashboardApplicationsTab({
                       </td>
                       <td className="py-3.5 px-4 align-top text-right">
                         <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openCoverLetterForCv(app.cvId || activeCv.id, {
+                                company: app.company,
+                                role: app.role,
+                                location: app.location,
+                              })
+                            }
+                            title="Créer une lettre de motivation ciblée pour cette candidature"
+                            className="px-2.5 py-1.5 text-[11px] font-semibold text-[#0B1F33] bg-[#F4F8FC] hover:bg-[#EAF2F8] border border-[#DCE7F0] rounded-full inline-flex items-center gap-1 cursor-pointer transition-colors"
+                          >
+                            <Mail size={12} className="text-[#0057B8]" />
+                            <span>Lettre</span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => openStudioTab('ats')}

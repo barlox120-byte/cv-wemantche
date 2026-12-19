@@ -8,12 +8,65 @@ export type AppRoute =
 export type DashboardTab =
   | 'overview'
   | 'studio'
+  | 'letter'
   | 'documents'
   | 'applications'
   | 'credits'
   | 'settings';
 
 export type StudioSubTab = 'editor' | 'ats' | 'interview';
+
+export type CoverLetterTone = 'formel' | 'moderne' | 'percutant' | 'academique';
+
+export type CoverLetterStyle =
+  | 'assorti-cv'
+  | 'classique-francais'
+  | 'executif-epure'
+  | 'editorial-bicolonne';
+
+export type CoverLetterPresetId =
+  | 'candidature-ciblee'
+  | 'candidature-spontanee'
+  | 'stage-premier-emploi'
+  | 'evolution-impact';
+
+export interface CoverLetterDocument {
+  id: string;
+  docTitle: string;
+  linkedCvId: string;
+  templateId: string;
+  accentOverride?: string;
+  layoutStyle: CoverLetterStyle;
+  tone: CoverLetterTone;
+  updatedAt: string;
+  sender: {
+    fullName: string;
+    title: string;
+    email: string;
+    phone: string;
+    location: string;
+    linkedin?: string;
+  };
+  recipient: {
+    company: string;
+    recipientName: string;
+    recipientRole: string;
+    companyAddress: string;
+  };
+  meta: {
+    cityDate: string;
+    objectLine: string;
+    referenceCode?: string;
+  };
+  content: {
+    salutation: string;
+    hook: string;
+    valuePitch: string;
+    companyFit: string;
+    closing: string;
+    signatureName: string;
+  };
+}
 
 export type JobApplicationStatus =
   | 'todo'

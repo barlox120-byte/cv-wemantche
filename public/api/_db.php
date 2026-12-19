@@ -231,12 +231,14 @@ function ensurePostgreSqlSchema(PDO $pdo): void
     $done = true;
 
     try {
-        $existing = $pdo->query("SELECT to_regclass('public.users')")->fetchColumn();
-        if (is_string($existing) && $existing !== '') {
+        $existingUsers = $pdo->query("SELECT to_regclass('public.users')")->fetchColumn();
+        $existingLetters = $pdo->query("SELECT to_regclass('public.cover_letters')")->fetchColumn();
+        if (is_string($existingUsers) && $existingUsers !== '' && is_string($existingLetters) && $existingLetters !== '') {
             return;
         }
 
-        $pdo->exec("
+        if (!is_string($existingUsers) || $existingUsers === '') {
+            $pdo->exec("
             CREATE TABLE IF NOT EXISTS users (
                 id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
                 email TEXT NOT NULL,
@@ -330,6 +332,29 @@ function ensurePostgreSqlSchema(PDO $pdo): void
             );
             CREATE INDEX IF NOT EXISTS ats_analyses_user_created_idx ON ats_analyses (user_id, created_at);
         ");
+        }
+
+        if (!is_string($existingLetters) || $existingLetters === '') {
+            $pdo->exec("
+                CREATE TABLE IF NOT EXISTS cover_letters (
+                    id TEXT PRIMARY KEY,
+                    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    doc_title TEXT NOT NULL,
+                    linked_cv_id TEXT NOT NULL DEFAULT '',
+                    template_id TEXT NOT NULL DEFAULT 'mathew-gold',
+                    accent_override TEXT,
+                    layout_style TEXT NOT NULL DEFAULT 'assorti-cv',
+                    tone TEXT NOT NULL DEFAULT 'moderne',
+                    sender JSONB NOT NULL,
+                    recipient JSONB NOT NULL,
+                    meta JSONB NOT NULL,
+                    content JSONB NOT NULL,
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+                CREATE INDEX IF NOT EXISTS cover_letters_user_updated_idx ON cover_letters (user_id, updated_at);
+            ");
+        }
     } catch (Throwable $e) {
         error_log('PostgreSQL schema bootstrap error: ' . $e->getMessage());
     }
@@ -452,6 +477,27 @@ function mapRowToApplication(array $row): array
         $app['notes'] = (string) $row['notes'];
     }
     return $app;
+}
+
+function mapRowToCoverLetter(array $row): array
+{
+    $letter = [
+        'id' => (string) $row['id'],
+        'docTitle' => (string) $row['doc_title'],
+        'linkedCvId' => (string) ($row['linked_cv_id'] ?? ''),
+        'templateId' => (string) ($row['template_id'] ?? 'mathew-gold'),
+        'layoutStyle' => (string) ($row['layout_style'] ?? 'assorti-cv'),
+        'tone' => (string) ($row['tone'] ?? 'moderne'),
+        'updatedAt' => toIsoString($row['updated_at'] ?? null),
+        'sender' => decodeJsonColumn($row['sender'] ?? null, []),
+        'recipient' => decodeJsonColumn($row['recipient'] ?? null, []),
+        'meta' => decodeJsonColumn($row['meta'] ?? null, []),
+        'content' => decodeJsonColumn($row['content'] ?? null, []),
+    ];
+    if (!empty($row['accent_override'])) {
+        $letter['accentOverride'] = (string) $row['accent_override'];
+    }
+    return $letter;
 }
 
 function checkRegistrationAvailability(PDO $pdo, string $email, ?string $username = null): void
@@ -766,6 +812,10 @@ function getWorkspaceForUser(PDO $pdo, string $userId): ?array
     $stmtCvs->execute([':uid' => $userId]);
     $cvRows = $stmtCvs->fetchAll();
 
+    $stmtLetters = $pdo->prepare('SELECT * FROM cover_letters WHERE user_id = :uid ORDER BY updated_at DESC');
+    $stmtLetters->execute([':uid' => $userId]);
+    $letterRows = $stmtLetters->fetchAll();
+
     $stmtTx = $pdo->prepare('SELECT * FROM credit_transactions WHERE user_id = :uid ORDER BY created_at DESC LIMIT 100');
     $stmtTx->execute([':uid' => $userId]);
     $txRows = $stmtTx->fetchAll();
@@ -785,6 +835,7 @@ function getWorkspaceForUser(PDO $pdo, string $userId): ?array
         'favoriteTemplateIds' => decodeJsonColumn($userRow['favorite_template_ids'] ?? null, ['mathew-gold', 'jonathan-navy', 'crimson-tabs']),
         'activeCvId' => $userRow['active_cv_id'] !== null ? (string) $userRow['active_cv_id'] : null,
         'cvList' => array_map('mapRowToCvDocument', $cvRows),
+        'coverLetters' => array_map('mapRowToCoverLetter', $letterRows),
         'transactions' => array_map(static fn(array $tx): array => [
             'id' => (string) $tx['id'],
             'type' => (string) $tx['type'],
@@ -1056,4 +1107,64 @@ function saveAtsAnalysisDb(PDO $pdo, string $userId, string $cvId, int $atsScore
     ]);
     $row = $stmt->fetch();
     return (string) $row['id'];
+}
+
+function upsertCoverLetterDb(PDO $pdo, string $userId, array $letter): array
+{
+    $stmtCheck = $pdo->prepare('SELECT user_id FROM cover_letters WHERE id = :id LIMIT 1');
+    $stmtCheck->execute([':id' => (string) $letter['id']]);
+    $existing = $stmtCheck->fetch();
+    if ($existing && (string) $existing['user_id'] !== $userId) {
+        throw new ConflictException('Accès non autorisé à cette lettre de motivation.');
+    }
+
+    $encode = static fn(mixed $v): string =>
+        json_encode(is_array($v) ? $v : [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}';
+
+    $stmt = $pdo->prepare(
+        'INSERT INTO cover_letters (
+            id, user_id, doc_title, linked_cv_id, template_id, accent_override,
+            layout_style, tone, sender, recipient, meta, content, updated_at
+        ) VALUES (
+            :id, :user_id, :doc_title, :linked_cv_id, :template_id, :accent_override,
+            :layout_style, :tone, :sender::jsonb, :recipient::jsonb, :meta::jsonb, :content::jsonb, now()
+        )
+        ON CONFLICT (id) DO UPDATE SET
+            doc_title = EXCLUDED.doc_title,
+            linked_cv_id = EXCLUDED.linked_cv_id,
+            template_id = EXCLUDED.template_id,
+            accent_override = EXCLUDED.accent_override,
+            layout_style = EXCLUDED.layout_style,
+            tone = EXCLUDED.tone,
+            sender = EXCLUDED.sender,
+            recipient = EXCLUDED.recipient,
+            meta = EXCLUDED.meta,
+            content = EXCLUDED.content,
+            updated_at = now()
+        RETURNING *'
+    );
+
+    $stmt->execute([
+        ':id' => (string) $letter['id'],
+        ':user_id' => $userId,
+        ':doc_title' => (string) ($letter['docTitle'] ?? 'Lettre de motivation'),
+        ':linked_cv_id' => (string) ($letter['linkedCvId'] ?? ''),
+        ':template_id' => (string) ($letter['templateId'] ?? 'mathew-gold'),
+        ':accent_override' => isset($letter['accentOverride']) && $letter['accentOverride'] !== '' ? (string) $letter['accentOverride'] : null,
+        ':layout_style' => (string) ($letter['layoutStyle'] ?? 'assorti-cv'),
+        ':tone' => (string) ($letter['tone'] ?? 'moderne'),
+        ':sender' => $encode($letter['sender'] ?? []),
+        ':recipient' => $encode($letter['recipient'] ?? []),
+        ':meta' => $encode($letter['meta'] ?? []),
+        ':content' => $encode($letter['content'] ?? []),
+    ]);
+
+    return mapRowToCoverLetter($stmt->fetch());
+}
+
+function deleteCoverLetterDb(PDO $pdo, string $userId, string $letterId): bool
+{
+    $stmt = $pdo->prepare('DELETE FROM cover_letters WHERE id = :id AND user_id = :uid RETURNING id');
+    $stmt->execute([':id' => $letterId, ':uid' => $userId]);
+    return (bool) $stmt->fetch();
 }

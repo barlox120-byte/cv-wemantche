@@ -3,6 +3,7 @@ import {
   AppRoute,
   CVDocument,
   CVSectionKey,
+  CoverLetterDocument,
   CreditTransaction,
   DashboardTab,
   ImportedStructuredCvPayload,
@@ -11,8 +12,13 @@ import {
   StudioSubTab,
   UserAccount,
 } from '../types/wemantche';
-import { INITIAL_APPLICATIONS, INITIAL_CV_DOCUMENT } from '../data/defaultData';
+import {
+  INITIAL_APPLICATIONS,
+  INITIAL_COVER_LETTER_DOCUMENT,
+  INITIAL_CV_DOCUMENT,
+} from '../data/defaultData';
 import { CV_TEMPLATES, DEFAULT_CV_TEMPLATE } from '../data/cvTemplates';
+import { buildDefaultCoverLetter } from '../utils/coverLetterHelpers';
 import { apiUrl, parseApiJson } from '../utils/api';
 
 const DEFAULT_TEMPLATE_ID = DEFAULT_CV_TEMPLATE.id;
@@ -82,6 +88,26 @@ interface WemantcheContextValue {
   toggleFavoriteTemplate: (id: string) => void;
   openTemplateInStudio: (templateId: string) => void;
 
+  // Cover Letters
+  coverLetters: CoverLetterDocument[];
+  activeLetter: CoverLetterDocument;
+  setActiveLetter: (
+    updater: CoverLetterDocument | ((prev: CoverLetterDocument) => CoverLetterDocument)
+  ) => void;
+  selectLetter: (id: string) => void;
+  createNewLetter: (opts?: {
+    cvId?: string;
+    company?: string;
+    role?: string;
+    location?: string;
+  }) => CoverLetterDocument;
+  openCoverLetterForCv: (
+    cvId: string,
+    opts?: { company?: string; role?: string; location?: string }
+  ) => void;
+  duplicateLetter: (id: string) => void;
+  deleteLetter: (id: string) => void;
+
   // Job Applications Tracker
   applications: JobApplication[];
   addApplication: (
@@ -137,12 +163,28 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
   userRef.current = user;
   const [sessionToken, setSessionToken] = useState<string | null>(null);
   const syncTimerRef = useRef<number | null>(null);
+  const letterSyncTimerRef = useRef<number | null>(null);
   const [transactions, setTransactions] = useState<CreditTransaction[]>([]);
   const [cvList, setCvList] = useState<CVDocument[]>(
     normalizedPersistedCvs ?? [INITIAL_CV_DOCUMENT]
   );
   const [activeCvId, setActiveCvId] = useState<string>(
     persisted?.activeCvId || INITIAL_CV_DOCUMENT.id
+  );
+  const normalizedPersistedLetters: CoverLetterDocument[] | null =
+    Array.isArray(persisted?.coverLetters) && persisted.coverLetters.length > 0
+      ? persisted.coverLetters.map((letter: CoverLetterDocument) => ({
+          ...letter,
+          templateId: VALID_TEMPLATE_IDS.has(letter.templateId)
+            ? letter.templateId
+            : DEFAULT_TEMPLATE_ID,
+        }))
+      : null;
+  const [coverLetters, setCoverLetters] = useState<CoverLetterDocument[]>(
+    normalizedPersistedLetters ?? [INITIAL_COVER_LETTER_DOCUMENT]
+  );
+  const [activeLetterId, setActiveLetterId] = useState<string>(
+    persisted?.activeLetterId || INITIAL_COVER_LETTER_DOCUMENT.id
   );
   const [favoriteTemplateIds, setFavoriteTemplateIds] = useState<string[]>(
     persistedFavorites.length
@@ -177,6 +219,8 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         JSON.stringify({
           cvList,
           activeCvId,
+          coverLetters,
+          activeLetterId,
           favoriteTemplateIds,
           applications,
         })
@@ -184,7 +228,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore storage quota
     }
-  }, [cvList, activeCvId, favoriteTemplateIds, applications]);
+  }, [cvList, activeCvId, coverLetters, activeLetterId, favoriteTemplateIds, applications]);
 
   useEffect(() => {
     if (!sessionToken) return;
@@ -203,6 +247,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         const data = (await res.json()) as {
           user: UserAccount;
           cvList?: CVDocument[];
+          coverLetters?: CoverLetterDocument[];
           transactions?: CreditTransaction[];
           applications?: JobApplication[];
           favoriteTemplateIds?: string[];
@@ -214,6 +259,10 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         if (Array.isArray(data.cvList) && data.cvList.length > 0) {
           setCvList(data.cvList);
           setActiveCvId(data.activeCvId || data.cvList[0].id);
+        }
+        if (Array.isArray(data.coverLetters) && data.coverLetters.length > 0) {
+          setCoverLetters(data.coverLetters);
+          setActiveLetterId(data.coverLetters[0].id);
         }
         if (Array.isArray(data.applications)) setApplications(data.applications);
         if (Array.isArray(data.favoriteTemplateIds) && data.favoriteTemplateIds.length > 0) {
@@ -250,7 +299,12 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     setDashboardTab(tab);
     if (!userRef.current) {
       setRouteState('login');
-      notify('Connectez-vous pour accéder au dashboard.', 'info');
+      notify(
+        tab === 'letter'
+          ? 'Connectez-vous pour rédiger votre lettre de motivation.'
+          : 'Connectez-vous pour accéder au dashboard.',
+        'info'
+      );
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
@@ -400,6 +454,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       welcomeTransaction?: CreditTransaction;
       initialCv?: CVDocument;
       cvList?: CVDocument[];
+      coverLetters?: CoverLetterDocument[];
       transactions?: CreditTransaction[];
       applications?: JobApplication[];
       favoriteTemplateIds?: string[];
@@ -426,6 +481,10 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     } else if (Array.isArray(data.cvList) && data.cvList.length > 0) {
       setCvList(data.cvList);
       setActiveCvId(data.activeCvId || data.cvList[0].id);
+    }
+    if (Array.isArray(data.coverLetters) && data.coverLetters.length > 0) {
+      setCoverLetters(data.coverLetters);
+      setActiveLetterId(data.coverLetters[0].id);
     }
     if (Array.isArray(data.applications)) {
       setApplications(data.applications);
@@ -750,6 +809,148 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     notify('Modèle appliqué sans perte de vos données.', 'success');
   };
 
+  const activeLetter =
+    coverLetters.find((l) => l.id === activeLetterId) ||
+    coverLetters[0] ||
+    INITIAL_COVER_LETTER_DOCUMENT;
+
+  const scheduleLetterDbSync = (letter: CoverLetterDocument) => {
+    if (!sessionToken) return;
+    if (letterSyncTimerRef.current) {
+      window.clearTimeout(letterSyncTimerRef.current);
+    }
+    letterSyncTimerRef.current = window.setTimeout(() => {
+      void dbFetch(`/api/db/letters/${encodeURIComponent(letter.id)}`, {
+        method: 'PUT',
+        body: JSON.stringify({ letter }),
+      }).catch(() => {});
+    }, 900);
+  };
+
+  const setActiveLetter = (
+    updater: CoverLetterDocument | ((prev: CoverLetterDocument) => CoverLetterDocument)
+  ) => {
+    setCoverLetters((prev) =>
+      prev.map((doc) => {
+        if (doc.id !== activeLetter.id) return doc;
+        const next = typeof updater === 'function' ? updater(doc) : updater;
+        const updatedDoc = { ...next, updatedAt: new Date().toISOString() };
+        scheduleLetterDbSync(updatedDoc);
+        return updatedDoc;
+      })
+    );
+  };
+
+  const selectLetter = (id: string) => {
+    setActiveLetterId(id);
+    setDashboardTab('letter');
+    if (!userRef.current) {
+      setRouteState('login');
+      return;
+    }
+    setRouteState('workspace');
+  };
+
+  const createNewLetter = (opts?: {
+    cvId?: string;
+    company?: string;
+    role?: string;
+    location?: string;
+  }): CoverLetterDocument => {
+    const sourceCv =
+      (opts?.cvId ? cvList.find((c) => c.id === opts.cvId) : undefined) || activeCv;
+    const newLetter = buildDefaultCoverLetter(sourceCv, {
+      id: `lm_${Date.now().toString(36)}`,
+      company: opts?.company,
+      role: opts?.role,
+      location: opts?.location,
+    });
+    setCoverLetters((prev) => [newLetter, ...prev]);
+    setActiveLetterId(newLetter.id);
+    setDashboardTab('letter');
+    if (!userRef.current) {
+      setRouteState('login');
+    } else {
+      setRouteState('workspace');
+    }
+    notify('Nouvelle lettre de motivation créée.', 'success');
+    if (sessionToken) {
+      void dbFetch(`/api/db/letters/${encodeURIComponent(newLetter.id)}`, {
+        method: 'PUT',
+        body: JSON.stringify({ letter: newLetter }),
+      }).catch(() => {});
+    }
+    return newLetter;
+  };
+
+  const openCoverLetterForCv = (
+    cvId: string,
+    opts?: { company?: string; role?: string; location?: string }
+  ) => {
+    if (!opts?.company && !opts?.role) {
+      const existing = coverLetters.find((l) => l.linkedCvId === cvId);
+      if (existing) {
+        setActiveLetterId(existing.id);
+        setDashboardTab('letter');
+        if (!userRef.current) {
+          setRouteState('login');
+          notify('Connectez-vous pour accéder au Studio Lettre.', 'info');
+          return;
+        }
+        setRouteState('workspace');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+    }
+    createNewLetter({
+      cvId,
+      company: opts?.company,
+      role: opts?.role,
+      location: opts?.location,
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const duplicateLetter = (id: string) => {
+    const source = coverLetters.find((l) => l.id === id);
+    if (!source) return;
+    const copy: CoverLetterDocument = {
+      ...JSON.parse(JSON.stringify(source)),
+      id: `lm_${Date.now().toString(36)}`,
+      docTitle: `${source.docTitle} (Copie)`,
+      updatedAt: new Date().toISOString(),
+    };
+    setCoverLetters((prev) => [copy, ...prev]);
+    setActiveLetterId(copy.id);
+    setDashboardTab('letter');
+    setRoute('workspace');
+    notify('Lettre de motivation dupliquée.', 'success');
+    if (sessionToken) {
+      void dbFetch(`/api/db/letters/${encodeURIComponent(copy.id)}`, {
+        method: 'PUT',
+        body: JSON.stringify({ letter: copy }),
+      }).catch(() => {});
+    }
+  };
+
+  const deleteLetter = (id: string) => {
+    if (coverLetters.length <= 1) {
+      notify('Vous devez conserver au moins une lettre de motivation.', 'error');
+      return;
+    }
+    setCoverLetters((prev) => prev.filter((l) => l.id !== id));
+    if (activeLetterId === id) {
+      const remaining = coverLetters.find((l) => l.id !== id);
+      if (remaining) setActiveLetterId(remaining.id);
+    }
+    notify('Lettre supprimée.', 'info');
+    if (sessionToken) {
+      void dbFetch(`/api/db/letters/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      }).catch(() => {});
+    }
+  };
+
   const addApplication = (payload: Omit<JobApplication, 'id'>) => {
     const item: JobApplication = {
       ...payload,
@@ -796,6 +997,8 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     setTransactions([]);
     setCvList([INITIAL_CV_DOCUMENT]);
     setActiveCvId(INITIAL_CV_DOCUMENT.id);
+    setCoverLetters([INITIAL_COVER_LETTER_DOCUMENT]);
+    setActiveLetterId(INITIAL_COVER_LETTER_DOCUMENT.id);
     setApplications(INITIAL_APPLICATIONS);
     setRouteState('home');
     notify('Toutes les données locales ont été effacées.', 'info');
@@ -838,6 +1041,14 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         favoriteTemplateIds,
         toggleFavoriteTemplate,
         openTemplateInStudio,
+        coverLetters,
+        activeLetter,
+        setActiveLetter,
+        selectLetter,
+        createNewLetter,
+        openCoverLetterForCv,
+        duplicateLetter,
+        deleteLetter,
         applications,
         addApplication,
         updateApplicationStatus,

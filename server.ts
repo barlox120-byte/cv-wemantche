@@ -14,6 +14,7 @@ import {
   checkRegistrationAvailability,
   createEmailOtpRecord,
   createJobApplication,
+  deleteCoverLetterDb,
   deleteCvDocument,
   deleteJobApplicationDb,
   findUserByEmail,
@@ -26,6 +27,7 @@ import {
   searchUserCvs,
   updateJobApplicationStatusDb,
   updateUserFavoritesDb,
+  upsertCoverLetterDb,
   upsertCvDocument,
   verifyAndConsumeEmailOtp,
 } from './src/db/queries.ts';
@@ -233,6 +235,66 @@ Renvoie un JSON structuré :
   } catch (error: any) {
     console.error('Interview prep error:', error);
     res.status(500).json({ error: error.message || 'Erreur lors de la préparation d\'entretien' });
+  }
+});
+
+app.post('/api/ai/cover-letter', async (req, res) => {
+  try {
+    const { cvData, targetRole, company, recipientName, tone, jobDescription } = req.body ?? {};
+    const cleanRole = typeof targetRole === 'string' ? targetRole.trim() : '';
+    const cleanCompany = typeof company === 'string' ? company.trim() : '';
+    const cleanTone = typeof tone === 'string' ? tone.trim() : 'moderne';
+    const cleanJobDesc = typeof jobDescription === 'string' ? jobDescription.trim() : '';
+    const cleanRecipient = typeof recipientName === 'string' ? recipientName.trim() : '';
+
+    if (!cleanRole && !cleanCompany && !cleanJobDesc) {
+      return res.status(400).json({
+        error: 'Précisez au moins le poste ciblé, l’entreprise ou l’offre d’emploi.',
+      });
+    }
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: `Rédige une lettre de motivation professionnelle en français (format A4, 240 à 320 mots au total, sans aucun texte entre crochets ni variables à remplacer) adaptée au marché francophone et international.
+
+Données réelles du candidat (CV) :
+${JSON.stringify(cvData || {})}
+
+Cible de la candidature :
+- Poste visé : ${cleanRole || 'Selon profil du CV'}
+- Entreprise : ${cleanCompany || 'Entreprise ciblée'}
+- Destinataire : ${cleanRecipient || 'Direction des Ressources Humaines'}
+- Ton souhaité : ${cleanTone} (formel | moderne | percutant | academique)
+- Offre d'emploi / Contexte : ${cleanJobDesc || 'Non précisé'}
+
+RÈGLES STRICTES :
+1. Appuie-toi uniquement sur les vraies compétences, expériences et formations présentes dans cvData (n'invente aucun diplôme, employeur ou chiffre fictif).
+2. Rédige des paragraphes fluides, crédibles et percutants prêts à être imprimés sur une page A4.
+3. Réponds uniquement en JSON strict.`,
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            objectLine: { type: Type.STRING },
+            salutation: { type: Type.STRING },
+            hook: { type: Type.STRING },
+            valuePitch: { type: Type.STRING },
+            companyFit: { type: Type.STRING },
+            closing: { type: Type.STRING },
+          },
+          required: ['objectLine', 'salutation', 'hook', 'valuePitch', 'companyFit', 'closing'],
+        },
+      },
+    });
+
+    const result = JSON.parse(response.text || '{}');
+    return res.json(result);
+  } catch (error: any) {
+    console.error('Cover letter AI error:', error);
+    return res.status(500).json({
+      error: error?.message || 'Erreur lors de la rédaction de la lettre par IA.',
+    });
   }
 });
 
@@ -1029,6 +1091,46 @@ app.delete('/api/db/cvs/:id', requireSession, async (req: AuthenticatedRequest, 
   } catch (error) {
     console.error('Delete CV error:', error);
     return res.status(500).json({ error: 'Erreur lors de la suppression du CV.' });
+  }
+});
+
+app.put('/api/db/letters/:id', requireSession, async (req: AuthenticatedRequest, res) => {
+  const db = getDb();
+  if (!db) {
+    return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  }
+
+  try {
+    const letterPayload = req.body?.letter;
+    if (!letterPayload || typeof letterPayload !== 'object' || letterPayload.id !== req.params.id) {
+      return res.status(400).json({ error: 'Lettre de motivation invalide.' });
+    }
+    const saved = await upsertCoverLetterDb(db, req.session!.uid, letterPayload);
+    return res.json({ letter: saved });
+  } catch (error) {
+    if (error instanceof ConflictError) {
+      return res.status(403).json({ error: error.message });
+    }
+    console.error('Save cover letter error:', error);
+    return res.status(500).json({ error: 'Erreur lors de la sauvegarde de la lettre.' });
+  }
+});
+
+app.delete('/api/db/letters/:id', requireSession, async (req: AuthenticatedRequest, res) => {
+  const db = getDb();
+  if (!db) {
+    return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  }
+
+  try {
+    const deleted = await deleteCoverLetterDb(db, req.session!.uid, req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ error: 'Lettre introuvable.' });
+    }
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error('Delete cover letter error:', error);
+    return res.status(500).json({ error: 'Erreur lors de la suppression de la lettre.' });
   }
 });
 

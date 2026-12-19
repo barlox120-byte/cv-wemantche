@@ -8,6 +8,7 @@ export function DashboardSettingsTab() {
     updateUserProfile,
     logoutUser,
     cvList,
+    coverLetters,
     applications,
     transactions,
     clearAllData,
@@ -32,6 +33,7 @@ export function DashboardSettingsTab() {
       exportedAt: new Date().toISOString(),
       user,
       cvList,
+      coverLetters,
       applications,
       transactions,
     };
@@ -127,7 +129,7 @@ export function DashboardSettingsTab() {
             Sauvegarde &amp; Export
           </h2>
           <p className="text-xs text-[#5B7083] leading-relaxed">
-            Exportez l&apos;ensemble de vos CV ({cvList.length}), votre suivi de candidatures ({applications.length}) et votre historique de crédits au format JSON.
+            Exportez l&apos;ensemble de vos CV ({cvList.length}), vos lettres de motivation ({coverLetters.length}), votre suivi de candidatures ({applications.length}) et votre historique de crédits au format JSON.
           </p>
 
           <button

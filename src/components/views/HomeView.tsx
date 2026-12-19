@@ -116,6 +116,11 @@ const FAQ_ITEMS = [
       'Le studio dispose d’une feuille d’impression A4 dédiée qui masque l’interface d’édition au moment de l’export afin d’obtenir un PDF net et fidèle à l’aperçu.',
   },
   {
+    question: 'Puis-je rédiger une lettre de motivation assortie à mon CV ?',
+    answer:
+      'Oui. Le Studio Lettre de motivation reprend automatiquement vos coordonnées et votre style de CV, propose 4 mises en page A4 et permet de rédiger par structure type ou par IA avant export PDF.',
+  },
+  {
     question: 'Comment fonctionnent les crédits d’assistance IA ?',
     answer:
       'La rédaction manuelle, la gestion des 13 rubriques, l’import PDF/Word et l’export A4 sont accessibles directement. Les crédits servent uniquement aux actions d’assistance IA (réécriture ciblée, analyse ATS et préparation d’entretien), avec des crédits de bienvenue offerts à l’ouverture de session.',
@@ -221,7 +226,7 @@ export function HomeView() {
 
               {/* Larger Concise Description */}
               <p className="text-base sm:text-lg lg:text-xl text-[#0B1F33] font-medium leading-relaxed max-w-xl sm:max-w-2xl mx-auto">
-                Concevez des CV A4 compatibles ATS, importez votre CV PDF ou Word, optimisez vos expériences et exportez un PDF fidèle.
+                Concevez des CV A4 et lettres de motivation compatibles ATS, importez votre CV PDF ou Word, optimisez vos expériences et exportez un PDF fidèle.
               </p>
 
               {/* Centered Dual Pill CTAs */}
