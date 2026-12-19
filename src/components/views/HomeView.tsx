@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
-  Bell,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -229,57 +228,84 @@ export function HomeView() {
   const currentTestimonials = TESTIMONIAL_PAGES[testimonialPage];
 
   return (
-    <div className="bg-white text-[#0D0E12] pt-[86px] sm:pt-[92px]">
+    <div className="bg-white text-[#0D0E12] pt-[98px] sm:pt-[108px]">
       {/* 1. FRAMED PASTEL GRADIENT HERO CARD */}
       <section
         id="accueil"
         className="max-w-[1360px] mx-auto px-3 sm:px-5 lg:px-8 pb-8 sm:pb-12"
       >
         <div
-          className="relative overflow-hidden rounded-[26px] sm:rounded-[34px] border border-[#ECE8F8] pt-12 sm:pt-16 lg:pt-20 px-4 sm:px-8"
+          className="relative overflow-hidden rounded-[24px] sm:rounded-[32px] border border-[#E7E3F5] pt-10 sm:pt-14 lg:pt-16 px-4 sm:px-8 shadow-[0_24px_70px_-28px_rgba(93,65,209,0.18)]"
           style={{
             backgroundImage: [
-              'radial-gradient(62% 85% at 14% 28%, rgba(196, 181, 253, 0.72) 0%, rgba(221, 214, 254, 0.40) 45%, transparent 78%)',
-              'radial-gradient(58% 82% at 88% 36%, rgba(253, 218, 188, 0.78) 0%, rgba(254, 232, 212, 0.42) 48%, transparent 80%)',
-              'radial-gradient(48% 55% at 52% 0%, rgba(255, 255, 255, 0.92) 0%, transparent 75%)',
-              'linear-gradient(135deg, #E2DCFE 0%, #F9F8FE 50%, #FDE6D2 100%)',
+              'radial-gradient(60% 80% at 12% 24%, rgba(190, 173, 252, 0.72) 0%, rgba(221, 214, 254, 0.34) 48%, transparent 78%)',
+              'radial-gradient(56% 78% at 88% 30%, rgba(252, 214, 180, 0.74) 0%, rgba(254, 232, 212, 0.36) 50%, transparent 80%)',
+              'radial-gradient(52% 48% at 50% 0%, rgba(255, 255, 255, 0.96) 0%, transparent 76%)',
+              'linear-gradient(135deg, #E4DFFE 0%, #FAF9FE 50%, #FDE7D4 100%)',
             ].join(', '),
           }}
         >
+          {/* Subtle architectural dot texture masked behind copy */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 opacity-45"
+            style={{
+              backgroundImage:
+                'radial-gradient(rgba(109, 74, 255, 0.14) 1px, transparent 1px)',
+              backgroundSize: '24px 24px',
+              maskImage:
+                'radial-gradient(ellipse 68% 54% at 50% 24%, black 20%, transparent 100%)',
+              WebkitMaskImage:
+                'radial-gradient(ellipse 68% 54% at 50% 24%, black 20%, transparent 100%)',
+            }}
+          />
+
+          {/* Subtle top specular rim highlight */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-12 top-0 h-px bg-gradient-to-r from-transparent via-white to-transparent"
+          />
+
           {/* Centered Hero Copy */}
           <motion.div
-            initial={{ opacity: 0, y: 12 }}
+            initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
             className="relative z-10 max-w-3xl mx-auto text-center space-y-5"
           >
-            {/* Subtle white badge kicker */}
-            <div className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-white/90 border border-[#E5E1F5] shadow-[0_2px_10px_rgba(124,92,250,0.06)]">
-              <span className="text-[11.5px] font-semibold text-[#5E5873] tracking-[-0.01em]">
+            {/* Refined kicker with softly rounded square corners */}
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white/90 backdrop-blur-md border border-[#E6E2F5] shadow-[0_4px_14px_rgba(124,92,250,0.08)]">
+              <span
+                aria-hidden="true"
+                className="w-1.5 h-1.5 rounded-full bg-[#7C5CFA]"
+              />
+              <span className="text-[11.5px] font-semibold text-[#544F68] tracking-[-0.01em]">
                 20 modèles A4 gratuits · Analyseur ATS IA
               </span>
             </div>
 
-            <h1 className="font-display text-[2.15rem] sm:text-[3.1rem] lg:text-[3.85rem] font-extrabold tracking-[-0.035em] leading-[1.09] text-[#0D0E12] text-balance">
+            <h1 className="font-display text-[2.1rem] sm:text-[3.05rem] lg:text-[3.8rem] font-extrabold tracking-[-0.038em] leading-[1.07] text-[#0D0E12] text-balance">
               Créez Votre CV Parfait,
               <br className="hidden sm:inline" /> À Tout Moment.
             </h1>
 
-            <p className="text-[14.5px] sm:text-[16px] text-[#5B5B6D] leading-relaxed max-w-xl mx-auto">
+            <p className="text-[14.5px] sm:text-[15.5px] lg:text-[16px] text-[#555568] leading-[1.6] max-w-[560px] mx-auto">
               Concevez des CV A4 compatibles ATS, importez votre ancien PDF ou
               Word, adaptez vos expériences par IA et exportez en PDF fidèle.
             </p>
 
-            {/* Dual dark rounded action buttons (matching reference store badges) */}
+            {/* Refined Dual CTAs matching floating navbar aesthetic */}
             <div className="pt-1 flex flex-wrap items-center justify-center gap-3">
               <button
                 type="button"
                 onClick={() => openStudioTab('editor')}
-                className="h-12 px-5 rounded-xl bg-[#0D0E12] hover:bg-[#1E1F28] text-white inline-flex items-center gap-3 transition-all hover:-translate-y-0.5 shadow-[0_10px_24px_rgba(13,14,18,0.16)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C5CFA]"
+                className="group h-[50px] px-5 rounded-xl bg-[#0D0E12] hover:bg-[#191A22] border border-white/10 text-white inline-flex items-center gap-3 transition-all duration-200 hover:-translate-y-0.5 shadow-[0_14px_30px_-6px_rgba(13,14,18,0.34)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C5CFA]"
               >
-                <FileText size={19} className="text-white shrink-0" />
+                <span className="w-7 h-7 rounded-lg bg-white/12 flex items-center justify-center shrink-0">
+                  <FileText size={16} className="text-white" />
+                </span>
                 <span className="text-left leading-tight">
-                  <span className="block text-[9.5px] text-white/70 font-medium">
+                  <span className="block text-[9.5px] text-white/65 font-medium tracking-[0.01em]">
                     Gratuit · Format A4
                   </span>
                   <span className="block text-[13.5px] font-bold">
@@ -291,11 +317,13 @@ export function HomeView() {
               <button
                 type="button"
                 onClick={openImportModal}
-                className="h-12 px-5 rounded-xl bg-[#0D0E12] hover:bg-[#1E1F28] text-white inline-flex items-center gap-3 transition-all hover:-translate-y-0.5 shadow-[0_10px_24px_rgba(13,14,18,0.16)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C5CFA]"
+                className="group h-[50px] px-5 rounded-xl bg-white/92 hover:bg-white border border-[#DED8F2] text-[#0D0E12] inline-flex items-center gap-3 transition-all duration-200 hover:-translate-y-0.5 shadow-[0_10px_26px_-8px_rgba(93,65,209,0.16)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C5CFA]"
               >
-                <Upload size={19} className="text-white shrink-0" />
+                <span className="w-7 h-7 rounded-lg bg-[#F2EEFF] text-[#6D4AFF] flex items-center justify-center shrink-0">
+                  <Upload size={15} strokeWidth={2.2} />
+                </span>
                 <span className="text-left leading-tight">
-                  <span className="block text-[9.5px] text-white/70 font-medium">
+                  <span className="block text-[9.5px] text-[#6B6B7C] font-medium tracking-[0.01em]">
                     PDF &amp; Word · IA
                   </span>
                   <span className="block text-[13.5px] font-bold">
@@ -306,27 +334,67 @@ export function HomeView() {
             </div>
           </motion.div>
 
-          {/* Overlapping 3-Device Showcase anchored flush to bottom of Hero */}
-          <div className="relative z-10 mt-10 sm:mt-14 max-w-[940px] mx-auto flex items-end justify-center gap-3 sm:gap-5 lg:gap-0">
-            {/* LEFT DARK FRAME: Assistant Entretien IA */}
-            <div className="hidden md:block relative w-[250px] lg:w-[270px] lg:-mr-6 z-10 rounded-t-[34px] border-[8px] border-b-0 border-[#121318] bg-[#121318] shadow-[0_24px_60px_rgba(17,17,20,0.20)] overflow-hidden">
-              <div className="bg-[#16171F] p-5 pb-12 text-white space-y-4 min-h-[250px]">
-                <div className="w-16 h-1.5 rounded-full bg-white/15 mx-auto" />
-                <div className="pt-8 space-y-2">
-                  <p className="text-[11px] font-medium text-[#A992FF]">
+          {/* Overlapping 3-Panel Studio A4 Showcase Tray — sleek SaaS windows, zero clunky phone bezels */}
+          <div className="relative z-10 mt-10 sm:mt-12 max-w-[1000px] mx-auto h-[278px] sm:h-[322px] lg:h-[354px] flex items-end justify-center">
+            {/* Soft luminous halo behind center showcase */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-4 left-1/2 -translate-x-1/2 w-[82%] h-[85%] rounded-full bg-white/65 blur-3xl"
+            />
+
+            {/* LEFT PANEL: Dark Coach Entretien IA Studio Card + Unclipped Social Proof Card */}
+            <motion.div
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+              className="hidden md:block relative z-10 w-[262px] lg:w-[292px] -mr-8 lg:-mr-10 h-[238px] lg:h-[268px] shrink-0"
+            >
+              <div
+                onClick={() => openStudioTab('interview')}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') openStudioTab('interview');
+                }}
+                className="w-full h-full rounded-t-[20px] bg-gradient-to-br from-[#141521] via-[#10111A] to-[#1D1738] border border-b-0 border-white/15 shadow-[0_26px_60px_-14px_rgba(13,14,18,0.42)] overflow-hidden flex flex-col cursor-pointer group transition-transform duration-300 hover:-translate-y-1.5"
+              >
+                {/* Minimal window header */}
+                <div className="px-4 py-2.5 border-b border-white/10 flex items-center justify-between bg-white/[0.03]">
+                  <div className="flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-white/20" />
+                    <span className="w-2 h-2 rounded-full bg-white/20" />
+                    <span className="w-2 h-2 rounded-full bg-white/20" />
+                  </div>
+                  <span className="text-[10px] font-medium text-white/55 tracking-wide">
                     Coach Entretien IA
-                  </p>
-                  <p className="text-lg font-semibold leading-snug text-white">
-                    Comment puis-je vous préparer ?
-                  </p>
+                  </span>
                 </div>
-                <div className="rounded-xl bg-white/8 border border-white/10 px-3 py-2 text-[11px] text-white/75">
-                  Questions techniques &amp; RH ciblées
+
+                <div className="p-4 lg:p-5 flex-1 flex flex-col justify-between gap-3">
+                  <div className="space-y-2">
+                    <span className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-[#B9A4FF]">
+                      <MessageSquare size={12} />
+                      Simulation ciblée
+                    </span>
+                    <p className="font-display text-[17px] lg:text-[18.5px] font-bold leading-[1.22] tracking-[-0.02em] text-white">
+                      Comment puis-je vous préparer ?
+                    </p>
+                  </div>
+
+                  <div className="space-y-2 pb-2">
+                    <div className="rounded-xl bg-white/[0.07] border border-white/10 px-3 py-2 text-[10.5px] text-white/80 leading-snug">
+                      « Présentez un projet React où vous avez amélioré les performances. »
+                    </div>
+                    <div className="flex items-center justify-between text-[10px] text-[#B9A4FF] font-semibold">
+                      <span>Questions techniques &amp; RH</span>
+                      <ArrowRight size={12} className="transition-transform group-hover:translate-x-0.5" />
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              {/* Floating White Social Proof Card on Left */}
-              <div className="absolute top-12 -left-12 xl:-left-16 bg-white rounded-2xl border border-[#ECEAF5] shadow-[0_14px_34px_rgba(13,14,18,0.12)] p-3 w-[164px] space-y-1.5 hidden lg:block">
+              {/* Floating White Social Proof Card (outside overflow-hidden — zero clipping) */}
+              <div className="hidden lg:block absolute top-10 -left-16 xl:-left-22 z-30 w-[184px] rounded-2xl bg-white/95 backdrop-blur-md border border-[#EAE6F7] shadow-[0_18px_42px_-10px_rgba(13,14,18,0.16)] p-3.5 space-y-2">
                 <div className="flex -space-x-2">
                   {[AVATAR_1, AVATAR_2, AVATAR_3].map((src, i) => (
                     <img
@@ -335,108 +403,157 @@ export function HomeView() {
                       alt=""
                       width={26}
                       height={26}
-                      className="w-6.5 h-6.5 rounded-full object-cover border-2 border-white"
+                      className="w-6.5 h-6.5 rounded-full object-cover ring-2 ring-white"
                       referrerPolicy="no-referrer"
                     />
                   ))}
                 </div>
-                <p className="text-[10.5px] font-bold text-[#0D0E12] leading-tight">
-                  20+ Modèles A4 Gratuits
-                </p>
-                <p className="text-[9.5px] text-[#6B6B7C] leading-tight">
-                  Compatibles ATS &amp; PDF net
-                </p>
-              </div>
-            </div>
-
-            {/* CENTER DOMINANT FRAME: Studio Analyseur ATS IA */}
-            <div className="relative w-full max-w-[300px] sm:max-w-[330px] z-20 rounded-t-[38px] border-[9px] border-b-0 border-[#121318] bg-white shadow-[0_30px_70px_rgba(17,17,20,0.22)] overflow-hidden">
-              <div className="p-4 sm:p-5 pb-6 space-y-3.5">
-                {/* Notch + Status bar */}
-                <div className="flex items-center justify-between text-[10px] font-semibold text-[#0D0E12]">
-                  <span className="font-mono tabular-nums">9:41</span>
-                  <span className="w-16 h-4 rounded-full bg-[#121318]" />
-                  <Bell size={12} className="text-[#5A5A6B]" />
+                <div className="space-y-0.5">
+                  <p className="text-[11px] font-bold text-[#0D0E12] leading-tight">
+                    20+ Modèles A4 Gratuits
+                  </p>
+                  <p className="text-[10px] text-[#6B6B7C] leading-tight">
+                    Compatibles ATS &amp; PDF net
+                  </p>
                 </div>
+              </div>
+            </motion.div>
 
-                {/* User Row */}
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <img
-                      src={AVATAR_1}
-                      alt="Koffi Mensah"
-                      width={32}
-                      height={32}
-                      className="w-8 h-8 rounded-full object-cover border border-[#ECEAF5] shrink-0"
-                      referrerPolicy="no-referrer"
-                    />
-                    <div className="min-w-0">
-                      <p className="text-[11px] font-bold text-[#0D0E12] truncate">
-                        Koffi Mensah
-                      </p>
-                      <p className="text-[9.5px] text-[#6B6B7C] truncate">
-                        Ingénieur Full-Stack
-                      </p>
-                    </div>
+            {/* CENTER DOMINANT PANEL: Wemantche Studio A4 Workbench Window */}
+            <motion.div
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+              className="relative z-20 w-full max-w-[390px] sm:max-w-[440px] lg:max-w-[468px] h-[278px] sm:h-[322px] lg:h-[354px] shrink-0"
+            >
+              <div className="w-full h-full rounded-t-[22px] bg-white border border-b-0 border-[#E2DDF3] shadow-[0_32px_80px_-16px_rgba(44,35,84,0.28)] ring-1 ring-black/[0.03] overflow-hidden flex flex-col">
+                {/* Sleek SaaS browser/workbench chrome */}
+                <div className="px-4 py-2.5 bg-[#FAF9FE] border-b border-[#ECE8F8] flex items-center justify-between gap-3 shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#FF5F57]/85" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#FEBC2E]/85" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#28C840]/85" />
                   </div>
-                  <span className="text-[10px] font-semibold text-[#6D4AFF] bg-[#F5F2FF] px-2.5 py-1 rounded-full shrink-0">
+                  <div className="hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white border border-[#ECE8F8] text-[10px] font-medium text-[#5A5A6B] truncate">
+                    <FileText size={10} className="text-[#7C5CFA] shrink-0" />
+                    <span className="truncate">CV_Koffi_Mensah_A4.pdf</span>
+                  </div>
+                  <span className="text-[10px] font-semibold text-[#6D4AFF] bg-[#F2EEFF] px-2 py-0.5 rounded-md shrink-0">
                     A4 Prêt
                   </span>
                 </div>
 
-                {/* Dark AI ATS Card (echoing "Ask Ai Doctor" focal card!) */}
-                <div
-                  onClick={() => openDashboardTab('ats')}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') openDashboardTab('ats');
-                  }}
-                  className="rounded-2xl bg-gradient-to-br from-[#0F1016] via-[#171824] to-[#262044] p-4 text-white space-y-2.5 cursor-pointer hover:opacity-95 transition-opacity"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold text-[#C4B5FD]">
-                      <Sparkles size={11} />
-                      Analyseur ATS IA
-                    </span>
-                    <span className="text-[11px] font-mono tabular-nums font-bold text-white">
-                      92 %
-                    </span>
-                  </div>
-                  <p className="text-sm font-bold leading-snug">
-                    Optimisez votre CV pour chaque offre
-                  </p>
-                  <div className="h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
-                    <div className="h-full w-[92%] rounded-full bg-gradient-to-r from-[#9E81FA] to-[#C4B5FD]" />
-                  </div>
-                  <p className="text-[10px] text-white/70">
-                    React · TypeScript · API REST · CI/CD
-                  </p>
-                </div>
+                {/* Inner Studio Split: ATS Insights Left + Real A4 Sheet Right */}
+                <div className="flex-1 grid grid-cols-1 sm:grid-cols-12 gap-3.5 p-4 bg-gradient-to-b from-white to-[#FAF9FE] overflow-hidden">
+                  {/* Left: Candidate + ATS Card */}
+                  <div className="sm:col-span-6 flex flex-col gap-3 min-w-0">
+                    <div className="flex items-center gap-2.5">
+                      <img
+                        src={AVATAR_1}
+                        alt="Koffi Mensah"
+                        width={36}
+                        height={36}
+                        className="w-9 h-9 rounded-xl object-cover ring-1 ring-[#EAE6F6] shrink-0"
+                        referrerPolicy="no-referrer"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-[12px] font-bold text-[#0D0E12] truncate">
+                          Koffi Mensah
+                        </p>
+                        <p className="text-[10px] text-[#6B6B7C] truncate">
+                          Ingénieur Full-Stack
+                        </p>
+                      </div>
+                    </div>
 
-                {/* Mini Template Header Row */}
-                <div className="flex items-center justify-between pt-0.5">
-                  <span className="text-[11px] font-bold text-[#0D0E12]">
-                    Modèles populaires
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRoute('templates');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    <div
+                      onClick={() => openDashboardTab('ats')}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') openDashboardTab('ats');
+                      }}
+                      className="rounded-xl bg-gradient-to-br from-[#12131D] via-[#1A1B2B] to-[#322663] p-3.5 text-white space-y-2.5 cursor-pointer hover:brightness-105 transition-all shadow-[0_14px_28px_-10px_rgba(24,25,39,0.45)]"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#C8BAFF]">
+                          <Sparkles size={11} />
+                          Analyseur ATS IA
+                        </span>
+                        <span className="text-[12.5px] font-mono tabular-nums font-extrabold text-white">
+                          92 %
+                        </span>
+                      </div>
+                      <p className="font-display text-[13px] font-bold leading-snug">
+                        Optimisez votre CV pour chaque offre
+                      </p>
+                      <div className="h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
+                        <div className="h-full w-[92%] rounded-full bg-gradient-to-r from-[#8E70FD] via-[#B49EFF] to-[#E2D9FF]" />
+                      </div>
+                      <p className="text-[9.5px] text-white/75 font-medium truncate">
+                        React · TypeScript · API REST · CI/CD
+                      </p>
+                    </div>
+
+                    <div className="hidden sm:flex items-center justify-between pt-0.5 mt-auto border-t border-[#EFEBF8]">
+                      <span className="text-[10.5px] font-semibold text-[#4A4A5A]">
+                        Modèles populaires
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRoute('templates');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="text-[10.5px] font-semibold text-[#6D4AFF] hover:underline cursor-pointer"
+                      >
+                        Voir tout
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Right: Live Scaled A4 CV Sheet */}
+                  <div
+                    onClick={() => openTemplateInStudio(mathewTemplate.id)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        openTemplateInStudio(mathewTemplate.id);
+                      }
                     }}
-                    className="text-[10px] font-semibold text-[#6D4AFF] hover:underline cursor-pointer"
+                    aria-label="Ouvrir le modèle Mathew Gold dans le studio"
+                    className="hidden sm:flex sm:col-span-6 justify-center items-start rounded-t-xl border border-b-0 border-[#E8E4F3] bg-white shadow-[0_8px_24px_-8px_rgba(13,14,18,0.12)] overflow-hidden cursor-pointer hover:border-[#8E70FD] transition-colors"
                   >
-                    Voir tout
-                  </button>
+                    <MiniA4Preview
+                      doc={demoDoc}
+                      template={mathewTemplate}
+                      widthPx={206}
+                    />
+                  </div>
                 </div>
               </div>
-            </div>
+            </motion.div>
 
-            {/* RIGHT WHITE FRAME: Live A4 Preview + Floating Badges */}
-            <div className="hidden sm:block relative w-[250px] lg:w-[270px] lg:-ml-6 z-10 rounded-t-[34px] border-[8px] border-b-0 border-[#121318] bg-white shadow-[0_24px_60px_rgba(17,17,20,0.18)] overflow-visible">
-              <div className="rounded-t-[26px] overflow-hidden bg-white p-3 pb-0 space-y-2">
-                <div className="flex items-center justify-between px-1">
+            {/* RIGHT PANEL: Crisp Floating A4 Template Card + Unclipped Badges */}
+            <motion.div
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
+              className="hidden md:block relative z-10 w-[262px] lg:w-[292px] -ml-8 lg:-ml-10 h-[238px] lg:h-[268px] shrink-0"
+            >
+              <div
+                onClick={() => openTemplateInStudio(jonathanTemplate.id)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    openTemplateInStudio(jonathanTemplate.id);
+                  }
+                }}
+                className="w-full h-full rounded-t-[20px] bg-white border border-b-0 border-[#E4E0F2] shadow-[0_24px_56px_-14px_rgba(13,14,18,0.18)] overflow-hidden flex flex-col cursor-pointer group transition-transform duration-300 hover:-translate-y-1.5"
+              >
+                <div className="px-4 py-2.5 bg-[#FAF9FE] border-b border-[#ECE8F8] flex items-center justify-between shrink-0">
                   <span className="text-[11px] font-bold text-[#0D0E12]">
                     Aperçu A4
                   </span>
@@ -444,27 +561,29 @@ export function HomeView() {
                     210×297 mm
                   </span>
                 </div>
-                <div className="rounded-t-xl border border-[#ECEAF5] overflow-hidden shadow-xs">
-                  <MiniA4Preview
-                    doc={demoDoc}
-                    template={jonathanTemplate}
-                    widthPx={214}
-                  />
+                <div className="flex-1 p-3 pb-0 bg-[#F6F5FB] flex justify-center overflow-hidden">
+                  <div className="rounded-t-lg border border-b-0 border-[#E5E2F0] overflow-hidden shadow-xs bg-white">
+                    <MiniA4Preview
+                      doc={demoDoc}
+                      template={jonathanTemplate}
+                      widthPx={216}
+                    />
+                  </div>
                 </div>
               </div>
 
-              {/* Floating Purple & White Pills on Right Edge */}
-              <div className="hidden lg:flex flex-col gap-2 absolute top-16 -right-12 xl:-right-14 z-30">
-                <div className="px-3.5 py-2 rounded-full bg-gradient-to-r from-[#8E70FD] to-[#7451F0] text-white text-[10.5px] font-semibold shadow-[0_10px_24px_rgba(116,81,240,0.34)] whitespace-nowrap flex items-center gap-1.5">
+              {/* Floating Chips on Right Edge (outside overflow-hidden — zero clipping) */}
+              <div className="hidden lg:flex flex-col items-start gap-2 absolute top-11 -right-14 xl:-right-20 z-30">
+                <div className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#8E70FD] to-[#6F4AEF] text-white text-[10.5px] font-semibold shadow-[0_14px_28px_-6px_rgba(116,81,240,0.42)] whitespace-nowrap flex items-center gap-1.5 border border-white/20">
                   <Check size={12} strokeWidth={2.8} />
                   <span>Format A4 vectoriel</span>
                 </div>
-                <div className="px-3.5 py-2 rounded-full bg-white border border-[#ECEAF5] text-[#0D0E12] text-[10.5px] font-semibold shadow-[0_10px_24px_rgba(13,14,18,0.10)] whitespace-nowrap flex items-center gap-1.5">
+                <div className="px-3.5 py-2 rounded-xl bg-white/95 backdrop-blur-md border border-[#EAE6F7] text-[#0D0E12] text-[10.5px] font-semibold shadow-[0_14px_28px_-8px_rgba(13,14,18,0.14)] whitespace-nowrap flex items-center gap-1.5">
                   <Layers size={12} className="text-[#7C5CFA]" />
                   <span>13 rubriques guidées</span>
                 </div>
               </div>
-            </div>
+            </motion.div>
           </div>
         </div>
       </section>
@@ -1001,51 +1120,210 @@ export function HomeView() {
         </div>
       </section>
 
-      {/* 6. VIBRANT VIOLET FULL-WIDTH CTA BANNER */}
-      <section className="py-6 sm:py-10 bg-white">
+      {/* 6. LUMINOUS SKY-BLUE CTA BANNER */}
+      <section className="py-8 sm:py-12 bg-white">
         <div className="max-w-[1160px] mx-auto px-4 sm:px-6">
           <div
-            className="relative overflow-hidden rounded-[28px] sm:rounded-[34px] px-6 py-14 sm:px-12 sm:py-16 text-center text-white shadow-[0_26px_64px_rgba(116,81,240,0.26)]"
+            className="relative overflow-hidden rounded-[26px] sm:rounded-[34px] px-6 py-16 sm:px-14 sm:py-22 text-center text-white shadow-[0_28px_68px_-18px_rgba(45,127,249,0.40)]"
             style={{
-              backgroundImage:
-                'radial-gradient(60% 80% at 15% 15%, rgba(255,255,255,0.28) 0%, transparent 65%), linear-gradient(135deg, #A386FA 0%, #8360F4 48%, #7049EE 100%)',
+              backgroundImage: [
+                'radial-gradient(56% 72% at 50% 108%, rgba(190, 224, 255, 0.85) 0%, transparent 72%)',
+                'radial-gradient(40% 55% at 15% 18%, rgba(92, 165, 255, 0.55) 0%, transparent 75%)',
+                'linear-gradient(180deg, #3383F9 0%, #58A0FF 52%, #8DC4FF 100%)',
+              ].join(', '),
             }}
           >
-            <div className="relative z-10 max-w-xl mx-auto space-y-5">
-              <h2 className="font-display text-[1.9rem] sm:text-[2.6rem] font-extrabold tracking-[-0.03em] leading-[1.12] text-white text-balance">
-                Prenez Le Contrôle De Votre Carrière Avec Wemantche
-              </h2>
-              <p className="text-[13.5px] sm:text-[14.5px] text-white/88 leading-relaxed max-w-md mx-auto">
-                Ouvrez le studio A4 dès maintenant, importez votre CV ou
-                parcourez les 20 modèles gratuits prêts à imprimer.
-              </p>
+            {/* Top-left glossy 3D Heart */}
+            <motion.svg
+              aria-hidden="true"
+              viewBox="0 0 120 120"
+              initial={{ rotate: -14, y: 0 }}
+              animate={{ y: [-4, 4, -4] }}
+              transition={{ duration: 4.8, repeat: Infinity, ease: 'easeInOut' }}
+              className="hidden sm:block pointer-events-none select-none absolute left-[7%] lg:left-[12%] top-[14%] w-18 h-18 lg:w-24 lg:h-24 drop-shadow-[0_18px_24px_rgba(180,35,62,0.34)] motion-reduce:animate-none"
+            >
+              <defs>
+                <radialGradient id="ctaHeartBase" cx="35%" cy="28%" r="72%">
+                  <stop offset="0%" stopColor="#FF9EA8" />
+                  <stop offset="32%" stopColor="#FF4F66" />
+                  <stop offset="76%" stopColor="#E12543" />
+                  <stop offset="100%" stopColor="#A9122F" />
+                </radialGradient>
+                <radialGradient id="ctaHeartRim" cx="72%" cy="82%" r="55%">
+                  <stop offset="0%" stopColor="#FFD2DA" stopOpacity="0.65" />
+                  <stop offset="100%" stopColor="#FFD2DA" stopOpacity="0" />
+                </radialGradient>
+              </defs>
+              <path
+                d="M60 100 C54 95 16 69 16 40 C16 23 29 12 43 12 C51 12 57 16 60 22 C63 16 69 12 77 12 C91 12 104 23 104 40 C104 69 66 95 60 100 Z"
+                fill="url(#ctaHeartBase)"
+              />
+              <path
+                d="M60 100 C54 95 16 69 16 40 C16 23 29 12 43 12 C51 12 57 16 60 22 C63 16 69 12 77 12 C91 12 104 23 104 40 C104 69 66 95 60 100 Z"
+                fill="url(#ctaHeartRim)"
+              />
+              <ellipse
+                cx="39"
+                cy="33"
+                rx="13"
+                ry="8"
+                transform="rotate(-28 39 33)"
+                fill="#FFFFFF"
+                opacity="0.72"
+              />
+              <circle cx="77" cy="27" r="4.5" fill="#FFFFFF" opacity="0.55" />
+            </motion.svg>
 
-              {/* Framed white quick-launch preview (echoing centered QR tile in reference!) */}
-              <div className="flex justify-center pt-1">
-                <button
-                  type="button"
-                  onClick={() => openStudioTab('editor')}
-                  aria-label="Ouvrir le studio CV Wemantche"
-                  className="bg-white rounded-2xl p-3 shadow-[0_14px_34px_rgba(17,17,20,0.18)] hover:scale-[1.03] transition-transform cursor-pointer"
-                >
-                  <svg
-                    viewBox="0 0 84 84"
-                    className="w-20 h-20 text-[#0D0E12]"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <path d="M4 4h26v26H4V4zm6 6v14h14V10H10zm4 4h6v6h-6v-6zM54 4h26v26H54V4zm6 6v14h14V10H60zm4 4h6v6h-6v-6zM4 54h26v26H4V54zm6 6v14h14V60H10zm4 4h6v6h-6v-6zM38 4h8v8h-8V4zm0 16h8v10h-8V20zm-16 18h10v8H22v-8zm-18 0h10v8H4v-8zm34 0h16v8H38v-8zm22 0h10v8H60v-8zm14 0h6v18h-6V38zM38 54h10v8H38v-8zm16 0h14v8H54v-8zm-16 16h8v10h-8V70zm16 0h10v10H54V70zm16 0h10v10H70V70z" />
-                  </svg>
-                </button>
-              </div>
+            {/* Bottom-left glossy pastel-pink % symbol (Score ATS) */}
+            <motion.svg
+              aria-hidden="true"
+              viewBox="0 0 110 110"
+              initial={{ rotate: 10 }}
+              animate={{ y: [4, -4, 4] }}
+              transition={{ duration: 5.2, repeat: Infinity, ease: 'easeInOut' }}
+              className="hidden sm:block pointer-events-none select-none absolute left-[4%] lg:left-[8%] bottom-[8%] w-16 h-16 lg:w-22 lg:h-22 drop-shadow-[0_14px_20px_rgba(37,99,235,0.28)] motion-reduce:animate-none"
+            >
+              <defs>
+                <linearGradient id="ctaPctGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#FFFFFF" />
+                  <stop offset="48%" stopColor="#FCE7F3" />
+                  <stop offset="100%" stopColor="#E9C7FF" />
+                </linearGradient>
+              </defs>
+              <line
+                x1="28"
+                y1="82"
+                x2="82"
+                y2="28"
+                stroke="url(#ctaPctGrad)"
+                strokeWidth="15"
+                strokeLinecap="round"
+              />
+              <circle
+                cx="31"
+                cy="34"
+                r="14"
+                fill="none"
+                stroke="url(#ctaPctGrad)"
+                strokeWidth="11"
+              />
+              <circle
+                cx="79"
+                cy="76"
+                r="14"
+                fill="none"
+                stroke="url(#ctaPctGrad)"
+                strokeWidth="11"
+              />
+            </motion.svg>
+
+            {/* Top-right glossy 3D Paper Sailboat / Launch Icon */}
+            <motion.svg
+              aria-hidden="true"
+              viewBox="0 0 120 120"
+              initial={{ rotate: 18 }}
+              animate={{ y: [-5, 5, -5] }}
+              transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut' }}
+              className="hidden sm:block pointer-events-none select-none absolute right-[8%] lg:right-[13%] top-[10%] w-18 h-18 lg:w-24 lg:h-24 drop-shadow-[0_16px_22px_rgba(24,78,184,0.34)] motion-reduce:animate-none"
+            >
+              <defs>
+                <linearGradient id="ctaSailLeft" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#FFFFFF" />
+                  <stop offset="100%" stopColor="#C4B5FD" />
+                </linearGradient>
+                <linearGradient id="ctaSailRight" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#F5F3FF" />
+                  <stop offset="100%" stopColor="#93C5FD" />
+                </linearGradient>
+                <linearGradient id="ctaHull" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#FFE17D" />
+                  <stop offset="100%" stopColor="#F59E0B" />
+                </linearGradient>
+              </defs>
+              {/* Main sails */}
+              <path d="M58 18 L58 76 L24 72 Z" fill="url(#ctaSailLeft)" />
+              <path d="M62 24 L94 74 L62 76 Z" fill="url(#ctaSailRight)" />
+              {/* Mast */}
+              <rect x="57" y="16" width="5" height="62" rx="2.5" fill="#FBBF24" />
+              {/* Golden hull */}
+              <path
+                d="M16 74 L104 74 C100 91 84 96 60 96 C36 96 20 91 16 74 Z"
+                fill="url(#ctaHull)"
+              />
+              <path
+                d="M24 78 L96 78"
+                stroke="#FFFFFF"
+                strokeWidth="3"
+                strokeLinecap="round"
+                opacity="0.55"
+              />
+            </motion.svg>
+
+            {/* Bottom-right glossy golden coin/medallion */}
+            <motion.svg
+              aria-hidden="true"
+              viewBox="0 0 120 120"
+              initial={{ rotate: -12 }}
+              animate={{ y: [5, -4, 5] }}
+              transition={{ duration: 5.4, repeat: Infinity, ease: 'easeInOut' }}
+              className="hidden sm:block pointer-events-none select-none absolute right-[5%] lg:right-[10%] -bottom-4 w-20 h-20 lg:w-26 lg:h-26 drop-shadow-[0_18px_24px_rgba(180,98,8,0.34)] motion-reduce:animate-none"
+            >
+              <defs>
+                <radialGradient id="ctaCoinOuter" cx="35%" cy="28%" r="72%">
+                  <stop offset="0%" stopColor="#FFF2B2" />
+                  <stop offset="48%" stopColor="#FBBF24" />
+                  <stop offset="100%" stopColor="#D97706" />
+                </radialGradient>
+                <radialGradient id="ctaCoinInner" cx="38%" cy="32%" r="65%">
+                  <stop offset="0%" stopColor="#FFE58A" />
+                  <stop offset="70%" stopColor="#F59E0B" />
+                  <stop offset="100%" stopColor="#B45309" />
+                </radialGradient>
+              </defs>
+              <circle cx="60" cy="60" r="48" fill="url(#ctaCoinOuter)" />
+              <circle cx="60" cy="60" r="36" fill="url(#ctaCoinInner)" opacity="0.92" />
+              <circle
+                cx="60"
+                cy="60"
+                r="36"
+                fill="none"
+                stroke="#FFF7D6"
+                strokeWidth="3"
+                opacity="0.65"
+              />
+              {/* Crisp glossy checkmark inside medallion */}
+              <path
+                d="M44 61 L55 72 L78 48"
+                fill="none"
+                stroke="#FFFBEB"
+                strokeWidth="9"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </motion.svg>
+
+            {/* Centered Punchy Stacked Headline + Subtitle + Actions */}
+            <div className="relative z-10 max-w-2xl mx-auto space-y-5">
+              <h2 className="font-display text-[2.35rem] sm:text-[3.4rem] lg:text-[4.1rem] font-extrabold tracking-[-0.04em] leading-[0.98] text-white text-balance drop-shadow-[0_2px_12px_rgba(24,84,186,0.22)]">
+                Créez. Optimisez.
+                <br />
+                Exportez. Et
+                <br />
+                Décrochez.
+              </h2>
+
+              <p className="text-[14px] sm:text-[15.5px] font-medium text-white/92 leading-relaxed max-w-lg mx-auto">
+                La plateforme tout-en-un pour rédiger un CV A4 compatible ATS,
+                l&apos;adapter à chaque offre et décrocher vos prochains entretiens.
+              </p>
 
               <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
                 <button
                   type="button"
                   onClick={() => openStudioTab('editor')}
-                  className="h-11 px-5 rounded-xl bg-[#0D0E12] hover:bg-[#1E1F28] text-white text-[13px] font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
+                  className="h-11 px-6 rounded-xl bg-white hover:bg-[#F4F8FF] text-[#1D5ED7] text-[13.5px] font-bold inline-flex items-center gap-2 shadow-[0_12px_28px_-6px_rgba(16,58,138,0.28)] transition-all hover:-translate-y-0.5 cursor-pointer"
                 >
-                  <FileText size={15} />
+                  <FileText size={16} />
                   <span>Créer mon CV</span>
                 </button>
                 <button
@@ -1054,7 +1332,7 @@ export function HomeView() {
                     setRoute('templates');
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
-                  className="h-11 px-5 rounded-xl bg-white/18 hover:bg-white/26 border border-white/30 text-white text-[13px] font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
+                  className="h-11 px-6 rounded-xl bg-white/18 hover:bg-white/28 border border-white/35 backdrop-blur-xs text-white text-[13.5px] font-semibold inline-flex items-center gap-2 transition-all hover:-translate-y-0.5 cursor-pointer"
                 >
                   <span>Voir les modèles</span>
                   <ArrowRight size={15} />

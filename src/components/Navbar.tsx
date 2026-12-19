@@ -124,13 +124,13 @@ export function Navbar() {
   };
 
   return (
-    <header className="no-print fixed top-3 sm:top-4 inset-x-0 z-50 px-3 sm:px-6 pointer-events-none">
-      <div className="max-w-[1180px] mx-auto pointer-events-auto">
+    <header className="no-print fixed top-3.5 sm:top-4.5 inset-x-0 z-50 px-3 sm:px-6 pointer-events-none">
+      <div className="max-w-[1260px] mx-auto pointer-events-auto">
         <div
-          className={`h-[60px] px-3 sm:px-4 rounded-2xl border backdrop-blur-xl flex items-center justify-between gap-4 transition-all duration-200 ${
+          className={`h-[70px] sm:h-[74px] px-4 sm:px-5 rounded-2xl border backdrop-blur-xl flex items-center justify-between gap-5 transition-all duration-200 ${
             scrolled
-              ? 'bg-white/95 border-[#DFDAEE] shadow-[0_14px_38px_rgba(13,14,18,0.10)]'
-              : 'bg-white/88 border-[#E8E4F3]/95 shadow-[0_8px_28px_rgba(13,14,18,0.06)]'
+              ? 'bg-white/95 border-[#DFDAEE] shadow-[0_16px_42px_rgba(13,14,18,0.11)]'
+              : 'bg-white/90 border-[#E8E4F3]/95 shadow-[0_10px_32px_rgba(13,14,18,0.07)]'
           }`}
         >
           {/* Zone 1: Brand wordmark */}
@@ -140,39 +140,39 @@ export function Navbar() {
               e.preventDefault();
               scrollToHomeSection('accueil');
             }}
-            className="flex items-center gap-2.5 whitespace-nowrap shrink-0 rounded-xl pr-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C5CFA]"
+            className="flex items-center gap-3 whitespace-nowrap shrink-0 rounded-xl pr-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C5CFA]"
           >
-            <span className="w-8 h-8 rounded-[10px] bg-gradient-to-br from-[#8A6AFD] to-[#6E49EB] p-0.5 flex items-center justify-center shadow-[0_4px_12px_rgba(124,92,250,0.26)] shrink-0">
+            <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#8A6AFD] to-[#6E49EB] p-0.5 flex items-center justify-center shadow-[0_5px_14px_rgba(124,92,250,0.28)] shrink-0">
               <img
                 src="/images/wemantche-logo.jpg"
                 alt="Wemantche"
-                width={28}
-                height={28}
+                width={36}
+                height={36}
                 loading="eager"
                 decoding="async"
-                className="w-full h-full rounded-[8px] object-cover"
+                className="w-full h-full rounded-[10px] object-cover"
                 referrerPolicy="no-referrer"
               />
             </span>
-            <span className="font-display text-[16.5px] font-bold tracking-[-0.02em] text-[#0D0E12]">
+            <span className="font-display text-[18px] sm:text-[19px] font-bold tracking-[-0.02em] text-[#0D0E12]">
               Wemantche
             </span>
           </a>
 
-          {/* Zone 2: Minimal floating nav links with subtle rounded-lg active state */}
+          {/* Zone 2: Floating nav links with subtle rounded-lg active state */}
           <nav
             aria-label="Navigation principale"
-            className="hidden md:flex items-center gap-1 lg:gap-1.5"
+            className="hidden md:flex items-center gap-1.5 lg:gap-2"
           >
             {navItems.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={item.action}
-                className={`relative px-3 py-1.5 rounded-[10px] text-[13.5px] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C5CFA] ${
+                className={`relative px-3.5 py-2 rounded-[10px] text-[14.5px] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C5CFA] ${
                   item.active
                     ? 'text-[#6D4AFF] bg-[#F3EFFF] font-semibold'
-                    : 'text-[#5A5A6B] hover:text-[#0D0E12] hover:bg-[#F6F5FA] font-medium'
+                    : 'text-[#525264] hover:text-[#0D0E12] hover:bg-[#F6F5FA] font-medium'
                 }`}
               >
                 {item.label}
@@ -185,11 +185,11 @@ export function Navbar() {
             <button
               type="button"
               onClick={handlePrimaryAction}
-              className="hidden sm:inline-flex items-center gap-2.5 pl-4 pr-1.5 h-10 text-[13px] font-semibold text-white bg-[#0D0E12] hover:bg-[#1E1F28] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-[0_6px_18px_rgba(13,14,18,0.14)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C5CFA]"
+              className="hidden sm:inline-flex items-center gap-3 pl-5 pr-2 h-11.5 text-[14px] font-semibold text-white bg-[#0D0E12] hover:bg-[#1E1F28] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-[0_8px_20px_rgba(13,14,18,0.16)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C5CFA]"
             >
               <span>{user ? 'Mon espace' : 'Créer mon CV'}</span>
-              <span className="w-7 h-7 rounded-lg bg-white text-[#0D0E12] flex items-center justify-center shrink-0">
-                <ArrowRight size={14} strokeWidth={2.4} />
+              <span className="w-8 h-8 rounded-lg bg-white text-[#0D0E12] flex items-center justify-center shrink-0">
+                <ArrowRight size={15} strokeWidth={2.4} />
               </span>
             </button>
 
@@ -198,9 +198,9 @@ export function Navbar() {
               onClick={() => setMobileOpen((o) => !o)}
               aria-label={mobileOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
               aria-expanded={mobileOpen}
-              className="md:hidden w-10 h-10 inline-flex items-center justify-center rounded-xl text-[#0D0E12] hover:bg-[#F5F2FF] transition-colors cursor-pointer"
+              className="md:hidden w-11 h-11 inline-flex items-center justify-center rounded-xl text-[#0D0E12] hover:bg-[#F5F2FF] transition-colors cursor-pointer"
             >
-              {mobileOpen ? <X size={20} /> : <Menu size={20} />}
+              {mobileOpen ? <X size={22} /> : <Menu size={22} />}
             </button>
           </div>
         </div>
