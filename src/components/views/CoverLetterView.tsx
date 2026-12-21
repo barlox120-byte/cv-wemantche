@@ -40,7 +40,7 @@ import {
   isCorporateLetterhead,
 } from '../../data/letterheads';
 import { paginateCoverLetter } from '../../utils/coverLetterPagination';
-import { apiUrl, parseApiJson } from '../../utils/api';
+import { apiUrl, parseApiJson, withUserGroqHeaders } from '../../utils/api';
 import { CoverLetterRenderer } from '../renderers/CoverLetterRenderer';
 import { LetterheadThumbnail } from '../renderers/LetterheadChrome';
 
@@ -252,7 +252,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
     try {
       const res = await fetch(apiUrl('/api/ai/cover-letter'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: withUserGroqHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           cvData: linkedCv,
           targetRole,

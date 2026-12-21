@@ -7,9 +7,13 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ExternalLink,
+  Eye,
+  EyeOff,
   FileEdit,
   FileText,
   FileUp,
+  KeyRound,
   Loader2,
   Minus,
   Paperclip,
@@ -29,7 +33,14 @@ import {
   applyStructuredJsonToCv,
   cvDocumentToStructuredJson,
 } from '../../utils/cvJsonHelpers';
-import { apiUrl, parseApiJson } from '../../utils/api';
+import {
+  apiUrl,
+  clearUserGroqApiKey,
+  getUserGroqApiKey,
+  parseApiJson,
+  setUserGroqApiKey,
+  withUserGroqHeaders,
+} from '../../utils/api';
 
 type StudioAIMode = 'create' | 'enrich' | 'tailor';
 type StepStatus = 'idle' | 'running' | 'done' | 'error';
@@ -154,6 +165,10 @@ export function StudioAIView() {
   const [toolsOpen, setToolsOpen] = useState(false);
   const [templateMenuOpen, setTemplateMenuOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [apiKeyModalOpen, setApiKeyModalOpen] = useState(false);
+  const [groqKeyDraft, setGroqKeyDraft] = useState(() => getUserGroqApiKey());
+  const [hasSavedKey, setHasSavedKey] = useState(() => Boolean(getUserGroqApiKey()));
+  const [showGroqKey, setShowGroqKey] = useState(false);
 
   // Pipeline state
   const [isProcessing, setIsProcessing] = useState(false);
@@ -162,7 +177,7 @@ export function StudioAIView() {
   const [step3Status, setStep3Status] = useState<StepStatus>('idle');
   const [stepDetails, setStepDetails] = useState({
     s1: 'En attente de fichier ou de texte',
-    s2: 'Structuration via Cerebras Qwen 3.8 27B',
+    s2: 'Structuration via Groq · Qwen 3.8 27B',
     s3: 'Mise en page et aperçu A4',
   });
 
@@ -297,7 +312,7 @@ export function StudioAIView() {
         setStep1Status('running');
         setStepDetails({
           s1: `Lecture de « ${selectedFile.name} »…`,
-          s2: 'Structuration via Cerebras Qwen 3.8 27B',
+          s2: 'Structuration via Groq · Qwen 3.8 27B',
           s3: 'Mise en page et aperçu A4',
         });
 
@@ -320,13 +335,13 @@ export function StudioAIView() {
             : 'Classement fidèle en JSON par Qwen 3.8 27B…',
         }));
 
-        // Step 2: Structure with Cerebras Qwen 3.8 27B
+        // Step 2: Structure with Groq Qwen 3.8 27B
         activeStep = 2;
         setStep2Status('running');
         if (activePrompt || activeOffer) {
           const fillRes = await fetch(apiUrl('/api/ai/fill-cv-json'), {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: withUserGroqHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({
               mode: activeOffer ? 'tailor' : 'create',
               prompt: `${activePrompt ? `Consignes candidat : ${activePrompt}\n\n` : ''}Contenu intégral de l'ancien CV (${extracted.fileName}) :\n${extracted.extractedText}`,
@@ -335,7 +350,7 @@ export function StudioAIView() {
           });
           const data = await parseApiJson<FillResponse>(
             fillRes,
-            'Échec de la génération avec Cerebras Qwen 3.8 27B.'
+            'Échec de la génération avec Groq Qwen 3.8 27B.'
           );
           structured = data.structuredCv;
           summaryText =
@@ -345,7 +360,7 @@ export function StudioAIView() {
         } else {
           const fillRes = await fetch(apiUrl('/api/ai/cv-import/fill'), {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: withUserGroqHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({
               extractedText: extracted.extractedText,
               fileName: extracted.fileName,
@@ -372,7 +387,7 @@ export function StudioAIView() {
           s1: isRefinement
             ? 'Consignes de retouche prêtes'
             : 'Brief candidat prêt',
-          s2: 'Rédaction structurée par Cerebras Qwen 3.8 27B…',
+          s2: 'Rédaction structurée par Groq · Qwen 3.8 27B…',
           s3: 'Mise en page et aperçu A4',
         });
         setStep2Status('running');
@@ -385,7 +400,7 @@ export function StudioAIView() {
 
         const fillRes = await fetch(apiUrl('/api/ai/fill-cv-json'), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: withUserGroqHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({
             mode: isRefinement ? (activeOffer ? 'tailor' : 'enrich') : mode,
             prompt: activePrompt,
@@ -395,7 +410,7 @@ export function StudioAIView() {
         });
         const data = await parseApiJson<FillResponse>(
           fillRes,
-          'Échec de la génération avec Cerebras Qwen 3.8 27B.'
+          'Échec de la génération avec Groq Qwen 3.8 27B.'
         );
         structured = data.structuredCv;
         summaryText =
@@ -578,7 +593,7 @@ export function StudioAIView() {
                   <div className="flex items-center gap-1.5 text-white/75 min-w-0">
                     <Zap size={13} className="text-[#38BDF8] shrink-0" />
                     <span className="truncate font-medium">
-                      Cerebras · Qwen 3.8 27B
+                      Groq · Qwen 3.8 27B
                     </span>
                     <span className="text-white/35 hidden sm:inline">·</span>
                     <span className="text-white/55 hidden sm:inline truncate">
@@ -586,22 +601,39 @@ export function StudioAIView() {
                     </span>
                   </div>
 
-                  {/* Template Quick Selector */}
-                  <div ref={templateMenuRef} className="relative shrink-0">
+                  {/* Right Controls: User Groq Key + Template Quick Selector */}
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
-                      onClick={() => setTemplateMenuOpen((v) => !v)}
-                      className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-medium text-white/80 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer whitespace-nowrap ${FOCUS_RING}`}
+                      onClick={() => {
+                        setGroqKeyDraft(getUserGroqApiKey());
+                        setApiKeyModalOpen(true);
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${FOCUS_RING} ${
+                        hasSavedKey
+                          ? 'text-emerald-300 hover:text-emerald-200 hover:bg-emerald-500/15'
+                          : 'text-amber-300 hover:text-amber-200 bg-amber-500/10 hover:bg-amber-500/20'
+                      }`}
                     >
-                      <span
-                        className="w-2 h-2 rounded-full shrink-0"
-                        style={{ backgroundColor: activeTemplate.color.hex }}
-                      />
-                      <span className="max-w-[120px] truncate">
-                        {activeTemplate.name}
-                      </span>
-                      <ChevronDown size={12} className="opacity-70" />
+                      <KeyRound size={12} className="shrink-0" />
+                      <span>{hasSavedKey ? 'Clé Groq active' : 'Ajouter clé Groq'}</span>
                     </button>
+
+                    <div ref={templateMenuRef} className="relative shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setTemplateMenuOpen((v) => !v)}
+                        className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-medium text-white/80 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer whitespace-nowrap ${FOCUS_RING}`}
+                      >
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: activeTemplate.color.hex }}
+                        />
+                        <span className="max-w-[120px] truncate">
+                          {activeTemplate.name}
+                        </span>
+                        <ChevronDown size={12} className="opacity-70" />
+                      </button>
 
                     <AnimatePresence>
                       {templateMenuOpen && (
@@ -651,6 +683,7 @@ export function StudioAIView() {
                         </motion.div>
                       )}
                     </AnimatePresence>
+                    </div>
                   </div>
                 </div>
 
@@ -833,9 +866,24 @@ export function StudioAIView() {
 
               {/* Error Feedback */}
               {errorMessage && (
-                <div className="w-full mt-4 rounded-2xl bg-red-500/12 border border-red-400/30 px-4 py-3 text-xs text-red-200 flex items-start gap-2.5">
-                  <AlertCircle size={15} className="shrink-0 mt-0.5 text-red-300" />
-                  <span className="leading-relaxed">{errorMessage}</span>
+                <div className="w-full mt-4 rounded-2xl bg-red-500/12 border border-red-400/30 px-4 py-3 text-xs text-red-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <AlertCircle size={15} className="shrink-0 mt-0.5 text-red-300" />
+                    <span className="leading-relaxed">{errorMessage}</span>
+                  </div>
+                  {/clé|key|groq/i.test(errorMessage) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGroqKeyDraft(getUserGroqApiKey());
+                        setApiKeyModalOpen(true);
+                      }}
+                      className="h-7 px-3 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <KeyRound size={12} />
+                      <span>Ma clé Groq</span>
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -1177,6 +1225,142 @@ export function StudioAIView() {
                 </div>
               </div>
             </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Personal Groq API Key Modal (BYOK — stored in browser only) */}
+      <AnimatePresence>
+        {apiKeyModalOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="studio-ai-key-title"
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 12, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8, scale: 0.97 }}
+              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              className="w-full max-w-md rounded-3xl bg-[#0B111A] border border-white/[0.12] shadow-2xl p-6 space-y-5 text-white"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <h3
+                    id="studio-ai-key-title"
+                    className="text-base font-bold text-white flex items-center gap-2"
+                  >
+                    <KeyRound size={16} className="text-[#38BDF8]" />
+                    <span>Votre clé API Groq</span>
+                  </h3>
+                  <p className="text-xs text-white/55 leading-relaxed">
+                    Utilisée pour tous les outils IA (modèle{' '}
+                    <span className="font-mono text-white/80">qwen/qwen3.8-27b</span>
+                    ). Elle reste stockée uniquement dans votre navigateur.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Fermer"
+                  onClick={() => setApiKeyModalOpen(false)}
+                  className="w-8 h-8 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-white/70 hover:text-white flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                <div className="relative">
+                  <input
+                    type={showGroqKey ? 'text' : 'password'}
+                    value={groqKeyDraft}
+                    onChange={(e) => setGroqKeyDraft(e.target.value)}
+                    placeholder="gsk_..."
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-label="Clé API Groq"
+                    className={`w-full h-11 pl-3.5 pr-10 rounded-xl bg-[#06090F] border border-white/[0.12] text-sm font-mono text-white placeholder:text-white/30 ${FOCUS_RING}`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowGroqKey((v) => !v)}
+                    aria-label={showGroqKey ? 'Masquer la clé' : 'Afficher la clé'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-white/50 hover:text-white cursor-pointer"
+                  >
+                    {showGroqKey ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
+
+                <a
+                  href="https://console.groq.com/keys"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#38BDF8] hover:underline"
+                >
+                  <span>Créer une clé gratuite sur console.groq.com</span>
+                  <ExternalLink size={11} />
+                </a>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.08]">
+                {hasSavedKey ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearUserGroqApiKey();
+                      setGroqKeyDraft('');
+                      setHasSavedKey(false);
+                      setApiKeyModalOpen(false);
+                      notify('Clé API Groq retirée de ce navigateur.', 'info');
+                    }}
+                    className="h-9 px-3 rounded-xl text-xs font-medium text-red-300 hover:bg-red-500/15 cursor-pointer"
+                  >
+                    Effacer
+                  </button>
+                ) : (
+                  <span className="text-[11px] text-white/40">Jamais stockée côté serveur</span>
+                )}
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setApiKeyModalOpen(false)}
+                    className="h-9 px-3.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-xs font-medium text-white/80 cursor-pointer"
+                  >
+                    Annuler
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const clean = groqKeyDraft.trim();
+                      if (!clean) {
+                        clearUserGroqApiKey();
+                        setHasSavedKey(false);
+                        setApiKeyModalOpen(false);
+                        notify('Clé API Groq retirée.', 'info');
+                        return;
+                      }
+                      if (clean.length < 16) {
+                        notify('Clé Groq trop courte. Vérifiez votre copier-coller.', 'error');
+                        return;
+                      }
+                      setUserGroqApiKey(clean);
+                      setHasSavedKey(true);
+                      setErrorMessage(null);
+                      setApiKeyModalOpen(false);
+                      notify('Clé API Groq enregistrée dans votre navigateur.', 'success');
+                    }}
+                    className={`h-9 px-4 rounded-xl bg-[#199BE2] hover:bg-[#1486C6] text-xs font-semibold text-white cursor-pointer transition-colors ${FOCUS_RING}`}
+                  >
+                    Enregistrer
+                  </button>
+                </div>
+              </div>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>

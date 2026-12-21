@@ -76,7 +76,7 @@ app.use('/api', (req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Groq-Api-Key');
   }
   if (req.method === 'OPTIONS') {
     res.status(204).end();
@@ -94,16 +94,23 @@ const cvUpload = multer({
   },
 });
 
-// Cerebras AI Client (OpenAI-compatible REST endpoint, Qwen 3.8 27B)
-const CEREBRAS_API_ENDPOINT = 'https://api.cerebras.ai/v1/chat/completions';
-const DEFAULT_CEREBRAS_MODEL = 'qwen-3.8-27b';
+// Groq AI Client (OpenAI-compatible REST endpoint, Qwen 3.8 27B)
+const GROQ_API_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
+const DEFAULT_GROQ_MODEL = 'qwen/qwen3.8-27b';
 
-function getCerebrasApiKey(): string {
-  return (process.env.CEREBRAS_API_KEY || process.env.CEREBRAS_API || '').trim();
+function getGroqApiKey(req?: express.Request): string {
+  const headerKey =
+    typeof req?.header('x-groq-api-key') === 'string'
+      ? req.header('x-groq-api-key')!.trim()
+      : '';
+  if (headerKey.length >= 16) {
+    return headerKey;
+  }
+  return (process.env.GROQ_API_KEY || process.env.GROQ_API || '').trim();
 }
 
-function getCerebrasModel(): string {
-  return (process.env.CEREBRAS_MODEL || DEFAULT_CEREBRAS_MODEL).trim() || DEFAULT_CEREBRAS_MODEL;
+function getGroqModel(): string {
+  return (process.env.GROQ_MODEL || DEFAULT_GROQ_MODEL).trim() || DEFAULT_GROQ_MODEL;
 }
 
 class AiConfigError extends Error {
@@ -134,22 +141,23 @@ function parseJsonFromModelText(raw: string): any {
   }
 }
 
-async function callCerebrasJson(params: {
+async function callGroqJson(params: {
+  req?: express.Request;
   systemInstruction: string;
   prompt: string;
   temperature?: number;
   maxTokens?: number;
 }): Promise<any> {
-  const apiKey = getCerebrasApiKey();
+  const apiKey = getGroqApiKey(params.req);
   if (!apiKey) {
     throw new AiConfigError(
-      'Clé CEREBRAS_API_KEY manquante sur le serveur. Configurez CEREBRAS_API_KEY dans les variables d’environnement.',
+      'Aucune clé API Groq renseignée. Ajoutez votre clé Groq (console.groq.com/keys) dans le Studio AI ou dans Paramètres.',
       503
     );
   }
 
-  const model = getCerebrasModel();
-  const response = await fetch(CEREBRAS_API_ENDPOINT, {
+  const model = getGroqModel();
+  const response = await fetch(GROQ_API_ENDPOINT, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -169,6 +177,7 @@ async function callCerebrasJson(params: {
       ],
       response_format: { type: 'json_object' },
       reasoning_effort: 'low',
+      reasoning_format: 'parsed',
       stream: false,
       temperature: params.temperature ?? 0.3,
       max_tokens: params.maxTokens ?? 4096,
@@ -179,13 +188,13 @@ async function callCerebrasJson(params: {
   if (!response.ok) {
     const msg =
       payload?.error?.message ||
-      `Erreur Cerebras API (HTTP ${response.status}) sur le modèle ${model}.`;
+      `Erreur Groq API (HTTP ${response.status}) sur le modèle ${model}.`;
     throw new AiConfigError(msg, response.status >= 400 && response.status < 600 ? response.status : 502);
   }
 
   const content = payload?.choices?.[0]?.message?.content;
   if (typeof content !== 'string' || !content.trim()) {
-    throw new Error('Le modèle Cerebras Qwen 3.8 27B n’a renvoyé aucun contenu JSON exploitable.');
+    throw new Error('Le modèle Groq Qwen 3.8 27B n’a renvoyé aucun contenu JSON exploitable.');
   }
 
   return parseJsonFromModelText(content);
@@ -211,7 +220,8 @@ app.post('/api/ai/enhance-bullet', async (req, res) => {
       return res.status(400).json({ error: 'Texte requis' });
     }
 
-    const result = await callCerebrasJson({
+    const result = await callGroqJson({
+      req,
       systemInstruction:
         "Tu es un expert en recrutement et rédaction professionnelle de CV (standard international et marché francophone/africain). Tu renvoies strictement un objet JSON avec les clés enhancedText (string) et keyHighlight (string).",
       prompt: `Améliore cette description de tâche ou d'expérience pour le poste de "${role || 'Professionnel'}".
@@ -283,7 +293,8 @@ app.post('/api/ai/ats-analysis', async (req, res) => {
         })}`
       : 'Lettre de motivation : NON FOURNIE (évalue uniquement le CV, mets letterScore et alignmentScore à 0).';
 
-    const parsed = await callCerebrasJson({
+    const parsed = await callGroqJson({
+      req,
       systemInstruction:
         "Tu es un expert senior en recrutement et systèmes ATS (marché francophone & international). Tu renvoies strictement un objet JSON valide en français respectant exactement le schéma demandé, sans inventer de diplômes ni d'expériences inexistants.",
       prompt: `Analyse conjointement le CV${hasCoverLetter ? ', la lettre de motivation' : ''} et l'offre d'emploi ci-dessous.
@@ -363,7 +374,8 @@ app.post('/api/ai/interview-prep', async (req, res) => {
   try {
     const { targetJob, cvSummary } = req.body;
 
-    const result = await callCerebrasJson({
+    const result = await callGroqJson({
+      req,
       systemInstruction:
         "Tu es un coach senior en recrutement francophone. Tu renvoies strictement un objet JSON avec la clé questions (tableau de 5 objets ayant question, intention, advice).",
       prompt: `Génère 5 questions d'entretien d'embauche pertinentes et des conseils pour y répondre pour le poste de "${targetJob}", en tenant compte du profil : ${cvSummary}.
@@ -406,7 +418,8 @@ app.post('/api/ai/cover-letter', async (req, res) => {
       });
     }
 
-    const result = await callCerebrasJson({
+    const result = await callGroqJson({
+      req,
       systemInstruction:
         "Tu es un rédacteur exécutif francophone spécialisé en lettres de motivation A4. Tu n'inventes jamais de diplômes, employeurs ou chiffres absents de cvData, et tu ne laisses aucun texte entre crochets.",
       prompt: `Rédige une lettre de motivation professionnelle en français (format A4, 240 à 320 mots au total, sans aucun texte entre crochets ni variables à remplacer) adaptée au marché francophone et international.
@@ -510,7 +523,7 @@ app.post('/api/ai/cv-import/extract', (req, res) => {
         if (!geminiPdfClient) {
           return res.status(503).json({
             error:
-              'La lecture directe de PDF nécessite GEMINI_API_KEY (Cerebras Qwen 3.8 27B traite uniquement le texte). Importez votre CV au format Word (.docx) ou texte (.txt), ou décrivez votre parcours dans le Studio AI.',
+              'La lecture directe de PDF nécessite GEMINI_API_KEY (Groq Qwen 3.8 27B traite uniquement le texte). Importez votre CV au format Word (.docx) ou texte (.txt), ou décrivez votre parcours dans le Studio AI.',
           });
         }
         const pdfResponse = await geminiPdfClient.models.generateContent({
@@ -703,7 +716,8 @@ app.post('/api/ai/cv-import/fill', async (req, res) => {
 
     const boundedText = rawText.slice(0, 80000);
 
-    const parsed = await callCerebrasJson({
+    const parsed = await callGroqJson({
+      req,
       systemInstruction:
         "Tu es l'Agent Remplisseur JSON de Wemantche. Ta mission unique est de trier, classer et ranger fidèlement les informations du texte source dans les champs du schéma JSON.\nRÈGLES STRICTES :\n1. N'AJOUTE, n'invente, ne reformule avec de faux détails et n'extrapole JAMAIS aucune information absente du texte fourni.\n2. Si une rubrique ou un champ est absent du texte source, laisse impérativement une chaîne vide \"\" ou un tableau vide [].\n3. Pour skills.level (entier de 1 à 5), utilise 4 si aucun niveau chiffré n'est mentionné.\n4. Pour docTitle, utilise simplement le nom ou le titre du poste trouvé dans le CV (ou \"CV importé\" si absent).",
       prompt: `Voici le texte brut extrait du CV (${fileName || 'document'}).
@@ -790,7 +804,8 @@ app.post('/api/ai/fill-cv-json', async (req, res) => {
           ? "Adapte le CV actuel (JSON) à l'offre d'emploi cible en mettant en valeur les expériences, réalisations et compétences déjà réelles du candidat qui correspondent le mieux à l'annonce, et en intégrant les consignes du candidat. N'invente aucun diplôme, employeur ou compétence non soutenue par le profil."
           : "Enrichis le CV actuel (JSON) en améliorant la clarté, l'impact des descriptions (verbes d'action) et la structuration des rubriques, tout en intégrant les ajouts fournis dans les consignes du candidat. Préserve tous les faits réels existants.";
 
-    const parsed = await callCerebrasJson({
+    const parsed = await callGroqJson({
+      req,
       systemInstruction:
         `Tu es l'architecte JSON du Studio CV IA de Wemantche. Tu remplis et perfectionnes des CV professionnels francophones au format JSON structuré.\n${modeDirective}\nRÈGLES :\n1. Ne jamais inventer d'employeurs, de diplômes, de certifications ni de coordonnées.\n2. Si une information n'est pas fournie et absente du CV actuel, laisse "" ou [].\n3. Pour skills.level (1 à 5), reste cohérent et réaliste (4 par défaut).\n4. Écris dans un français professionnel naturel et percutant.`,
       prompt: `Mode : ${mode}

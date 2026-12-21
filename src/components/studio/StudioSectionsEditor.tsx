@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { CVDocument, CVExperience, CVSectionKey } from '../../types/wemantche';
 import { CV_SECTION_META } from '../../data/defaultData';
-import { apiUrl, parseApiJson } from '../../utils/api';
+import { apiUrl, parseApiJson, withUserGroqHeaders } from '../../utils/api';
 
 interface StudioSectionsEditorProps {
   activeCv: CVDocument;
@@ -83,7 +83,7 @@ export function StudioSectionsEditor({
     try {
       const res = await fetch(apiUrl('/api/ai/enhance-bullet'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: withUserGroqHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ text: item.description, role: item.role }),
       });
       const data = await parseApiJson<{ enhancedText?: string }>(res, 'Erreur serveur');

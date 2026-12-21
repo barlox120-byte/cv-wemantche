@@ -29,7 +29,7 @@ import {
   WorkbenchTab,
 } from '../studio/StudioWorkbenchTabs';
 import { StudioAIJsonPanel } from '../studio/StudioAIJsonPanel';
-import { apiUrl, parseApiJson } from '../../utils/api';
+import { apiUrl, parseApiJson, withUserGroqHeaders } from '../../utils/api';
 
 type ActivePanelTab = WorkbenchTab | 'ia' | 'interview';
 
@@ -165,7 +165,7 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
     try {
       const res = await fetch(apiUrl('/api/ai/interview-prep'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: withUserGroqHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           targetJob: interviewJob,
           cvSummary: `${activeCv.personal.title}. ${activeCv.personal.summary}`,

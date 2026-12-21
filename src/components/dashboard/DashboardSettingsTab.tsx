@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Download, LogOut, Save, Shield, Trash2, User } from 'lucide-react';
+import { Download, Eye, EyeOff, KeyRound, LogOut, Save, Shield, Trash2, User } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
+import {
+  clearUserGroqApiKey,
+  getUserGroqApiKey,
+  setUserGroqApiKey,
+} from '../../utils/api';
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0057B8]/40 focus-visible:ring-offset-1';
@@ -21,6 +26,9 @@ export function DashboardSettingsTab() {
   const [fullName, setFullName] = useState(user?.fullName || '');
   const [email, setEmail] = useState(user?.email || '');
   const [confirmClear, setConfirmClear] = useState(false);
+  const [groqKeyInput, setGroqKeyInput] = useState(() => getUserGroqApiKey());
+  const [hasSavedGroqKey, setHasSavedGroqKey] = useState(() => Boolean(getUserGroqApiKey()));
+  const [showGroqKey, setShowGroqKey] = useState(false);
 
   useEffect(() => {
     setFullName(user?.fullName || '');
@@ -34,6 +42,31 @@ export function DashboardSettingsTab() {
       return;
     }
     updateUserProfile(fullName, email);
+  };
+
+  const handleSaveGroqKey = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = groqKeyInput.trim();
+    if (!trimmed) {
+      clearUserGroqApiKey();
+      setHasSavedGroqKey(false);
+      notify('Clé API Groq retirée de ce navigateur.', 'info');
+      return;
+    }
+    if (trimmed.length < 16) {
+      notify('Cette clé API Groq semble trop courte. Vérifiez votre copier-coller.', 'error');
+      return;
+    }
+    setUserGroqApiKey(trimmed);
+    setHasSavedGroqKey(true);
+    notify('Clé API Groq enregistrée localement dans votre navigateur.', 'success');
+  };
+
+  const handleClearGroqKey = () => {
+    clearUserGroqApiKey();
+    setGroqKeyInput('');
+    setHasSavedGroqKey(false);
+    notify('Clé API Groq supprimée de ce navigateur.', 'info');
   };
 
   const handleExportWorkspaceBackup = () => {
@@ -236,6 +269,91 @@ export function DashboardSettingsTab() {
             </div>
           )}
         </div>
+      </section>
+
+      {/* Personal Groq API Key (BYOK) */}
+      <section
+        aria-labelledby="settings-groq-heading"
+        className="lg:col-span-12 bg-white p-5 sm:p-6 rounded-xl border border-[#DCE7F0] space-y-4"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-lg bg-[#EAF2F8] text-[#0057B8] flex items-center justify-center shrink-0">
+              <KeyRound size={18} />
+            </div>
+            <div className="min-w-0">
+              <h2
+                id="settings-groq-heading"
+                className="text-sm font-bold text-[#0B1F33]"
+              >
+                Clé API Groq personnelle
+              </h2>
+              <p className="text-xs text-[#5B7083]">
+                Chaque utilisateur utilise sa propre clé Groq (modèle{' '}
+                <span className="font-mono text-[#0B1F33]">qwen/qwen3.8-27b</span>). Stockée uniquement dans ce navigateur.
+              </p>
+            </div>
+          </div>
+          <a
+            href="https://console.groq.com/keys"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-xs font-semibold text-[#0057B8] hover:underline whitespace-nowrap shrink-0"
+          >
+            Obtenir une clé sur console.groq.com
+          </a>
+        </div>
+
+        <form onSubmit={handleSaveGroqKey} className="space-y-3">
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <div className="relative flex-1 min-w-0">
+              <input
+                type={showGroqKey ? 'text' : 'password'}
+                value={groqKeyInput}
+                onChange={(e) => setGroqKeyInput(e.target.value)}
+                placeholder="gsk_..."
+                autoComplete="off"
+                spellCheck={false}
+                aria-label="Votre clé API Groq"
+                className={`w-full h-10 pl-3 pr-10 text-sm font-mono bg-white border border-[#DCE7F0] rounded-lg text-[#0B1F33] focus:border-[#0057B8] ${FOCUS_RING}`}
+              />
+              <button
+                type="button"
+                onClick={() => setShowGroqKey((v) => !v)}
+                aria-label={showGroqKey ? 'Masquer la clé' : 'Afficher la clé'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0B1F33] cursor-pointer"
+              >
+                {showGroqKey ? <EyeOff size={15} /> : <Eye size={15} />}
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="submit"
+                className={`h-10 px-4 bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+              >
+                <Save size={14} />
+                <span>Enregistrer</span>
+              </button>
+              {hasSavedGroqKey && (
+                <button
+                  type="button"
+                  onClick={handleClearGroqKey}
+                  className={`h-10 px-3.5 text-xs font-semibold text-red-700 border border-red-200 rounded-lg hover:bg-red-50 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+                >
+                  <Trash2 size={14} />
+                  <span>Effacer</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <p className="text-[11px] text-[#64748B]">
+            {hasSavedGroqKey
+              ? 'Clé active dans ce navigateur. Elle n’est jamais enregistrée dans notre base de données.'
+              : 'Aucune clé personnelle enregistrée pour le moment. Renseignez-la pour activer le Studio AI, l’Analyseur ATS et la rédaction assistée.'}
+          </p>
+        </form>
       </section>
     </div>
   );

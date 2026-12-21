@@ -14,7 +14,7 @@ import {
 import { useWemantche } from '../../context/WemantcheContext';
 import { AtsAnalysisResult, CoverLetterTone } from '../../types/wemantche';
 import { computeCvCompleteness } from '../../utils/cvJsonHelpers';
-import { apiUrl, parseApiJson } from '../../utils/api';
+import { apiUrl, parseApiJson, withUserGroqHeaders } from '../../utils/api';
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0057B8]/40 focus-visible:ring-offset-1';
@@ -136,7 +136,7 @@ export function ATSAnalyzerView() {
     try {
       const res = await fetch(apiUrl('/api/ai/ats-analysis'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: withUserGroqHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           cvData: selectedCv,
           coverLetterData: selectedLetter,
@@ -181,7 +181,7 @@ export function ATSAnalyzerView() {
 
       const res = await fetch(apiUrl('/api/ai/cover-letter'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: withUserGroqHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           cvData: selectedCv,
           targetRole: targetRole.trim() || targetLetter.meta.objectLine,

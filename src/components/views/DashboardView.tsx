@@ -256,7 +256,7 @@ export function DashboardView() {
       },
       'ai-studio': {
         title: 'Studio AI',
-        subtitle: 'Créez un CV par IA en important un ancien fichier ou en décrivant votre parcours (Cerebras Qwen 3.8 27B).',
+        subtitle: 'Créez un CV par IA en important un ancien fichier ou en décrivant votre parcours (Groq Qwen 3.8 27B).',
       },
       letter: {
         title: 'Studio Lettre',

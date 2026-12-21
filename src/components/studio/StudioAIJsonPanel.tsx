@@ -17,7 +17,7 @@ import {
   cvDocumentToStructuredJson,
   parseStructuredJsonString,
 } from '../../utils/cvJsonHelpers';
-import { apiUrl, parseApiJson } from '../../utils/api';
+import { apiUrl, parseApiJson, withUserGroqHeaders } from '../../utils/api';
 
 type AiJsonMode = 'create' | 'tailor' | 'enrich';
 
@@ -114,7 +114,7 @@ export function StudioAIJsonPanel({
 
       const res = await fetch(apiUrl('/api/ai/fill-cv-json'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: withUserGroqHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           mode: aiMode,
           prompt: prompt.trim(),

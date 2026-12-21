@@ -1,4 +1,43 @@
 const RAW_API_BASE = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+const USER_GROQ_KEY_STORAGE = 'wmcv.user_groq_api_key';
+
+export function getUserGroqApiKey(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return (window.localStorage.getItem(USER_GROQ_KEY_STORAGE) || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+export function setUserGroqApiKey(key: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const clean = key.trim();
+    if (clean) {
+      window.localStorage.setItem(USER_GROQ_KEY_STORAGE, clean);
+    } else {
+      window.localStorage.removeItem(USER_GROQ_KEY_STORAGE);
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function clearUserGroqApiKey(): void {
+  setUserGroqApiKey('');
+}
+
+export function withUserGroqHeaders(
+  init?: HeadersInit
+): Headers {
+  const headers = new Headers(init);
+  const userKey = getUserGroqApiKey();
+  if (userKey) {
+    headers.set('X-Groq-Api-Key', userKey);
+  }
+  return headers;
+}
 
 export function apiUrl(path: string): string {
   const normalized = path.startsWith('/') ? path : `/${path}`;

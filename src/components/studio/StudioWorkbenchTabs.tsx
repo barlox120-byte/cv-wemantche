@@ -30,7 +30,7 @@ import {
   CVTemplate,
 } from '../../types/wemantche';
 import { CV_TEMPLATES } from '../../data/cvTemplates';
-import { apiUrl, parseApiJson } from '../../utils/api';
+import { apiUrl, parseApiJson, withUserGroqHeaders } from '../../utils/api';
 import { StudioStructureManager } from './StudioStructureManager';
 
 export type WorkbenchTab =
@@ -228,7 +228,7 @@ export function StudioWorkbenchTabs({
     try {
       const res = await fetch(apiUrl('/api/ai/enhance-bullet'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: withUserGroqHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           text,
           role: activeCv.personal.title || 'Profil professionnel',
@@ -265,7 +265,7 @@ export function StudioWorkbenchTabs({
     try {
       const res = await fetch(apiUrl('/api/ai/enhance-bullet'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: withUserGroqHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ text: item.description, role: item.role }),
       });
       const data = await parseApiJson<{ enhancedText?: string }>(
