@@ -81,8 +81,13 @@ export interface PortfolioTestimonialItem {
 export interface PortfolioProjectMeta {
   projectId: string;
   category: string;
+  title?: string;
+  description?: string;
+  role?: string;
+  period?: string;
   linkUrl?: string;
   imageId?: string;
+  imageUrl?: string;
   tags?: string[];
 }
 

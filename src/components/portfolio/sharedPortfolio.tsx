@@ -24,17 +24,18 @@ import {
   PortfolioServiceItem,
 } from '../../types/wemantche';
 import { ResolvedPortfolioThemeTokens } from '../../utils/portfolioSchema';
-import { getProjectImageUrl } from '../../utils/portfolioHelpers';
 import {
   getCoreSectionData,
   getOrderedRenderableSections,
   getUnifiedContactInfo,
   getUnifiedHeroContent,
   getUnifiedNavItems,
+  getUnifiedProjects,
   isCoreSectionType,
   UnifiedContactInfo,
   UnifiedHeroContent,
 } from '../../utils/portfolioUnified';
+import { normalizePortfolioData } from '../../utils/portfolioHelpers';
 import { AnimatedPortfolioSection } from './DynamicSectionsBlock';
 import { LightboxProjectItem, PortfolioLightbox } from './PortfolioLightbox';
 
@@ -265,19 +266,16 @@ function CoreSectionBlock({
 
   const projectCategories = useMemo(() => {
     const set = new Set<string>(['Tous']);
-    resolved.projects.forEach((p) => {
-      const cat = data.projectMeta?.[p.id]?.category;
-      if (cat) set.add(cat);
+    resolved.unifiedProjects.forEach((p) => {
+      if (p.category) set.add(p.category);
     });
     return Array.from(set);
-  }, [resolved.projects, data.projectMeta]);
+  }, [resolved.unifiedProjects]);
 
   const filteredProjects = useMemo(() => {
-    if (variant !== 'uiux-sunny' || selectedCategory === 'Tous') return resolved.projects;
-    return resolved.projects.filter(
-      (p) => (data.projectMeta?.[p.id]?.category || 'Projet') === selectedCategory
-    );
-  }, [variant, selectedCategory, resolved.projects, data.projectMeta]);
+    if (variant !== 'uiux-sunny' || selectedCategory === 'Tous') return resolved.unifiedProjects;
+    return resolved.unifiedProjects.filter((p) => (p.category || 'Projet') === selectedCategory);
+  }, [variant, selectedCategory, resolved.unifiedProjects]);
 
   const sectionWrapperStyle: React.CSSProperties = {
     borderTop: '1px solid var(--pf-border)',
@@ -644,7 +642,7 @@ function CoreSectionBlock({
   }
 
   if (section.type === 'projects') {
-    if (resolved.projects.length === 0 && !editMode) return null;
+    if (resolved.unifiedProjects.length === 0 && !editMode) return null;
     return (
       <section id={`pf-sec-${section.id}`} data-section-id={section.id} style={sectionWrapperStyle}>
         <div className={`${containerClass} space-y-8`}>
@@ -681,78 +679,98 @@ function CoreSectionBlock({
             )}
           </div>
 
-          <div className={`grid ${gridColsClass} gap-5`}>
-            {filteredProjects.map((proj, idx) => {
-              const meta = data.projectMeta?.[proj.id];
-              const imgUrl = getProjectImageUrl(data, proj.id, idx);
-              const category = meta?.category || proj.role || 'Projet';
-              const linkUrl = meta?.linkUrl || '';
-              return (
-                <article
-                  key={proj.id || idx}
-                  className={`group overflow-hidden flex flex-col cursor-pointer transition-transform hover:-translate-y-0.5 ${
-                    tokens.projectLayout === 'bento' && idx === 0 && filteredProjects.length === 3 ? 'md:col-span-2' : ''
-                  }`}
-                  style={{
-                    backgroundColor: variant === 'dev-minimal' ? 'transparent' : 'var(--pf-surface)',
-                    border: '1px solid var(--pf-border)',
-                    borderRadius: 'var(--pf-radius)',
-                  }}
-                  onClick={() =>
-                    onOpenLightbox({
-                      title: proj.title,
-                      category,
-                      description: proj.description,
-                      role: proj.role,
-                      period: proj.period,
-                      tags: meta?.tags || [],
-                      linkUrl,
-                      imageUrl: imgUrl,
-                    })
-                  }
-                >
-                  {imgUrl && (
-                    <div className="aspect-[16/10] overflow-hidden" style={{ backgroundColor: 'var(--pf-bg)' }}>
-                      <img
-                        src={imgUrl}
-                        alt={proj.title}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                      />
-                    </div>
-                  )}
-                  <div className="p-5 flex-1 flex flex-col gap-2.5">
-                    <div className="flex items-center justify-between gap-2 text-[11px] font-mono" style={{ color: 'var(--pf-accent)' }}>
-                      <span>{category}</span>
-                      {proj.period && <span style={{ color: 'var(--pf-muted)' }}>{proj.period}</span>}
-                    </div>
-                    <h3
-                      className="text-lg font-bold leading-snug"
-                      style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
-                    >
-                      {proj.title}
-                    </h3>
-                    {proj.description && (
-                      <p className="text-sm leading-relaxed line-clamp-3 flex-1" style={{ color: 'var(--pf-muted)' }}>
-                        {proj.description}
-                      </p>
+          {resolved.unifiedProjects.length === 0 ? (
+            <button
+              type="button"
+              onClick={onEdit}
+              className="w-full p-8 text-center space-y-2 border-2 border-dashed cursor-pointer transition-opacity hover:opacity-85"
+              style={{
+                borderColor: 'var(--pf-border)',
+                borderRadius: 'var(--pf-radius)',
+                backgroundColor: 'var(--pf-surface)',
+                color: 'var(--pf-muted)',
+              }}
+            >
+              <div className="text-sm font-bold" style={{ color: 'var(--pf-text)' }}>
+                Ajoutez vos projets (jusqu’à 6)
+              </div>
+              <p className="text-xs max-w-md mx-auto">
+                Cliquez ici pour publier vos réalisations avec images, description, technologies et lien démo ou GitHub.
+              </p>
+            </button>
+          ) : (
+            <div className={`grid ${gridColsClass} gap-5`}>
+              {filteredProjects.map((proj, idx) => {
+                const imgUrl = proj.imageUrl;
+                const category = proj.category || proj.role || 'Projet';
+                const linkUrl = proj.linkUrl || '';
+                return (
+                  <article
+                    key={proj.id || idx}
+                    className={`group overflow-hidden flex flex-col cursor-pointer transition-transform hover:-translate-y-0.5 ${
+                      tokens.projectLayout === 'bento' && idx === 0 && filteredProjects.length === 3 ? 'md:col-span-2' : ''
+                    }`}
+                    style={{
+                      backgroundColor: variant === 'dev-minimal' ? 'transparent' : 'var(--pf-surface)',
+                      border: '1px solid var(--pf-border)',
+                      borderRadius: 'var(--pf-radius)',
+                    }}
+                    onClick={() =>
+                      onOpenLightbox({
+                        title: proj.title,
+                        category,
+                        description: proj.description,
+                        role: proj.role,
+                        period: proj.period,
+                        tags: proj.tags,
+                        linkUrl,
+                        imageUrl: imgUrl,
+                      })
+                    }
+                  >
+                    {imgUrl && (
+                      <div className="aspect-[16/10] overflow-hidden" style={{ backgroundColor: 'var(--pf-bg)' }}>
+                        <img
+                          src={imgUrl}
+                          alt={proj.title}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                        />
+                      </div>
                     )}
-                    <div className="pt-2 flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold inline-flex items-center gap-1" style={{ color: 'var(--pf-text)' }}>
-                        <span>Voir le détail</span>
-                        <ArrowUpRight size={13} style={{ color: 'var(--pf-accent)' }} />
-                      </span>
-                      {(meta?.tags || []).length > 0 && (
-                        <span className="text-[11px] truncate max-w-[55%]" style={{ color: 'var(--pf-muted)' }}>
-                          {meta?.tags?.slice(0, 2).join(' · ')}
-                        </span>
+                    <div className="p-5 flex-1 flex flex-col gap-2.5">
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-mono" style={{ color: 'var(--pf-accent)' }}>
+                        <span>{category}</span>
+                        {proj.period && <span style={{ color: 'var(--pf-muted)' }}>{proj.period}</span>}
+                      </div>
+                      <h3
+                        className="text-lg font-bold leading-snug"
+                        style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
+                      >
+                        {proj.title}
+                      </h3>
+                      {proj.description && (
+                        <p className="text-sm leading-relaxed line-clamp-3 flex-1" style={{ color: 'var(--pf-muted)' }}>
+                          {proj.description}
+                        </p>
                       )}
+                      <div className="pt-2 flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold inline-flex items-center gap-1" style={{ color: 'var(--pf-text)' }}>
+                          <span>Voir le détail</span>
+                          <ArrowUpRight size={13} style={{ color: 'var(--pf-accent)' }} />
+                        </span>
+                        {proj.tags.length > 0 && (
+                          <span className="text-[11px] truncate max-w-[55%]" style={{ color: 'var(--pf-muted)' }}>
+                            {proj.tags.slice(0, 2).join(' · ')}
+                          </span>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </div>
       </section>
     );
@@ -1334,4 +1352,136 @@ export function buildPortfolioShellData(
   const contact = getUnifiedContactInfo(doc, data, showContact);
   const orderedSections = getOrderedRenderableSections(data);
   return { hero, contact, orderedSections };
+}
+
+export function ClassicA4ProjectsShowcase({
+  doc,
+  showContact = true,
+  editMode = false,
+  onEditProjects,
+}: {
+  doc: CVDocument;
+  showContact?: boolean;
+  editMode?: boolean;
+  onEditProjects?: () => void;
+}) {
+  const [lightboxItem, setLightboxItem] = useState<LightboxProjectItem | null>(null);
+  const normalizedData = useMemo(() => normalizePortfolioData(doc, 'classic-a4'), [doc]);
+  const projects = useMemo(
+    () => getUnifiedProjects(normalizedData, doc),
+    [normalizedData, doc]
+  );
+
+  if (projects.length === 0 && !editMode) return null;
+
+  return (
+    <section
+      id="pf-classic-projects"
+      className="no-print w-full max-w-[210mm] mx-auto mt-6 mb-2 bg-white rounded-xl border border-[#DCE7F0] p-5 sm:p-7 space-y-5 shadow-md shadow-[#0B1F33]/5"
+    >
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#E7EFF8] pb-3.5">
+        <div className="space-y-0.5">
+          <h2 className="text-lg font-bold text-[#0B1F33] tracking-tight">
+            Projets & Réalisations
+          </h2>
+          <p className="text-xs text-[#5B7083]">
+            {projects.length > 0
+              ? `${projects.length} projet${projects.length > 1 ? 's' : ''} présenté${projects.length > 1 ? 's' : ''} avec aperçu visuel`
+              : 'Ajoutez jusqu’à 6 projets illustrés sous votre CV A4'}
+          </p>
+        </div>
+        {editMode && onEditProjects && (
+          <button
+            type="button"
+            onClick={onEditProjects}
+            className="h-8 px-3 rounded-lg bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+          >
+            <Pencil size={12} />
+            <span>Gérer les projets</span>
+          </button>
+        )}
+      </div>
+
+      {projects.length === 0 ? (
+        <button
+          type="button"
+          onClick={onEditProjects}
+          className="w-full p-6 rounded-xl border-2 border-dashed border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-center space-y-1 cursor-pointer transition-colors"
+        >
+          <div className="text-xs font-bold text-[#0B1F33]">Aucun projet publié</div>
+          <div className="text-[11px] text-[#64748B]">
+            Cliquez ici pour publier jusqu’à 6 projets avec images et liens.
+          </div>
+        </button>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {projects.map((proj, idx) => (
+            <article
+              key={proj.id || idx}
+              onClick={() =>
+                setLightboxItem({
+                  title: proj.title,
+                  category: proj.category,
+                  description: proj.description,
+                  role: proj.role,
+                  period: proj.period,
+                  tags: proj.tags,
+                  linkUrl: proj.linkUrl,
+                  imageUrl: proj.imageUrl,
+                })
+              }
+              className="group rounded-xl border border-[#DCE7F0] bg-[#FAFCFF] hover:border-[#0057B8]/50 overflow-hidden flex flex-col cursor-pointer transition-all hover:-translate-y-0.5"
+            >
+              {proj.imageUrl && (
+                <div className="aspect-[16/10] bg-[#E7EFF8] overflow-hidden">
+                  <img
+                    src={proj.imageUrl}
+                    alt={proj.title}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                  />
+                </div>
+              )}
+              <div className="p-4 flex-1 flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2 text-[10.5px] font-mono text-[#0057B8]">
+                  <span className="truncate">{proj.category}</span>
+                  {proj.period && <span className="text-[#64748B] shrink-0">{proj.period}</span>}
+                </div>
+                <h3 className="text-sm font-bold text-[#0B1F33] leading-snug">
+                  {proj.title}
+                </h3>
+                {proj.description && (
+                  <p className="text-xs text-[#5B7083] leading-relaxed line-clamp-3 flex-1">
+                    {proj.description}
+                  </p>
+                )}
+                <div className="pt-1.5 flex items-center justify-between gap-2 text-[11px]">
+                  <span className="font-semibold text-[#0B1F33] inline-flex items-center gap-1">
+                    <span>Détails</span>
+                    <ArrowUpRight size={12} className="text-[#0057B8]" />
+                  </span>
+                  {proj.tags.length > 0 && (
+                    <span className="text-[#64748B] truncate max-w-[55%]">
+                      {proj.tags.slice(0, 2).join(' · ')}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {lightboxItem && (
+        <PortfolioLightbox
+          item={lightboxItem}
+          onClose={() => setLightboxItem(null)}
+          isDark={false}
+          accentColor="#0057B8"
+          contactEmail={doc.personal.email}
+          showContact={showContact}
+        />
+      )}
+    </section>
+  );
 }

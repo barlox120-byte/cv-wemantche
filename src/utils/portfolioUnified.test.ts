@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { CVDocument, PortfolioThemeId } from '../types/wemantche';
 import {
   buildDefaultPortfolioDataFromCv,
+  MAX_PORTFOLIO_PROJECTS,
   normalizePortfolioData,
 } from './portfolioHelpers';
 import { addSectionToList, moveSectionInList, getDefaultStyleForTheme } from './portfolioSchema';
@@ -13,6 +14,7 @@ import {
   getUnifiedContactInfo,
   getUnifiedHeroContent,
   getUnifiedNavItems,
+  getUnifiedProjects,
   mapOnlineCvsByCvId,
 } from './portfolioUnified';
 
@@ -204,4 +206,57 @@ test('dedupeOnlineCvsByCvId enforces strict 1 CV = 1 online CV keeping the newes
   const mapped = mapOnlineCvsByCvId(rows);
   assert.equal(mapped.get('cv-1')?.slug, 'new-slug');
   assert.equal(mapped.get('cv-2')?.slug, 'cv-2-slug');
+});
+
+test('getUnifiedProjects caps Online CV projects at 6 and preserves direct imageUrl and metadata', () => {
+  const data = buildDefaultPortfolioDataFromCv(SAMPLE_CV, 'agency-yellow');
+  const eightItems = Array.from({ length: 8 }, (_, idx) => ({
+    id: `custom-${idx + 1}`,
+    title: `Projet Custom ${idx + 1}`,
+    description: `Description ${idx + 1}`,
+    role: 'Lead',
+    period: '2026',
+    category: 'Web',
+    linkUrl: `https://example.com/${idx + 1}`,
+    imageUrl: `https://example.com/img-${idx + 1}.jpg`,
+    tags: ['React', 'TypeScript'],
+  }));
+
+  data.sections = (data.sections || []).map((s) =>
+    s.type === 'projects' ? { ...s, data: { ...s.data, managed: true, items: eightItems } } : s
+  );
+  data.projectMeta = {
+    ...data.projectMeta,
+    'custom-1': {
+      projectId: 'custom-1',
+      category: 'SaaS',
+      title: 'Titre Enrichi',
+      imageUrl: 'https://example.com/cover-1.webp',
+      linkUrl: 'https://demo.example.com',
+      tags: ['Node', 'PostgreSQL'],
+    },
+  };
+
+  const docWithProjects: CVDocument = { ...SAMPLE_CV, portfolioData: data };
+  const normalized = normalizePortfolioData(docWithProjects, 'designer-amber');
+  const resolved = getUnifiedProjects(normalized, docWithProjects);
+
+  assert.equal(MAX_PORTFOLIO_PROJECTS, 6);
+  assert.equal(resolved.length, 6);
+  assert.equal(resolved[0].title, 'Titre Enrichi');
+  assert.equal(resolved[0].category, 'SaaS');
+  assert.equal(resolved[0].imageUrl, 'https://example.com/cover-1.webp');
+  assert.equal(resolved[0].linkUrl, 'https://demo.example.com');
+  assert.deepEqual(resolved[0].tags, ['Node', 'PostgreSQL']);
+  assert.equal(resolved[5].id, 'custom-6');
+});
+
+test('getUnifiedProjects respects empty managed project list without resurrecting CV source projects', () => {
+  const data = buildDefaultPortfolioDataFromCv(SAMPLE_CV, 'dev-minimal');
+  data.sections = (data.sections || []).map((s) =>
+    s.type === 'projects' ? { ...s, data: { ...s.data, managed: true, items: [] } } : s
+  );
+
+  const resolved = getUnifiedProjects(data, SAMPLE_CV);
+  assert.equal(resolved.length, 0);
 });

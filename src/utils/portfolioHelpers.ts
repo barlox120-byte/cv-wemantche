@@ -20,6 +20,7 @@ import {
 } from './portfolioSchema';
 
 export const MAX_PORTFOLIO_IMAGES = 8;
+export const MAX_PORTFOLIO_PROJECTS = 6;
 export const MAX_PORTFOLIO_IMAGE_BYTES = 2 * 1024 * 1024;
 
 export const PORTFOLIO_IMAGE_SLOT_LABELS: Record<PortfolioImageSlot, string> = {
@@ -340,13 +341,22 @@ export function normalizePortfolioData(
   if (existing.projectMeta && typeof existing.projectMeta === 'object') {
     Object.entries(existing.projectMeta).forEach(([projectId, meta]) => {
       if (meta && typeof meta === 'object') {
+        const cleanImageUrl =
+          typeof meta.imageUrl === 'string' && safeImageSrc(meta.imageUrl)
+            ? meta.imageUrl.trim()
+            : undefined;
         mergedProjectMeta[projectId] = {
           projectId,
           category: typeof meta.category === 'string' && meta.category.trim()
             ? meta.category.trim()
             : defaults.projectMeta[projectId]?.category || 'Projet',
+          ...(typeof meta.title === 'string' ? { title: meta.title } : {}),
+          ...(typeof meta.description === 'string' ? { description: meta.description } : {}),
+          ...(typeof meta.role === 'string' ? { role: meta.role } : {}),
+          ...(typeof meta.period === 'string' ? { period: meta.period } : {}),
           linkUrl: typeof meta.linkUrl === 'string' ? meta.linkUrl.trim() : '',
           imageId: typeof meta.imageId === 'string' ? meta.imageId : '',
+          ...(cleanImageUrl ? { imageUrl: cleanImageUrl } : {}),
           tags: Array.isArray(meta.tags) ? meta.tags.filter((t) => typeof t === 'string') : [],
         };
       }
@@ -439,6 +449,10 @@ export function getProjectImageUrl(
   index: number
 ): string | null {
   const meta = data.projectMeta?.[projectId];
+  if (meta?.imageUrl) {
+    const direct = safeImageSrc(meta.imageUrl);
+    if (direct) return direct;
+  }
   if (meta?.imageId) {
     const explicit = getImageById(data, meta.imageId);
     if (explicit) return safeImageSrc(explicit.url);

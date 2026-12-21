@@ -1,5 +1,7 @@
 import React, { useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   Briefcase,
   Camera,
   FolderKanban,
@@ -34,15 +36,18 @@ import {
   getSlotImageUrl,
   makePortfolioId,
   MAX_PORTFOLIO_IMAGES,
+  MAX_PORTFOLIO_PROJECTS,
   PORTFOLIO_IMAGE_SLOT_LABELS,
   safeImageSrc,
   upsertHeroGalleryImage,
 } from '../../utils/portfolioHelpers';
 import {
   buildDefaultSectionsFromPortfolio,
+  createPortfolioSection,
   getDefaultStyleForTheme,
   syncLegacyFromSections,
 } from '../../utils/portfolioSchema';
+import { getUnifiedProjects, UnifiedProjectEntry } from '../../utils/portfolioUnified';
 import { PortfolioThemePanel } from './PortfolioThemePanel';
 import { PortfolioSectionsManager } from './PortfolioSectionsManager';
 
@@ -115,9 +120,11 @@ export function PortfolioContentEditor({
   const [localSectionId, setLocalSectionId] = useState<string | null>(selectedSectionId);
   const [uploading, setUploading] = useState(false);
   const [heroUploading, setHeroUploading] = useState(false);
+  const [projectUploadingId, setProjectUploadingId] = useState<string | null>(null);
   const [openAddSectionSignal, setOpenAddSectionSignal] = useState(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const heroFileInputRef = useRef<HTMLInputElement | null>(null);
+  const projectFileInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   React.useEffect(() => {
     if (externalTab) setActiveTab(externalTab);
@@ -174,8 +181,165 @@ export function PortfolioContentEditor({
       updateField('stats', fresh.stats);
       onNotify('Chiffres clés recalculés depuis votre CV.', 'info');
     } else if (scope === 'projects') {
-      updateField('projectMeta', fresh.projectMeta);
-      onNotify('Métadonnées projets synchronisées depuis votre CV.', 'info');
+      const imported: UnifiedProjectEntry[] = (cv.projects || [])
+        .slice(0, MAX_PORTFOLIO_PROJECTS)
+        .map((p, idx) => ({
+          id: p.id || makePortfolioId('proj'),
+          title: p.title || `Projet ${idx + 1}`,
+          description: p.description || '',
+          role: p.role || '',
+          period: p.period || '',
+          category: fresh.projectMeta[p.id]?.category || 'Projet',
+          linkUrl: data.projectMeta[p.id]?.linkUrl || '',
+          imageId: data.projectMeta[p.id]?.imageId || '',
+          imageUrl: data.projectMeta[p.id]?.imageUrl || null,
+          tags: data.projectMeta[p.id]?.tags || fresh.projectMeta[p.id]?.tags || [],
+        }));
+      commitPortfolioProjects(imported, data.projectMeta);
+      onNotify(
+        imported.length > 0
+          ? `${imported.length} projet(s) importé(s) depuis votre CV.`
+          : 'Aucun projet trouvé dans le CV source.',
+        'info'
+      );
+    }
+  };
+
+  const unifiedProjects = getUnifiedProjects(data, cv);
+
+  const commitPortfolioProjects = (
+    nextProjects: UnifiedProjectEntry[],
+    baseMeta: PortfolioData['projectMeta'] = data.projectMeta
+  ) => {
+    const capped = nextProjects.slice(0, MAX_PORTFOLIO_PROJECTS);
+    const nextMeta: PortfolioData['projectMeta'] = { ...baseMeta };
+    const serializedItems = capped.map((proj) => {
+      const cleanImg = safeImageSrc(proj.imageUrl || undefined) || undefined;
+      nextMeta[proj.id] = {
+        projectId: proj.id,
+        title: proj.title,
+        description: proj.description,
+        role: proj.role || '',
+        period: proj.period || '',
+        category: proj.category || 'Projet',
+        linkUrl: proj.linkUrl || '',
+        imageId: proj.imageId || '',
+        ...(cleanImg ? { imageUrl: cleanImg } : {}),
+        tags: proj.tags || [],
+      };
+      return {
+        id: proj.id,
+        title: proj.title,
+        description: proj.description,
+        role: proj.role || '',
+        period: proj.period || '',
+        category: proj.category || 'Projet',
+        linkUrl: proj.linkUrl || '',
+        imageId: proj.imageId || '',
+        ...(cleanImg ? { imageUrl: cleanImg } : {}),
+        tags: proj.tags || [],
+      };
+    });
+
+    const currentSections =
+      Array.isArray(data.sections) && data.sections.length > 0
+        ? data.sections
+        : buildDefaultSectionsFromPortfolio(cv, data);
+    const hasProjectsSection = currentSections.some((sec) => sec.type === 'projects');
+
+    const nextSections = hasProjectsSection
+      ? currentSections.map((sec) =>
+          sec.type === 'projects'
+            ? {
+                ...sec,
+                enabled: capped.length > 0 ? true : sec.enabled,
+                data: { ...sec.data, managed: true, items: serializedItems },
+              }
+            : sec
+        )
+      : [
+          ...currentSections,
+          createPortfolioSection('projects', currentSections.length, {
+            id: 'sec-core-projects',
+            enabled: true,
+            data: { managed: true, items: serializedItems },
+            portfolioData: data,
+            cv,
+          }),
+        ];
+
+    onChange({
+      ...data,
+      projectMeta: nextMeta,
+      sections: nextSections,
+    });
+  };
+
+  const handleAddProject = () => {
+    if (unifiedProjects.length >= MAX_PORTFOLIO_PROJECTS) {
+      onNotify(`Limite atteinte : maximum ${MAX_PORTFOLIO_PROJECTS} projets.`, 'error');
+      return;
+    }
+    const newProj: UnifiedProjectEntry = {
+      id: makePortfolioId('proj'),
+      title: `Nouveau projet ${unifiedProjects.length + 1}`,
+      description: '',
+      role: '',
+      period: String(new Date().getFullYear()),
+      category: 'Projet',
+      linkUrl: '',
+      imageId: '',
+      imageUrl: null,
+      tags: [],
+    };
+    commitPortfolioProjects([...unifiedProjects, newProj]);
+    onNotify('Projet ajouté. Complétez le titre, l’image et la description.', 'success');
+  };
+
+  const handleUpdateProject = (projectId: string, patch: Partial<UnifiedProjectEntry>) => {
+    commitPortfolioProjects(
+      unifiedProjects.map((proj) => (proj.id === projectId ? { ...proj, ...patch } : proj))
+    );
+  };
+
+  const handleDeleteProject = (projectId: string) => {
+    const nextMeta = { ...data.projectMeta };
+    delete nextMeta[projectId];
+    commitPortfolioProjects(
+      unifiedProjects.filter((proj) => proj.id !== projectId),
+      nextMeta
+    );
+    onNotify('Projet retiré de votre CV en ligne.', 'info');
+  };
+
+  const handleMoveProject = (projectId: string, direction: 'up' | 'down') => {
+    const idx = unifiedProjects.findIndex((p) => p.id === projectId);
+    if (idx < 0) return;
+    const target = direction === 'up' ? idx - 1 : idx + 1;
+    if (target < 0 || target >= unifiedProjects.length) return;
+    const next = [...unifiedProjects];
+    const [moved] = next.splice(idx, 1);
+    next.splice(target, 0, moved);
+    commitPortfolioProjects(next);
+  };
+
+  const handleProjectImageUpload = async (projectId: string, file: File | null | undefined) => {
+    if (!file) return;
+    setProjectUploadingId(projectId);
+    try {
+      const compressed = await compressPortfolioImage(file);
+      const uploaded = await onUploadImage(compressed);
+      handleUpdateProject(projectId, { imageUrl: uploaded.url, imageId: '' });
+      onNotify('Image du projet importée avec succès.', 'success');
+    } catch (err: unknown) {
+      onNotify(
+        err instanceof Error ? err.message : 'Erreur lors de l’import de l’image du projet.',
+        'error'
+      );
+    } finally {
+      setProjectUploadingId(null);
+      const inputEl = projectFileInputRefs.current[projectId];
+      if (inputEl) inputEl.value = '';
     }
   };
 
@@ -296,7 +460,12 @@ export function PortfolioContentEditor({
     { id: 'presentation', label: 'Présentation', icon: <Sparkles size={14} /> },
     { id: 'services', label: 'Services', icon: <Briefcase size={14} /> },
     { id: 'stats', label: 'Chiffres clés', icon: <TrendingUp size={14} /> },
-    { id: 'projects', label: 'Projets & Filtres', icon: <FolderKanban size={14} /> },
+    {
+      id: 'projects',
+      label: 'Projets',
+      icon: <FolderKanban size={14} />,
+      badge: `${unifiedProjects.length}/${MAX_PORTFOLIO_PROJECTS}`,
+    },
     { id: 'social-proof', label: 'Experts & Avis', icon: <Users size={14} /> },
   ];
 
@@ -1023,79 +1192,298 @@ export function PortfolioContentEditor({
         </div>
       )}
 
-      {/* TAB: Projects & Filters */}
+      {/* TAB: Projects Publisher (max 6 projects, direct image upload) */}
       {activeTab === 'projects' && (
-        <div className="space-y-3">
-          {(cv.projects || []).length === 0 ? (
-            <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-6 text-center text-xs text-[#64748B]">
-              Aucun projet dans votre CV source pour l’instant. Ajoutez-en dans la rubrique « Projets » du Studio CV pour les enrichir ici.
-            </div>
-          ) : (
-            (cv.projects || []).map((proj) => {
-              const meta = data.projectMeta[proj.id] || {
-                projectId: proj.id,
-                category: 'Projet',
-                linkUrl: '',
-                imageId: '',
-                tags: [],
-              };
-              const updateMeta = (patch: Partial<typeof meta>) => {
-                updateField('projectMeta', {
-                  ...data.projectMeta,
-                  [proj.id]: { ...meta, ...patch },
-                });
-              };
-              return (
-                <div
-                  key={proj.id}
-                  className="p-3.5 rounded-xl border border-[#DCE7F0] bg-[#FAFCFF] space-y-2.5"
-                >
-                  <div className="text-xs font-bold text-[#0B1F33]">{proj.title}</div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    <input
-                      type="text"
-                      value={meta.category || ''}
-                      onChange={(e) => updateMeta({ category: e.target.value })}
-                      placeholder="Catégorie (ex: UI/UX, Web Design)"
-                      className={INPUT_CLS}
-                    />
-                    <input
-                      type="url"
-                      value={meta.linkUrl || ''}
-                      onChange={(e) => updateMeta({ linkUrl: e.target.value })}
-                      placeholder="Lien démo / GitHub (optionnel)"
-                      className={INPUT_CLS}
-                    />
-                    <select
-                      value={meta.imageId || ''}
-                      onChange={(e) => updateMeta({ imageId: e.target.value })}
-                      className={INPUT_CLS}
-                    >
-                      <option value="">Image auto / aucune</option>
-                      {data.galleryImages.map((img) => (
-                        <option key={img.id} value={img.id}>
-                          {img.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <input
-                    type="text"
-                    value={(meta.tags || []).join(', ')}
-                    onChange={(e) =>
-                      updateMeta({
-                        tags: e.target.value
-                          .split(',')
-                          .map((t) => t.trim())
-                          .filter(Boolean),
-                      })
-                    }
-                    placeholder="Technologies ou outils (séparés par des virgules)"
-                    className={INPUT_CLS}
-                  />
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <div className="text-xs font-bold text-[#0B1F33]">
+                  Projets publiés :{' '}
+                  <span className="font-mono tabular-nums text-[#0057B8]">
+                    {unifiedProjects.length} / {MAX_PORTFOLIO_PROJECTS}
+                  </span>
                 </div>
-              );
-            })
+                <p className="text-[11px] text-[#64748B]">
+                  Visible sur tous les modèles de CV en ligne (portfolio et A4). Maximum {MAX_PORTFOLIO_PROJECTS} projets.
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {(cv.projects || []).length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => handleResetFromCv('projects')}
+                    className={`h-8 px-2.5 rounded-lg border border-[#DCE7F0] bg-white hover:bg-[#F8FAFC] text-[#0B1F33] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${FOCUS_RING}`}
+                    title="Importer les projets depuis votre CV"
+                  >
+                    <RotateCcw size={12} />
+                    <span>Importer du CV</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={unifiedProjects.length >= MAX_PORTFOLIO_PROJECTS}
+                  onClick={handleAddProject}
+                  className={`h-8 px-3 rounded-lg bg-[#0057B8] hover:bg-[#063B73] disabled:opacity-45 disabled:cursor-not-allowed text-white text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
+                >
+                  <Plus size={13} />
+                  <span>Ajouter un projet</span>
+                </button>
+              </div>
+            </div>
+            <div className="w-full h-1.5 rounded-full bg-[#E2E8F0] overflow-hidden">
+              <div
+                className="h-full bg-[#0057B8] transition-all"
+                style={{ width: `${Math.min(100, (unifiedProjects.length / MAX_PORTFOLIO_PROJECTS) * 100)}%` }}
+              />
+            </div>
+          </div>
+
+          {unifiedProjects.length === 0 ? (
+            <button
+              type="button"
+              onClick={handleAddProject}
+              className={`w-full rounded-xl border-2 border-dashed border-[#94B8E0] bg-[#F4F8FF] hover:bg-[#EAF2FE] p-6 text-center space-y-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
+            >
+              <FolderKanban size={22} className="mx-auto text-[#0057B8]" />
+              <div className="text-xs font-bold text-[#0B1F33]">
+                Publiez votre premier projet
+              </div>
+              <p className="text-[11px] text-[#5B7083]">
+                Ajoutez jusqu’à {MAX_PORTFOLIO_PROJECTS} projets avec image de couverture, description, rôle, lien et technologies.
+              </p>
+            </button>
+          ) : (
+            <div className="space-y-3">
+              {unifiedProjects.map((proj, idx) => {
+                const isUploadingImg = projectUploadingId === proj.id;
+                const previewImg = safeImageSrc(proj.imageUrl || undefined);
+                return (
+                  <div
+                    key={proj.id}
+                    className="p-3.5 rounded-xl border border-[#DCE7F0] bg-[#FAFCFF] space-y-3"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[#0057B8] font-mono">
+                        Projet 0{idx + 1}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => handleMoveProject(proj.id, 'up')}
+                          className="w-7 h-7 rounded-md border border-[#DCE7F0] bg-white hover:bg-[#F1F5F9] disabled:opacity-35 text-[#334155] flex items-center justify-center cursor-pointer"
+                          aria-label="Monter le projet"
+                        >
+                          <ArrowUp size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === unifiedProjects.length - 1}
+                          onClick={() => handleMoveProject(proj.id, 'down')}
+                          className="w-7 h-7 rounded-md border border-[#DCE7F0] bg-white hover:bg-[#F1F5F9] disabled:opacity-35 text-[#334155] flex items-center justify-center cursor-pointer"
+                          aria-label="Descendre le projet"
+                        >
+                          <ArrowDown size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteProject(proj.id)}
+                          className="h-7 px-2 rounded-md border border-red-200 bg-white hover:bg-red-50 text-red-600 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          aria-label={`Supprimer ${proj.title}`}
+                        >
+                          <Trash2 size={12} />
+                          <span className="hidden sm:inline">Retirer</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Image Upload Row */}
+                    <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center p-2.5 rounded-lg border border-[#DCE7F0] bg-white">
+                      <div className="w-full sm:w-28 aspect-[16/10] rounded-md overflow-hidden border border-[#E2E8F0] bg-[#F1F5F9] flex items-center justify-center shrink-0">
+                        {previewImg ? (
+                          <img
+                            src={previewImg}
+                            alt={proj.title}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <ImagePlus size={18} className="text-[#94A3B8]" />
+                        )}
+                      </div>
+                      <div className="flex-1 w-full space-y-2 min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <input
+                            ref={(el) => {
+                              projectFileInputRefs.current[proj.id] = el;
+                            }}
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            className="hidden"
+                            onChange={(e) =>
+                              void handleProjectImageUpload(proj.id, e.target.files?.[0])
+                            }
+                          />
+                          <button
+                            type="button"
+                            disabled={isUploadingImg}
+                            onClick={() => projectFileInputRefs.current[proj.id]?.click()}
+                            className={`h-7 px-2.5 rounded-md bg-[#0057B8] hover:bg-[#063B73] disabled:opacity-60 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${FOCUS_RING}`}
+                          >
+                            {isUploadingImg ? (
+                              <Loader2 size={12} className="animate-spin" />
+                            ) : (
+                              <Upload size={12} />
+                            )}
+                            <span>{previewImg ? 'Changer l’image' : 'Importer une image'}</span>
+                          </button>
+                          {(previewImg || proj.imageId) && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleUpdateProject(proj.id, { imageUrl: null, imageId: '' })
+                              }
+                              className="h-7 px-2 rounded-md border border-[#DCE7F0] bg-white hover:bg-red-50 hover:text-red-600 text-[#64748B] text-[11px] font-semibold cursor-pointer"
+                            >
+                              Retirer
+                            </button>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-1 gap-1.5">
+                          <input
+                            type="url"
+                            value={
+                              proj.imageUrl && !proj.imageUrl.startsWith('data:')
+                                ? proj.imageUrl
+                                : ''
+                            }
+                            onChange={(e) =>
+                              handleUpdateProject(proj.id, {
+                                imageUrl: e.target.value.trim() || null,
+                                imageId: '',
+                              })
+                            }
+                            placeholder="Ou collez une URL d’image (https://...)"
+                            className={`w-full h-7 px-2 rounded border border-[#DCE7F0] bg-[#FAFCFF] text-[11px] text-[#0B1F33] ${FOCUS_RING}`}
+                          />
+                          {data.galleryImages.length > 0 && (
+                            <select
+                              value={proj.imageId || ''}
+                              onChange={(e) => {
+                                const imgId = e.target.value;
+                                const found = data.galleryImages.find((g) => g.id === imgId);
+                                handleUpdateProject(proj.id, {
+                                  imageId: imgId,
+                                  imageUrl: found ? found.url : proj.imageUrl,
+                                });
+                              }}
+                              className={`w-full h-7 px-2 rounded border border-[#DCE7F0] bg-[#FAFCFF] text-[11px] text-[#0B1F33] ${FOCUS_RING}`}
+                            >
+                              <option value="">Ou choisir dans la galerie…</option>
+                              {data.galleryImages.map((img) => (
+                                <option key={img.id} value={img.id}>
+                                  {img.label}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Fields */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={proj.title}
+                        onChange={(e) =>
+                          handleUpdateProject(proj.id, { title: e.target.value })
+                        }
+                        placeholder="Titre du projet"
+                        className={`font-semibold ${INPUT_CLS}`}
+                      />
+                      <input
+                        type="text"
+                        value={proj.category || ''}
+                        onChange={(e) =>
+                          handleUpdateProject(proj.id, { category: e.target.value })
+                        }
+                        placeholder="Catégorie (ex: UI/UX, SaaS, Mobile)"
+                        className={INPUT_CLS}
+                      />
+                      <input
+                        type="text"
+                        value={proj.role || ''}
+                        onChange={(e) =>
+                          handleUpdateProject(proj.id, { role: e.target.value })
+                        }
+                        placeholder="Rôle (ex: Lead Developer)"
+                        className={INPUT_CLS}
+                      />
+                      <input
+                        type="text"
+                        value={proj.period || ''}
+                        onChange={(e) =>
+                          handleUpdateProject(proj.id, { period: e.target.value })
+                        }
+                        placeholder="Année / Période (ex: 2026)"
+                        className={INPUT_CLS}
+                      />
+                    </div>
+
+                    <textarea
+                      rows={3}
+                      value={proj.description}
+                      onChange={(e) =>
+                        handleUpdateProject(proj.id, { description: e.target.value })
+                      }
+                      placeholder="Décrivez l’objectif, ce que vous avez réalisé et l’impact obtenu…"
+                      className={TEXTAREA_CLS}
+                    />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="url"
+                        value={proj.linkUrl || ''}
+                        onChange={(e) =>
+                          handleUpdateProject(proj.id, { linkUrl: e.target.value })
+                        }
+                        placeholder="Lien démo / GitHub / Behance (https://...)"
+                        className={INPUT_CLS}
+                      />
+                      <input
+                        type="text"
+                        value={(proj.tags || []).join(', ')}
+                        onChange={(e) =>
+                          handleUpdateProject(proj.id, {
+                            tags: e.target.value
+                              .split(',')
+                              .map((t) => t.trim())
+                              .filter(Boolean),
+                          })
+                        }
+                        placeholder="Technologies (ex: React, Figma, Node)"
+                        className={INPUT_CLS}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+
+              {unifiedProjects.length < MAX_PORTFOLIO_PROJECTS && (
+                <button
+                  type="button"
+                  onClick={handleAddProject}
+                  className={`w-full h-9 rounded-lg border border-dashed border-[#0057B8]/40 bg-[#F4F8FF] hover:bg-[#EAF2FE] text-[#0057B8] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
+                >
+                  <Plus size={14} />
+                  <span>
+                    Ajouter un projet ({unifiedProjects.length}/{MAX_PORTFOLIO_PROJECTS})
+                  </span>
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}

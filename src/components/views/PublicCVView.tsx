@@ -8,6 +8,7 @@ import { PortfolioThemeId, PublicOnlineCVPayload } from '../../types/wemantche';
 import { apiUrl, parseApiJson } from '../../utils/api';
 import { getPortfolioTemplateMeta, resolvePortfolioTheme } from '../../data/portfolioTemplates';
 import { PortfolioRenderer } from '../portfolio/PortfolioRenderer';
+import { ClassicA4ProjectsShowcase } from '../portfolio/sharedPortfolio';
 import { CVRenderer } from '../renderers/CVRenderer';
 import { resolveThemeTokens } from '../../utils/portfolioSchema';
 
@@ -118,12 +119,16 @@ export function PublicCVView({ slug }: PublicCVViewProps) {
             showContact={payload.showContact}
           />
         ) : (
-          <div className="py-6 sm:py-10 px-2 sm:px-6 overflow-x-auto">
+          <div className="py-6 sm:py-10 px-2 sm:px-6 overflow-x-auto flex flex-col items-center">
             <div className="mx-auto w-fit">
               <div className="shadow-xl shadow-[#0B1F33]/8 rounded-sm bg-white">
                 <CVRenderer doc={payload.snapshot} />
               </div>
             </div>
+            <ClassicA4ProjectsShowcase
+              doc={payload.snapshot}
+              showContact={payload.showContact}
+            />
           </div>
         )}
       </main>

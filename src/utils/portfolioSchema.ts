@@ -793,18 +793,19 @@ export function createDefaultSectionData(
       return { items: data?.services || [] };
     case 'projects':
       return {
-        items: (cv?.projects || []).map((p) => {
+        items: (cv?.projects || []).slice(0, 6).map((p) => {
           const meta = data?.projectMeta?.[p.id];
           return {
             id: p.id,
-            title: p.title,
-            role: p.role || '',
-            period: p.period || '',
-            description: p.description,
+            title: meta?.title || p.title,
+            role: meta?.role ?? p.role ?? '',
+            period: meta?.period ?? p.period ?? '',
+            description: meta?.description ?? p.description,
             category: meta?.category || 'Projet',
             tags: meta?.tags || [],
             linkUrl: meta?.linkUrl || '',
             imageId: meta?.imageId || '',
+            ...(meta?.imageUrl ? { imageUrl: meta.imageUrl } : {}),
           };
         }),
       };

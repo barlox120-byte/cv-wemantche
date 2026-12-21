@@ -15,8 +15,11 @@ import {
 import {
   getImageById,
   getInitials,
+  getProjectImageUrl,
   getSlotImageUrl,
+  MAX_PORTFOLIO_PROJECTS,
   safeExternalUrl,
+  safeImageSrc,
   splitFullName,
 } from './portfolioHelpers';
 import { getDefaultStyleForTheme } from './portfolioSchema';
@@ -209,6 +212,7 @@ export interface CoreSectionResolvedData {
   aboutHighlights: string[];
   services: PortfolioServiceItem[];
   projects: CVProject[];
+  unifiedProjects: UnifiedProjectEntry[];
   skills: CVSkill[];
   experiences: CVExperience[];
   education: CVEducation[];
@@ -225,6 +229,99 @@ export function getSectionItemsArray<T>(
     return raw as T[];
   }
   return fallback;
+}
+
+export interface UnifiedProjectEntry extends CVProject {
+  category: string;
+  linkUrl: string;
+  imageId: string;
+  imageUrl: string | null;
+  tags: string[];
+}
+
+export function getUnifiedProjects(
+  data: PortfolioData,
+  doc: CVDocument,
+  section?: PortfolioSection
+): UnifiedProjectEntry[] {
+  const targetSection =
+    section && section.type === 'projects'
+      ? section
+      : (data.sections || []).find((s) => s.type === 'projects');
+
+  const isManaged = targetSection?.data?.managed === true;
+  const rawItems = targetSection?.data?.items;
+
+  let baseList: Array<Partial<CVProject> & {
+    category?: string;
+    linkUrl?: string;
+    imageId?: string;
+    imageUrl?: string;
+    tags?: string[];
+  }> = [];
+
+  if (Array.isArray(rawItems) && (rawItems.length > 0 || isManaged)) {
+    baseList = rawItems as typeof baseList;
+  } else {
+    baseList = (doc.projects || []) as typeof baseList;
+  }
+
+  return baseList
+    .filter((item) => item && typeof item === 'object')
+    .slice(0, MAX_PORTFOLIO_PROJECTS)
+    .map((proj, idx) => {
+      const id =
+        typeof proj.id === 'string' && proj.id.trim()
+          ? proj.id.trim()
+          : `proj-${idx + 1}`;
+      const meta = data.projectMeta?.[id];
+      const title =
+        (typeof meta?.title === 'string' && meta.title.trim()) ||
+        (typeof proj.title === 'string' && proj.title.trim()) ||
+        `Projet ${idx + 1}`;
+      const description =
+        (typeof meta?.description === 'string' ? meta.description : undefined) ??
+        (typeof proj.description === 'string' ? proj.description : '');
+      const role =
+        (typeof meta?.role === 'string' ? meta.role : undefined) ??
+        (typeof proj.role === 'string' ? proj.role : '');
+      const period =
+        (typeof meta?.period === 'string' ? meta.period : undefined) ??
+        (typeof proj.period === 'string' ? proj.period : '');
+      const category =
+        (typeof meta?.category === 'string' && meta.category.trim()) ||
+        (typeof proj.category === 'string' && proj.category.trim()) ||
+        role ||
+        'Projet';
+      const linkUrl =
+        (typeof meta?.linkUrl === 'string' ? meta.linkUrl.trim() : '') ||
+        (typeof proj.linkUrl === 'string' ? proj.linkUrl.trim() : '');
+      const imageId =
+        (typeof meta?.imageId === 'string' ? meta.imageId : '') ||
+        (typeof proj.imageId === 'string' ? proj.imageId : '');
+      const tags = Array.isArray(meta?.tags) && meta.tags.length > 0
+        ? meta.tags.filter((t) => typeof t === 'string' && t.trim())
+        : Array.isArray(proj.tags)
+          ? proj.tags.filter((t) => typeof t === 'string' && t.trim())
+          : [];
+      const imageUrl =
+        safeImageSrc(meta?.imageUrl) ||
+        safeImageSrc(proj.imageUrl) ||
+        getProjectImageUrl(data, id, idx);
+
+      return {
+        id,
+        title,
+        description,
+        role,
+        period,
+        category,
+        linkUrl,
+        imageId,
+        imageUrl,
+        tags,
+      };
+    });
 }
 
 export function getCoreSectionData(
@@ -250,10 +347,12 @@ export function getCoreSectionData(
     data.services || []
   ).slice(0, 8);
 
-  const projects = getSectionItemsArray<CVProject>(
-    section.type === 'projects' ? section : undefined,
-    doc.projects || []
+  const unifiedProjects = getUnifiedProjects(
+    data,
+    doc,
+    section.type === 'projects' ? section : undefined
   );
+  const projects: CVProject[] = unifiedProjects;
 
   const skills = getSectionItemsArray<CVSkill>(
     section.type === 'skills' ? section : undefined,
@@ -320,6 +419,7 @@ export function getCoreSectionData(
     aboutHighlights,
     services,
     projects,
+    unifiedProjects,
     skills,
     experiences,
     education,

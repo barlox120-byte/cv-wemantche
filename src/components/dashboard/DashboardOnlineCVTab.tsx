@@ -46,6 +46,7 @@ import {
 } from '../../utils/portfolioUnified';
 import { PortfolioContentEditor, PortfolioEditorTab } from './PortfolioContentEditor';
 import { PortfolioRenderer } from '../portfolio/PortfolioRenderer';
+import { ClassicA4ProjectsShowcase } from '../portfolio/sharedPortfolio';
 import { CVRenderer } from '../renderers/CVRenderer';
 import { ResponsivePreviewFrame } from './ResponsivePreviewFrame';
 
@@ -407,7 +408,7 @@ export function DashboardOnlineCVTab() {
   const handleSelectStudioTab = (next: OnlineStudioTab) => {
     if (next === 'identite') return openEditorTab('identite', 'presentation');
     if (next === 'sections') return openEditorTab('sections', 'sections');
-    if (next === 'contenu') return openEditorTab('contenu', 'services');
+    if (next === 'contenu') return openEditorTab('contenu', 'projects');
     if (next === 'design') return openEditorTab('design', 'theme');
     openEditorTab(next);
   };
@@ -826,7 +827,7 @@ export function DashboardOnlineCVTab() {
 
             {/* TABS: Identité / Sections / Contenu / Design */}
             {isPortfolioEditorTab && (
-              selectedCv && portfolioData && selectedTheme !== 'classic-a4' ? (
+              selectedCv && portfolioData && (selectedTheme !== 'classic-a4' || studioTab === 'contenu') ? (
                 <PortfolioContentEditor
                   cv={selectedCv}
                   themeId={selectedTheme}
@@ -839,30 +840,44 @@ export function DashboardOnlineCVTab() {
                   canRedo={historyFuture.length > 0}
                   onUndo={handleUndo}
                   onRedo={handleRedo}
-                  externalTab={editorExternalTab}
+                  externalTab={selectedTheme === 'classic-a4' ? 'projects' : editorExternalTab}
                   selectedSectionId={selectedSectionId}
                   onSelectSectionId={setSelectedSectionId}
                   embedded
                   visibleTabs={
-                    studioTab === 'contenu'
-                      ? ['services', 'stats', 'projects', 'social-proof', 'gallery']
-                      : []
+                    selectedTheme === 'classic-a4'
+                      ? ['projects']
+                      : studioTab === 'contenu'
+                        ? ['projects', 'services', 'stats', 'social-proof', 'gallery']
+                        : []
                   }
-                  hideHeroStrip={studioTab !== 'identite'}
+                  hideHeroStrip={selectedTheme === 'classic-a4' || studioTab !== 'identite'}
                 />
               ) : (
                 <div className="p-5 rounded-xl bg-[#F4F8FC] border border-[#DCE7F0] text-center space-y-2.5">
                   <div className="text-xs font-bold text-[#0B1F33]">Mode feuille A4 classique actif</div>
                   <p className="text-[11px] text-[#5B7083] leading-relaxed">
-                    Ce modèle affiche directement votre CV A4. Sélectionnez l’un des 4 modèles portfolio pour personnaliser les sections, le héro et les animations.
+                    Ce modèle affiche directement votre CV A4 avec vos projets illustrés. Ouvrez l’onglet « Contenu » pour gérer vos 6 projets ou choisissez un modèle portfolio complet.
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => setStudioTab('modele')}
-                    className="h-8 px-3 rounded-lg bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold cursor-pointer"
-                  >
-                    Choisir un modèle portfolio
-                  </button>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStudioTab('contenu');
+                        setEditorExternalTab('projects');
+                      }}
+                      className="h-8 px-3 rounded-lg bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold cursor-pointer"
+                    >
+                      Gérer mes projets
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setStudioTab('modele')}
+                      className="h-8 px-3 rounded-lg border border-[#DCE7F0] bg-white hover:bg-[#F8FAFC] text-[#0B1F33] text-xs font-semibold cursor-pointer"
+                    >
+                      Changer de modèle
+                    </button>
+                  </div>
                 </div>
               )
             )}
@@ -1117,8 +1132,17 @@ export function DashboardOnlineCVTab() {
                 className={`${previewFrameClass} bg-white rounded-xl shadow-xl shadow-[#0B1F33]/12 border border-[#C3D3E3] overflow-hidden transition-all shrink-0`}
               >
                 {selectedTheme === 'classic-a4' ? (
-                  <div className="p-4 overflow-x-auto flex justify-center bg-[#EFF4FA]">
+                  <div className="p-4 overflow-x-auto flex flex-col items-center bg-[#EFF4FA]">
                     <CVRenderer doc={previewDoc} />
+                    <ClassicA4ProjectsShowcase
+                      doc={previewDoc}
+                      showContact={showContact}
+                      editMode
+                      onEditProjects={() => {
+                        setStudioTab('contenu');
+                        setEditorExternalTab('projects');
+                      }}
+                    />
                   </div>
                 ) : previewViewport === 'desktop' ? (
                   <PortfolioRenderer
@@ -1184,8 +1208,18 @@ export function DashboardOnlineCVTab() {
           <div className="flex-1 overflow-auto bg-[#DCE5F0] rounded-b-2xl border-x border-b border-[#DCE7F0] flex justify-center p-2 sm:p-4">
             <div className={`${previewFrameClass} bg-white shadow-xl rounded-xl overflow-hidden h-fit`}>
               {selectedTheme === 'classic-a4' ? (
-                <div className="p-4 overflow-x-auto flex justify-center bg-[#EFF4FA]">
+                <div className="p-4 overflow-x-auto flex flex-col items-center bg-[#EFF4FA]">
                   <CVRenderer doc={previewDoc} />
+                  <ClassicA4ProjectsShowcase
+                    doc={previewDoc}
+                    showContact={showContact}
+                    editMode
+                    onEditProjects={() => {
+                      setPreviewOpen(false);
+                      setStudioTab('contenu');
+                      setEditorExternalTab('projects');
+                    }}
+                  />
                 </div>
               ) : (
                 <PortfolioRenderer
