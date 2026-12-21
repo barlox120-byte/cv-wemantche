@@ -231,11 +231,11 @@ function ensurePostgreSqlSchema(PDO $pdo): void
     $done = true;
 
     try {
-        $existingUsers = $pdo->query("SELECT to_regclass('public.users')")->fetchColumn();
-        $existingCvDocs = $pdo->query("SELECT to_regclass('public.cv_documents')")->fetchColumn();
-        $existingLetters = $pdo->query("SELECT to_regclass('public.cover_letters')")->fetchColumn();
-        $existingPayments = $pdo->query("SELECT to_regclass('public.fedapay_payments')")->fetchColumn();
-        $existingOnlineCvs = $pdo->query("SELECT to_regclass('public.online_cvs')")->fetchColumn();
+        $existingUsers = $pdo->query("SELECT to_regclass('users')")->fetchColumn();
+        $existingCvDocs = $pdo->query("SELECT to_regclass('cv_documents')")->fetchColumn();
+        $existingLetters = $pdo->query("SELECT to_regclass('cover_letters')")->fetchColumn();
+        $existingPayments = $pdo->query("SELECT to_regclass('fedapay_payments')")->fetchColumn();
+        $existingOnlineCvs = $pdo->query("SELECT to_regclass('online_cvs')")->fetchColumn();
         if (
             is_string($existingUsers) && $existingUsers !== '' &&
             is_string($existingCvDocs) && $existingCvDocs !== '' &&
@@ -368,7 +368,7 @@ function ensurePostgreSqlSchema(PDO $pdo): void
         };
 
         $userIdType = $detectColType('users', 'id', 'UUID');
-        $hasCvDocs = is_string($pdo->query("SELECT to_regclass('public.cv_documents')")->fetchColumn());
+        $hasCvDocs = is_string($pdo->query("SELECT to_regclass('cv_documents')")->fetchColumn());
 
         if (!$hasCvDocs) {
             $pdo->exec("
@@ -474,7 +474,7 @@ function ensurePostgreSqlSchema(PDO $pdo): void
         }
 
         $cvIdType = $detectColType('cv_documents', 'id', 'TEXT');
-        $cvFkClause = is_string($pdo->query("SELECT to_regclass('public.cv_documents')")->fetchColumn())
+        $cvFkClause = is_string($pdo->query("SELECT to_regclass('cv_documents')")->fetchColumn())
             ? 'REFERENCES cv_documents(id) ON DELETE CASCADE'
             : '';
 
@@ -1427,7 +1427,7 @@ function upsertFedapayPaymentDb(PDO $pdo, array $input): array
         ) VALUES (
             :user_id, :tx_id, :pack_id, :credits, :amount_xof, :currency,
             :status, :payment_mode, :checkout_url, :credited_tx_id, :failure_reason,
-            :raw_metadata::jsonb, :paid_at, now()
+            CAST(:raw_metadata AS jsonb), :paid_at, now()
         )
         ON CONFLICT (fedapay_tx_id) DO UPDATE SET
             status = EXCLUDED.status,
@@ -1459,7 +1459,7 @@ function upsertFedapayPaymentDb(PDO $pdo, array $input): array
 
 function listFedapayPaymentsDb(PDO $pdo, string $userId): array
 {
-    $stmt = $pdo->prepare('SELECT * FROM fedapay_payments WHERE user_id = :uid ORDER BY created_at DESC LIMIT 100');
+    $stmt = $pdo->prepare('SELECT * FROM fedapay_payments WHERE CAST(user_id AS TEXT) = :uid ORDER BY created_at DESC LIMIT 100');
     $stmt->execute([':uid' => $userId]);
     return array_map('mapRowToFedapayPayment', $stmt->fetchAll());
 }

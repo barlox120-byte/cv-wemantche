@@ -43,6 +43,7 @@ export function DashboardOnlineCVTab() {
 
   const [onlineCvs, setOnlineCvs] = useState<OnlineCVRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
@@ -65,18 +66,16 @@ export function DashboardOnlineCVTab() {
 
   const listOnlineCvsRef = React.useRef(listOnlineCvs);
   listOnlineCvsRef.current = listOnlineCvs;
-  const notifyRef = React.useRef(notify);
-  notifyRef.current = notify;
 
   const fetchList = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const items = await listOnlineCvsRef.current();
       setOnlineCvs(items);
     } catch (err: unknown) {
-      notifyRef.current(
-        err instanceof Error ? err.message : 'Impossible de charger vos CV en ligne.',
-        'error'
+      setLoadError(
+        err instanceof Error ? err.message : 'Impossible de charger vos CV en ligne.'
       );
     } finally {
       setLoading(false);
@@ -412,6 +411,23 @@ export function DashboardOnlineCVTab() {
           {loading ? (
             <div className="py-10 flex items-center justify-center">
               <Loader2 size={22} className="text-[#0057B8] animate-spin" />
+            </div>
+          ) : loadError ? (
+            <div className="p-6 rounded-xl bg-amber-50 border border-amber-200 text-center space-y-2.5">
+              <div className="text-sm font-semibold text-amber-900">
+                Impossible de charger vos CV en ligne
+              </div>
+              <p className="text-xs text-amber-800 max-w-md mx-auto leading-relaxed">
+                {loadError}
+              </p>
+              <button
+                type="button"
+                onClick={() => void fetchList()}
+                className={`h-8 px-3 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 text-amber-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
+              >
+                <RefreshCw size={13} />
+                <span>Réessayer</span>
+              </button>
             </div>
           ) : onlineCvs.length === 0 ? (
             <div className="p-8 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-center space-y-2">
