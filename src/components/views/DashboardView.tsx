@@ -163,7 +163,7 @@ export function DashboardView() {
     },
     {
       id: 'letter',
-      label: 'Lettres de motivation',
+      label: 'Studio Lettre',
       icon: Mail,
       meta: coverLetters.length,
       isActive: dashboardTab === 'letter',
@@ -238,7 +238,7 @@ export function DashboardView() {
         subtitle: 'Retrouvez vos CV, vos lettres, vos candidatures et vos raccourcis.',
       },
       letter: {
-        title: 'Lettres de motivation',
+        title: 'Studio Lettre',
         subtitle: `${LETTER_LAYOUT_CONFIGS.length} mises en page et en-têtes vectoriels multi-pages A4.`,
       },
       ats: {
@@ -667,7 +667,7 @@ export function DashboardView() {
                       {quickResults.matchedLetters.length > 0 && (
                         <div className="pt-1 border-t border-[#F1F5F9]">
                           <div className="px-2.5 py-1 text-[11px] font-medium text-[#64748B]">
-                            Lettres de motivation
+                            Studio Lettre
                           </div>
                           {quickResults.matchedLetters.map((letter) => (
                             <button
