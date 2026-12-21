@@ -517,17 +517,41 @@ export function McpEcosystemSection() {
   return (
     <section
       id="mcp"
-      className="relative overflow-hidden py-16 sm:py-24 scroll-mt-16 border-y border-[#DCE7F7]"
-      style={{
-        backgroundImage: [
-          'radial-gradient(64% 48% at 50% 24%, rgba(219, 234, 254, 0.62) 0%, rgba(238, 242, 255, 0.4) 46%, rgba(255, 255, 255, 0.96) 100%)',
-          'radial-gradient(40% 34% at 15% 18%, rgba(224, 231, 255, 0.5) 0%, transparent 72%)',
-          'radial-gradient(40% 34% at 85% 22%, rgba(219, 234, 254, 0.5) 0%, transparent 72%)',
-          'linear-gradient(180deg, #F6F9FF 0%, #FFFFFF 52%, #F6F8FC 100%)',
-        ].join(', '),
-      }}
+      className="max-w-[1360px] mx-auto px-3 sm:px-5 lg:px-8 py-8 sm:py-12 scroll-mt-16"
     >
-      {/* Dynamic ambient aurora orbs synced to active assistant brand color */}
+      <div
+        className="relative overflow-hidden rounded-[22px] sm:rounded-[32px] border border-[#DCE9FD] py-12 sm:py-16 lg:py-20 px-4 sm:px-8 shadow-[0_24px_70px_-28px_rgba(11,86,164,0.14)]"
+        style={{
+          backgroundImage: [
+            'radial-gradient(60% 80% at 12% 24%, rgba(147, 197, 253, 0.55) 0%, rgba(219, 234, 254, 0.32) 48%, transparent 78%)',
+            'radial-gradient(56% 78% at 88% 30%, rgba(186, 230, 253, 0.58) 0%, rgba(219, 234, 254, 0.32) 50%, transparent 80%)',
+            'radial-gradient(52% 48% at 50% 0%, rgba(255, 255, 255, 0.96) 0%, transparent 76%)',
+            'linear-gradient(135deg, #DBEAFE 0%, #FFFFFF 50%, #E0F2FE 100%)',
+          ].join(', '),
+        }}
+      >
+        {/* Subtle architectural dot texture masked behind copy (same as hero) */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-45"
+          style={{
+            backgroundImage:
+              'radial-gradient(rgba(11, 86, 164, 0.10) 1px, transparent 1px)',
+            backgroundSize: '24px 24px',
+            maskImage:
+              'radial-gradient(ellipse 68% 54% at 50% 24%, black 20%, transparent 100%)',
+            WebkitMaskImage:
+              'radial-gradient(ellipse 68% 54% at 50% 24%, black 20%, transparent 100%)',
+          }}
+        />
+
+        {/* Subtle top specular rim highlight (same as hero) */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-12 top-0 h-px bg-gradient-to-r from-transparent via-white to-transparent"
+        />
+
+        {/* Dynamic ambient aurora orbs synced to active assistant brand color */}
       <motion.div
         aria-hidden="true"
         animate={
@@ -1063,6 +1087,7 @@ export function McpEcosystemSection() {
             <span className="hidden sm:inline text-[#CBD5E1]" aria-hidden="true">·</span>
             <span>Restauration en 1 clic</span>
           </div>
+        </div>
         </div>
       </div>
     </section>
