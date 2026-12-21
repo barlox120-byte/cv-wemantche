@@ -179,36 +179,95 @@ function parseCookieHeader(headerValue?: string): Record<string, string> {
   return out;
 }
 
+function normalizeHostWithoutDefaultPort(host: string): string {
+  return host.split(',')[0].trim().toLowerCase().replace(/:(443|80)$/, '');
+}
+
 function verifySameOriginPost(req: Request): boolean {
-  const expectedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
-    .split(',')[0]
-    .trim()
-    .toLowerCase();
-  if (!expectedHost) return false;
+  const allowedHosts = new Set<string>();
+  for (const raw of [req.headers['x-forwarded-host'], req.headers.host]) {
+    if (typeof raw === 'string' && raw.trim()) {
+      const normalized = normalizeHostWithoutDefaultPort(raw);
+      if (normalized) allowedHosts.add(normalized);
+    }
+  }
+  if (allowedHosts.size === 0) return false;
+
   const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
-  if (origin) {
+  if (origin && origin.toLowerCase() !== 'null') {
     try {
       const u = new URL(origin);
-      return u.host.toLowerCase() === expectedHost || u.hostname.toLowerCase() === expectedHost;
+      const full = normalizeHostWithoutDefaultPort(u.host);
+      return allowedHosts.has(full) || allowedHosts.has(u.hostname.toLowerCase());
     } catch {
       return false;
     }
   }
+
+  const referer = typeof req.headers.referer === 'string' ? req.headers.referer.trim() : '';
+  if (referer) {
+    try {
+      const u = new URL(referer);
+      const full = normalizeHostWithoutDefaultPort(u.host);
+      return allowedHosts.has(full) || allowedHosts.has(u.hostname.toLowerCase());
+    } catch {
+      return false;
+    }
+  }
+
   return true;
 }
 
-function setCsrfCookie(res: Response, csrf: string, https: boolean): void {
-  if (https) {
-    res.setHeader(
-      'Set-Cookie',
-      `wmcv_oauth_csrf=${encodeURIComponent(csrf)}; Path=/oauth/authorize; Max-Age=900; HttpOnly; Secure; SameSite=None; Partitioned`
-    );
-  } else {
-    res.setHeader(
-      'Set-Cookie',
-      `wmcv_oauth_csrf=${encodeURIComponent(csrf)}; Path=/oauth/authorize; Max-Age=900; HttpOnly; SameSite=Lax`
-    );
+function issueCsrfToken(clientId: string, redirectUri: string, codeChallenge: string, ttlSeconds = 900): string {
+  const payload = {
+    n: crypto.randomBytes(12).toString('hex'),
+    exp: Math.floor(Date.now() / 1000) + ttlSeconds,
+    h: crypto.createHash('sha256').update(`${clientId}\n${redirectUri}\n${codeChallenge}`).digest('hex'),
+  };
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sig = crypto.createHmac('sha256', deriveKey('csrf')).update(encoded).digest('base64url');
+  return `wmc_csrf_${encoded}.${sig}`;
+}
+
+function verifyCsrfToken(token: string, clientId: string, redirectUri: string, codeChallenge: string): 'ok' | 'expired' | 'invalid' {
+  if (!token.startsWith('wmc_csrf_')) return 'invalid';
+  const rest = token.slice('wmc_csrf_'.length);
+  const dotIdx = rest.indexOf('.');
+  if (dotIdx <= 0) return 'invalid';
+  const encoded = rest.slice(0, dotIdx);
+  const sig = rest.slice(dotIdx + 1);
+  const expectedSig = crypto.createHmac('sha256', deriveKey('csrf')).update(encoded).digest('base64url');
+  const a = Buffer.from(expectedSig, 'utf8');
+  const b = Buffer.from(sig, 'utf8');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return 'invalid';
+  try {
+    const data = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as { exp?: unknown; h?: unknown };
+    if (typeof data.exp !== 'number' || typeof data.h !== 'string') return 'invalid';
+    const expectedHash = crypto.createHash('sha256').update(`${clientId}\n${redirectUri}\n${codeChallenge}`).digest('hex');
+    const ha = Buffer.from(expectedHash, 'utf8');
+    const hb = Buffer.from(data.h, 'utf8');
+    if (ha.length !== hb.length || !crypto.timingSafeEqual(ha, hb)) return 'invalid';
+    if (data.exp < Math.floor(Date.now() / 1000)) return 'expired';
+    return 'ok';
+  } catch {
+    return 'invalid';
   }
+}
+
+function setCsrfCookie(res: Response, csrf: string, https: boolean, maxAge = 900): void {
+  const secure = https ? '; Secure' : '';
+  res.setHeader('Set-Cookie', [
+    `wmcv_oauth_csrf_v2=${encodeURIComponent(csrf)}; Path=/; Max-Age=${maxAge}; HttpOnly${secure}; SameSite=Lax`,
+    `wmcv_oauth_csrf=; Path=/oauth/authorize; Max-Age=0; HttpOnly${secure}; SameSite=Lax`,
+  ]);
+}
+
+function clearCsrfCookie(res: Response, https: boolean): void {
+  const secure = https ? '; Secure' : '';
+  res.setHeader('Set-Cookie', [
+    `wmcv_oauth_csrf_v2=; Path=/; Max-Age=0; HttpOnly${secure}; SameSite=Lax`,
+    `wmcv_oauth_csrf=; Path=/oauth/authorize; Max-Age=0; HttpOnly${secure}; SameSite=Lax`,
+  ]);
 }
 
 function renderConsentHtml(
@@ -287,6 +346,7 @@ function renderConsentHtml(
         <button type="submit" name="decision" value="approve" style="flex:1;height:42px;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;background:#0B56A4;color:#fff;border:0;">Autoriser</button>
       </div>
     </form>
+    <div style="margin-top:16px;font-size:11px;color:#64748B;text-align:center;">Connexion sécurisée OAuth 2.1 + PKCE (S256) · Session valable 15 minutes</div>
   </main>
 </body>
 </html>`;
@@ -421,13 +481,14 @@ export function createMcpOAuthRouter() {
       return;
     }
 
-    const csrf = crypto.randomBytes(24).toString('hex');
-    setCsrfCookie(res, csrf, isRequestHttps(req));
+    const csrf = issueCsrfToken(clientId, redirectUri, codeChallenge, 900);
+    setCsrfCookie(res, csrf, isRequestHttps(req), 900);
     res.setHeader(
       'Content-Security-Policy',
       "default-src 'none'; style-src 'unsafe-inline'; script-src 'none'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'"
     );
-    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+    res.setHeader('Referrer-Policy', 'same-origin');
     res.type('html').send(
       renderConsentHtml(
         {
@@ -456,7 +517,7 @@ export function createMcpOAuthRouter() {
     const decision = String(req.body?.decision || '');
     const csrfField = String(req.body?.csrf_token || '').trim();
     const cookies = parseCookieHeader(req.headers.cookie);
-    const csrfCookie = (cookies.wmcv_oauth_csrf || '').trim();
+    const csrfCookie = (cookies.wmcv_oauth_csrf_v2 || '').trim();
 
     if (!isAllowedRedirectUri(redirectUri) || !codeChallenge || codeChallengeMethod !== 'S256') {
       res.status(400).type('html').send('<p>Requête OAuth invalide.</p>');
@@ -487,18 +548,33 @@ export function createMcpOAuthRouter() {
       resource,
     };
 
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+    res.setHeader('Referrer-Policy', 'same-origin');
+
+    if (!verifySameOriginPost(req)) {
+      const nextCsrf = issueCsrfToken(clientId, redirectUri, codeChallenge, 900);
+      setCsrfCookie(res, nextCsrf, isRequestHttps(req), 900);
+      res.status(403).type('html').send(renderConsentHtml(ctx, nextCsrf, 'Requête refusée (origine invalide). Veuillez relancer la connexion depuis ChatGPT.'));
+      return;
+    }
+
+    const csrfStatus = verifyCsrfToken(csrfField, clientId, redirectUri, codeChallenge);
     const csrfBufA = Buffer.from(csrfCookie, 'utf8');
     const csrfBufB = Buffer.from(csrfField, 'utf8');
-    if (
-      !verifySameOriginPost(req) ||
-      !csrfCookie ||
-      !csrfField ||
-      csrfBufA.length !== csrfBufB.length ||
-      !crypto.timingSafeEqual(csrfBufA, csrfBufB)
-    ) {
-      const nextCsrf = crypto.randomBytes(24).toString('hex');
-      setCsrfCookie(res, nextCsrf, isRequestHttps(req));
-      res.status(403).type('html').send(renderConsentHtml(ctx, nextCsrf, 'Session expirée. Veuillez réessayer.'));
+    const cookieMatches = Boolean(csrfCookie) && csrfBufA.length === csrfBufB.length && crypto.timingSafeEqual(csrfBufA, csrfBufB);
+    if (csrfStatus === 'expired') {
+      const nextCsrf = issueCsrfToken(clientId, redirectUri, codeChallenge, 900);
+      setCsrfCookie(res, nextCsrf, isRequestHttps(req), 900);
+      res.status(403).type('html').send(renderConsentHtml(ctx, nextCsrf, 'Session de confirmation expirée (15 min dépassées). Veuillez valider à nouveau.'));
+      return;
+    }
+    if (csrfStatus !== 'ok' || !cookieMatches) {
+      const nextCsrf = issueCsrfToken(clientId, redirectUri, codeChallenge, 900);
+      setCsrfCookie(res, nextCsrf, isRequestHttps(req), 900);
+      const msg = !csrfCookie
+        ? 'Le cookie de sécurité n’a pas été transmis par votre navigateur. Veuillez autoriser les cookies ou réessayer dans un navigateur standard.'
+        : 'Session de confirmation invalide. Veuillez valider à nouveau.';
+      res.status(403).type('html').send(renderConsentHtml(ctx, nextCsrf, msg));
       return;
     }
 
@@ -558,20 +634,10 @@ export function createMcpOAuthRouter() {
         ruri: redirectUri,
         chal: codeChallenge,
         scope: scopes.join(' '),
-        exp: Math.floor(Date.now() / 1000) + 120,
+        exp: Math.floor(Date.now() / 1000) + 300,
       });
 
-      if (isRequestHttps(req)) {
-        res.setHeader(
-          'Set-Cookie',
-          'wmcv_oauth_csrf=; Path=/oauth/authorize; Max-Age=0; HttpOnly; Secure; SameSite=None; Partitioned'
-        );
-      } else {
-        res.setHeader(
-          'Set-Cookie',
-          'wmcv_oauth_csrf=; Path=/oauth/authorize; Max-Age=0; HttpOnly; SameSite=Lax'
-        );
-      }
+      clearCsrfCookie(res, isRequestHttps(req));
       const params: Record<string, string> = { code };
       if (state) params.state = state;
       res.redirect(302, appendQuery(redirectUri, params));

@@ -212,27 +212,87 @@ function sendOAuthMetadataCorsHeadersPhp(): void
     header('Cache-Control: no-store');
 }
 
+function normalizeHostWithoutDefaultPortPhp(string $host): string
+{
+    $clean = strtolower(trim(explode(',', $host)[0]));
+    return preg_replace('/:(443|80)$/', '', $clean) ?? $clean;
+}
+
 function verifySameOriginPostPhp(): bool
 {
-    $expectedHost = strtolower(trim(explode(',', (string) ($_SERVER['HTTP_X_FORWARDED_HOST'] ?? $_SERVER['HTTP_HOST'] ?? ''))[0]));
-    if ($expectedHost === '') {
+    $allowedHosts = [];
+    foreach ([$_SERVER['HTTP_X_FORWARDED_HOST'] ?? '', $_SERVER['HTTP_HOST'] ?? ''] as $raw) {
+        if (is_string($raw) && trim($raw) !== '') {
+            $normalized = normalizeHostWithoutDefaultPortPhp($raw);
+            if ($normalized !== '') {
+                $allowedHosts[$normalized] = true;
+            }
+        }
+    }
+    if (empty($allowedHosts)) {
         return false;
     }
+
     $origin = trim((string) ($_SERVER['HTTP_ORIGIN'] ?? ''));
-    if ($origin !== '') {
+    if ($origin !== '' && strtolower($origin) !== 'null') {
         $originHost = strtolower((string) (parse_url($origin, PHP_URL_HOST) ?? ''));
         $originPort = parse_url($origin, PHP_URL_PORT);
-        $originFull = $originPort !== null ? ($originHost . ':' . $originPort) : $originHost;
-        return $originFull === $expectedHost || $originHost === $expectedHost;
+        $originFull = normalizeHostWithoutDefaultPortPhp($originPort !== null ? ($originHost . ':' . $originPort) : $originHost);
+        return isset($allowedHosts[$originFull]) || isset($allowedHosts[$originHost]);
     }
+
     $referer = trim((string) ($_SERVER['HTTP_REFERER'] ?? ''));
     if ($referer !== '') {
         $refHost = strtolower((string) (parse_url($referer, PHP_URL_HOST) ?? ''));
         $refPort = parse_url($referer, PHP_URL_PORT);
-        $refFull = $refPort !== null ? ($refHost . ':' . $refPort) : $refHost;
-        return $refFull === $expectedHost || $refHost === $expectedHost;
+        $refFull = normalizeHostWithoutDefaultPortPhp($refPort !== null ? ($refHost . ':' . $refPort) : $refHost);
+        return isset($allowedHosts[$refFull]) || isset($allowedHosts[$refHost]);
     }
+
     return true;
+}
+
+function issueOAuthCsrfTokenPhp(string $clientId, string $redirectUri, string $codeChallenge, int $ttlSeconds = 900): string
+{
+    $payload = [
+        'n' => bin2hex(random_bytes(12)),
+        'exp' => time() + $ttlSeconds,
+        'h' => hash('sha256', $clientId . "\n" . $redirectUri . "\n" . $codeChallenge),
+    ];
+    $encoded = base64UrlEncode(json_encode($payload, JSON_UNESCAPED_SLASHES) ?: '{}');
+    $sig = base64UrlEncode(hash_hmac('sha256', $encoded, deriveOAuthKeyPhp('csrf'), true));
+    return 'wmc_csrf_' . $encoded . '.' . $sig;
+}
+
+function verifyOAuthCsrfTokenPhp(string $token, string $clientId, string $redirectUri, string $codeChallenge): string
+{
+    if (!str_starts_with($token, 'wmc_csrf_')) {
+        return 'invalid';
+    }
+    $parts = explode('.', substr($token, strlen('wmc_csrf_')), 2);
+    if (count($parts) !== 2 || $parts[0] === '' || $parts[1] === '') {
+        return 'invalid';
+    }
+    $expectedSig = base64UrlEncode(hash_hmac('sha256', $parts[0], deriveOAuthKeyPhp('csrf'), true));
+    if (!hash_equals($expectedSig, $parts[1])) {
+        return 'invalid';
+    }
+    $decoded = base64UrlDecode($parts[0]);
+    if ($decoded === false) {
+        return 'invalid';
+    }
+    $data = json_decode($decoded, true);
+    if (!is_array($data) || !isset($data['exp'], $data['h']) || !is_int($data['exp']) || !is_string($data['h'])) {
+        return 'invalid';
+    }
+    $expectedHash = hash('sha256', $clientId . "\n" . $redirectUri . "\n" . $codeChallenge);
+    if (!hash_equals($expectedHash, $data['h'])) {
+        return 'invalid';
+    }
+    if ($data['exp'] < time()) {
+        return 'expired';
+    }
+    return 'ok';
 }
 
 function renderOAuthConsentPagePhp(array $ctx, string $csrfToken, string $error = '', int $statusCode = 200): never
@@ -246,10 +306,13 @@ function renderOAuthConsentPagePhp(array $ctx, string $csrfToken, string $error 
 
     http_response_code($statusCode);
     header('Content-Type: text/html; charset=utf-8');
-    header('Cache-Control: no-store, no-cache, must-revalidate');
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    header('Pragma: no-cache');
+    header('Surrogate-Control: no-store');
+    header('X-LiteSpeed-Cache-Control: no-cache');
     header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; script-src 'none'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'");
     header('X-Content-Type-Options: nosniff');
-    header('Referrer-Policy: no-referrer');
+    header('Referrer-Policy: same-origin');
 
     $errorHtml = '';
     if ($error !== '') {
@@ -400,7 +463,7 @@ function renderOAuthConsentPagePhp(array $ctx, string $csrfToken, string $error 
         <button type="submit" name="decision" value="approve" class="btn-primary">Autoriser</button>
       </div>
     </form>
-    <div class="footer">Connexion sécurisée OAuth 2.1 + PKCE (S256)</div>
+    <div class="footer">Connexion sécurisée OAuth 2.1 + PKCE (S256) · Session valable 15 minutes</div>
   </main>
 </body>
 </html>
@@ -502,22 +565,23 @@ function appendQueryParamsPhp(string $url, array $params): string
     return $url . $sep . http_build_query($params, '', '&', PHP_QUERY_RFC3986);
 }
 
-function setOAuthCsrfCookiePhp(string $csrfToken): void
+function setOAuthCsrfCookiePhp(string $csrfToken, int $maxAge = 900): void
 {
     $isHttps = isRequestHttpsPhp();
-    if ($isHttps) {
-        header(
-            'Set-Cookie: wmcv_oauth_csrf=' . rawurlencode($csrfToken)
-            . '; Path=/oauth/authorize; Max-Age=900; HttpOnly; Secure; SameSite=None; Partitioned',
-            false
-        );
-    } else {
-        header(
-            'Set-Cookie: wmcv_oauth_csrf=' . rawurlencode($csrfToken)
-            . '; Path=/oauth/authorize; Max-Age=900; HttpOnly; SameSite=Lax',
-            false
-        );
-    }
+    $secure = $isHttps ? '; Secure' : '';
+    header(
+        'Set-Cookie: wmcv_oauth_csrf_v2=' . rawurlencode($csrfToken)
+        . '; Path=/; Max-Age=' . $maxAge . '; HttpOnly' . $secure . '; SameSite=Lax',
+        false
+    );
+    header('Set-Cookie: wmcv_oauth_csrf=; Path=/oauth/authorize; Max-Age=0; HttpOnly' . $secure . '; SameSite=Lax', false);
+}
+
+function clearOAuthCsrfCookiePhp(): void
+{
+    $secure = isRequestHttpsPhp() ? '; Secure' : '';
+    header('Set-Cookie: wmcv_oauth_csrf_v2=; Path=/; Max-Age=0; HttpOnly' . $secure . '; SameSite=Lax', false);
+    header('Set-Cookie: wmcv_oauth_csrf=; Path=/oauth/authorize; Max-Age=0; HttpOnly' . $secure . '; SameSite=Lax', false);
 }
 
 function handleOAuthAuthorizePhp(string $method): never
@@ -553,8 +617,8 @@ function handleOAuthAuthorizePhp(string $method): never
             renderOAuthErrorPagePhp('Paramètre client_id requis.');
         }
 
-        $csrf = bin2hex(random_bytes(24));
-        setOAuthCsrfCookiePhp($csrf);
+        $csrf = issueOAuthCsrfTokenPhp($clientId, $redirectUri, $codeChallenge, 900);
+        setOAuthCsrfCookiePhp($csrf, 900);
 
         renderOAuthConsentPagePhp([
             'clientName' => $clientName,
@@ -585,7 +649,7 @@ function handleOAuthAuthorizePhp(string $method): never
         $resource = trim((string) ($body['resource'] ?? ''));
         $decision = trim((string) ($body['decision'] ?? ''));
         $csrfField = trim((string) ($body['csrf_token'] ?? ''));
-        $csrfCookie = trim((string) ($_COOKIE['wmcv_oauth_csrf'] ?? ''));
+        $csrfCookie = trim((string) ($_COOKIE['wmcv_oauth_csrf_v2'] ?? ''));
 
         if (!isAllowedOAuthRedirectUriPhp($redirectUri)) {
             renderOAuthErrorPagePhp('Adresse de redirection (redirect_uri) non autorisée.');
@@ -616,10 +680,25 @@ function handleOAuthAuthorizePhp(string $method): never
             'resource' => $resource,
         ];
 
-        if (!verifySameOriginPostPhp() || $csrfField === '' || $csrfCookie === '' || !hash_equals($csrfCookie, $csrfField)) {
-            $newCsrf = bin2hex(random_bytes(24));
-            setOAuthCsrfCookiePhp($newCsrf);
-            renderOAuthConsentPagePhp($ctx, $newCsrf, 'Session de confirmation expirée. Veuillez valider à nouveau.', 403);
+        if (!verifySameOriginPostPhp()) {
+            $newCsrf = issueOAuthCsrfTokenPhp($clientId, $redirectUri, $codeChallenge, 900);
+            setOAuthCsrfCookiePhp($newCsrf, 900);
+            renderOAuthConsentPagePhp($ctx, $newCsrf, 'Requête refusée (origine invalide). Veuillez relancer la connexion depuis ChatGPT.', 403);
+        }
+
+        $csrfStatus = verifyOAuthCsrfTokenPhp($csrfField, $clientId, $redirectUri, $codeChallenge);
+        if ($csrfStatus === 'expired') {
+            $newCsrf = issueOAuthCsrfTokenPhp($clientId, $redirectUri, $codeChallenge, 900);
+            setOAuthCsrfCookiePhp($newCsrf, 900);
+            renderOAuthConsentPagePhp($ctx, $newCsrf, 'Session de confirmation expirée (15 min dépassées). Veuillez valider à nouveau.', 403);
+        }
+        if ($csrfStatus !== 'ok' || $csrfCookie === '' || !hash_equals($csrfCookie, $csrfField)) {
+            $newCsrf = issueOAuthCsrfTokenPhp($clientId, $redirectUri, $codeChallenge, 900);
+            setOAuthCsrfCookiePhp($newCsrf, 900);
+            $msg = $csrfCookie === ''
+                ? 'Le cookie de sécurité n’a pas été transmis par votre navigateur. Veuillez réessayer ou autoriser les cookies pour cv.wemantche.com.'
+                : 'Session de confirmation invalide. Veuillez valider à nouveau.';
+            renderOAuthConsentPagePhp($ctx, $newCsrf, $msg, 403);
         }
 
         if ($decision === 'deny') {
@@ -684,15 +763,11 @@ function handleOAuthAuthorizePhp(string $method): never
             'ruri' => $redirectUri,
             'chal' => $codeChallenge,
             'scope' => implode(' ', $scopes),
-            'exp' => time() + 120,
+            'exp' => time() + 300,
         ]);
 
         // Clear CSRF cookie
-        if (isRequestHttpsPhp()) {
-            header('Set-Cookie: wmcv_oauth_csrf=; Path=/oauth/authorize; Max-Age=0; HttpOnly; Secure; SameSite=None; Partitioned', false);
-        } else {
-            header('Set-Cookie: wmcv_oauth_csrf=; Path=/oauth/authorize; Max-Age=0; HttpOnly; SameSite=Lax', false);
-        }
+        clearOAuthCsrfCookiePhp();
 
         $redirectParams = ['code' => $code];
         if ($state !== '') {
