@@ -53,8 +53,10 @@ type ExperienceListKey = 'experiences' | 'internships' | 'volunteering';
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0057B8]/40';
 
-const INPUT_CLS =
-  'w-full px-2.5 py-2 text-[13px] bg-white border border-[#DCE7F0] rounded-lg text-[#0B1F33] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#0057B8] focus:ring-2 focus:ring-[#0057B8]/12 transition-colors';
+const INPUT_BASE_CLS =
+  'px-2.5 py-2 text-[13px] bg-white border border-[#DCE7F0] rounded-lg text-[#0B1F33] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#0057B8] focus:ring-2 focus:ring-[#0057B8]/12 transition-colors';
+
+const INPUT_CLS = `w-full ${INPUT_BASE_CLS}`;
 
 const LABEL_CLS = 'block text-[11px] font-medium text-[#5B7083] mb-1';
 
@@ -736,12 +738,13 @@ export function StudioWorkbenchTabs({
             {activeCv.languages.map((lang) => (
               <div
                 key={lang.id}
-                className="flex items-center gap-1.5"
+                className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_auto] items-center gap-1.5"
               >
                 <input
                   type="text"
                   value={lang.name}
                   placeholder="Langue"
+                  aria-label="Langue"
                   onChange={(e) =>
                     setActiveCv((prev) => ({
                       ...prev,
@@ -750,12 +753,13 @@ export function StudioWorkbenchTabs({
                       ),
                     }))
                   }
-                  className={`${INPUT_CLS} flex-1 min-w-0`}
+                  className={INPUT_CLS}
                 />
                 <input
                   type="text"
                   value={lang.level}
                   placeholder="Niveau"
+                  aria-label="Niveau de langue"
                   onChange={(e) =>
                     setActiveCv((prev) => ({
                       ...prev,
@@ -764,7 +768,7 @@ export function StudioWorkbenchTabs({
                       ),
                     }))
                   }
-                  className={`${INPUT_CLS} w-[42%]`}
+                  className={INPUT_CLS}
                 />
                 <button
                   type="button"
@@ -1197,7 +1201,7 @@ export function StudioWorkbenchTabs({
                         ),
                       }))
                     }
-                    className={`${INPUT_CLS} flex-1`}
+                    className={`${INPUT_BASE_CLS} flex-1 min-w-0`}
                   />
                   <input
                     type="text"
@@ -1213,7 +1217,7 @@ export function StudioWorkbenchTabs({
                         ),
                       }))
                     }
-                    className={`${INPUT_CLS} w-20 font-mono tabular-nums`}
+                    className={`${INPUT_BASE_CLS} w-24 shrink-0 font-mono tabular-nums`}
                   />
                   <button
                     type="button"
