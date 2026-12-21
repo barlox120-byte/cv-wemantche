@@ -13,7 +13,8 @@ import {
   toggleSectionEnabledInList,
   validateSectionDataJson,
 } from './portfolioSchema';
-import { CVDocument, PortfolioData } from '../types/wemantche';
+import { CVDocument, PortfolioData, PortfolioGalleryImage } from '../types/wemantche';
+import { upsertHeroGalleryImage, MAX_PORTFOLIO_IMAGES } from './portfolioHelpers';
 
 const SAMPLE_CV: CVDocument = {
   id: 'cv-test-1',
@@ -158,3 +159,48 @@ test('exportPortfolioJson and parseImportedPortfolioJson round-trip cleanly', ()
   const invalid = parseImportedPortfolioJson('{"hello":"world"}', SAMPLE_CV);
   assert.equal(invalid.ok, false);
 });
+
+test('upsertHeroGalleryImage adds hero, demotes previous hero, and respects 8-image quota', () => {
+  const first = upsertHeroGalleryImage([], { url: '/uploads/a.webp', storage: 'upload' }, 'portrait-1.jpg');
+  assert.equal(first.ok, true);
+  if (!first.ok) return;
+  assert.equal(first.next.length, 1);
+  assert.equal(first.next[0].slot, 'hero');
+  assert.equal(first.next[0].label, 'portrait-1');
+
+  const second = upsertHeroGalleryImage(first.next, { url: '/uploads/b.webp', storage: 'upload' }, 'portrait-2.png');
+  assert.equal(second.ok, true);
+  if (!second.ok) return;
+  assert.equal(second.next.length, 2);
+  assert.equal(second.next.filter((i) => i.slot === 'hero').length, 1);
+  assert.equal(second.next[0].url, '/uploads/b.webp');
+  assert.equal(second.next[1].slot, 'unassigned');
+
+  const filledWithHero: PortfolioGalleryImage[] = [
+    ...second.next,
+    ...Array.from({ length: MAX_PORTFOLIO_IMAGES - 2 }, (_, idx) => ({
+      id: `extra-${idx}`,
+      label: `Extra ${idx}`,
+      url: `/uploads/e-${idx}.webp`,
+      storage: 'upload' as const,
+      slot: 'project' as const,
+    })),
+  ];
+  const replaced = upsertHeroGalleryImage(filledWithHero, { url: '/uploads/c.webp', storage: 'upload' }, 'portrait-3.webp');
+  assert.equal(replaced.ok, true);
+  if (replaced.ok) {
+    assert.equal(replaced.next.length, MAX_PORTFOLIO_IMAGES);
+    assert.equal(replaced.next.find((i) => i.slot === 'hero')?.url, '/uploads/c.webp');
+  }
+
+  const filledNoHero: PortfolioGalleryImage[] = Array.from({ length: MAX_PORTFOLIO_IMAGES }, (_, idx) => ({
+    id: `nh-${idx}`,
+    label: `Img ${idx}`,
+    url: `/uploads/n-${idx}.webp`,
+    storage: 'upload' as const,
+    slot: 'project' as const,
+  }));
+  const rejected = upsertHeroGalleryImage(filledNoHero, { url: '/uploads/d.webp', storage: 'upload' }, 'portrait-4.webp');
+  assert.equal(rejected.ok, false);
+});
+

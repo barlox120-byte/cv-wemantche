@@ -19,6 +19,7 @@ import {
   safeExternalUrl,
 } from '../../utils/portfolioHelpers';
 import { LightboxProjectItem, PortfolioLightbox } from './PortfolioLightbox';
+import { HeroPhotoUploadOverlay } from './HeroPhotoUploadOverlay';
 
 interface Props {
   doc: CVDocument;
@@ -27,6 +28,8 @@ interface Props {
   tokens: ResolvedPortfolioThemeTokens;
   editMode?: boolean;
   onSelectSection?: (sectionId: string) => void;
+  onUploadHeroFile?: (file: File) => void;
+  heroUploading?: boolean;
   extraSectionsSlot?: React.ReactNode;
 }
 
@@ -99,6 +102,8 @@ export function UiUxSunnyPortfolio({
   tokens,
   editMode,
   onSelectSection,
+  onUploadHeroFile,
+  heroUploading,
   extraSectionsSlot,
 }: Props) {
   const [selectedCategory, setSelectedCategory] = useState<string>('Tous');
@@ -291,6 +296,12 @@ export function UiUxSunnyPortfolio({
                     {initials}
                   </span>
                 )}
+                <HeroPhotoUploadOverlay
+                  editMode={editMode}
+                  hasPhoto={Boolean(heroImg)}
+                  uploading={heroUploading}
+                  onUploadHeroFile={onUploadHeroFile}
+                />
               </div>
             </div>
           </div>

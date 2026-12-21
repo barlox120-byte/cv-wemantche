@@ -16,6 +16,7 @@ import {
   splitFullName,
 } from '../../utils/portfolioHelpers';
 import { LightboxProjectItem, PortfolioLightbox } from './PortfolioLightbox';
+import { HeroPhotoUploadOverlay } from './HeroPhotoUploadOverlay';
 
 interface Props {
   doc: CVDocument;
@@ -24,6 +25,8 @@ interface Props {
   tokens: ResolvedPortfolioThemeTokens;
   editMode?: boolean;
   onSelectSection?: (sectionId: string) => void;
+  onUploadHeroFile?: (file: File) => void;
+  heroUploading?: boolean;
   extraSectionsSlot?: React.ReactNode;
 }
 
@@ -76,6 +79,8 @@ export function DesignerAmberPortfolio({
   tokens,
   editMode,
   onSelectSection,
+  onUploadHeroFile,
+  heroUploading,
   extraSectionsSlot,
 }: Props) {
   const [openServiceIdx, setOpenServiceIdx] = useState(0);
@@ -275,6 +280,12 @@ export function DesignerAmberPortfolio({
                   </div>
                 </div>
               )}
+              <HeroPhotoUploadOverlay
+                editMode={editMode}
+                hasPhoto={Boolean(heroImg)}
+                uploading={heroUploading}
+                onUploadHeroFile={onUploadHeroFile}
+              />
             </div>
           </div>
         </div>

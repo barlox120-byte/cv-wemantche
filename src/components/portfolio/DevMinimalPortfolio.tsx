@@ -10,6 +10,7 @@ import {
   splitFullName,
 } from '../../utils/portfolioHelpers';
 import { LightboxProjectItem, PortfolioLightbox } from './PortfolioLightbox';
+import { HeroPhotoUploadOverlay } from './HeroPhotoUploadOverlay';
 
 interface Props {
   doc: CVDocument;
@@ -18,6 +19,8 @@ interface Props {
   tokens: ResolvedPortfolioThemeTokens;
   editMode?: boolean;
   onSelectSection?: (sectionId: string) => void;
+  onUploadHeroFile?: (file: File) => void;
+  heroUploading?: boolean;
   extraSectionsSlot?: React.ReactNode;
 }
 
@@ -70,6 +73,8 @@ export function DevMinimalPortfolio({
   tokens,
   editMode,
   onSelectSection,
+  onUploadHeroFile,
+  heroUploading,
   extraSectionsSlot,
 }: Props) {
   const [lightboxItem, setLightboxItem] = useState<LightboxProjectItem | null>(null);
@@ -222,7 +227,7 @@ export function DevMinimalPortfolio({
 
           <div className="md:col-span-4 flex md:justify-end order-1 md:order-2">
             <div
-              className="w-36 h-36 sm:w-44 sm:h-44 overflow-hidden flex items-center justify-center shrink-0"
+              className="w-36 h-36 sm:w-44 sm:h-44 overflow-hidden flex items-center justify-center shrink-0 relative"
               style={{
                 borderRadius: 'var(--pf-radius)',
                 backgroundColor: 'var(--pf-surface)',
@@ -244,6 +249,13 @@ export function DevMinimalPortfolio({
                   {initials}
                 </span>
               )}
+              <HeroPhotoUploadOverlay
+                editMode={editMode}
+                hasPhoto={Boolean(heroImg)}
+                uploading={heroUploading}
+                compact
+                onUploadHeroFile={onUploadHeroFile}
+              />
             </div>
           </div>
         </section>
@@ -320,7 +332,7 @@ export function DevMinimalPortfolio({
 
             {projects.length === 0 ? (
               <p className="text-sm" style={{ color: 'var(--pf-muted)' }}>
-                Ajoutez vos projets dans le Studio CV ou dans la section JSON Projets pour les afficher ici.
+                Ajoutez vos projets dans le Studio CV ou dans l’onglet Projets pour les afficher ici.
               </p>
             ) : tokens.projectLayout === 'list' ? (
               <div className="divide-y" style={{ borderColor: 'var(--pf-border)' }}>

@@ -18,6 +18,8 @@ interface PortfolioRendererProps {
   showContact?: boolean;
   editMode?: boolean;
   onSelectSection?: (sectionId: string) => void;
+  onUploadHeroFile?: (file: File) => void;
+  heroUploading?: boolean;
 }
 
 export function PortfolioRenderer({
@@ -26,6 +28,8 @@ export function PortfolioRenderer({
   showContact = true,
   editMode = false,
   onSelectSection,
+  onUploadHeroFile,
+  heroUploading = false,
 }: PortfolioRendererProps) {
   const resolvedTheme = resolvePortfolioTheme(themeId || doc.portfolioTheme);
   const data = useMemo(
@@ -69,6 +73,8 @@ export function PortfolioRenderer({
             tokens={tokens}
             editMode={editMode}
             onSelectSection={onSelectSection}
+            onUploadHeroFile={onUploadHeroFile}
+            heroUploading={heroUploading}
             extraSectionsSlot={extraSectionsNode}
           />
         );
@@ -81,6 +87,8 @@ export function PortfolioRenderer({
             tokens={tokens}
             editMode={editMode}
             onSelectSection={onSelectSection}
+            onUploadHeroFile={onUploadHeroFile}
+            heroUploading={heroUploading}
             extraSectionsSlot={extraSectionsNode}
           />
         );
@@ -93,6 +101,8 @@ export function PortfolioRenderer({
             tokens={tokens}
             editMode={editMode}
             onSelectSection={onSelectSection}
+            onUploadHeroFile={onUploadHeroFile}
+            heroUploading={heroUploading}
             extraSectionsSlot={extraSectionsNode}
           />
         );
@@ -106,6 +116,8 @@ export function PortfolioRenderer({
             tokens={tokens}
             editMode={editMode}
             onSelectSection={onSelectSection}
+            onUploadHeroFile={onUploadHeroFile}
+            heroUploading={heroUploading}
             extraSectionsSlot={extraSectionsNode}
           />
         );

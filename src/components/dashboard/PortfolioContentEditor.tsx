@@ -1,9 +1,10 @@
 import React, { useRef, useState } from 'react';
 import {
   Briefcase,
-  Braces,
+  Camera,
   FolderKanban,
   ImagePlus,
+  LayoutList,
   Loader2,
   Palette,
   Plus,
@@ -30,10 +31,12 @@ import {
 import {
   buildDefaultPortfolioDataFromCv,
   compressPortfolioImage,
+  getSlotImageUrl,
   makePortfolioId,
   MAX_PORTFOLIO_IMAGES,
   PORTFOLIO_IMAGE_SLOT_LABELS,
   safeImageSrc,
+  upsertHeroGalleryImage,
 } from '../../utils/portfolioHelpers';
 import {
   buildDefaultSectionsFromPortfolio,
@@ -105,7 +108,10 @@ export function PortfolioContentEditor({
   const [activeTab, setActiveTab] = useState<PortfolioEditorTab>('theme');
   const [localSectionId, setLocalSectionId] = useState<string | null>(selectedSectionId);
   const [uploading, setUploading] = useState(false);
+  const [heroUploading, setHeroUploading] = useState(false);
+  const [openAddSectionSignal, setOpenAddSectionSignal] = useState(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const heroFileInputRef = useRef<HTMLInputElement | null>(null);
 
   React.useEffect(() => {
     if (externalTab) setActiveTab(externalTab);
@@ -230,13 +236,49 @@ export function PortfolioContentEditor({
     }
   };
 
+  const customHeroImage = data.galleryImages.find((img) => img.slot === 'hero' && safeImageSrc(img.url)) || null;
+  const effectiveHeroSrc = getSlotImageUrl(data, cv, 'hero', { allowCvPhotoFallback: true });
+
+  const handleHeroFileSelected = async (file: File | null | undefined) => {
+    if (!file) return;
+    setHeroUploading(true);
+    try {
+      const compressed = await compressPortfolioImage(file);
+      const uploaded = await onUploadImage(compressed);
+      const result = upsertHeroGalleryImage(data.galleryImages, uploaded, file.name);
+      if (!result.ok) {
+        onNotify(result.error, 'error');
+        return;
+      }
+      updateField('galleryImages', result.next);
+      onNotify('Photo principale du héro importée avec succès.', 'success');
+    } catch (err: unknown) {
+      onNotify(
+        err instanceof Error ? err.message : 'Erreur lors de l’import de la photo héro.',
+        'error'
+      );
+    } finally {
+      setHeroUploading(false);
+      if (heroFileInputRef.current) heroFileInputRef.current.value = '';
+    }
+  };
+
+  const handleRemoveHeroImage = () => {
+    if (!customHeroImage) return;
+    updateField(
+      'galleryImages',
+      data.galleryImages.filter((img) => img.id !== customHeroImage.id)
+    );
+    onNotify('Photo du héro retirée.', 'info');
+  };
+
   const sectionsCount = (data.sections || []).length;
   const tabs: { id: PortfolioEditorTab; label: string; icon: React.ReactNode; badge?: string }[] = [
     { id: 'theme', label: 'Thème & Style', icon: <Palette size={14} /> },
     {
       id: 'sections',
-      label: 'Sections JSON',
-      icon: <Braces size={14} />,
+      label: 'Sections',
+      icon: <LayoutList size={14} />,
       badge: `${sectionsCount}`,
     },
     {
@@ -254,19 +296,19 @@ export function PortfolioContentEditor({
 
   return (
     <section className="bg-white rounded-xl border border-[#DCE7F0] p-5 space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex flex-col gap-3">
         <div className="space-y-0.5">
           <h2 className="text-sm font-bold text-[#0B1F33]">
             Studio de personnalisation du portfolio
           </h2>
           <p className="text-xs text-[#5B7083]">
-            Changez le thème, ajoutez des sections structurées en JSON et ajustez chaque détail en direct.
+            Importez votre photo de héro, changez le thème et ajoutez vos sections manuellement.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2">
           {(onUndo || onRedo) && (
-            <div className="inline-flex items-center p-0.5 rounded-lg border border-[#DCE7F0] bg-[#F8FAFC]">
+            <div className="inline-flex items-center p-0.5 rounded-lg border border-[#DCE7F0] bg-[#F8FAFC] shrink-0">
               <button
                 type="button"
                 disabled={!canUndo}
@@ -300,7 +342,7 @@ export function PortfolioContentEditor({
               if (val) handleResetFromCv(val);
               e.target.value = '';
             }}
-            className={`h-8 px-2.5 rounded-lg border border-[#DCE7F0] bg-white hover:bg-[#F8FAFC] text-[#0B1F33] text-xs font-semibold cursor-pointer ${FOCUS_RING}`}
+            className={`h-8 max-w-full px-2.5 rounded-lg border border-[#DCE7F0] bg-white hover:bg-[#F8FAFC] text-[#0B1F33] text-xs font-semibold cursor-pointer ${FOCUS_RING}`}
           >
             <option value="">Synchroniser depuis le CV…</option>
             <option value="all">Tout réinitialiser (garder images)</option>
@@ -321,8 +363,78 @@ export function PortfolioContentEditor({
         </div>
       </div>
 
+      {/* Quick Hero Photo Import Strip */}
+      <div className="p-3 rounded-xl border border-[#DCE7F0] bg-[#F8FAFC] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-12 h-12 rounded-lg overflow-hidden border border-[#DCE7F0] bg-white flex items-center justify-center shrink-0">
+            {effectiveHeroSrc ? (
+              <img
+                src={effectiveHeroSrc}
+                alt="Portrait du héro"
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover object-top"
+              />
+            ) : (
+              <Camera size={18} className="text-[#94A3B8]" />
+            )}
+          </div>
+          <div className="min-w-0 space-y-0.5">
+            <div className="text-xs font-bold text-[#0B1F33]">
+              Photo principale (section Héro)
+            </div>
+            <div className="text-[11px] text-[#64748B] truncate">
+              {customHeroImage
+                ? `Photo importée : ${customHeroImage.label}`
+                : effectiveHeroSrc
+                  ? 'Photo de votre CV utilisée — importez une autre image pour la remplacer.'
+                  : 'Importez votre photo pour l’afficher en grand dans le héro du modèle.'}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <input
+            ref={heroFileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="hidden"
+            onChange={(e) => void handleHeroFileSelected(e.target.files?.[0])}
+          />
+          <button
+            type="button"
+            disabled={heroUploading}
+            onClick={() => heroFileInputRef.current?.click()}
+            className={`h-8 px-3 rounded-lg bg-[#0057B8] hover:bg-[#063B73] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+          >
+            {heroUploading ? (
+              <Loader2 size={13} className="animate-spin" />
+            ) : (
+              <Camera size={13} />
+            )}
+            <span>
+              {heroUploading
+                ? 'Import…'
+                : customHeroImage
+                  ? 'Changer la photo'
+                  : 'Importer une photo'}
+            </span>
+          </button>
+          {customHeroImage && (
+            <button
+              type="button"
+              onClick={handleRemoveHeroImage}
+              className={`h-8 px-2.5 rounded-lg border border-red-200 bg-white hover:bg-red-50 text-red-600 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${FOCUS_RING}`}
+              aria-label="Retirer la photo héro"
+            >
+              <Trash2 size={13} />
+              <span className="hidden sm:inline">Retirer</span>
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* Tabs */}
-      <div className="flex flex-wrap gap-1.5 border-b border-[#E2E8F0] pb-3">
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-[#E2E8F0] pb-3">
         {tabs.map((tab) => {
           const active = tab.id === activeTab;
           return (
@@ -350,6 +462,19 @@ export function PortfolioContentEditor({
             </button>
           );
         })}
+
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab('sections');
+            setOpenAddSectionSignal((n) => n + 1);
+          }}
+          aria-label="Ajouter une section"
+          className={`h-8 px-3 rounded-lg border border-dashed border-[#0057B8]/50 bg-[#EAF2F8] hover:bg-[#DCE7F0] text-[#0057B8] text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors sm:ml-auto ${FOCUS_RING}`}
+        >
+          <Plus size={14} />
+          <span>Section</span>
+        </button>
       </div>
 
       {/* TAB: Theme & Style */}
@@ -366,7 +491,7 @@ export function PortfolioContentEditor({
         />
       )}
 
-      {/* TAB: Sections Manager & JSON Editor */}
+      {/* TAB: Sections Manager */}
       {activeTab === 'sections' && (
         <PortfolioSectionsManager
           cv={cv}
@@ -379,6 +504,8 @@ export function PortfolioContentEditor({
             );
           }}
           onNotify={onNotify}
+          autoOpenAddSignal={openAddSectionSignal}
+          onJumpToCoreTab={(tabId) => setActiveTab(tabId)}
         />
       )}
 

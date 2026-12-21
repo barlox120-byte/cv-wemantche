@@ -21,6 +21,7 @@ import {
   splitFullName,
 } from '../../utils/portfolioHelpers';
 import { LightboxProjectItem, PortfolioLightbox } from './PortfolioLightbox';
+import { HeroPhotoUploadOverlay } from './HeroPhotoUploadOverlay';
 
 interface Props {
   doc: CVDocument;
@@ -29,6 +30,8 @@ interface Props {
   tokens: ResolvedPortfolioThemeTokens;
   editMode?: boolean;
   onSelectSection?: (sectionId: string) => void;
+  onUploadHeroFile?: (file: File) => void;
+  heroUploading?: boolean;
   extraSectionsSlot?: React.ReactNode;
 }
 
@@ -81,6 +84,8 @@ export function AgencyYellowPortfolio({
   tokens,
   editMode,
   onSelectSection,
+  onUploadHeroFile,
+  heroUploading,
   extraSectionsSlot,
 }: Props) {
   const [activeServiceIdx, setActiveServiceIdx] = useState(0);
@@ -337,6 +342,12 @@ export function AgencyYellowPortfolio({
                   <div className="text-xs text-white/80">{data.availabilityText}</div>
                 </div>
               )}
+              <HeroPhotoUploadOverlay
+                editMode={editMode}
+                hasPhoto={Boolean(heroImg)}
+                uploading={heroUploading}
+                onUploadHeroFile={onUploadHeroFile}
+              />
             </div>
           </div>
         </div>

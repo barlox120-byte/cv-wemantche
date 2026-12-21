@@ -460,6 +460,45 @@ export function getProjectImageUrl(
   return null;
 }
 
+export function upsertHeroGalleryImage(
+  galleryImages: PortfolioGalleryImage[],
+  uploaded: { url: string; storage: 'upload' | 'inline' },
+  label?: string
+): { ok: true; next: PortfolioGalleryImage[]; added: PortfolioGalleryImage } | { ok: false; error: string } {
+  const cleanLabel = (label || 'Portrait Héro').replace(/\.[^.]+$/, '').slice(0, 40) || 'Portrait Héro';
+  const existingHeroIdx = galleryImages.findIndex((img) => img.slot === 'hero');
+
+  if (galleryImages.length >= MAX_PORTFOLIO_IMAGES) {
+    if (existingHeroIdx >= 0) {
+      const updatedHero: PortfolioGalleryImage = {
+        ...galleryImages[existingHeroIdx],
+        label: cleanLabel,
+        url: uploaded.url,
+        storage: uploaded.storage,
+        slot: 'hero',
+      };
+      const next = galleryImages.map((img, i) => (i === existingHeroIdx ? updatedHero : img));
+      return { ok: true, next, added: updatedHero };
+    }
+    return {
+      ok: false,
+      error: `Limite de ${MAX_PORTFOLIO_IMAGES} images atteinte. Retirez une image dans la Galerie pour importer une nouvelle photo héro.`,
+    };
+  }
+
+  const added: PortfolioGalleryImage = {
+    id: makePortfolioId('img'),
+    label: cleanLabel,
+    url: uploaded.url,
+    storage: uploaded.storage,
+    slot: 'hero',
+  };
+  const demoted = galleryImages.map((img) =>
+    img.slot === 'hero' ? { ...img, slot: 'unassigned' as PortfolioImageSlot } : img
+  );
+  return { ok: true, next: [added, ...demoted], added };
+}
+
 /**
  * Compresses an uploaded image file client-side to WebP (fallback JPEG),
  * capped at 1024px wide/high so storage stays fast and compact.

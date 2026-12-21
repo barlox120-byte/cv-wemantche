@@ -28,7 +28,11 @@ import {
   PortfolioTemplateMeta,
   resolvePortfolioTheme,
 } from '../../data/portfolioTemplates';
-import { normalizePortfolioData } from '../../utils/portfolioHelpers';
+import {
+  compressPortfolioImage,
+  normalizePortfolioData,
+  upsertHeroGalleryImage,
+} from '../../utils/portfolioHelpers';
 import { PortfolioContentEditor, PortfolioEditorTab } from './PortfolioContentEditor';
 import { PortfolioRenderer } from '../portfolio/PortfolioRenderer';
 import { CVRenderer } from '../renderers/CVRenderer';
@@ -172,6 +176,7 @@ export function DashboardOnlineCVTab() {
   const [selectedSectionId, setSelectedSectionId] = useState<string | null>(null);
   const [historyPast, setHistoryPast] = useState<PortfolioData[]>([]);
   const [historyFuture, setHistoryFuture] = useState<PortfolioData[]>([]);
+  const [heroUploading, setHeroUploading] = useState(false);
 
   const selectedCv = useMemo(
     () => cvList.find((c) => c.id === selectedCvId) || cvList[0] || null,
@@ -350,6 +355,35 @@ export function DashboardOnlineCVTab() {
     setEditorExternalTab('sections');
     window.setTimeout(() => setEditorExternalTab(null), 100);
   }, []);
+
+  const handleQuickHeroUpload = useCallback(
+    async (file: File) => {
+      if (!selectedCv || !portfolioData) return;
+      setHeroUploading(true);
+      try {
+        const compressed = await compressPortfolioImage(file);
+        const uploaded = await uploadPortfolioImage(compressed);
+        const result = upsertHeroGalleryImage(portfolioData.galleryImages, uploaded, file.name);
+        if (!result.ok) {
+          notify(result.error, 'error');
+          return;
+        }
+        handlePortfolioDataChange({
+          ...portfolioData,
+          galleryImages: result.next,
+        });
+        notify('Photo du héro mise à jour.', 'success');
+      } catch (err: unknown) {
+        notify(
+          err instanceof Error ? err.message : 'Erreur lors de l’import de la photo.',
+          'error'
+        );
+      } finally {
+        setHeroUploading(false);
+      }
+    },
+    [selectedCv, portfolioData, uploadPortfolioImage, handlePortfolioDataChange, notify]
+  );
 
   const handlePublish = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -599,8 +633,8 @@ export function DashboardOnlineCVTab() {
           {splitPreview && previewDoc && (
             <div className="xl:col-span-6 bg-white rounded-xl border border-[#DCE7F0] overflow-hidden xl:sticky xl:top-6 flex flex-col max-h-[82vh]">
               <div className="px-4 h-11 border-b border-[#E2E8F0] flex items-center justify-between gap-2 shrink-0 bg-[#F8FAFC]">
-                <span className="text-xs font-bold text-[#0B1F33]">
-                  Aperçu en direct (cliquez sur « Modifier » sur une section)
+                <span className="text-xs font-bold text-[#0B1F33] truncate">
+                  Aperçu en direct (photo héro et sections modifiables au clic)
                 </span>
                 <button
                   type="button"
@@ -617,6 +651,8 @@ export function DashboardOnlineCVTab() {
                   showContact={showContact}
                   editMode
                   onSelectSection={handleJumpToSection}
+                  onUploadHeroFile={(file) => void handleQuickHeroUpload(file)}
+                  heroUploading={heroUploading}
                 />
               </div>
             </div>
@@ -999,6 +1035,8 @@ export function DashboardOnlineCVTab() {
                     setPreviewOpen(false);
                     handleJumpToSection(secId);
                   }}
+                  onUploadHeroFile={(file) => void handleQuickHeroUpload(file)}
+                  heroUploading={heroUploading}
                 />
               )}
             </div>
