@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Check,
   Copy,
+  ExternalLink,
   History,
   KeyRound,
   Link2,
@@ -51,7 +52,7 @@ export function ChatGptMcpSettingsCard() {
 
   const [endpointUrl, setEndpointUrl] = useState<string>('');
   const [dbConfigured, setDbConfigured] = useState<boolean>(true);
-  const [toolsCount, setToolsCount] = useState<number>(13);
+  const [toolsCount, setToolsCount] = useState<number>(26);
   const [tokens, setTokens] = useState<McpTokenRecord[]>([]);
   const [revisions, setRevisions] = useState<PortfolioRevisionRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
@@ -63,7 +64,7 @@ export function ChatGptMcpSettingsCard() {
   const [tokenMode, setTokenMode] = useState<'read_write' | 'read'>('read_write');
   const [expiresInDays, setExpiresInDays] = useState<string>('90');
   const [revealedToken, setRevealedToken] = useState<string | null>(null);
-  const [copiedField, setCopiedField] = useState<'url' | 'token' | null>(null);
+  const [copiedField, setCopiedField] = useState<'url' | 'token' | 'name' | 'desc' | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [sessionMissing, setSessionMissing] = useState<boolean>(false);
 
@@ -108,16 +109,17 @@ export function ChatGptMcpSettingsCard() {
     void refreshAll();
   }, [refreshAll]);
 
-  const handleCopy = async (value: string, field: 'url' | 'token') => {
+  const handleCopy = async (value: string, field: 'url' | 'token' | 'name' | 'desc') => {
     try {
       await navigator.clipboard.writeText(value);
       setCopiedField(field);
-      notify(
-        field === 'url'
-          ? 'Adresse du serveur MCP copiée.'
-          : 'Clé d’accès ChatGPT copiée. Conservez-la en lieu sûr.',
-        'success'
-      );
+      const labelMap: Record<'url' | 'token' | 'name' | 'desc', string> = {
+        url: 'Adresse du serveur MCP copiée.',
+        token: 'Clé d’accès ChatGPT copiée. Conservez-la en lieu sûr.',
+        name: 'Nom du connecteur copié.',
+        desc: 'Description copiée.',
+      };
+      notify(labelMap[field], 'success');
       window.setTimeout(() => setCopiedField(null), 2200);
     } catch {
       notify('Copie automatique impossible. Sélectionnez et copiez le texte.', 'error');
@@ -224,13 +226,71 @@ export function ChatGptMcpSettingsCard() {
         </div>
       ) : (
         <div className="space-y-5">
+          {/* Fast OAuth Connect Bar */}
+          <div className="p-4 rounded-xl bg-[#EAF2F8]/70 border border-[#0057B8]/20 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-0.5 min-w-0">
+                <div className="text-xs font-bold text-[#0B1F33]">
+                  Connexion rapide à ChatGPT (OAuth automatique)
+                </div>
+                <p className="text-[11px] text-[#475569]">
+                  ChatGPT n’autorise pas encore le pré-remplissage automatique depuis un site externe (seules les apps publiées dans l’annuaire OpenAI ont une installation en 1 clic). Cliquez ci-dessous pour copier l’adresse et ouvrir ChatGPT directement.
+                </p>
+              </div>
+              <a
+                href="https://chatgpt.com/apps"
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => void handleCopy(endpointUrl || `${window.location.origin}/mcp`, 'url')}
+                className={`h-10 px-4 bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
+              >
+                <ExternalLink size={14} />
+                <span>Connecter à ChatGPT</span>
+              </a>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => void handleCopy('Wemantche CV', 'name')}
+                className={`h-9 px-3 bg-white hover:bg-[#F8FAFC] border border-[#DCE7F0] rounded-lg text-left flex items-center justify-between gap-2 text-xs text-[#0B1F33] cursor-pointer transition-colors ${FOCUS_RING}`}
+              >
+                <span className="truncate">
+                  <span className="font-semibold text-[#5B7083]">Nom : </span>
+                  Wemantche CV
+                </span>
+                {copiedField === 'name' ? (
+                  <Check size={13} className="text-[#0057B8] shrink-0" />
+                ) : (
+                  <Copy size={13} className="text-[#5B7083] shrink-0" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  void handleCopy('Modifier et gérer mes portfolios Wemantche en ligne', 'desc')
+                }
+                className={`h-9 px-3 bg-white hover:bg-[#F8FAFC] border border-[#DCE7F0] rounded-lg text-left flex items-center justify-between gap-2 text-xs text-[#0B1F33] cursor-pointer transition-colors ${FOCUS_RING}`}
+              >
+                <span className="truncate">
+                  <span className="font-semibold text-[#5B7083]">Description : </span>
+                  Modifier et gérer mes portfolios…
+                </span>
+                {copiedField === 'desc' ? (
+                  <Check size={13} className="text-[#0057B8] shrink-0" />
+                ) : (
+                  <Copy size={13} className="text-[#5B7083] shrink-0" />
+                )}
+              </button>
+            </div>
+          </div>
+
           {/* Endpoint URL */}
           <div className="space-y-1.5">
             <label
               htmlFor="mcp-endpoint-url"
               className="block text-xs font-semibold text-[#0B1F33]"
             >
-              Adresse du serveur MCP (à coller dans ChatGPT)
+              Adresse du serveur MCP (copiée automatiquement au clic)
             </label>
             <div className="flex flex-col sm:flex-row gap-2">
               <input
@@ -250,7 +310,7 @@ export function ChatGptMcpSettingsCard() {
               </button>
             </div>
             <p className="text-[11px] text-[#64748B]">
-              Fonctionne directement sur LWS (via l’API PHP intégrée <span className="font-mono">/api</span>) comme sur le serveur Node.js — aucun hébergement séparé requis.
+              Découverte OAuth 2.1 + PKCE active directement sur LWS (via <span className="font-mono">/api</span>) comme sur Node.js — aucun ID client ni secret requis.
             </p>
           </div>
 
@@ -514,10 +574,10 @@ export function ChatGptMcpSettingsCard() {
             </h3>
             <ol className="text-xs text-[#475569] space-y-1.5 list-decimal list-inside">
               <li>
-                Ouvrez ChatGPT → Paramètres → Connecteurs / Applications → Ajouter un serveur MCP personnalisé.
+                Cliquez sur <strong>Connecter à ChatGPT</strong> ci-dessus (l’adresse MCP est copiée automatiquement) puis ajoutez un serveur MCP personnalisé.
               </li>
               <li>
-                Collez l’adresse du serveur MCP affichée ci-dessus et choisissez l’authentification par jeton Bearer avec votre clé générée.
+                Collez l’adresse, sélectionnez <strong>OAuth</strong> (laissez ID client / Secret vides), puis connectez-vous à votre compte Wemantche dans la fenêtre de confirmation.
               </li>
               <li>
                 Demandez simplement par exemple : « Passe mon portfolio en thème Minimal Papier et ajoute une section FAQ ».

@@ -1701,6 +1701,114 @@ export async function findUserOnlineCvByIdOrSlugDb(
   return row ?? null;
 }
 
+export async function createOnlineCvWithDocumentDb(
+  db: WemantcheDatabase,
+  input: {
+    userId: string;
+    slug: string;
+    title: string;
+    isPublic: boolean;
+    showContact: boolean;
+    allowPdfDownload: boolean;
+    snapshot: CVDocument;
+  }
+): Promise<OnlineCvRow> {
+  const now = new Date();
+  const cvId = input.snapshot.id || `cv-mcp-${crypto.randomUUID().slice(0, 8)}`;
+  const normalizedSnapshot: CVDocument = {
+    ...input.snapshot,
+    id: cvId,
+    docTitle: input.title,
+    updatedAt: now.toISOString(),
+  };
+
+  return db.transaction(async (tx) => {
+    const [slugTaken] = await tx
+      .select({ id: onlineCvs.id })
+      .from(onlineCvs)
+      .where(eq(onlineCvs.slug, input.slug))
+      .limit(1);
+    if (slugTaken) {
+      throw new ConflictError('Ce lien personnalisé (slug) est déjà utilisé par un autre portfolio.');
+    }
+
+    const searchText = [
+      input.title,
+      normalizedSnapshot.personal?.fullName || '',
+      normalizedSnapshot.personal?.title || '',
+      normalizedSnapshot.personal?.summary || '',
+    ]
+      .join(' ')
+      .trim()
+      .slice(0, 4000);
+
+    await tx.insert(cvDocuments).values({
+      id: cvId,
+      userId: input.userId,
+      docTitle: input.title,
+      templateId: normalizedSnapshot.templateId || 'mathew-gold',
+      accentOverride: normalizedSnapshot.accentOverride ?? null,
+      personal: normalizedSnapshot.personal,
+      experiences: normalizedSnapshot.experiences || [],
+      education: normalizedSnapshot.education || [],
+      skills: normalizedSnapshot.skills || [],
+      languages: normalizedSnapshot.languages || [],
+      certifications: normalizedSnapshot.certifications || [],
+      projects: normalizedSnapshot.projects || [],
+      internships: normalizedSnapshot.internships || [],
+      volunteering: normalizedSnapshot.volunteering || [],
+      publications: normalizedSnapshot.publications || [],
+      achievements: normalizedSnapshot.achievements || [],
+      interests: normalizedSnapshot.interests || [],
+      referencesText: normalizedSnapshot.references || '',
+      sectionOrder: normalizedSnapshot.sectionOrder || [
+        'profile',
+        'experiences',
+        'education',
+        'skills',
+        'languages',
+        'certifications',
+        'projects',
+      ],
+      hiddenSections: normalizedSnapshot.hiddenSections || [],
+      searchText,
+      updatedAt: now,
+      createdAt: now,
+    });
+
+    const [created] = await tx
+      .insert(onlineCvs)
+      .values({
+        id: crypto.randomUUID(),
+        userId: input.userId,
+        cvId,
+        slug: input.slug,
+        title: input.title,
+        isPublic: input.isPublic,
+        showContact: input.showContact,
+        allowPdfDownload: input.allowPdfDownload,
+        snapshot: normalizedSnapshot,
+        publishedAt: now,
+        updatedAt: now,
+      })
+      .returning();
+
+    return created;
+  });
+}
+
+export async function deleteUserOnlineCvByIdDb(
+  db: WemantcheDatabase,
+  userId: string,
+  onlineCvId: string
+): Promise<boolean> {
+  const deleted = await db
+    .delete(onlineCvs)
+    .where(and(eq(onlineCvs.id, onlineCvId), eq(onlineCvs.userId, userId)))
+    .returning({ id: onlineCvs.id });
+  return deleted.length > 0;
+}
+
 export async function applyPortfolioMutationWithRevisionDb(
   db: WemantcheDatabase,
   input: {

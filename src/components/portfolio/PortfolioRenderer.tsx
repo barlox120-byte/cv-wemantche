@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { CVDocument, PortfolioThemeId } from '../../types/wemantche';
 import { resolvePortfolioTheme } from '../../data/portfolioTemplates';
 import { normalizePortfolioData } from '../../utils/portfolioHelpers';
@@ -10,7 +10,7 @@ import { AgencyYellowPortfolio } from './AgencyYellowPortfolio';
 import { DesignerAmberPortfolio } from './DesignerAmberPortfolio';
 import { DevMinimalPortfolio } from './DevMinimalPortfolio';
 import { UiUxSunnyPortfolio } from './UiUxSunnyPortfolio';
-import { DynamicSectionsBlock } from './DynamicSectionsBlock';
+import { DynamicSectionsBlock, PortfolioAmbientLayer } from './DynamicSectionsBlock';
 
 interface PortfolioRendererProps {
   doc: CVDocument;
@@ -20,6 +20,27 @@ interface PortfolioRendererProps {
   onSelectSection?: (sectionId: string) => void;
   onUploadHeroFile?: (file: File) => void;
   heroUploading?: boolean;
+}
+
+function ScrollProgressBar() {
+  const [pct, setPct] = useState(0);
+  useEffect(() => {
+    const onScroll = () => {
+      const h = document.documentElement.scrollHeight - window.innerHeight;
+      setPct(h > 0 ? Math.min(100, Math.max(0, (window.scrollY / h) * 100)) : 0);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+  return (
+    <div className="fixed top-0 inset-x-0 h-[3px] z-50 pointer-events-none" aria-hidden="true">
+      <div
+        className="h-full transition-[width] duration-100"
+        style={{ width: `${pct}%`, backgroundColor: 'var(--pf-accent)' }}
+      />
+    </div>
+  );
 }
 
 export function PortfolioRenderer({
@@ -124,9 +145,11 @@ export function PortfolioRenderer({
     }
   })();
 
+  const motion = data.motion;
+
   return (
     <div
-      className="min-h-screen w-full transition-colors duration-200"
+      className="min-h-screen w-full transition-colors duration-200 relative overflow-x-clip"
       style={{
         ...(tokens.cssVars as React.CSSProperties),
         backgroundColor: 'var(--pf-bg)',
@@ -135,8 +158,13 @@ export function PortfolioRenderer({
       }}
       data-portfolio-theme={resolvedTheme}
       data-portfolio-mode={tokens.isDark ? 'dark' : 'light'}
+      data-portfolio-motion={motion?.preset || 'none'}
     >
-      {content}
+      {motion?.scrollProgressBar && !editMode && <ScrollProgressBar />}
+      {motion?.ambientBackground && motion.ambientBackground !== 'none' && (
+        <PortfolioAmbientLayer effect={motion.ambientBackground} />
+      )}
+      <div className="relative z-10">{content}</div>
     </div>
   );
 }

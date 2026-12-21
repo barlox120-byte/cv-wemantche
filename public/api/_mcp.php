@@ -17,7 +17,37 @@ const MCP_VALID_FONTS = ['modern-sans', 'editorial-serif', 'tech-mono', 'bold-di
 const MCP_VALID_RADII = ['sharp', 'soft', 'rounded'];
 const MCP_VALID_DENSITIES = ['compact', 'normal', 'airy'];
 const MCP_VALID_PROJECT_LAYOUTS = ['grid', 'bento', 'list'];
-const MCP_VALID_SECTION_LAYOUTS = ['default', 'cards', 'split', 'list', 'bento'];
+const MCP_VALID_SECTION_LAYOUTS = ['default', 'cards', 'split', 'list', 'bento', 'timeline', 'marquee', 'spotlight', 'banner', 'comparison', 'process', 'gallery'];
+const MCP_VALID_ANIMATION_TYPES = ['none', 'fade-up', 'fade-down', 'fade-left', 'fade-right', 'zoom-in', 'zoom-out', 'blur-in', 'flip-up', 'slide-up-spring', 'float', 'pulse-glow'];
+const MCP_VALID_HOVER_EFFECTS = ['none', 'lift', 'glow', 'scale', 'tilt', 'border-accent', 'shine'];
+const MCP_VALID_BACKGROUND_EFFECTS = ['none', 'surface', 'accent-soft', 'gradient', 'aurora', 'dots', 'grid', 'glass', 'dark-contrast', 'spotlight'];
+const MCP_VALID_AMBIENT_EFFECTS = ['none', 'glow-orbs', 'subtle-grid', 'floating-dots', 'gradient-wave', 'scan-line'];
+const MCP_VALID_EASINGS = ['ease', 'ease-out', 'spring', 'cubic-smooth'];
+const MCP_VALID_BLOCK_KINDS = ['heading', 'text', 'quote', 'callout', 'metrics', 'checklist', 'badges', 'cards', 'timeline', 'steps', 'accordion', 'image', 'buttons', 'progress', 'video', 'divider', 'spacer'];
+const MCP_MOTION_PRESETS = [
+    'none' => ['label' => 'Statique', 'description' => 'Aucune animation, rendu immédiat', 'defaultEntrance' => 'none', 'defaultHover' => 'none', 'scrollProgressBar' => false, 'ambientBackground' => 'none', 'durationMs' => 0, 'easing' => 'ease'],
+    'subtle' => ['label' => 'Subtil', 'description' => 'Apparitions douces et élévation légère au survol', 'defaultEntrance' => 'fade-up', 'defaultHover' => 'lift', 'scrollProgressBar' => false, 'ambientBackground' => 'none', 'durationMs' => 550, 'easing' => 'cubic-smooth'],
+    'editorial' => ['label' => 'Éditorial', 'description' => 'Flou progressif, barre de lecture et transitions feutrées', 'defaultEntrance' => 'blur-in', 'defaultHover' => 'border-accent', 'scrollProgressBar' => true, 'ambientBackground' => 'none', 'durationMs' => 700, 'easing' => 'cubic-smooth'],
+    'dynamic' => ['label' => 'Dynamique', 'description' => 'Effet ressort, survol lumineux et grille subtile', 'defaultEntrance' => 'slide-up-spring', 'defaultHover' => 'glow', 'scrollProgressBar' => true, 'ambientBackground' => 'subtle-grid', 'durationMs' => 650, 'easing' => 'spring'],
+    'cinematic' => ['label' => 'Cinématique', 'description' => 'Orbes lumineuses, flip 3D doux et effet shine au survol', 'defaultEntrance' => 'flip-up', 'defaultHover' => 'shine', 'scrollProgressBar' => true, 'ambientBackground' => 'glow-orbs', 'durationMs' => 850, 'easing' => 'cubic-smooth'],
+    'playful' => ['label' => 'Créatif', 'description' => 'Zoom dynamique, inclinaison tilt 3D et points flottants', 'defaultEntrance' => 'zoom-in', 'defaultHover' => 'tilt', 'scrollProgressBar' => true, 'ambientBackground' => 'floating-dots', 'durationMs' => 520, 'easing' => 'spring'],
+];
+const MCP_VALID_SERVICE_ICONS = ['layout', 'code', 'palette', 'smartphone', 'layers', 'sparkles'];
+const MCP_VALID_IMAGE_SLOTS = ['unassigned', 'hero', 'about', 'editorial-1', 'editorial-2', 'services', 'cta', 'project', 'expert', 'testimonial'];
+const MCP_VALID_ITEM_COLLECTIONS = [
+    'projects',
+    'experiences',
+    'internships',
+    'volunteering',
+    'education',
+    'skills',
+    'services',
+    'stats',
+    'experts',
+    'testimonials',
+    'languages',
+    'certifications',
+];
 const MCP_SECTION_DEFAULTS = [
     'about' => ['title' => 'À propos', 'subtitle' => 'Mon approche et mes domaines de prédilection'],
     'stats' => ['title' => 'Repères clés', 'subtitle' => 'Quelques résultats mesurables au fil des missions'],
@@ -31,7 +61,17 @@ const MCP_SECTION_DEFAULTS = [
     'faq' => ['title' => 'Questions fréquentes', 'subtitle' => 'Réponses rapides avant de démarrer un échange'],
     'awards' => ['title' => 'Distinctions', 'subtitle' => 'Certifications, prix et étapes marquantes'],
     'pricing' => ['title' => 'Modalités d’intervention', 'subtitle' => 'Formats de collaboration adaptables selon votre besoin'],
-    'custom' => ['title' => 'Nouvelle section', 'subtitle' => 'Contenu entièrement personnalisable'],
+    'timeline' => ['title' => 'Parcours & Jalons', 'subtitle' => 'Les étapes marquantes de mon évolution'],
+    'process' => ['title' => 'Comment je travaille', 'subtitle' => 'Une méthode claire en étapes simples'],
+    'cta' => ['title' => 'Prêt à lancer votre prochain projet ?', 'subtitle' => 'Discutons de vos objectifs et construisons une solution concrète.'],
+    'quote' => ['title' => 'Ma philosophie', 'subtitle' => ''],
+    'gallery' => ['title' => 'Galerie', 'subtitle' => 'Aperçus visuels, maquettes et coulisses'],
+    'marquee' => ['title' => 'Technologies & Partenaires', 'subtitle' => ''],
+    'comparison' => ['title' => 'Approche comparative', 'subtitle' => 'Ce qui change concrètement dans vos résultats'],
+    'metrics' => ['title' => 'Impact mesurable', 'subtitle' => 'Chiffres vérifiables et résultats obtenus'],
+    'highlights' => ['title' => 'Pourquoi travailler avec moi', 'subtitle' => 'Des engagements clairs orientés résultat'],
+    'video' => ['title' => 'Présentation vidéo', 'subtitle' => 'Découvrez mon travail en action'],
+    'custom' => ['title' => 'Nouvelle section', 'subtitle' => 'Contenu et animations entièrement personnalisables'],
 ];
 
 class McpPhpToolError extends RuntimeException
@@ -124,7 +164,7 @@ function getMcpToolDefinitionsPhp(): array
         ],
         [
             'name' => 'add_portfolio_section',
-            'description' => 'Ajoute une nouvelle section structurée au portfolio (services, faq, awards, pricing, testimonials, custom, etc.).',
+            'description' => 'Ajoute une nouvelle section structurée no-code au portfolio (timeline, process, cta, quote, gallery, marquee, comparison, metrics, highlights, video, faq, awards, pricing, custom, etc.) avec disposition, style visuel et animations.',
             'requiredScope' => 'portfolio:write',
             'inputSchema' => [
                 'type' => 'object',
@@ -135,6 +175,9 @@ function getMcpToolDefinitionsPhp(): array
                     'subtitle' => ['type' => 'string', 'maxLength' => 260],
                     'layout' => ['type' => 'string', 'enum' => MCP_VALID_SECTION_LAYOUTS],
                     'enabled' => ['type' => 'boolean'],
+                    'insertAt' => ['type' => 'number'],
+                    'animation' => ['type' => 'object'],
+                    'visualStyle' => ['type' => 'object'],
                     'data' => ['type' => 'object'],
                 ],
                 'required' => ['portfolioId', 'type'],
@@ -143,7 +186,7 @@ function getMcpToolDefinitionsPhp(): array
         ],
         [
             'name' => 'update_portfolio_section',
-            'description' => 'Modifie le titre, sous-titre, disposition, visibilité ou données structurées d’une section existante.',
+            'description' => 'Modifie le titre, sous-titre, disposition, animations, style visuel, visibilité ou données structurées d’une section existante.',
             'requiredScope' => 'portfolio:write',
             'inputSchema' => [
                 'type' => 'object',
@@ -154,6 +197,8 @@ function getMcpToolDefinitionsPhp(): array
                     'subtitle' => ['type' => 'string', 'maxLength' => 260],
                     'layout' => ['type' => 'string', 'enum' => MCP_VALID_SECTION_LAYOUTS],
                     'enabled' => ['type' => 'boolean'],
+                    'animation' => ['type' => 'object'],
+                    'visualStyle' => ['type' => 'object'],
                     'data' => ['type' => 'object'],
                 ],
                 'required' => ['portfolioId', 'sectionId'],
@@ -261,6 +306,253 @@ function getMcpToolDefinitionsPhp(): array
                     'revisionId' => ['type' => 'string'],
                 ],
                 'required' => ['revisionId'],
+                'additionalProperties' => false,
+            ],
+        ],
+        [
+            'name' => 'list_portfolio_catalog',
+            'description' => 'Retourne toutes les options officielles disponibles (modèles, palettes, polices, arrondis, densités, types de sections, dispositions, emplacements d’images, icônes de services et collections).',
+            'requiredScope' => 'portfolio:read',
+            'inputSchema' => ['type' => 'object', 'properties' => new stdClass(), 'additionalProperties' => false],
+        ],
+        [
+            'name' => 'get_portfolio_public_url',
+            'description' => 'Retourne l’URL publique exacte d’un portfolio, son état de publication et son nombre de vues.',
+            'requiredScope' => 'portfolio:read',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => ['portfolioId' => ['type' => 'string']],
+                'required' => ['portfolioId'],
+                'additionalProperties' => false,
+            ],
+        ],
+        [
+            'name' => 'create_portfolio',
+            'description' => 'Crée un nouveau portfolio en ligne complet (slug, titre, modèle, style, profil, héro, collections, sections et visibilité).',
+            'requiredScope' => 'portfolio:write',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'title' => ['type' => 'string', 'maxLength' => 140],
+                    'slug' => ['type' => 'string', 'minLength' => 3, 'maxLength' => 60],
+                    'themeId' => ['type' => 'string', 'enum' => MCP_VALID_THEMES],
+                    'isPublic' => ['type' => 'boolean'],
+                    'showContact' => ['type' => 'boolean'],
+                    'allowPdfDownload' => ['type' => 'boolean'],
+                    'identity' => ['type' => 'object'],
+                    'hero' => ['type' => 'object'],
+                    'style' => ['type' => 'object'],
+                    'collections' => ['type' => 'object'],
+                    'sections' => ['type' => 'array', 'items' => ['type' => 'object']],
+                ],
+                'required' => ['title'],
+                'additionalProperties' => false,
+            ],
+        ],
+        [
+            'name' => 'duplicate_portfolio',
+            'description' => 'Duplique intégralement un portfolio existant vers un nouveau titre et un nouveau slug.',
+            'requiredScope' => 'portfolio:write',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'portfolioId' => ['type' => 'string'],
+                    'title' => ['type' => 'string', 'maxLength' => 140],
+                    'slug' => ['type' => 'string', 'minLength' => 3, 'maxLength' => 60],
+                    'isPublic' => ['type' => 'boolean'],
+                ],
+                'required' => ['portfolioId'],
+                'additionalProperties' => false,
+            ],
+        ],
+        [
+            'name' => 'delete_portfolio',
+            'description' => 'Supprime définitivement un portfolio en ligne (le CV de base reste intact). Requiert confirmDelete: true.',
+            'requiredScope' => 'portfolio:write',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'portfolioId' => ['type' => 'string'],
+                    'confirmDelete' => ['type' => 'boolean'],
+                ],
+                'required' => ['portfolioId', 'confirmDelete'],
+                'additionalProperties' => false,
+            ],
+        ],
+        [
+            'name' => 'update_portfolio_identity',
+            'description' => 'Met à jour l’identité, la bio, la photo (URL https:// ou /uploads/), les coordonnées et le bandeau défilant (valuesTicker) d’un portfolio.',
+            'requiredScope' => 'portfolio:write',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'portfolioId' => ['type' => 'string'],
+                    'fullName' => ['type' => 'string', 'maxLength' => 120],
+                    'title' => ['type' => 'string', 'maxLength' => 160],
+                    'email' => ['type' => 'string', 'maxLength' => 160],
+                    'phone' => ['type' => 'string', 'maxLength' => 60],
+                    'location' => ['type' => 'string', 'maxLength' => 140],
+                    'linkedin' => ['type' => 'string', 'maxLength' => 300],
+                    'website' => ['type' => 'string', 'maxLength' => 300],
+                    'summary' => ['type' => 'string', 'maxLength' => 2000],
+                    'photoUrl' => ['type' => 'string', 'maxLength' => 500],
+                    'valuesTicker' => ['type' => 'array', 'items' => ['type' => 'string']],
+                ],
+                'required' => ['portfolioId'],
+                'additionalProperties' => false,
+            ],
+        ],
+        [
+            'name' => 'update_portfolio_collections',
+            'description' => 'Remplace une ou plusieurs collections complètes du portfolio : stats, services, experts, testimonials, projects, projectMeta, experiences, internships, volunteering, education, skills, languages, certifications, publications, achievements, interests, references, valuesTicker.',
+            'requiredScope' => 'portfolio:write',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'portfolioId' => ['type' => 'string'],
+                    'stats' => ['type' => 'array', 'items' => ['type' => 'object']],
+                    'services' => ['type' => 'array', 'items' => ['type' => 'object']],
+                    'experts' => ['type' => 'array', 'items' => ['type' => 'object']],
+                    'testimonials' => ['type' => 'array', 'items' => ['type' => 'object']],
+                    'projects' => ['type' => 'array', 'items' => ['type' => 'object']],
+                    'projectMeta' => ['type' => 'object'],
+                    'experiences' => ['type' => 'array', 'items' => ['type' => 'object']],
+                    'internships' => ['type' => 'array', 'items' => ['type' => 'object']],
+                    'volunteering' => ['type' => 'array', 'items' => ['type' => 'object']],
+                    'education' => ['type' => 'array', 'items' => ['type' => 'object']],
+                    'skills' => ['type' => 'array', 'items' => ['type' => 'object']],
+                    'languages' => ['type' => 'array', 'items' => ['type' => 'object']],
+                    'certifications' => ['type' => 'array', 'items' => ['type' => 'object']],
+                    'publications' => ['type' => 'array', 'items' => ['type' => 'string']],
+                    'achievements' => ['type' => 'array', 'items' => ['type' => 'string']],
+                    'interests' => ['type' => 'array', 'items' => ['type' => 'string']],
+                    'references' => ['type' => 'string', 'maxLength' => 1000],
+                    'valuesTicker' => ['type' => 'array', 'items' => ['type' => 'string']],
+                ],
+                'required' => ['portfolioId'],
+                'additionalProperties' => false,
+            ],
+        ],
+        [
+            'name' => 'upsert_portfolio_item',
+            'description' => 'Ajoute ou modifie un élément précis dans une collection du portfolio (projets, expériences, stages, bénévolat, formations, compétences, services, stats, experts, témoignages, langues, certifications). Pour les projets, permet aussi de définir category, linkUrl, tags et imageId.',
+            'requiredScope' => 'portfolio:write',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'portfolioId' => ['type' => 'string'],
+                    'collection' => ['type' => 'string', 'enum' => MCP_VALID_ITEM_COLLECTIONS],
+                    'itemId' => ['type' => 'string'],
+                    'item' => ['type' => 'object'],
+                ],
+                'required' => ['portfolioId', 'collection', 'item'],
+                'additionalProperties' => false,
+            ],
+        ],
+        [
+            'name' => 'delete_portfolio_item',
+            'description' => 'Supprime un élément précis d’une collection du portfolio. Requiert confirmDelete: true.',
+            'requiredScope' => 'portfolio:write',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'portfolioId' => ['type' => 'string'],
+                    'collection' => ['type' => 'string', 'enum' => MCP_VALID_ITEM_COLLECTIONS],
+                    'itemId' => ['type' => 'string'],
+                    'confirmDelete' => ['type' => 'boolean'],
+                ],
+                'required' => ['portfolioId', 'collection', 'itemId', 'confirmDelete'],
+                'additionalProperties' => false,
+            ],
+        ],
+        [
+            'name' => 'manage_portfolio_media',
+            'description' => 'Gère les images du portfolio : ajouter une image (URL https:// ou /uploads/), assigner une image à un emplacement (hero, about, project, etc.), définir la photo de profil ou supprimer une image.',
+            'requiredScope' => 'portfolio:write',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'portfolioId' => ['type' => 'string'],
+                    'action' => ['type' => 'string', 'enum' => ['add', 'assign', 'delete', 'set_profile_photo']],
+                    'imageId' => ['type' => 'string'],
+                    'label' => ['type' => 'string', 'maxLength' => 100],
+                    'url' => ['type' => 'string', 'maxLength' => 500],
+                    'slot' => ['type' => 'string', 'enum' => MCP_VALID_IMAGE_SLOTS],
+                    'projectId' => ['type' => 'string'],
+                    'expertId' => ['type' => 'string'],
+                    'testimonialId' => ['type' => 'string'],
+                ],
+                'required' => ['portfolioId', 'action'],
+                'additionalProperties' => false,
+            ],
+        ],
+        [
+            'name' => 'update_portfolio_full',
+            'description' => 'Refonte ou mise à jour complète atomique d’un portfolio en une seule révision réversible : meta (slug, titre, visibilité), themeId, style, motion, hero, identity, collections et/ou sections.',
+            'requiredScope' => 'portfolio:write',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'portfolioId' => ['type' => 'string'],
+                    'summary' => ['type' => 'string', 'maxLength' => 200],
+                    'meta' => ['type' => 'object'],
+                    'themeId' => ['type' => 'string', 'enum' => MCP_VALID_THEMES],
+                    'style' => ['type' => 'object'],
+                    'motion' => ['type' => 'object'],
+                    'hero' => ['type' => 'object'],
+                    'identity' => ['type' => 'object'],
+                    'collections' => ['type' => 'object'],
+                    'sections' => ['type' => 'array', 'items' => ['type' => 'object']],
+                ],
+                'required' => ['portfolioId'],
+                'additionalProperties' => false,
+            ],
+        ],
+        [
+            'name' => 'update_portfolio_motion',
+            'description' => 'Configure les animations globales du portfolio sans code : preset, entrée par défaut, effet au survol, barre de progression au scroll, fond ambiant animé et application optionnelle à toutes les sections.',
+            'requiredScope' => 'portfolio:write',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'portfolioId' => ['type' => 'string'],
+                    'preset' => ['type' => 'string', 'enum' => array_keys(MCP_MOTION_PRESETS)],
+                    'defaultEntrance' => ['type' => 'string', 'enum' => MCP_VALID_ANIMATION_TYPES],
+                    'defaultHover' => ['type' => 'string', 'enum' => MCP_VALID_HOVER_EFFECTS],
+                    'scrollProgressBar' => ['type' => 'boolean'],
+                    'ambientBackground' => ['type' => 'string', 'enum' => MCP_VALID_AMBIENT_EFFECTS],
+                    'applyToAllSections' => ['type' => 'boolean'],
+                ],
+                'required' => ['portfolioId'],
+                'additionalProperties' => false,
+            ],
+        ],
+        [
+            'name' => 'create_custom_section_blueprint',
+            'description' => 'Crée une section personnalisée complète et animée SANS CODE en combinant des blocs (heading, text, quote, callout, metrics, checklist, badges, cards, timeline, steps, accordion, image, buttons, progress, video, divider, spacer), un style visuel et des animations.',
+            'requiredScope' => 'portfolio:write',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'portfolioId' => ['type' => 'string'],
+                    'title' => ['type' => 'string', 'maxLength' => 120],
+                    'subtitle' => ['type' => 'string', 'maxLength' => 260],
+                    'layout' => ['type' => 'string', 'enum' => MCP_VALID_SECTION_LAYOUTS],
+                    'insertAt' => ['type' => 'number'],
+                    'enabled' => ['type' => 'boolean'],
+                    'animation' => ['type' => 'object'],
+                    'visualStyle' => ['type' => 'object'],
+                    'blocks' => ['type' => 'array', 'items' => ['type' => 'object']],
+                    'body' => ['type' => 'string', 'maxLength' => 3000],
+                    'bullets' => ['type' => 'array', 'items' => ['type' => 'string']],
+                    'badges' => ['type' => 'array', 'items' => ['type' => 'string']],
+                    'items' => ['type' => 'array', 'items' => ['type' => 'object']],
+                    'ctaLabel' => ['type' => 'string', 'maxLength' => 80],
+                    'ctaUrl' => ['type' => 'string', 'maxLength' => 400],
+                    'imageUrl' => ['type' => 'string', 'maxLength' => 500],
+                    'videoUrl' => ['type' => 'string', 'maxLength' => 400],
+                ],
+                'required' => ['portfolioId', 'title'],
                 'additionalProperties' => false,
             ],
         ],
@@ -603,6 +895,8 @@ function sanitizeSectionDataPhp(mixed $value, int $depth = 0): mixed
                     $out[$key] = '';
                 } elseif (str_starts_with($trimmed, '/uploads/') || str_starts_with($trimmed, '/assets/')) {
                     $out[$key] = substr($trimmed, 0, 300);
+                } elseif (str_starts_with($trimmed, '#') && preg_match('/^#[a-zA-Z0-9_-]+$/', $trimmed)) {
+                    $out[$key] = $trimmed;
                 } else {
                     $out[$key] = sanitizeSafeHttpUrlPhp($trimmed) ?? '';
                 }
@@ -708,6 +1002,478 @@ function getPortfolioContextPhp(array $row): array
     ];
 }
 
+function sanitizeMediaUrlPhp(mixed $raw): string
+{
+    if (!is_string($raw)) {
+        return '';
+    }
+    $trimmed = trim($raw);
+    if ($trimmed === '') {
+        return '';
+    }
+    if (str_starts_with($trimmed, '/uploads/') || str_starts_with($trimmed, '/assets/') || str_starts_with($trimmed, '/images/')) {
+        return substr($trimmed, 0, 500);
+    }
+    return sanitizeSafeHttpUrlPhp($trimmed) ?? '';
+}
+
+function makeMcpItemIdPhp(string $prefix): string
+{
+    return $prefix . '-' . substr(bin2hex(random_bytes(5)), 0, 8);
+}
+
+function clampStringListPhp(mixed $raw, int $maxItems, int $maxLen): array
+{
+    if (!is_array($raw)) {
+        return [];
+    }
+    $out = [];
+    foreach ($raw as $v) {
+        if (!is_string($v)) {
+            continue;
+        }
+        $clean = mb_substr(trim($v), 0, $maxLen, 'UTF-8');
+        if ($clean !== '') {
+            $out[] = $clean;
+        }
+        if (count($out) >= $maxItems) {
+            break;
+        }
+    }
+    return $out;
+}
+
+function sanitizeExperiencesPhp(mixed $raw): array
+{
+    if (!is_array($raw)) {
+        return [];
+    }
+    $out = [];
+    foreach (array_slice($raw, 0, 30) as $entry) {
+        $o = is_array($entry) ? $entry : [];
+        $out[] = [
+            'id' => clampStringPhp($o['id'] ?? null, 80) ?: makeMcpItemIdPhp('exp'),
+            'role' => clampStringPhp($o['role'] ?? null, 140) ?: 'Poste',
+            'company' => clampStringPhp($o['company'] ?? null, 140) ?? '',
+            'location' => clampStringPhp($o['location'] ?? null, 120) ?? '',
+            'period' => clampStringPhp($o['period'] ?? null, 80) ?? '',
+            'description' => clampStringPhp($o['description'] ?? null, 2000) ?? '',
+        ];
+    }
+    return $out;
+}
+
+function sanitizeEducationPhp(mixed $raw): array
+{
+    if (!is_array($raw)) {
+        return [];
+    }
+    $out = [];
+    foreach (array_slice($raw, 0, 20) as $entry) {
+        $o = is_array($entry) ? $entry : [];
+        $out[] = [
+            'id' => clampStringPhp($o['id'] ?? null, 80) ?: makeMcpItemIdPhp('edu'),
+            'degree' => clampStringPhp($o['degree'] ?? null, 160) ?: 'Diplôme',
+            'school' => clampStringPhp($o['school'] ?? null, 160) ?? '',
+            'year' => clampStringPhp($o['year'] ?? null, 60) ?? '',
+            'details' => clampStringPhp($o['details'] ?? null, 800) ?? '',
+        ];
+    }
+    return $out;
+}
+
+function sanitizeSkillsPhp(mixed $raw): array
+{
+    if (!is_array($raw)) {
+        return [];
+    }
+    $out = [];
+    foreach (array_slice($raw, 0, 60) as $entry) {
+        $o = is_array($entry) ? $entry : [];
+        $lvl = isset($o['level']) && is_numeric($o['level']) ? (int) round((float) $o['level']) : 4;
+        $out[] = [
+            'id' => clampStringPhp($o['id'] ?? null, 80) ?: makeMcpItemIdPhp('skl'),
+            'name' => clampStringPhp($o['name'] ?? null, 80) ?: 'Compétence',
+            'level' => max(1, min(5, $lvl)),
+        ];
+    }
+    return $out;
+}
+
+function sanitizeLanguagesPhp(mixed $raw): array
+{
+    if (!is_array($raw)) {
+        return [];
+    }
+    $out = [];
+    foreach (array_slice($raw, 0, 20) as $entry) {
+        $o = is_array($entry) ? $entry : [];
+        $out[] = [
+            'id' => clampStringPhp($o['id'] ?? null, 80) ?: makeMcpItemIdPhp('lng'),
+            'name' => clampStringPhp($o['name'] ?? null, 80) ?: 'Langue',
+            'level' => clampStringPhp($o['level'] ?? null, 80) ?: 'Courant',
+        ];
+    }
+    return $out;
+}
+
+function sanitizeCertificationsPhp(mixed $raw): array
+{
+    if (!is_array($raw)) {
+        return [];
+    }
+    $out = [];
+    foreach (array_slice($raw, 0, 30) as $entry) {
+        $o = is_array($entry) ? $entry : [];
+        $out[] = [
+            'id' => clampStringPhp($o['id'] ?? null, 80) ?: makeMcpItemIdPhp('crt'),
+            'title' => clampStringPhp($o['title'] ?? null, 160) ?: 'Certification',
+            'issuer' => clampStringPhp($o['issuer'] ?? null, 140) ?? '',
+            'year' => clampStringPhp($o['year'] ?? null, 40) ?? '',
+        ];
+    }
+    return $out;
+}
+
+function sanitizeProjectsPhp(mixed $raw): array
+{
+    if (!is_array($raw)) {
+        return [];
+    }
+    $out = [];
+    foreach (array_slice($raw, 0, 40) as $entry) {
+        $o = is_array($entry) ? $entry : [];
+        $out[] = [
+            'id' => clampStringPhp($o['id'] ?? null, 80) ?: makeMcpItemIdPhp('prj'),
+            'title' => clampStringPhp($o['title'] ?? null, 160) ?: 'Projet',
+            'role' => clampStringPhp($o['role'] ?? null, 120) ?? '',
+            'period' => clampStringPhp($o['period'] ?? null, 80) ?? '',
+            'description' => clampStringPhp($o['description'] ?? null, 2000) ?? '',
+        ];
+    }
+    return $out;
+}
+
+function sanitizeStatsPhp(mixed $raw): array
+{
+    if (!is_array($raw)) {
+        return [];
+    }
+    $out = [];
+    foreach (array_slice($raw, 0, 12) as $entry) {
+        $o = is_array($entry) ? $entry : [];
+        $out[] = [
+            'id' => clampStringPhp($o['id'] ?? null, 80) ?: makeMcpItemIdPhp('st'),
+            'value' => clampStringPhp($o['value'] ?? null, 40) ?: '0',
+            'label' => clampStringPhp($o['label'] ?? null, 120) ?? '',
+        ];
+    }
+    return $out;
+}
+
+function sanitizeServicesPhp(mixed $raw): array
+{
+    if (!is_array($raw)) {
+        return [];
+    }
+    $out = [];
+    foreach (array_slice($raw, 0, 20) as $entry) {
+        $o = is_array($entry) ? $entry : [];
+        $icon = isset($o['icon']) && is_string($o['icon']) && in_array($o['icon'], MCP_VALID_SERVICE_ICONS, true)
+            ? $o['icon']
+            : 'sparkles';
+        $out[] = [
+            'id' => clampStringPhp($o['id'] ?? null, 80) ?: makeMcpItemIdPhp('srv'),
+            'title' => clampStringPhp($o['title'] ?? null, 120) ?: 'Service',
+            'description' => clampStringPhp($o['description'] ?? null, 600) ?? '',
+            'tags' => clampStringListPhp($o['tags'] ?? [], 10, 40),
+            'icon' => $icon,
+        ];
+    }
+    return $out;
+}
+
+function sanitizeExpertsPhp(mixed $raw): array
+{
+    if (!is_array($raw)) {
+        return [];
+    }
+    $out = [];
+    foreach (array_slice($raw, 0, 20) as $entry) {
+        $o = is_array($entry) ? $entry : [];
+        $item = [
+            'id' => clampStringPhp($o['id'] ?? null, 80) ?: makeMcpItemIdPhp('exp-p'),
+            'name' => clampStringPhp($o['name'] ?? null, 120) ?: 'Profil',
+            'role' => clampStringPhp($o['role'] ?? null, 120) ?? '',
+            'bio' => clampStringPhp($o['bio'] ?? null, 600) ?? '',
+        ];
+        $imgId = clampStringPhp($o['imageId'] ?? null, 80);
+        if ($imgId !== null && $imgId !== '') {
+            $item['imageId'] = $imgId;
+        }
+        $out[] = $item;
+    }
+    return $out;
+}
+
+function sanitizeTestimonialsPhp(mixed $raw): array
+{
+    if (!is_array($raw)) {
+        return [];
+    }
+    $out = [];
+    foreach (array_slice($raw, 0, 24) as $entry) {
+        $o = is_array($entry) ? $entry : [];
+        $rating = isset($o['rating']) && is_numeric($o['rating']) ? (int) round((float) $o['rating']) : 5;
+        $item = [
+            'id' => clampStringPhp($o['id'] ?? null, 80) ?: makeMcpItemIdPhp('tst'),
+            'author' => clampStringPhp($o['author'] ?? null, 120) ?: 'Client',
+            'role' => clampStringPhp($o['role'] ?? null, 120) ?? '',
+            'company' => clampStringPhp($o['company'] ?? null, 120) ?? '',
+            'quote' => clampStringPhp($o['quote'] ?? null, 1000) ?? '',
+            'rating' => max(1, min(5, $rating)),
+        ];
+        $imgId = clampStringPhp($o['imageId'] ?? null, 80);
+        if ($imgId !== null && $imgId !== '') {
+            $item['imageId'] = $imgId;
+        }
+        $out[] = $item;
+    }
+    return $out;
+}
+
+function sanitizeProjectMetaMapPhp(mixed $raw): array
+{
+    if (!is_array($raw)) {
+        return [];
+    }
+    $out = [];
+    foreach ($raw as $key => $val) {
+        if (!is_array($val)) {
+            continue;
+        }
+        $pid = clampStringPhp($val['projectId'] ?? $key, 80);
+        if ($pid === null || $pid === '') {
+            continue;
+        }
+        $entry = [
+            'projectId' => $pid,
+            'category' => clampStringPhp($val['category'] ?? null, 80) ?: 'Projet',
+        ];
+        if (array_key_exists('linkUrl', $val)) {
+            $link = sanitizeSafeHttpUrlPhp($val['linkUrl']);
+            if ($link !== null && $link !== '') {
+                $entry['linkUrl'] = $link;
+            }
+        }
+        $imgId = clampStringPhp($val['imageId'] ?? null, 80);
+        if ($imgId !== null && $imgId !== '') {
+            $entry['imageId'] = $imgId;
+        }
+        if (isset($val['tags']) && is_array($val['tags'])) {
+            $entry['tags'] = clampStringListPhp($val['tags'], 10, 40);
+        }
+        $out[$pid] = $entry;
+    }
+    return $out;
+}
+
+function applyIdentityPatchPhp(array $snapshot, array $portfolio, array $input): array
+{
+    $personal = is_array($snapshot['personal'] ?? null) ? $snapshot['personal'] : [];
+    foreach (['fullName' => 120, 'title' => 160, 'email' => 160, 'phone' => 60, 'location' => 140, 'summary' => 2000] as $field => $max) {
+        if (array_key_exists($field, $input)) {
+            $v = clampStringPhp($input[$field], $max);
+            if ($v !== null) {
+                $personal[$field] = $v;
+            }
+        }
+    }
+    if (array_key_exists('linkedin', $input)) {
+        $personal['linkedin'] = sanitizeSafeHttpUrlPhp($input['linkedin']) ?? '';
+    }
+    if (array_key_exists('website', $input)) {
+        $personal['website'] = sanitizeSafeHttpUrlPhp($input['website']) ?? '';
+    }
+    if (array_key_exists('photoUrl', $input) || array_key_exists('photoDataUrl', $input)) {
+        $personal['photoDataUrl'] = sanitizeMediaUrlPhp($input['photoUrl'] ?? $input['photoDataUrl']);
+    }
+    if (array_key_exists('valuesTicker', $input)) {
+        $portfolio['valuesTicker'] = clampStringListPhp($input['valuesTicker'], 20, 60);
+    }
+    $snapshot['personal'] = $personal;
+    return ['snapshot' => $snapshot, 'portfolio' => $portfolio];
+}
+
+function applyCollectionsPatchPhp(array $snapshot, array $portfolio, array $input): array
+{
+    if (array_key_exists('experiences', $input)) {
+        $snapshot['experiences'] = sanitizeExperiencesPhp($input['experiences']);
+    }
+    if (array_key_exists('internships', $input)) {
+        $snapshot['internships'] = sanitizeExperiencesPhp($input['internships']);
+    }
+    if (array_key_exists('volunteering', $input)) {
+        $snapshot['volunteering'] = sanitizeExperiencesPhp($input['volunteering']);
+    }
+    if (array_key_exists('education', $input)) {
+        $snapshot['education'] = sanitizeEducationPhp($input['education']);
+    }
+    if (array_key_exists('skills', $input)) {
+        $snapshot['skills'] = sanitizeSkillsPhp($input['skills']);
+    }
+    if (array_key_exists('languages', $input)) {
+        $snapshot['languages'] = sanitizeLanguagesPhp($input['languages']);
+    }
+    if (array_key_exists('certifications', $input)) {
+        $snapshot['certifications'] = sanitizeCertificationsPhp($input['certifications']);
+    }
+    if (array_key_exists('projects', $input)) {
+        $snapshot['projects'] = sanitizeProjectsPhp($input['projects']);
+    }
+    if (array_key_exists('publications', $input)) {
+        $snapshot['publications'] = clampStringListPhp($input['publications'], 40, 300);
+    }
+    if (array_key_exists('achievements', $input)) {
+        $snapshot['achievements'] = clampStringListPhp($input['achievements'], 40, 300);
+    }
+    if (array_key_exists('interests', $input)) {
+        $snapshot['interests'] = clampStringListPhp($input['interests'], 40, 120);
+    }
+    if (array_key_exists('references', $input)) {
+        $snapshot['references'] = clampStringPhp($input['references'], 1000) ?? '';
+    }
+    if (array_key_exists('stats', $input)) {
+        $portfolio['stats'] = sanitizeStatsPhp($input['stats']);
+    }
+    if (array_key_exists('services', $input)) {
+        $portfolio['services'] = sanitizeServicesPhp($input['services']);
+    }
+    if (array_key_exists('experts', $input)) {
+        $portfolio['experts'] = sanitizeExpertsPhp($input['experts']);
+    }
+    if (array_key_exists('testimonials', $input)) {
+        $portfolio['testimonials'] = sanitizeTestimonialsPhp($input['testimonials']);
+    }
+    if (array_key_exists('projectMeta', $input)) {
+        $existingMeta = is_array($portfolio['projectMeta'] ?? null) ? $portfolio['projectMeta'] : [];
+        $portfolio['projectMeta'] = array_merge($existingMeta, sanitizeProjectMetaMapPhp($input['projectMeta']));
+    }
+    if (array_key_exists('valuesTicker', $input)) {
+        $portfolio['valuesTicker'] = clampStringListPhp($input['valuesTicker'], 20, 60);
+    }
+    return ['snapshot' => $snapshot, 'portfolio' => $portfolio];
+}
+
+function createOnlineCvWithDocumentPhp(
+    PDO $pdo,
+    string $userId,
+    string $slug,
+    string $title,
+    bool $isPublic,
+    bool $showContact,
+    bool $allowPdf,
+    array $snapshot
+): array {
+    $cvId = isset($snapshot['id']) && is_string($snapshot['id']) && trim($snapshot['id']) !== ''
+        ? trim($snapshot['id'])
+        : 'cv-mcp-' . substr(bin2hex(random_bytes(5)), 0, 8);
+    $snapshot['id'] = $cvId;
+    $snapshot['docTitle'] = $title;
+    $snapshot['updatedAt'] = gmdate('Y-m-d\TH:i:s\Z');
+
+    $pdo->beginTransaction();
+    try {
+        $check = $pdo->prepare('SELECT id FROM online_cvs WHERE slug = :slug LIMIT 1');
+        $check->execute([':slug' => $slug]);
+        if ($check->fetch()) {
+            throw new ConflictException('Ce lien personnalisé (slug) est déjà utilisé par un autre portfolio.');
+        }
+
+        $personal = is_array($snapshot['personal'] ?? null) ? $snapshot['personal'] : [];
+        $searchText = mb_substr(
+            trim($title . ' ' . ($personal['fullName'] ?? '') . ' ' . ($personal['title'] ?? '') . ' ' . ($personal['summary'] ?? '')),
+            0,
+            4000,
+            'UTF-8'
+        );
+
+        $cvStmt = $pdo->prepare(
+            'INSERT INTO cv_documents (
+                id, user_id, doc_title, template_id, accent_override,
+                personal, experiences, education, skills, languages,
+                certifications, projects, internships, volunteering,
+                publications, achievements, interests, references_text,
+                section_order, hidden_sections, search_text, updated_at
+            ) VALUES (
+                :id, :uid, :doc_title, :template_id, :accent_override,
+                CAST(:personal AS jsonb), CAST(:experiences AS jsonb), CAST(:education AS jsonb), CAST(:skills AS jsonb), CAST(:languages AS jsonb),
+                CAST(:certifications AS jsonb), CAST(:projects AS jsonb), CAST(:internships AS jsonb), CAST(:volunteering AS jsonb),
+                CAST(:publications AS jsonb), CAST(:achievements AS jsonb), CAST(:interests AS jsonb), :references_text,
+                CAST(:section_order AS jsonb), CAST(:hidden_sections AS jsonb), :search_text, now()
+            )'
+        );
+        $enc = static fn(mixed $v): string => json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '[]';
+        $cvStmt->execute([
+            ':id' => $cvId,
+            ':uid' => $userId,
+            ':doc_title' => $title,
+            ':template_id' => (string) ($snapshot['templateId'] ?? 'mathew-gold'),
+            ':accent_override' => isset($snapshot['accentOverride']) && is_string($snapshot['accentOverride']) ? $snapshot['accentOverride'] : null,
+            ':personal' => json_encode($personal, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}',
+            ':experiences' => $enc($snapshot['experiences'] ?? []),
+            ':education' => $enc($snapshot['education'] ?? []),
+            ':skills' => $enc($snapshot['skills'] ?? []),
+            ':languages' => $enc($snapshot['languages'] ?? []),
+            ':certifications' => $enc($snapshot['certifications'] ?? []),
+            ':projects' => $enc($snapshot['projects'] ?? []),
+            ':internships' => $enc($snapshot['internships'] ?? []),
+            ':volunteering' => $enc($snapshot['volunteering'] ?? []),
+            ':publications' => $enc($snapshot['publications'] ?? []),
+            ':achievements' => $enc($snapshot['achievements'] ?? []),
+            ':interests' => $enc($snapshot['interests'] ?? []),
+            ':references_text' => (string) ($snapshot['references'] ?? ''),
+            ':section_order' => $enc($snapshot['sectionOrder'] ?? ['profile', 'experiences', 'education', 'skills', 'languages', 'certifications', 'projects']),
+            ':hidden_sections' => $enc($snapshot['hiddenSections'] ?? []),
+            ':search_text' => $searchText,
+        ]);
+
+        $newId = generateUuidV4Php();
+        $snapJson = json_encode($snapshot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}';
+        $ocStmt = $pdo->prepare(
+            'INSERT INTO online_cvs (
+                id, user_id, cv_id, slug, title, is_public, show_contact, allow_pdf_download, snapshot, published_at, updated_at
+            ) VALUES (
+                :id, :uid, :cv_id, :slug, :title, :is_public, :show_contact, :allow_pdf, CAST(:snapshot AS jsonb), now(), now()
+            ) RETURNING *'
+        );
+        $ocStmt->bindValue(':id', $newId, PDO::PARAM_STR);
+        $ocStmt->bindValue(':uid', $userId, PDO::PARAM_STR);
+        $ocStmt->bindValue(':cv_id', $cvId, PDO::PARAM_STR);
+        $ocStmt->bindValue(':slug', $slug, PDO::PARAM_STR);
+        $ocStmt->bindValue(':title', $title, PDO::PARAM_STR);
+        $ocStmt->bindValue(':is_public', $isPublic, PDO::PARAM_BOOL);
+        $ocStmt->bindValue(':show_contact', $showContact, PDO::PARAM_BOOL);
+        $ocStmt->bindValue(':allow_pdf', $allowPdf, PDO::PARAM_BOOL);
+        $ocStmt->bindValue(':snapshot', $snapJson, PDO::PARAM_STR);
+        $ocStmt->execute();
+        $created = $ocStmt->fetch();
+        $pdo->commit();
+        return is_array($created) ? $created : [];
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
+function getPortfolioPublicUrlPhp(string $slug): string
+{
+    $base = rtrim(str_replace('/mcp', '', resolvePublicMcpEndpointPhp()), '/');
+    return $base . '/cv/' . $slug;
+}
+
 function formatPortfolioSummaryPhp(array $row): array
 {
     $ctx = getPortfolioContextPhp($row);
@@ -718,15 +1484,17 @@ function formatPortfolioSummaryPhp(array $row): array
             $enabledCount++;
         }
     }
+    $slug = (string) ($row['slug'] ?? '');
     return [
         'id' => (string) ($row['id'] ?? ''),
         'cvId' => (string) ($row['cv_id'] ?? ''),
-        'slug' => (string) ($row['slug'] ?? ''),
+        'slug' => $slug,
         'title' => (string) ($row['title'] ?? 'Portfolio'),
         'isPublic' => (bool) ($row['is_public'] ?? true),
         'showContact' => (bool) ($row['show_contact'] ?? true),
         'allowPdfDownload' => (bool) ($row['allow_pdf_download'] ?? true),
         'viewsCount' => (int) ($row['views_count'] ?? 0),
+        'publicUrl' => getPortfolioPublicUrlPhp($slug),
         'themeId' => $ctx['themeId'],
         'paletteId' => (string) ($ctx['portfolio']['style']['paletteId'] ?? 'solaire'),
         'colorMode' => (string) ($ctx['portfolio']['style']['colorMode'] ?? 'dark'),
@@ -740,8 +1508,14 @@ function formatPortfolioDetailPhp(array $row): array
 {
     $ctx = getPortfolioContextPhp($row);
     $p = $ctx['portfolio'];
+    $snap = $ctx['snapshot'];
+    $personal = is_array($snap['personal'] ?? null) ? $snap['personal'] : [];
     $summary = formatPortfolioSummaryPhp($row);
     $summary['style'] = $p['style'];
+    $summary['motion'] = is_array($p['motion'] ?? null) ? $p['motion'] : null;
+    $summary['identity'] = array_merge($personal, [
+        'valuesTicker' => is_array($p['valuesTicker'] ?? null) ? $p['valuesTicker'] : [],
+    ]);
     $summary['hero'] = [
         'headline' => (string) ($p['headline'] ?? ''),
         'subheadline' => (string) ($p['subheadline'] ?? ''),
@@ -753,8 +1527,166 @@ function formatPortfolioDetailPhp(array $row): array
         'signatureName' => (string) ($p['signatureName'] ?? ''),
         'socialLinks' => empty($p['socialLinks']) ? new stdClass() : $p['socialLinks'],
     ];
+    $summary['collections'] = [
+        'stats' => is_array($p['stats'] ?? null) ? $p['stats'] : [],
+        'services' => is_array($p['services'] ?? null) ? $p['services'] : [],
+        'experts' => is_array($p['experts'] ?? null) ? $p['experts'] : [],
+        'testimonials' => is_array($p['testimonials'] ?? null) ? $p['testimonials'] : [],
+        'projects' => is_array($snap['projects'] ?? null) ? $snap['projects'] : [],
+        'projectMeta' => empty($p['projectMeta']) ? new stdClass() : $p['projectMeta'],
+        'experiences' => is_array($snap['experiences'] ?? null) ? $snap['experiences'] : [],
+        'internships' => is_array($snap['internships'] ?? null) ? $snap['internships'] : [],
+        'volunteering' => is_array($snap['volunteering'] ?? null) ? $snap['volunteering'] : [],
+        'education' => is_array($snap['education'] ?? null) ? $snap['education'] : [],
+        'skills' => is_array($snap['skills'] ?? null) ? $snap['skills'] : [],
+        'languages' => is_array($snap['languages'] ?? null) ? $snap['languages'] : [],
+        'certifications' => is_array($snap['certifications'] ?? null) ? $snap['certifications'] : [],
+        'publications' => is_array($snap['publications'] ?? null) ? $snap['publications'] : [],
+        'achievements' => is_array($snap['achievements'] ?? null) ? $snap['achievements'] : [],
+        'interests' => is_array($snap['interests'] ?? null) ? $snap['interests'] : [],
+        'references' => (string) ($snap['references'] ?? ''),
+    ];
+    $summary['galleryImages'] = is_array($p['galleryImages'] ?? null) ? $p['galleryImages'] : [];
     $summary['sections'] = $ctx['sections'];
     return $summary;
+}
+
+function sanitizeSectionAnimationPhp(mixed $raw): ?array
+{
+    if (!is_array($raw)) {
+        return null;
+    }
+    $out = [];
+    if (isset($raw['entrance']) && is_string($raw['entrance']) && in_array($raw['entrance'], MCP_VALID_ANIMATION_TYPES, true)) {
+        $out['entrance'] = $raw['entrance'];
+    }
+    if (isset($raw['hover']) && is_string($raw['hover']) && in_array($raw['hover'], MCP_VALID_HOVER_EFFECTS, true)) {
+        $out['hover'] = $raw['hover'];
+    }
+    if (isset($raw['ambient']) && is_string($raw['ambient']) && in_array($raw['ambient'], MCP_VALID_AMBIENT_EFFECTS, true)) {
+        $out['ambient'] = $raw['ambient'];
+    }
+    if (isset($raw['easing']) && is_string($raw['easing']) && in_array($raw['easing'], MCP_VALID_EASINGS, true)) {
+        $out['easing'] = $raw['easing'];
+    }
+    if (isset($raw['durationMs']) && is_numeric($raw['durationMs'])) {
+        $out['durationMs'] = max(150, min(2000, (int) round((float) $raw['durationMs'])));
+    }
+    if (isset($raw['delayMs']) && is_numeric($raw['delayMs'])) {
+        $out['delayMs'] = max(0, min(1500, (int) round((float) $raw['delayMs'])));
+    }
+    if (isset($raw['staggerMs']) && is_numeric($raw['staggerMs'])) {
+        $out['staggerMs'] = max(0, min(300, (int) round((float) $raw['staggerMs'])));
+    }
+    if (isset($raw['once']) && is_bool($raw['once'])) {
+        $out['once'] = $raw['once'];
+    }
+    if (isset($raw['speed']) && in_array($raw['speed'], ['slow', 'normal', 'fast'], true)) {
+        $out['speed'] = $raw['speed'];
+    }
+    return count($out) > 0 ? $out : null;
+}
+
+function sanitizeSectionVisualStylePhp(mixed $raw): ?array
+{
+    if (!is_array($raw)) {
+        return null;
+    }
+    $out = [];
+    if (isset($raw['background']) && is_string($raw['background']) && in_array($raw['background'], MCP_VALID_BACKGROUND_EFFECTS, true)) {
+        $out['background'] = $raw['background'];
+    }
+    foreach (['accentColor', 'backgroundColor', 'textColor', 'gradientFrom', 'gradientTo'] as $hk) {
+        if (isset($raw[$hk]) && is_string($raw[$hk])) {
+            $hex = normalizeHexColorPhp($raw[$hk]);
+            if ($hex !== null) {
+                $out[$hk] = $hex;
+            }
+        }
+    }
+    if (isset($raw['gradientAngle']) && is_numeric($raw['gradientAngle'])) {
+        $out['gradientAngle'] = max(0, min(360, (int) round((float) $raw['gradientAngle'])));
+    }
+    if (isset($raw['alignment']) && in_array($raw['alignment'], ['left', 'center', 'right'], true)) {
+        $out['alignment'] = $raw['alignment'];
+    }
+    if (isset($raw['paddingY']) && in_array($raw['paddingY'], ['compact', 'normal', 'spacious', 'hero'], true)) {
+        $out['paddingY'] = $raw['paddingY'];
+    }
+    if (isset($raw['maxWidth']) && in_array($raw['maxWidth'], ['narrow', 'normal', 'wide', 'full'], true)) {
+        $out['maxWidth'] = $raw['maxWidth'];
+    }
+    if (isset($raw['radius']) && in_array($raw['radius'], ['none', 'sm', 'md', 'lg', 'pill'], true)) {
+        $out['radius'] = $raw['radius'];
+    }
+    if (isset($raw['columns']) && in_array((int) $raw['columns'], [1, 2, 3, 4], true)) {
+        $out['columns'] = (int) $raw['columns'];
+    }
+    if (isset($raw['divider']) && in_array($raw['divider'], ['none', 'line', 'gradient-line', 'double'], true)) {
+        $out['divider'] = $raw['divider'];
+    }
+    $eb = clampStringPhp($raw['eyebrow'] ?? null, 80);
+    if ($eb !== null && $eb !== '') {
+        $out['eyebrow'] = $eb;
+    }
+    $bd = clampStringPhp($raw['badgeText'] ?? null, 50);
+    if ($bd !== null && $bd !== '') {
+        $out['badgeText'] = $bd;
+    }
+    return count($out) > 0 ? $out : null;
+}
+
+function sanitizeGlobalMotionPhp(mixed $current, array $raw): array
+{
+    $next = is_array($current) ? $current : [];
+    if (isset($raw['preset']) && is_string($raw['preset']) && array_key_exists($raw['preset'], MCP_MOTION_PRESETS)) {
+        $p = MCP_MOTION_PRESETS[$raw['preset']];
+        $next['preset'] = $raw['preset'];
+        $next['defaultEntrance'] = $p['defaultEntrance'];
+        $next['defaultHover'] = $p['defaultHover'];
+        $next['scrollProgressBar'] = $p['scrollProgressBar'];
+        $next['ambientBackground'] = $p['ambientBackground'];
+    }
+    if (isset($raw['defaultEntrance']) && is_string($raw['defaultEntrance']) && in_array($raw['defaultEntrance'], MCP_VALID_ANIMATION_TYPES, true)) {
+        $next['defaultEntrance'] = $raw['defaultEntrance'];
+    }
+    if (isset($raw['defaultHover']) && is_string($raw['defaultHover']) && in_array($raw['defaultHover'], MCP_VALID_HOVER_EFFECTS, true)) {
+        $next['defaultHover'] = $raw['defaultHover'];
+    }
+    if (isset($raw['scrollProgressBar']) && is_bool($raw['scrollProgressBar'])) {
+        $next['scrollProgressBar'] = $raw['scrollProgressBar'];
+    }
+    if (isset($raw['ambientBackground']) && is_string($raw['ambientBackground']) && in_array($raw['ambientBackground'], MCP_VALID_AMBIENT_EFFECTS, true)) {
+        $next['ambientBackground'] = $raw['ambientBackground'];
+    }
+    return $next;
+}
+
+function sanitizeBlocksPhp(mixed $raw): array
+{
+    if (!is_array($raw)) {
+        return [];
+    }
+    $out = [];
+    foreach (array_slice($raw, 0, 24) as $entry) {
+        if (!is_array($entry)) {
+            continue;
+        }
+        $kind = isset($entry['kind']) && is_string($entry['kind']) ? $entry['kind'] : '';
+        if (!in_array($kind, MCP_VALID_BLOCK_KINDS, true)) {
+            continue;
+        }
+        $clean = sanitizeSectionDataPhp($entry);
+        if (!is_array($clean)) {
+            $clean = [];
+        }
+        $clean['kind'] = $kind;
+        if (empty($clean['id'])) {
+            $clean['id'] = makeMcpItemIdPhp('blk');
+        }
+        $out[] = $clean;
+    }
+    return $out;
 }
 
 function findUserOnlineCvPhp(PDO $pdo, string $userId, string $identifier): ?array
@@ -1270,6 +2202,9 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
                 ? (string) $args['layout']
                 : 'default';
             $data = is_array($args['data'] ?? null) ? sanitizeSectionDataPhp($args['data']) : [];
+            if (is_array($data) && isset($data['blocks']) && is_array($data['blocks'])) {
+                $data['blocks'] = sanitizeBlocksPhp($data['blocks']);
+            }
             $added = [
                 'id' => makeMcpSectionIdPhp($type),
                 'type' => $type,
@@ -1280,7 +2215,20 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
                 'layout' => $layout,
                 'data' => (is_array($data) && count($data) > 0) ? $data : new stdClass(),
             ];
-            $sections[] = $added;
+            $anim = sanitizeSectionAnimationPhp($args['animation'] ?? null);
+            if ($anim !== null) {
+                $added['animation'] = $anim;
+            }
+            $vs = sanitizeSectionVisualStylePhp($args['visualStyle'] ?? null);
+            if ($vs !== null) {
+                $added['visualStyle'] = $vs;
+            }
+            if (isset($args['insertAt']) && is_numeric($args['insertAt'])) {
+                $pos = max(0, min(count($sections), (int) round((float) $args['insertAt'])));
+                array_splice($sections, $pos, 0, [$added]);
+            } else {
+                $sections[] = $added;
+            }
 
             $snapshot = $ctx['snapshot'];
             $portfolio = $ctx['portfolio'];
@@ -1345,11 +2293,30 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
                 }
                 $sections[$foundIdx]['layout'] = (string) $args['layout'];
             }
+            if (array_key_exists('animation', $args)) {
+                $anim = sanitizeSectionAnimationPhp($args['animation']);
+                if ($anim !== null) {
+                    $sections[$foundIdx]['animation'] = $anim;
+                } else {
+                    unset($sections[$foundIdx]['animation']);
+                }
+            }
+            if (array_key_exists('visualStyle', $args)) {
+                $vs = sanitizeSectionVisualStylePhp($args['visualStyle']);
+                if ($vs !== null) {
+                    $sections[$foundIdx]['visualStyle'] = $vs;
+                } else {
+                    unset($sections[$foundIdx]['visualStyle']);
+                }
+            }
             if (array_key_exists('data', $args)) {
                 if (!is_array($args['data']) || (count($args['data']) > 0 && array_is_list($args['data']))) {
                     throw new McpPhpToolError('Le champ data doit être un objet structuré.');
                 }
                 $sanitizedData = sanitizeSectionDataPhp($args['data']);
+                if (is_array($sanitizedData) && isset($sanitizedData['blocks']) && is_array($sanitizedData['blocks'])) {
+                    $sanitizedData['blocks'] = sanitizeBlocksPhp($sanitizedData['blocks']);
+                }
                 $sections[$foundIdx]['data'] = (is_array($sanitizedData) && count($sanitizedData) > 0) ? $sanitizedData : new stdClass();
             }
 
@@ -1683,6 +2650,946 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
                 'restored' => true,
                 'newRevisionId' => $result['newRevisionId'],
                 'portfolio' => formatPortfolioSummaryPhp($result['onlineCv']),
+            ];
+        }
+
+        case 'list_portfolio_catalog': {
+            $sectionCatalog = [];
+            foreach (MCP_SECTION_DEFAULTS as $type => $meta) {
+                $sectionCatalog[] = [
+                    'type' => $type,
+                    'title' => $meta['title'],
+                    'subtitle' => $meta['subtitle'],
+                ];
+            }
+            return [
+                'themes' => MCP_VALID_THEMES,
+                'palettes' => MCP_VALID_PALETTES,
+                'colorModes' => MCP_VALID_COLOR_MODES,
+                'fontPairings' => MCP_VALID_FONTS,
+                'radii' => MCP_VALID_RADII,
+                'densities' => MCP_VALID_DENSITIES,
+                'projectLayouts' => MCP_VALID_PROJECT_LAYOUTS,
+                'sectionTypes' => $sectionCatalog,
+                'sectionLayouts' => MCP_VALID_SECTION_LAYOUTS,
+                'blockKinds' => MCP_VALID_BLOCK_KINDS,
+                'motionPresets' => array_map(static fn($id, $m) => [
+                    'id' => $id,
+                    'label' => $m['label'],
+                    'description' => $m['description'],
+                    'defaultEntrance' => $m['defaultEntrance'],
+                    'defaultHover' => $m['defaultHover'],
+                    'scrollProgressBar' => $m['scrollProgressBar'],
+                    'ambientBackground' => $m['ambientBackground'],
+                ], array_keys(MCP_MOTION_PRESETS), array_values(MCP_MOTION_PRESETS)),
+                'animations' => [
+                    'entrances' => MCP_VALID_ANIMATION_TYPES,
+                    'hovers' => MCP_VALID_HOVER_EFFECTS,
+                    'ambients' => MCP_VALID_AMBIENT_EFFECTS,
+                    'easings' => MCP_VALID_EASINGS,
+                    'speeds' => ['slow', 'normal', 'fast'],
+                    'durationRangeMs' => [150, 2000],
+                    'delayRangeMs' => [0, 1500],
+                ],
+                'visualStyles' => [
+                    'backgrounds' => MCP_VALID_BACKGROUND_EFFECTS,
+                    'alignments' => ['left', 'center', 'right'],
+                    'paddings' => ['compact', 'normal', 'spacious', 'hero'],
+                    'maxWidths' => ['narrow', 'normal', 'wide', 'full'],
+                    'radii' => ['none', 'sm', 'md', 'lg', 'pill'],
+                    'columns' => [1, 2, 3, 4],
+                    'dividers' => ['none', 'line', 'gradient-line', 'double'],
+                ],
+                'imageSlots' => MCP_VALID_IMAGE_SLOTS,
+                'serviceIcons' => MCP_VALID_SERVICE_ICONS,
+                'collections' => MCP_VALID_ITEM_COLLECTIONS,
+            ];
+        }
+
+        case 'get_portfolio_public_url': {
+            $id = clampStringPhp($args['portfolioId'] ?? null, 120);
+            if ($id === null || $id === '') {
+                throw new McpPhpToolError('Le paramètre portfolioId est requis.');
+            }
+            $row = findUserOnlineCvPhp($pdo, $userId, $id);
+            if (!$row) {
+                throw new McpPhpToolError('Portfolio introuvable dans votre espace.', -32004);
+            }
+            $summary = formatPortfolioSummaryPhp($row);
+            return [
+                'id' => $summary['id'],
+                'slug' => $summary['slug'],
+                'publicUrl' => $summary['publicUrl'],
+                'isPublic' => $summary['isPublic'],
+                'showContact' => $summary['showContact'],
+                'allowPdfDownload' => $summary['allowPdfDownload'],
+                'viewsCount' => $summary['viewsCount'],
+            ];
+        }
+
+        case 'create_portfolio': {
+            $title = clampStringPhp($args['title'] ?? null, 140);
+            if ($title === null || $title === '') {
+                throw new McpPhpToolError('Le titre du portfolio est requis.');
+            }
+            $rawSlug = isset($args['slug']) && is_string($args['slug']) && trim($args['slug']) !== '' ? $args['slug'] : $title;
+            $slug = sanitizeOnlineCvSlug($rawSlug);
+            if (!preg_match('/^[a-z0-9][a-z0-9-]{2,59}$/', $slug)) {
+                $slug = substr(($slug !== '' ? $slug : 'portfolio') . '-' . substr(bin2hex(random_bytes(2)), 0, 4), 0, 60);
+            }
+            $themeId = isset($args['themeId']) && is_string($args['themeId']) && in_array($args['themeId'], MCP_VALID_THEMES, true)
+                ? $args['themeId']
+                : 'agency-yellow';
+
+            $snapshot = [
+                'id' => 'cv-mcp-' . substr(bin2hex(random_bytes(5)), 0, 8),
+                'docTitle' => $title,
+                'templateId' => 'mathew-gold',
+                'updatedAt' => gmdate('Y-m-d\TH:i:s\Z'),
+                'personal' => [
+                    'fullName' => $title,
+                    'title' => 'Professionnel',
+                    'email' => '',
+                    'phone' => '',
+                    'location' => '',
+                    'summary' => '',
+                ],
+                'experiences' => [],
+                'education' => [],
+                'skills' => [],
+                'languages' => [],
+                'certifications' => [],
+                'projects' => [],
+                'internships' => [],
+                'volunteering' => [],
+                'publications' => [],
+                'achievements' => [],
+                'interests' => [],
+                'references' => '',
+                'sectionOrder' => ['profile', 'experiences', 'education', 'skills', 'languages', 'certifications', 'projects'],
+                'hiddenSections' => [],
+                'portfolioTheme' => $themeId,
+            ];
+            $portfolio = [
+                'schemaVersion' => 2,
+                'themeId' => $themeId,
+                'style' => getDefaultStyleForThemePhp($themeId),
+                'headline' => $title,
+                'subheadline' => '',
+                'badgeLabel' => '',
+                'availabilityText' => 'Disponible',
+                'ctaPrimaryLabel' => 'Me contacter',
+                'ctaSecondaryLabel' => 'Voir mes projets',
+                'quoteText' => '',
+                'signatureName' => $title,
+                'valuesTicker' => [],
+                'stats' => [],
+                'services' => [],
+                'experts' => [],
+                'testimonials' => [],
+                'projectMeta' => [],
+                'galleryImages' => [],
+                'socialLinks' => [],
+                'sections' => [],
+            ];
+            if (isset($args['style']) && is_array($args['style'])) {
+                foreach (['paletteId' => MCP_VALID_PALETTES, 'colorMode' => MCP_VALID_COLOR_MODES, 'fontPairing' => MCP_VALID_FONTS, 'radius' => MCP_VALID_RADII, 'density' => MCP_VALID_DENSITIES, 'projectLayout' => MCP_VALID_PROJECT_LAYOUTS] as $k => $valid) {
+                    if (isset($args['style'][$k]) && is_string($args['style'][$k]) && in_array($args['style'][$k], $valid, true)) {
+                        $portfolio['style'][$k] = $args['style'][$k];
+                    }
+                }
+                if (isset($args['style']['accentColor']) && is_string($args['style']['accentColor'])) {
+                    $hex = normalizeHexColorPhp($args['style']['accentColor']);
+                    if ($hex !== null) {
+                        $portfolio['style']['accentColor'] = $hex;
+                    }
+                }
+                if (isset($args['style']['gridColumns']) && ((int) $args['style']['gridColumns'] === 2 || (int) $args['style']['gridColumns'] === 3)) {
+                    $portfolio['style']['gridColumns'] = (int) $args['style']['gridColumns'];
+                }
+            }
+            if (isset($args['identity']) && is_array($args['identity'])) {
+                $patched = applyIdentityPatchPhp($snapshot, $portfolio, $args['identity']);
+                $snapshot = $patched['snapshot'];
+                $portfolio = $patched['portfolio'];
+            }
+            if (isset($args['hero']) && is_array($args['hero'])) {
+                foreach (['headline' => 180, 'subheadline' => 600, 'badgeLabel' => 120, 'availabilityText' => 100, 'ctaPrimaryLabel' => 60, 'ctaSecondaryLabel' => 60, 'quoteText' => 320, 'signatureName' => 120] as $f => $max) {
+                    if (array_key_exists($f, $args['hero'])) {
+                        $v = clampStringPhp($args['hero'][$f], $max);
+                        if ($v !== null) {
+                            $portfolio[$f] = $v;
+                        }
+                    }
+                }
+                if (isset($args['hero']['socialLinks']) && is_array($args['hero']['socialLinks'])) {
+                    foreach (['linkedin', 'github', 'twitter', 'instagram', 'website', 'behance'] as $sk) {
+                        if (array_key_exists($sk, $args['hero']['socialLinks'])) {
+                            $portfolio['socialLinks'][$sk] = sanitizeSafeHttpUrlPhp($args['hero']['socialLinks'][$sk]) ?? '';
+                        }
+                    }
+                }
+            }
+            if (isset($args['collections']) && is_array($args['collections'])) {
+                $patched = applyCollectionsPatchPhp($snapshot, $portfolio, $args['collections']);
+                $snapshot = $patched['snapshot'];
+                $portfolio = $patched['portfolio'];
+            }
+            if (isset($args['sections']) && is_array($args['sections'])) {
+                $built = [];
+                foreach (array_slice($args['sections'], 0, 30) as $s) {
+                    if (!is_array($s)) {
+                        continue;
+                    }
+                    $type = isset($s['type']) && is_string($s['type']) ? $s['type'] : 'custom';
+                    if (!array_key_exists($type, MCP_SECTION_DEFAULTS)) {
+                        continue;
+                    }
+                    $defaults = MCP_SECTION_DEFAULTS[$type];
+                    $built[] = [
+                        'id' => clampStringPhp($s['id'] ?? null, 80) ?: makeMcpSectionIdPhp($type),
+                        'type' => $type,
+                        'enabled' => isset($s['enabled']) ? (bool) $s['enabled'] : true,
+                        'order' => count($built),
+                        'title' => clampStringPhp($s['title'] ?? null, 120) ?: $defaults['title'],
+                        'subtitle' => clampStringPhp($s['subtitle'] ?? null, 260) ?? $defaults['subtitle'],
+                        'layout' => (isset($s['layout']) && is_string($s['layout']) && in_array($s['layout'], MCP_VALID_SECTION_LAYOUTS, true)) ? $s['layout'] : 'default',
+                        'data' => isset($s['data']) && is_array($s['data']) ? sanitizeSectionDataPhp($s['data']) : new stdClass(),
+                    ];
+                }
+                $portfolio['sections'] = reindexSectionsPhp($built);
+            }
+            $snapshot['portfolioData'] = $portfolio;
+            $created = createOnlineCvWithDocumentPhp(
+                $pdo,
+                $userId,
+                $slug,
+                $title,
+                array_key_exists('isPublic', $args) ? (bool) $args['isPublic'] : true,
+                array_key_exists('showContact', $args) ? (bool) $args['showContact'] : true,
+                array_key_exists('allowPdfDownload', $args) ? (bool) $args['allowPdfDownload'] : true,
+                $snapshot
+            );
+            return ['created' => true, 'portfolio' => formatPortfolioDetailPhp($created)];
+        }
+
+        case 'duplicate_portfolio': {
+            $id = clampStringPhp($args['portfolioId'] ?? null, 120);
+            if ($id === null || $id === '') {
+                throw new McpPhpToolError('Le paramètre portfolioId est requis.');
+            }
+            $row = findUserOnlineCvPhp($pdo, $userId, $id);
+            if (!$row) {
+                throw new McpPhpToolError('Portfolio introuvable dans votre espace.', -32004);
+            }
+            $nextTitle = clampStringPhp($args['title'] ?? null, 140) ?: mb_substr(((string) $row['title']) . ' (Copie)', 0, 140, 'UTF-8');
+            $rawSlug = isset($args['slug']) && is_string($args['slug']) && trim($args['slug']) !== ''
+                ? $args['slug']
+                : ((string) $row['slug']) . '-copie-' . substr(bin2hex(random_bytes(2)), 0, 4);
+            $slug = sanitizeOnlineCvSlug($rawSlug);
+            if (!preg_match('/^[a-z0-9][a-z0-9-]{2,59}$/', $slug)) {
+                throw new McpPhpToolError('Slug invalide (3 à 60 caractères, minuscules, chiffres, tirets).');
+            }
+            $ctx = getPortfolioContextPhp($row);
+            $clonedSnap = $ctx['snapshot'];
+            $clonedSnap['id'] = 'cv-mcp-' . substr(bin2hex(random_bytes(5)), 0, 8);
+            $created = createOnlineCvWithDocumentPhp(
+                $pdo,
+                $userId,
+                $slug,
+                $nextTitle,
+                array_key_exists('isPublic', $args) ? (bool) $args['isPublic'] : false,
+                (bool) ($row['show_contact'] ?? true),
+                (bool) ($row['allow_pdf_download'] ?? true),
+                $clonedSnap
+            );
+            return ['duplicated' => true, 'portfolio' => formatPortfolioSummaryPhp($created)];
+        }
+
+        case 'delete_portfolio': {
+            $id = clampStringPhp($args['portfolioId'] ?? null, 120);
+            if ($id === null || $id === '') {
+                throw new McpPhpToolError('Le paramètre portfolioId est requis.');
+            }
+            if (($args['confirmDelete'] ?? false) !== true) {
+                throw new McpPhpToolError('Suppression refusée : confirmez explicitement avec confirmDelete: true.');
+            }
+            $row = findUserOnlineCvPhp($pdo, $userId, $id);
+            if (!$row) {
+                throw new McpPhpToolError('Portfolio introuvable dans votre espace.', -32004);
+            }
+            $del = $pdo->prepare('DELETE FROM online_cvs WHERE CAST(id AS TEXT) = :id AND CAST(user_id AS TEXT) = :uid');
+            $del->execute([':id' => (string) $row['id'], ':uid' => $userId]);
+            return ['deleted' => true, 'removedPortfolioId' => (string) $row['id'], 'slug' => (string) $row['slug']];
+        }
+
+        case 'update_portfolio_identity': {
+            $id = clampStringPhp($args['portfolioId'] ?? null, 120);
+            if ($id === null || $id === '') {
+                throw new McpPhpToolError('Le paramètre portfolioId est requis.');
+            }
+            $row = findUserOnlineCvPhp($pdo, $userId, $id);
+            if (!$row) {
+                throw new McpPhpToolError('Portfolio introuvable dans votre espace.', -32004);
+            }
+            $ctx = getPortfolioContextPhp($row);
+            $patched = applyIdentityPatchPhp($ctx['snapshot'], $ctx['portfolio'], $args);
+            $nextSnapshot = $patched['snapshot'];
+            $nextSnapshot['portfolioData'] = $patched['portfolio'];
+            $saved = applyPortfolioMutationPhp(
+                $pdo,
+                $userId,
+                (string) $row['id'],
+                $tokenId,
+                'update_portfolio_identity',
+                'Identité mise à jour (« ' . ((string) ($patched['snapshot']['personal']['fullName'] ?? $row['title'])) . ' »)',
+                $nextSnapshot
+            );
+            return [
+                'updated' => true,
+                'revisionId' => $saved['revisionId'],
+                'identity' => array_merge(
+                    $patched['snapshot']['personal'] ?? [],
+                    ['valuesTicker' => $patched['portfolio']['valuesTicker'] ?? []]
+                ),
+                'portfolio' => formatPortfolioSummaryPhp($saved['onlineCv']),
+            ];
+        }
+
+        case 'update_portfolio_collections': {
+            $id = clampStringPhp($args['portfolioId'] ?? null, 120);
+            if ($id === null || $id === '') {
+                throw new McpPhpToolError('Le paramètre portfolioId est requis.');
+            }
+            $row = findUserOnlineCvPhp($pdo, $userId, $id);
+            if (!$row) {
+                throw new McpPhpToolError('Portfolio introuvable dans votre espace.', -32004);
+            }
+            $ctx = getPortfolioContextPhp($row);
+            $patched = applyCollectionsPatchPhp($ctx['snapshot'], $ctx['portfolio'], $args);
+            $nextSnapshot = $patched['snapshot'];
+            $nextSnapshot['portfolioData'] = $patched['portfolio'];
+            $changedKeys = array_values(array_filter(array_keys($args), static fn($k) => $k !== 'portfolioId'));
+            $saved = applyPortfolioMutationPhp(
+                $pdo,
+                $userId,
+                (string) $row['id'],
+                $tokenId,
+                'update_portfolio_collections',
+                'Collections mises à jour (' . mb_substr(implode(', ', $changedKeys), 0, 120, 'UTF-8') . ')',
+                $nextSnapshot
+            );
+            return [
+                'updated' => true,
+                'revisionId' => $saved['revisionId'],
+                'changed' => $changedKeys,
+                'portfolio' => formatPortfolioDetailPhp($saved['onlineCv']),
+            ];
+        }
+
+        case 'upsert_portfolio_item': {
+            $id = clampStringPhp($args['portfolioId'] ?? null, 120);
+            $collection = isset($args['collection']) && is_string($args['collection']) ? $args['collection'] : '';
+            if ($id === null || $id === '' || !in_array($collection, MCP_VALID_ITEM_COLLECTIONS, true)) {
+                throw new McpPhpToolError('portfolioId et collection valide sont requis.');
+            }
+            if (!isset($args['item']) || !is_array($args['item'])) {
+                throw new McpPhpToolError('Le champ item doit être un objet.');
+            }
+            $row = findUserOnlineCvPhp($pdo, $userId, $id);
+            if (!$row) {
+                throw new McpPhpToolError('Portfolio introuvable dans votre espace.', -32004);
+            }
+            $ctx = getPortfolioContextPhp($row);
+            $snap = $ctx['snapshot'];
+            $p = $ctx['portfolio'];
+            $rawItem = $args['item'];
+            $targetId = clampStringPhp($args['itemId'] ?? ($rawItem['id'] ?? null), 80);
+            if ($targetId !== null && $targetId !== '') {
+                $rawItem['id'] = $targetId;
+            }
+
+            $upsertArr = static function (array $arr, array $built): array {
+                foreach ($arr as $idx => $existing) {
+                    if (is_array($existing) && (string) ($existing['id'] ?? '') === (string) ($built['id'] ?? '')) {
+                        $arr[$idx] = array_merge($existing, $built);
+                        return array_values($arr);
+                    }
+                }
+                $arr[] = $built;
+                return array_values($arr);
+            };
+
+            $savedItem = [];
+            if ($collection === 'projects') {
+                $built = sanitizeProjectsPhp([$rawItem])[0];
+                $snap['projects'] = $upsertArr(is_array($snap['projects'] ?? null) ? $snap['projects'] : [], $built);
+                if (array_key_exists('category', $rawItem) || array_key_exists('linkUrl', $rawItem) || array_key_exists('imageId', $rawItem) || array_key_exists('tags', $rawItem)) {
+                    $metaMap = is_array($p['projectMeta'] ?? null) ? $p['projectMeta'] : [];
+                    $existingMeta = is_array($metaMap[$built['id']] ?? null) ? $metaMap[$built['id']] : ['projectId' => $built['id'], 'category' => 'Projet'];
+                    if (array_key_exists('category', $rawItem)) {
+                        $existingMeta['category'] = clampStringPhp($rawItem['category'], 80) ?: 'Projet';
+                    }
+                    if (array_key_exists('linkUrl', $rawItem)) {
+                        $link = sanitizeSafeHttpUrlPhp($rawItem['linkUrl']);
+                        if ($link !== null && $link !== '') {
+                            $existingMeta['linkUrl'] = $link;
+                        } else {
+                            unset($existingMeta['linkUrl']);
+                        }
+                    }
+                    if (array_key_exists('imageId', $rawItem)) {
+                        $existingMeta['imageId'] = clampStringPhp($rawItem['imageId'], 80) ?? '';
+                    }
+                    if (array_key_exists('tags', $rawItem)) {
+                        $existingMeta['tags'] = clampStringListPhp($rawItem['tags'], 10, 40);
+                    }
+                    $metaMap[$built['id']] = $existingMeta;
+                    $p['projectMeta'] = $metaMap;
+                }
+                $savedItem = array_merge($built, ['meta' => $p['projectMeta'][$built['id']] ?? null]);
+            } elseif (in_array($collection, ['experiences', 'internships', 'volunteering'], true)) {
+                $built = sanitizeExperiencesPhp([$rawItem])[0];
+                $snap[$collection] = $upsertArr(is_array($snap[$collection] ?? null) ? $snap[$collection] : [], $built);
+                $savedItem = $built;
+            } elseif ($collection === 'education') {
+                $built = sanitizeEducationPhp([$rawItem])[0];
+                $snap['education'] = $upsertArr(is_array($snap['education'] ?? null) ? $snap['education'] : [], $built);
+                $savedItem = $built;
+            } elseif ($collection === 'skills') {
+                $built = sanitizeSkillsPhp([$rawItem])[0];
+                $snap['skills'] = $upsertArr(is_array($snap['skills'] ?? null) ? $snap['skills'] : [], $built);
+                $savedItem = $built;
+            } elseif ($collection === 'languages') {
+                $built = sanitizeLanguagesPhp([$rawItem])[0];
+                $snap['languages'] = $upsertArr(is_array($snap['languages'] ?? null) ? $snap['languages'] : [], $built);
+                $savedItem = $built;
+            } elseif ($collection === 'certifications') {
+                $built = sanitizeCertificationsPhp([$rawItem])[0];
+                $snap['certifications'] = $upsertArr(is_array($snap['certifications'] ?? null) ? $snap['certifications'] : [], $built);
+                $savedItem = $built;
+            } elseif ($collection === 'stats') {
+                $built = sanitizeStatsPhp([$rawItem])[0];
+                $p['stats'] = $upsertArr(is_array($p['stats'] ?? null) ? $p['stats'] : [], $built);
+                $savedItem = $built;
+            } elseif ($collection === 'services') {
+                $built = sanitizeServicesPhp([$rawItem])[0];
+                $p['services'] = $upsertArr(is_array($p['services'] ?? null) ? $p['services'] : [], $built);
+                $savedItem = $built;
+            } elseif ($collection === 'experts') {
+                $built = sanitizeExpertsPhp([$rawItem])[0];
+                $p['experts'] = $upsertArr(is_array($p['experts'] ?? null) ? $p['experts'] : [], $built);
+                $savedItem = $built;
+            } elseif ($collection === 'testimonials') {
+                $built = sanitizeTestimonialsPhp([$rawItem])[0];
+                $p['testimonials'] = $upsertArr(is_array($p['testimonials'] ?? null) ? $p['testimonials'] : [], $built);
+                $savedItem = $built;
+            }
+
+            $snap['portfolioData'] = $p;
+            $saved = applyPortfolioMutationPhp(
+                $pdo,
+                $userId,
+                (string) $row['id'],
+                $tokenId,
+                'upsert_portfolio_item',
+                'Élément ' . ($targetId !== null ? 'modifié' : 'ajouté') . ' dans ' . $collection,
+                $snap
+            );
+            return [
+                'saved' => true,
+                'revisionId' => $saved['revisionId'],
+                'collection' => $collection,
+                'item' => $savedItem,
+                'portfolio' => formatPortfolioSummaryPhp($saved['onlineCv']),
+            ];
+        }
+
+        case 'delete_portfolio_item': {
+            $id = clampStringPhp($args['portfolioId'] ?? null, 120);
+            $collection = isset($args['collection']) && is_string($args['collection']) ? $args['collection'] : '';
+            $itemId = clampStringPhp($args['itemId'] ?? null, 80);
+            if ($id === null || $id === '' || $itemId === null || $itemId === '' || !in_array($collection, MCP_VALID_ITEM_COLLECTIONS, true)) {
+                throw new McpPhpToolError('portfolioId, itemId et collection valide sont requis.');
+            }
+            if (($args['confirmDelete'] ?? false) !== true) {
+                throw new McpPhpToolError('Suppression refusée : confirmez explicitement avec confirmDelete: true.');
+            }
+            $row = findUserOnlineCvPhp($pdo, $userId, $id);
+            if (!$row) {
+                throw new McpPhpToolError('Portfolio introuvable dans votre espace.', -32004);
+            }
+            $ctx = getPortfolioContextPhp($row);
+            $snap = $ctx['snapshot'];
+            $p = $ctx['portfolio'];
+            $removed = false;
+
+            $filterOut = static function (array $arr) use ($itemId, &$removed): array {
+                $next = [];
+                foreach ($arr as $entry) {
+                    if (is_array($entry) && (string) ($entry['id'] ?? '') === $itemId) {
+                        $removed = true;
+                        continue;
+                    }
+                    $next[] = $entry;
+                }
+                return $next;
+            };
+
+            if (in_array($collection, ['projects', 'experiences', 'internships', 'volunteering', 'education', 'skills', 'languages', 'certifications'], true)) {
+                $snap[$collection] = $filterOut(is_array($snap[$collection] ?? null) ? $snap[$collection] : []);
+                if ($collection === 'projects' && isset($p['projectMeta'][$itemId])) {
+                    unset($p['projectMeta'][$itemId]);
+                }
+            } else {
+                $p[$collection] = $filterOut(is_array($p[$collection] ?? null) ? $p[$collection] : []);
+            }
+
+            if (!$removed) {
+                throw new McpPhpToolError('Élément introuvable dans cette collection.', -32004);
+            }
+
+            $snap['portfolioData'] = $p;
+            $saved = applyPortfolioMutationPhp(
+                $pdo,
+                $userId,
+                (string) $row['id'],
+                $tokenId,
+                'delete_portfolio_item',
+                'Élément supprimé de ' . $collection . ' (' . $itemId . ')',
+                $snap
+            );
+            return [
+                'deleted' => true,
+                'revisionId' => $saved['revisionId'],
+                'collection' => $collection,
+                'removedItemId' => $itemId,
+                'portfolio' => formatPortfolioSummaryPhp($saved['onlineCv']),
+            ];
+        }
+
+        case 'manage_portfolio_media': {
+            $id = clampStringPhp($args['portfolioId'] ?? null, 120);
+            $action = isset($args['action']) && is_string($args['action']) ? $args['action'] : '';
+            if ($id === null || $id === '' || !in_array($action, ['add', 'assign', 'delete', 'set_profile_photo'], true)) {
+                throw new McpPhpToolError('portfolioId et action valide (add, assign, delete, set_profile_photo) requis.');
+            }
+            $row = findUserOnlineCvPhp($pdo, $userId, $id);
+            if (!$row) {
+                throw new McpPhpToolError('Portfolio introuvable dans votre espace.', -32004);
+            }
+            $ctx = getPortfolioContextPhp($row);
+            $snap = $ctx['snapshot'];
+            $p = $ctx['portfolio'];
+            $images = is_array($p['galleryImages'] ?? null) ? $p['galleryImages'] : [];
+            $slot = isset($args['slot']) && is_string($args['slot']) && in_array($args['slot'], MCP_VALID_IMAGE_SLOTS, true)
+                ? $args['slot']
+                : 'unassigned';
+
+            if ($action === 'set_profile_photo') {
+                if (!is_array($snap['personal'] ?? null)) {
+                    $snap['personal'] = [];
+                }
+                $snap['personal']['photoDataUrl'] = sanitizeMediaUrlPhp($args['url'] ?? '');
+            } elseif ($action === 'add') {
+                $cleanUrl = sanitizeMediaUrlPhp($args['url'] ?? '');
+                if ($cleanUrl === '') {
+                    throw new McpPhpToolError('URL d’image invalide (https://, http:// ou /uploads/...).');
+                }
+                $imgId = clampStringPhp($args['imageId'] ?? null, 80) ?: makeMcpItemIdPhp('img');
+                $images[] = [
+                    'id' => $imgId,
+                    'label' => clampStringPhp($args['label'] ?? null, 100) ?: 'Image portfolio',
+                    'url' => $cleanUrl,
+                    'storage' => 'upload',
+                    'slot' => $slot,
+                ];
+                $p['galleryImages'] = array_slice($images, -40);
+                if ($slot === 'project' && !empty($args['projectId'])) {
+                    $pid = (string) $args['projectId'];
+                    $metaMap = is_array($p['projectMeta'] ?? null) ? $p['projectMeta'] : [];
+                    $metaMap[$pid] = array_merge(
+                        ['projectId' => $pid, 'category' => 'Projet'],
+                        is_array($metaMap[$pid] ?? null) ? $metaMap[$pid] : [],
+                        ['imageId' => $imgId]
+                    );
+                    $p['projectMeta'] = $metaMap;
+                }
+            } elseif ($action === 'assign') {
+                $imgId = clampStringPhp($args['imageId'] ?? null, 80);
+                $found = false;
+                foreach ($images as $idx => $img) {
+                    if (is_array($img) && (string) ($img['id'] ?? '') === $imgId) {
+                        $images[$idx]['slot'] = $slot;
+                        $found = true;
+                    }
+                }
+                if (!$found) {
+                    throw new McpPhpToolError('imageId introuvable dans la galerie.', -32004);
+                }
+                $p['galleryImages'] = $images;
+                if ($slot === 'project' && !empty($args['projectId'])) {
+                    $pid = (string) $args['projectId'];
+                    $metaMap = is_array($p['projectMeta'] ?? null) ? $p['projectMeta'] : [];
+                    $metaMap[$pid] = array_merge(
+                        ['projectId' => $pid, 'category' => 'Projet'],
+                        is_array($metaMap[$pid] ?? null) ? $metaMap[$pid] : [],
+                        ['imageId' => $imgId]
+                    );
+                    $p['projectMeta'] = $metaMap;
+                } elseif ($slot === 'expert' && !empty($args['expertId'])) {
+                    foreach (($p['experts'] ?? []) as $ei => $e) {
+                        if (is_array($e) && (string) ($e['id'] ?? '') === (string) $args['expertId']) {
+                            $p['experts'][$ei]['imageId'] = $imgId;
+                        }
+                    }
+                } elseif ($slot === 'testimonial' && !empty($args['testimonialId'])) {
+                    foreach (($p['testimonials'] ?? []) as $ti => $t) {
+                        if (is_array($t) && (string) ($t['id'] ?? '') === (string) $args['testimonialId']) {
+                            $p['testimonials'][$ti]['imageId'] = $imgId;
+                        }
+                    }
+                }
+            } elseif ($action === 'delete') {
+                $imgId = clampStringPhp($args['imageId'] ?? null, 80);
+                if ($imgId === null || $imgId === '') {
+                    throw new McpPhpToolError('imageId requis pour supprimer une image.');
+                }
+                $p['galleryImages'] = array_values(array_filter(
+                    $images,
+                    static fn($img) => is_array($img) && (string) ($img['id'] ?? '') !== $imgId
+                ));
+            }
+
+            $snap['portfolioData'] = $p;
+            $saved = applyPortfolioMutationPhp(
+                $pdo,
+                $userId,
+                (string) $row['id'],
+                $tokenId,
+                'manage_portfolio_media',
+                'Média mis à jour (' . $action . ')',
+                $snap
+            );
+            return [
+                'updated' => true,
+                'revisionId' => $saved['revisionId'],
+                'action' => $action,
+                'galleryImages' => $p['galleryImages'] ?? [],
+                'photoUrl' => (string) ($snap['personal']['photoDataUrl'] ?? ''),
+                'portfolio' => formatPortfolioSummaryPhp($saved['onlineCv']),
+            ];
+        }
+
+        case 'update_portfolio_full': {
+            $id = clampStringPhp($args['portfolioId'] ?? null, 120);
+            if ($id === null || $id === '') {
+                throw new McpPhpToolError('Le paramètre portfolioId est requis.');
+            }
+            $row = findUserOnlineCvPhp($pdo, $userId, $id);
+            if (!$row) {
+                throw new McpPhpToolError('Portfolio introuvable dans votre espace.', -32004);
+            }
+            $ctx = getPortfolioContextPhp($row);
+            $snap = $ctx['snapshot'];
+            $p = $ctx['portfolio'];
+            $themeId = $ctx['themeId'];
+
+            if (isset($args['themeId']) && is_string($args['themeId'])) {
+                if (!in_array($args['themeId'], MCP_VALID_THEMES, true)) {
+                    throw new McpPhpToolError('Modèle invalide.');
+                }
+                $themeId = $args['themeId'];
+                $snap['portfolioTheme'] = $themeId;
+                $p['themeId'] = $themeId;
+            }
+            if (isset($args['style']) && is_array($args['style'])) {
+                $style = is_array($p['style'] ?? null) ? $p['style'] : getDefaultStyleForThemePhp($themeId);
+                foreach (['paletteId' => MCP_VALID_PALETTES, 'colorMode' => MCP_VALID_COLOR_MODES, 'fontPairing' => MCP_VALID_FONTS, 'radius' => MCP_VALID_RADII, 'density' => MCP_VALID_DENSITIES, 'projectLayout' => MCP_VALID_PROJECT_LAYOUTS] as $k => $valid) {
+                    if (isset($args['style'][$k]) && is_string($args['style'][$k]) && in_array($args['style'][$k], $valid, true)) {
+                        $style[$k] = $args['style'][$k];
+                    }
+                }
+                if (array_key_exists('accentColor', $args['style'])) {
+                    if (is_string($args['style']['accentColor']) && trim($args['style']['accentColor']) === '') {
+                        unset($style['accentColor']);
+                    } else {
+                        $hex = normalizeHexColorPhp(is_string($args['style']['accentColor']) ? $args['style']['accentColor'] : null);
+                        if ($hex === null) {
+                            throw new McpPhpToolError('Couleur hexadécimale invalide.');
+                        }
+                        $style['accentColor'] = $hex;
+                    }
+                }
+                if (isset($args['style']['gridColumns']) && ((int) $args['style']['gridColumns'] === 2 || (int) $args['style']['gridColumns'] === 3)) {
+                    $style['gridColumns'] = (int) $args['style']['gridColumns'];
+                }
+                $p['style'] = $style;
+            }
+            if (isset($args['identity']) && is_array($args['identity'])) {
+                $patched = applyIdentityPatchPhp($snap, $p, $args['identity']);
+                $snap = $patched['snapshot'];
+                $p = $patched['portfolio'];
+            }
+            if (isset($args['hero']) && is_array($args['hero'])) {
+                foreach (['headline' => 180, 'subheadline' => 600, 'badgeLabel' => 120, 'availabilityText' => 100, 'ctaPrimaryLabel' => 60, 'ctaSecondaryLabel' => 60, 'quoteText' => 320, 'signatureName' => 120] as $f => $max) {
+                    if (array_key_exists($f, $args['hero'])) {
+                        $v = clampStringPhp($args['hero'][$f], $max);
+                        if ($v !== null) {
+                            $p[$f] = $v;
+                        }
+                    }
+                }
+                if (isset($args['hero']['socialLinks']) && is_array($args['hero']['socialLinks'])) {
+                    foreach (['linkedin', 'github', 'twitter', 'instagram', 'website', 'behance'] as $sk) {
+                        if (array_key_exists($sk, $args['hero']['socialLinks'])) {
+                            $p['socialLinks'][$sk] = sanitizeSafeHttpUrlPhp($args['hero']['socialLinks'][$sk]) ?? '';
+                        }
+                    }
+                }
+            }
+            if (isset($args['collections']) && is_array($args['collections'])) {
+                $patched = applyCollectionsPatchPhp($snap, $p, $args['collections']);
+                $snap = $patched['snapshot'];
+                $p = $patched['portfolio'];
+            }
+            if (isset($args['motion']) && is_array($args['motion'])) {
+                $p['motion'] = sanitizeGlobalMotionPhp($p['motion'] ?? null, $args['motion']);
+            }
+            if (isset($args['sections']) && is_array($args['sections'])) {
+                $built = [];
+                foreach (array_slice($args['sections'], 0, 30) as $s) {
+                    if (!is_array($s)) {
+                        continue;
+                    }
+                    $type = isset($s['type']) && is_string($s['type']) ? $s['type'] : 'custom';
+                    if (!array_key_exists($type, MCP_SECTION_DEFAULTS)) {
+                        continue;
+                    }
+                    $defaults = MCP_SECTION_DEFAULTS[$type];
+                    $secData = isset($s['data']) && is_array($s['data']) ? sanitizeSectionDataPhp($s['data']) : [];
+                    if (is_array($secData) && isset($secData['blocks']) && is_array($secData['blocks'])) {
+                        $secData['blocks'] = sanitizeBlocksPhp($secData['blocks']);
+                    }
+                    $secObj = [
+                        'id' => clampStringPhp($s['id'] ?? null, 80) ?: makeMcpSectionIdPhp($type),
+                        'type' => $type,
+                        'enabled' => isset($s['enabled']) ? (bool) $s['enabled'] : true,
+                        'order' => count($built),
+                        'title' => clampStringPhp($s['title'] ?? null, 120) ?: $defaults['title'],
+                        'subtitle' => clampStringPhp($s['subtitle'] ?? null, 260) ?? $defaults['subtitle'],
+                        'layout' => (isset($s['layout']) && is_string($s['layout']) && in_array($s['layout'], MCP_VALID_SECTION_LAYOUTS, true)) ? $s['layout'] : 'default',
+                        'data' => (is_array($secData) && count($secData) > 0) ? $secData : new stdClass(),
+                    ];
+                    $anim = sanitizeSectionAnimationPhp($s['animation'] ?? null);
+                    if ($anim !== null) {
+                        $secObj['animation'] = $anim;
+                    }
+                    $vs = sanitizeSectionVisualStylePhp($s['visualStyle'] ?? null);
+                    if ($vs !== null) {
+                        $secObj['visualStyle'] = $vs;
+                    }
+                    $built[] = $secObj;
+                }
+                $p['sections'] = reindexSectionsPhp($built);
+            }
+            $nextMeta = [];
+            if (isset($args['meta']) && is_array($args['meta'])) {
+                if (array_key_exists('slug', $args['meta'])) {
+                    $cleanSlug = sanitizeOnlineCvSlug((string) $args['meta']['slug']);
+                    if (!preg_match('/^[a-z0-9][a-z0-9-]{2,59}$/', $cleanSlug)) {
+                        throw new McpPhpToolError('Slug invalide (3 à 60 caractères, minuscules, chiffres, tirets).');
+                    }
+                    $nextMeta['slug'] = $cleanSlug;
+                }
+                if (array_key_exists('title', $args['meta'])) {
+                    $cleanTitle = clampStringPhp($args['meta']['title'], 140);
+                    if ($cleanTitle !== null && $cleanTitle !== '') {
+                        $nextMeta['title'] = $cleanTitle;
+                    }
+                }
+                if (array_key_exists('isPublic', $args['meta'])) {
+                    $nextMeta['isPublic'] = (bool) $args['meta']['isPublic'];
+                }
+                if (array_key_exists('showContact', $args['meta'])) {
+                    $nextMeta['showContact'] = (bool) $args['meta']['showContact'];
+                }
+                if (array_key_exists('allowPdfDownload', $args['meta'])) {
+                    $nextMeta['allowPdfDownload'] = (bool) $args['meta']['allowPdfDownload'];
+                }
+            }
+            $snap['portfolioData'] = $p;
+            $saved = applyPortfolioMutationPhp(
+                $pdo,
+                $userId,
+                (string) $row['id'],
+                $tokenId,
+                'update_portfolio_full',
+                clampStringPhp($args['summary'] ?? null, 200) ?: ('Mise à jour complète du portfolio (« ' . ($nextMeta['title'] ?? (string) $row['title']) . ' »)'),
+                $snap,
+                $nextMeta
+            );
+            return [
+                'updated' => true,
+                'revisionId' => $saved['revisionId'],
+                'portfolio' => formatPortfolioDetailPhp($saved['onlineCv']),
+            ];
+        }
+
+        case 'update_portfolio_motion': {
+            $id = clampStringPhp($args['portfolioId'] ?? null, 120);
+            if ($id === null || $id === '') {
+                throw new McpPhpToolError('Le paramètre portfolioId est requis.');
+            }
+            $row = findUserOnlineCvPhp($pdo, $userId, $id);
+            if (!$row) {
+                throw new McpPhpToolError('Portfolio introuvable dans votre espace.', -32004);
+            }
+            $ctx = getPortfolioContextPhp($row);
+            $nextMotion = sanitizeGlobalMotionPhp($ctx['portfolio']['motion'] ?? null, $args);
+            $sections = $ctx['sections'];
+            $appliedCount = 0;
+            if (($args['applyToAllSections'] ?? false) === true) {
+                $presetCfg = (isset($nextMotion['preset']) && isset(MCP_MOTION_PRESETS[$nextMotion['preset']]))
+                    ? MCP_MOTION_PRESETS[$nextMotion['preset']]
+                    : null;
+                foreach ($sections as $idx => $sec) {
+                    $anim = is_array($sec['animation'] ?? null) ? $sec['animation'] : [];
+                    $anim['entrance'] = $nextMotion['defaultEntrance'] ?? ($presetCfg['defaultEntrance'] ?? 'fade-up');
+                    $anim['hover'] = $nextMotion['defaultHover'] ?? ($presetCfg['defaultHover'] ?? 'lift');
+                    if ($presetCfg !== null) {
+                        $anim['durationMs'] = $presetCfg['durationMs'];
+                        $anim['easing'] = $presetCfg['easing'];
+                    }
+                    $sections[$idx]['animation'] = $anim;
+                }
+                $appliedCount = count($sections);
+            }
+            $snap = $ctx['snapshot'];
+            $p = $ctx['portfolio'];
+            $p['motion'] = $nextMotion;
+            $p['sections'] = reindexSectionsPhp($sections);
+            $snap['portfolioData'] = $p;
+            $saved = applyPortfolioMutationPhp(
+                $pdo,
+                $userId,
+                (string) $row['id'],
+                $tokenId,
+                'update_portfolio_motion',
+                'Animations globales mises à jour (' . (string) ($nextMotion['preset'] ?? 'personnalisé') . ')',
+                $snap
+            );
+            return [
+                'updated' => true,
+                'revisionId' => $saved['revisionId'],
+                'motion' => $nextMotion,
+                'appliedToSections' => $appliedCount,
+                'portfolio' => formatPortfolioSummaryPhp($saved['onlineCv']),
+            ];
+        }
+
+        case 'create_custom_section_blueprint': {
+            $id = clampStringPhp($args['portfolioId'] ?? null, 120);
+            $title = clampStringPhp($args['title'] ?? null, 120);
+            if ($id === null || $id === '' || $title === null || $title === '') {
+                throw new McpPhpToolError('Les paramètres portfolioId et title sont requis.');
+            }
+            $row = findUserOnlineCvPhp($pdo, $userId, $id);
+            if (!$row) {
+                throw new McpPhpToolError('Portfolio introuvable dans votre espace.', -32004);
+            }
+            $ctx = getPortfolioContextPhp($row);
+            $sections = $ctx['sections'];
+            if (count($sections) >= 30) {
+                throw new McpPhpToolError('Limite maximale de 30 sections atteinte.');
+            }
+            $data = [];
+            if (isset($args['body']) && is_string($args['body']) && trim($args['body']) !== '') {
+                $data['body'] = mb_substr($args['body'], 0, 3000, 'UTF-8');
+            }
+            if (isset($args['bullets']) && is_array($args['bullets'])) {
+                $data['bullets'] = clampStringListPhp($args['bullets'], 30, 220);
+            }
+            if (isset($args['badges']) && is_array($args['badges'])) {
+                $data['badges'] = clampStringListPhp($args['badges'], 40, 60);
+            }
+            if (isset($args['items']) && is_array($args['items'])) {
+                $data['items'] = sanitizeSectionDataPhp(array_slice($args['items'], 0, 30));
+            }
+            if (isset($args['blocks']) && is_array($args['blocks'])) {
+                $data['blocks'] = sanitizeBlocksPhp($args['blocks']);
+            }
+            $ctaLabel = clampStringPhp($args['ctaLabel'] ?? null, 80);
+            if ($ctaLabel !== null && $ctaLabel !== '') {
+                $data['ctaLabel'] = $ctaLabel;
+            }
+            if (array_key_exists('ctaUrl', $args)) {
+                $rawUrl = trim((string) ($args['ctaUrl'] ?? ''));
+                $data['ctaUrl'] = ($rawUrl !== '' && preg_match('/^#[a-zA-Z0-9_-]+$/', $rawUrl))
+                    ? $rawUrl
+                    : sanitizeMediaUrlPhp($rawUrl);
+            }
+            if (array_key_exists('imageUrl', $args)) {
+                $data['imageUrl'] = sanitizeMediaUrlPhp($args['imageUrl']);
+            }
+            if (array_key_exists('videoUrl', $args)) {
+                $data['videoUrl'] = sanitizeSafeHttpUrlPhp($args['videoUrl']) ?? '';
+            }
+            $layout = (isset($args['layout']) && in_array($args['layout'], MCP_VALID_SECTION_LAYOUTS, true))
+                ? (string) $args['layout']
+                : 'default';
+            $added = [
+                'id' => makeMcpSectionIdPhp('custom'),
+                'type' => 'custom',
+                'enabled' => array_key_exists('enabled', $args) ? (bool) $args['enabled'] : true,
+                'order' => count($sections),
+                'title' => $title,
+                'subtitle' => clampStringPhp($args['subtitle'] ?? null, 260) ?? '',
+                'layout' => $layout,
+                'animation' => sanitizeSectionAnimationPhp($args['animation'] ?? null) ?? [
+                    'entrance' => 'fade-up',
+                    'hover' => 'lift',
+                    'durationMs' => 650,
+                    'easing' => 'cubic-smooth',
+                ],
+                'data' => count($data) > 0 ? $data : new stdClass(),
+            ];
+            $vs = sanitizeSectionVisualStylePhp($args['visualStyle'] ?? null);
+            if ($vs !== null) {
+                $added['visualStyle'] = $vs;
+            }
+            if (isset($args['insertAt']) && is_numeric($args['insertAt'])) {
+                $pos = max(0, min(count($sections), (int) round((float) $args['insertAt'])));
+                array_splice($sections, $pos, 0, [$added]);
+            } else {
+                $sections[] = $added;
+            }
+            $snap = $ctx['snapshot'];
+            $p = $ctx['portfolio'];
+            $reindexedSections = reindexSectionsPhp($sections);
+            $p['sections'] = $reindexedSections;
+            $snap['portfolioData'] = $p;
+            $saved = applyPortfolioMutationPhp(
+                $pdo,
+                $userId,
+                (string) $row['id'],
+                $tokenId,
+                'create_custom_section_blueprint',
+                'Section personnalisée animée créée : « ' . $added['title'] . ' »',
+                $snap
+            );
+            $savedSection = $added;
+            foreach ($reindexedSections as $rs) {
+                if (($rs['id'] ?? '') === $added['id']) {
+                    $savedSection = $rs;
+                    break;
+                }
+            }
+            return [
+                'created' => true,
+                'revisionId' => $saved['revisionId'],
+                'section' => $savedSection,
+                'portfolio' => formatPortfolioSummaryPhp($saved['onlineCv']),
             ];
         }
 

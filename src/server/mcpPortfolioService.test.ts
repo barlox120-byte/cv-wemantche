@@ -66,11 +66,37 @@ function makeFixtureStore(): {
   const revisions: Array<McpRevisionSummary & { previousSnapshot: CVDocument; previousSlug: string }> = [];
 
   const store: McpToolStore = {
+    publicBaseUrl: 'https://cv.wemantche.com',
     async listPortfolios() {
       return rows;
     },
     async getPortfolio(identifier) {
       return rows.find((r) => r.id === identifier || r.slug === identifier || r.cvId === identifier) ?? null;
+    },
+    async createPortfolio(input) {
+      if (rows.some((r) => r.slug === input.slug)) {
+        throw new Error('slug already exists');
+      }
+      const created: McpPortfolioRow = {
+        id: `pf-uuid-${rows.length + 1}`,
+        cvId: `cv-${rows.length + 1}`,
+        slug: input.slug,
+        title: input.title,
+        isPublic: input.isPublic,
+        showContact: input.showContact,
+        allowPdfDownload: input.allowPdfDownload,
+        viewsCount: 0,
+        updatedAt: new Date(),
+        snapshot: structuredClone(input.snapshot),
+      };
+      rows.push(created);
+      return created;
+    },
+    async deletePortfolio(onlineCvId) {
+      const idx = rows.findIndex((r) => r.id === onlineCvId);
+      if (idx < 0) return false;
+      rows.splice(idx, 1);
+      return true;
     },
     async applyMutation(input) {
       const idx = rows.findIndex((r) => r.id === input.onlineCvId);
@@ -135,12 +161,39 @@ const roAuth: McpAuthContext = {
   scopes: ['portfolio:read'],
 };
 
-test('exposes all 13 MCP portfolio tools with valid schemas', () => {
-  assert.equal(MCP_TOOL_DEFINITIONS.length, 13);
+test('exposes all 26 MCP portfolio tools with valid schemas', () => {
+  assert.equal(MCP_TOOL_DEFINITIONS.length, 26);
   const names = MCP_TOOL_DEFINITIONS.map((t) => t.name);
-  assert.ok(names.includes('list_portfolios'));
-  assert.ok(names.includes('update_portfolio_theme'));
-  assert.ok(names.includes('rollback_portfolio_revision'));
+  for (const required of [
+    'list_portfolios',
+    'get_portfolio',
+    'list_portfolio_catalog',
+    'get_portfolio_public_url',
+    'create_portfolio',
+    'duplicate_portfolio',
+    'delete_portfolio',
+    'update_portfolio_visibility',
+    'update_portfolio_theme',
+    'update_portfolio_hero',
+    'update_portfolio_identity',
+    'update_portfolio_collections',
+    'upsert_portfolio_item',
+    'delete_portfolio_item',
+    'manage_portfolio_media',
+    'update_portfolio_full',
+    'update_portfolio_motion',
+    'create_custom_section_blueprint',
+    'add_portfolio_section',
+    'update_portfolio_section',
+    'toggle_portfolio_section',
+    'duplicate_portfolio_section',
+    'reorder_portfolio_sections',
+    'delete_portfolio_section',
+    'list_portfolio_revisions',
+    'rollback_portfolio_revision',
+  ]) {
+    assert.ok(names.includes(required), `Missing tool: ${required}`);
+  }
 });
 
 test('read-only token can list/get but cannot mutate portfolio', async () => {
@@ -253,6 +306,292 @@ test('sanitizes slugs and rejects javascript: URLs', async () => {
       executeMcpTool(
         'update_portfolio_hero',
         { portfolioId: 'jean-benoise', socialLinks: { website: 'javascript:void(0)' } },
+        rwAuth,
+        store
+      ),
+    McpToolError
+  );
+});
+
+test('list_portfolio_catalog and get_portfolio_public_url work for read-only tokens', async () => {
+  const { store } = makeFixtureStore();
+  const catalog = await executeMcpTool('list_portfolio_catalog', {}, roAuth, store);
+  assert.ok(Array.isArray(catalog.themes) && catalog.themes.length > 0);
+  assert.ok(Array.isArray(catalog.sectionTypes) && catalog.sectionTypes.length > 0);
+
+  const pub = await executeMcpTool('get_portfolio_public_url', { portfolioId: 'jean-benoise' }, roAuth, store);
+  assert.equal(pub.publicUrl, 'https://cv.wemantche.com/cv/jean-benoise');
+  assert.equal(pub.isPublic, true);
+});
+
+test('create, duplicate, and guarded delete portfolio lifecycle', async () => {
+  const { store, rows } = makeFixtureStore();
+  const created = await executeMcpTool(
+    'create_portfolio',
+    {
+      title: 'Portfolio Studio',
+      slug: 'portfolio-studio',
+      isPublic: true,
+      themeId: 'dev-minimal',
+      identity: { fullName: 'Aline Studio', title: 'Product Designer' },
+    },
+    rwAuth,
+    store
+  );
+  assert.equal(created.created, true);
+  assert.equal(rows.length, 2);
+
+  const dup = await executeMcpTool(
+    'duplicate_portfolio',
+    { portfolioId: 'portfolio-studio', slug: 'portfolio-studio-v2', title: 'Portfolio Studio V2' },
+    rwAuth,
+    store
+  );
+  assert.equal(dup.duplicated, true);
+  assert.equal(rows.length, 3);
+
+  await assert.rejects(
+    () => executeMcpTool('delete_portfolio', { portfolioId: 'portfolio-studio-v2' }, rwAuth, store),
+    McpToolError
+  );
+
+  const deleted = await executeMcpTool(
+    'delete_portfolio',
+    { portfolioId: 'portfolio-studio-v2', confirmDelete: true },
+    rwAuth,
+    store
+  );
+  assert.equal(deleted.deleted, true);
+  assert.equal(rows.length, 2);
+});
+
+test('identity, collections, item upsert/delete, and media management', async () => {
+  const { store, rows } = makeFixtureStore();
+
+  await executeMcpTool(
+    'update_portfolio_identity',
+    {
+      portfolioId: 'jean-benoise',
+      fullName: 'Jean B. Senior',
+      photoUrl: 'https://cdn.example.com/jean.jpg',
+      valuesTicker: ['React', 'TypeScript', 'Architecture'],
+    },
+    rwAuth,
+    store
+  );
+  assert.equal(rows[0].snapshot.personal.fullName, 'Jean B. Senior');
+  assert.equal(rows[0].snapshot.personal.photoDataUrl, 'https://cdn.example.com/jean.jpg');
+
+  await assert.rejects(
+    () =>
+      executeMcpTool(
+        'update_portfolio_identity',
+        { portfolioId: 'jean-benoise', photoUrl: 'javascript:alert(1)' },
+        rwAuth,
+        store
+      ),
+    McpToolError
+  );
+
+  await executeMcpTool(
+    'update_portfolio_collections',
+    {
+      portfolioId: 'jean-benoise',
+      stats: [{ label: 'Projets', value: '42+' }],
+      services: [{ title: 'Audit Cloud', description: 'Architecture scalable', icon: 'code' }],
+    },
+    rwAuth,
+    store
+  );
+  assert.equal(rows[0].snapshot.portfolioData?.stats?.length, 1);
+
+  const up = await executeMcpTool(
+    'upsert_portfolio_item',
+    {
+      portfolioId: 'jean-benoise',
+      collection: 'projects',
+      item: {
+        name: 'Wemantche CV',
+        description: 'Créateur de CV et portfolios',
+        category: 'SaaS',
+        linkUrl: 'https://cv.wemantche.com',
+        tags: ['React', 'PostgreSQL'],
+      },
+    },
+    rwAuth,
+    store
+  );
+  const projectId = (up.item as { id: string }).id;
+  assert.ok(projectId);
+  assert.equal(rows[0].snapshot.projects.length, 1);
+
+  const addedMedia = await executeMcpTool(
+    'manage_portfolio_media',
+    {
+      portfolioId: 'jean-benoise',
+      action: 'add',
+      url: 'https://cdn.example.com/cover.png',
+      label: 'Couverture Wemantche',
+      slot: 'project',
+    },
+    rwAuth,
+    store
+  );
+  const mediaList = addedMedia.galleryImages as Array<{ id: string }>;
+  const mediaId = mediaList[0]?.id;
+  assert.ok(mediaId);
+
+  await executeMcpTool(
+    'manage_portfolio_media',
+    {
+      portfolioId: 'jean-benoise',
+      action: 'assign',
+      imageId: mediaId,
+      slot: 'project',
+      projectId,
+    },
+    rwAuth,
+    store
+  );
+
+  await executeMcpTool(
+    'manage_portfolio_media',
+    {
+      portfolioId: 'jean-benoise',
+      action: 'set_profile_photo',
+      url: 'https://cdn.example.com/avatar.png',
+    },
+    rwAuth,
+    store
+  );
+  assert.equal(rows[0].snapshot.personal.photoDataUrl, 'https://cdn.example.com/avatar.png');
+
+  await assert.rejects(
+    () =>
+      executeMcpTool(
+        'manage_portfolio_media',
+        { portfolioId: 'jean-benoise', action: 'add', url: 'javascript:evil()' },
+        rwAuth,
+        store
+      ),
+    McpToolError
+  );
+
+  await assert.rejects(
+    () =>
+      executeMcpTool(
+        'delete_portfolio_item',
+        { portfolioId: 'jean-benoise', collection: 'projects', itemId: projectId },
+        rwAuth,
+        store
+      ),
+    McpToolError
+  );
+
+  const delItem = await executeMcpTool(
+    'delete_portfolio_item',
+    { portfolioId: 'jean-benoise', collection: 'projects', itemId: projectId, confirmDelete: true },
+    rwAuth,
+    store
+  );
+  assert.equal(delItem.deleted, true);
+  assert.equal(rows[0].snapshot.projects.length, 0);
+
+  await executeMcpTool(
+    'manage_portfolio_media',
+    { portfolioId: 'jean-benoise', action: 'delete', imageId: mediaId },
+    rwAuth,
+    store
+  );
+});
+
+test('update_portfolio_full atomically updates theme, identity, collections, sections and rolls back in one step', async () => {
+  const { store, rows, revisions } = makeFixtureStore();
+  const res = await executeMcpTool(
+    'update_portfolio_full',
+    {
+      portfolioId: 'jean-benoise',
+      themeId: 'designer-amber',
+      identity: { fullName: 'Jean Fullstack', title: 'CTO Fractionnel' },
+      collections: {
+        skills: [{ name: 'Node.js', level: 5 }],
+        languages: [{ name: 'Français', level: 'Natif' }],
+      },
+      sections: [
+        { type: 'hero', title: 'Bienvenue' },
+        { type: 'faq', title: 'FAQ', data: { items: [{ id: 'q1', question: 'Dispo ?', answer: 'Oui' }] } },
+      ],
+    },
+    rwAuth,
+    store
+  );
+  assert.equal(res.updated, true);
+  assert.equal(rows[0].snapshot.portfolioTheme, 'designer-amber');
+  assert.equal(rows[0].snapshot.personal.fullName, 'Jean Fullstack');
+  assert.equal(rows[0].snapshot.skills.length, 1);
+  assert.equal(revisions.length, 1);
+
+  await executeMcpTool('rollback_portfolio_revision', { revisionId: revisions[0].id }, rwAuth, store);
+  assert.equal(rows[0].snapshot.portfolioTheme, 'agency-yellow');
+  assert.equal(rows[0].snapshot.personal.fullName, 'Jean Benoise');
+});
+
+test('no-code catalog, global motion preset, and animated custom section blueprint', async () => {
+  const { store, rows } = makeFixtureStore();
+  const catalog = await executeMcpTool('list_portfolio_catalog', {}, roAuth, store);
+  assert.ok(Array.isArray(catalog.motionPresets) && (catalog.motionPresets as unknown[]).length >= 6);
+  assert.ok(Array.isArray(catalog.blockKinds) && (catalog.blockKinds as unknown[]).length >= 15);
+  assert.ok(Array.isArray(catalog.sectionLayouts) && (catalog.sectionLayouts as unknown[]).length >= 10);
+
+  const motionRes = await executeMcpTool(
+    'update_portfolio_motion',
+    {
+      portfolioId: 'jean-benoise',
+      preset: 'cinematic',
+      applyToAllSections: true,
+    },
+    rwAuth,
+    store
+  );
+  assert.equal(motionRes.updated, true);
+  assert.equal(rows[0].snapshot.portfolioData?.motion?.preset, 'cinematic');
+  assert.equal(rows[0].snapshot.portfolioData?.motion?.scrollProgressBar, true);
+
+  const bp = await executeMcpTool(
+    'create_custom_section_blueprint',
+    {
+      portfolioId: 'jean-benoise',
+      title: 'Mon processus créatif',
+      subtitle: 'De l’idée au produit final',
+      layout: 'bento',
+      insertAt: 0,
+      animation: { entrance: 'blur-in', hover: 'shine', durationMs: 700, easing: 'cubic-smooth' },
+      visualStyle: { background: 'aurora', alignment: 'center', eyebrow: 'MÉTHODE', badgeText: 'Sur mesure', divider: 'gradient-line' },
+      blocks: [
+        { kind: 'metrics', items: [{ value: '99%', label: 'Qualité' }, { value: '14j', label: 'Livraison' }] },
+        { kind: 'steps', items: [{ step: '01', title: 'Audit' }, { step: '02', title: 'Design' }, { step: '03', title: 'Lancement' }] },
+        { kind: 'buttons', buttons: [{ label: 'Réserver', url: '#pf-contact', variant: 'primary' }] },
+      ],
+    },
+    rwAuth,
+    store
+  );
+  assert.equal(bp.created, true);
+  const createdSec = bp.section as { order: number; animation?: { entrance?: string }; visualStyle?: { background?: string }; data: { blocks?: Array<Record<string, unknown>> } };
+  assert.equal(createdSec.order, 0);
+  assert.equal(createdSec.animation?.entrance, 'blur-in');
+  assert.equal(createdSec.visualStyle?.background, 'aurora');
+  assert.equal(createdSec.data.blocks?.length, 3);
+
+  await assert.rejects(
+    () =>
+      executeMcpTool(
+        'create_custom_section_blueprint',
+        {
+          portfolioId: 'jean-benoise',
+          title: 'Section XSS',
+          blocks: [{ kind: 'buttons', buttons: [{ label: 'Bad', url: 'javascript:alert(1)' }] }],
+        },
         rwAuth,
         store
       ),

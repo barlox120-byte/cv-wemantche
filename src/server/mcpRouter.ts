@@ -5,6 +5,8 @@ import {
   ConflictError,
   applyPortfolioMutationWithRevisionDb,
   createMcpTokenDb,
+  createOnlineCvWithDocumentDb,
+  deleteUserOnlineCvByIdDb,
   ensureMcpTablesDb,
   findUserOnlineCvByIdOrSlugDb,
   formatMcpDbErrorMessage,
@@ -126,8 +128,9 @@ function jsonRpcResult(id: string | number | null, result: Record<string, unknow
   };
 }
 
-function createDbToolStore(userId: string, tokenId: string): McpToolStore {
+function createDbToolStore(userId: string, tokenId: string, publicBaseUrl?: string): McpToolStore {
   return {
+    publicBaseUrl,
     async listPortfolios() {
       const db = getDb();
       if (!db) throw new McpToolError('Base PostgreSQL non configurée.', -32000);
@@ -137,6 +140,24 @@ function createDbToolStore(userId: string, tokenId: string): McpToolStore {
       const db = getDb();
       if (!db) throw new McpToolError('Base PostgreSQL non configurée.', -32000);
       return findUserOnlineCvByIdOrSlugDb(db, userId, identifier);
+    },
+    async createPortfolio(input) {
+      const db = getDb();
+      if (!db) throw new McpToolError('Base PostgreSQL non configurée.', -32000);
+      return createOnlineCvWithDocumentDb(db, {
+        userId,
+        slug: input.slug,
+        title: input.title,
+        isPublic: input.isPublic,
+        showContact: input.showContact,
+        allowPdfDownload: input.allowPdfDownload,
+        snapshot: input.snapshot,
+      });
+    },
+    async deletePortfolio(onlineCvId) {
+      const db = getDb();
+      if (!db) throw new McpToolError('Base PostgreSQL non configurée.', -32000);
+      return deleteUserOnlineCvByIdDb(db, userId, onlineCvId);
     },
     async applyMutation(input) {
       const db = getDb();
@@ -354,7 +375,7 @@ export function createMcpEndpointRouter(allowedOrigins: Set<string>) {
           return;
         }
         try {
-          const store = createDbToolStore(auth.userId, auth.tokenId);
+          const store = createDbToolStore(auth.userId, auth.tokenId, publicBase);
           const resultPayload = await executeMcpTool(
             toolName,
             params.arguments,

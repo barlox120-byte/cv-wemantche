@@ -1,13 +1,23 @@
 import {
   CVDocument,
+  PortfolioAmbientEffect,
+  PortfolioAnimationType,
+  PortfolioBackgroundEffect,
   PortfolioColorMode,
   PortfolioData,
   PortfolioDensity,
+  PortfolioEasing,
   PortfolioFontPairing,
+  PortfolioGlobalMotion,
   PortfolioGridStyle,
+  PortfolioHoverEffect,
   PortfolioRadiusStyle,
   PortfolioSection,
+  PortfolioSectionAnimation,
+  PortfolioSectionBlockKind,
+  PortfolioSectionLayout,
   PortfolioSectionType,
+  PortfolioSectionVisualStyle,
   PortfolioStyleConfig,
   PortfolioThemeId,
 } from '../types/wemantche';
@@ -307,11 +317,242 @@ export const PORTFOLIO_SECTION_CATALOG: Record<
     defaultTitle: 'Modalités d’intervention',
     defaultSubtitle: 'Formats de collaboration adaptables selon votre besoin',
   },
+  timeline: {
+    label: 'Frise chronologique',
+    description: 'Étapes clés, jalons ou histoire du parcours en timeline animée',
+    defaultTitle: 'Parcours & Jalons',
+    defaultSubtitle: 'Les étapes marquantes de mon évolution',
+  },
+  process: {
+    label: 'Méthodologie & Processus',
+    description: 'Étapes numérotées de travail ou de livraison',
+    defaultTitle: 'Comment je travaille',
+    defaultSubtitle: 'Une méthode claire en étapes simples',
+  },
+  cta: {
+    label: 'Bannière d’appel à l’action',
+    description: 'Bloc percutant avec boutons d’action et fond dégradé/aurora',
+    defaultTitle: 'Prêt à lancer votre prochain projet ?',
+    defaultSubtitle: 'Discutons de vos objectifs et construisons une solution concrète.',
+  },
+  quote: {
+    label: 'Citation & Manifeste',
+    description: 'Mise en avant typographique d’une vision ou phrase signature',
+    defaultTitle: 'Ma philosophie',
+    defaultSubtitle: '',
+  },
+  gallery: {
+    label: 'Galerie visuelle',
+    description: 'Mosaïque d’images avec légendes et effets au survol',
+    defaultTitle: 'Galerie',
+    defaultSubtitle: 'Aperçus visuels, maquettes et coulisses',
+  },
+  marquee: {
+    label: 'Bandeau animé (Marquee)',
+    description: 'Défilement infini de logos, mots-clés, outils ou partenaires',
+    defaultTitle: 'Technologies & Partenaires',
+    defaultSubtitle: '',
+  },
+  comparison: {
+    label: 'Comparatif / Avant-Après',
+    description: 'Deux ou trois colonnes comparatives (avant/après, options, forces)',
+    defaultTitle: 'Approche comparative',
+    defaultSubtitle: 'Ce qui change concrètement dans vos résultats',
+  },
+  metrics: {
+    label: 'Compteurs & Impact',
+    description: 'Cartes de KPI animées avec variations et contexte',
+    defaultTitle: 'Impact mesurable',
+    defaultSubtitle: 'Chiffres vérifiables et résultats obtenus',
+  },
+  highlights: {
+    label: 'Points forts / Bento',
+    description: 'Grille asymétrique bento mettant en avant vos atouts majeurs',
+    defaultTitle: 'Pourquoi travailler avec moi',
+    defaultSubtitle: 'Des engagements clairs orientés résultat',
+  },
+  video: {
+    label: 'Vidéo / Démo',
+    description: 'Intégration sécurisée YouTube, Vimeo ou Loom avec présentation',
+    defaultTitle: 'Présentation vidéo',
+    defaultSubtitle: 'Découvrez mon travail en action',
+  },
   custom: {
-    label: 'Bloc personnalisé (JSON)',
-    description: 'Section libre avec texte, liste, bouton et items structurés',
+    label: 'Bloc personnalisé (No-code)',
+    description: 'Section libre composable en blocs (textes, cartes, timeline, jauges, accordéons, boutons, animations)',
     defaultTitle: 'Nouvelle section',
-    defaultSubtitle: 'Contenu entièrement personnalisable en formulaire ou en JSON',
+    defaultSubtitle: 'Contenu et animations entièrement personnalisables',
+  },
+};
+
+export const PORTFOLIO_SECTION_LAYOUTS: PortfolioSectionLayout[] = [
+  'default',
+  'cards',
+  'split',
+  'list',
+  'bento',
+  'timeline',
+  'marquee',
+  'spotlight',
+  'banner',
+  'comparison',
+  'process',
+  'gallery',
+];
+
+export const PORTFOLIO_ANIMATION_TYPES: PortfolioAnimationType[] = [
+  'none',
+  'fade-up',
+  'fade-down',
+  'fade-left',
+  'fade-right',
+  'zoom-in',
+  'zoom-out',
+  'blur-in',
+  'flip-up',
+  'slide-up-spring',
+  'float',
+  'pulse-glow',
+];
+
+export const PORTFOLIO_HOVER_EFFECTS: PortfolioHoverEffect[] = [
+  'none',
+  'lift',
+  'glow',
+  'scale',
+  'tilt',
+  'border-accent',
+  'shine',
+];
+
+export const PORTFOLIO_BACKGROUND_EFFECTS: PortfolioBackgroundEffect[] = [
+  'none',
+  'surface',
+  'accent-soft',
+  'gradient',
+  'aurora',
+  'dots',
+  'grid',
+  'glass',
+  'dark-contrast',
+  'spotlight',
+];
+
+export const PORTFOLIO_AMBIENT_EFFECTS: PortfolioAmbientEffect[] = [
+  'none',
+  'glow-orbs',
+  'subtle-grid',
+  'floating-dots',
+  'gradient-wave',
+  'scan-line',
+];
+
+export const PORTFOLIO_EASINGS: PortfolioEasing[] = [
+  'ease',
+  'ease-out',
+  'spring',
+  'cubic-smooth',
+];
+
+export const PORTFOLIO_BLOCK_KINDS: PortfolioSectionBlockKind[] = [
+  'heading',
+  'text',
+  'quote',
+  'callout',
+  'metrics',
+  'checklist',
+  'badges',
+  'cards',
+  'timeline',
+  'steps',
+  'accordion',
+  'image',
+  'buttons',
+  'progress',
+  'video',
+  'divider',
+  'spacer',
+];
+
+export const PORTFOLIO_MOTION_PRESETS: Record<
+  NonNullable<PortfolioGlobalMotion['preset']>,
+  {
+    label: string;
+    description: string;
+    defaultEntrance: PortfolioAnimationType;
+    defaultHover: PortfolioHoverEffect;
+    scrollProgressBar: boolean;
+    ambientBackground: PortfolioAmbientEffect;
+    durationMs: number;
+    staggerMs: number;
+    easing: PortfolioEasing;
+  }
+> = {
+  none: {
+    label: 'Statique',
+    description: 'Aucune animation, rendu immédiat',
+    defaultEntrance: 'none',
+    defaultHover: 'none',
+    scrollProgressBar: false,
+    ambientBackground: 'none',
+    durationMs: 0,
+    staggerMs: 0,
+    easing: 'ease',
+  },
+  subtle: {
+    label: 'Subtil',
+    description: 'Apparitions douces et élévation légère au survol',
+    defaultEntrance: 'fade-up',
+    defaultHover: 'lift',
+    scrollProgressBar: false,
+    ambientBackground: 'none',
+    durationMs: 550,
+    staggerMs: 60,
+    easing: 'cubic-smooth',
+  },
+  editorial: {
+    label: 'Éditorial',
+    description: 'Flou progressif, barre de lecture et transitions feutrées',
+    defaultEntrance: 'blur-in',
+    defaultHover: 'border-accent',
+    scrollProgressBar: true,
+    ambientBackground: 'none',
+    durationMs: 700,
+    staggerMs: 80,
+    easing: 'cubic-smooth',
+  },
+  dynamic: {
+    label: 'Dynamique',
+    description: 'Effet ressort, survol lumineux et grille subtile',
+    defaultEntrance: 'slide-up-spring',
+    defaultHover: 'glow',
+    scrollProgressBar: true,
+    ambientBackground: 'subtle-grid',
+    durationMs: 650,
+    staggerMs: 90,
+    easing: 'spring',
+  },
+  cinematic: {
+    label: 'Cinématique',
+    description: 'Orbes lumineuses, flip 3D doux et effet shine au survol',
+    defaultEntrance: 'flip-up',
+    defaultHover: 'shine',
+    scrollProgressBar: true,
+    ambientBackground: 'glow-orbs',
+    durationMs: 850,
+    staggerMs: 110,
+    easing: 'cubic-smooth',
+  },
+  playful: {
+    label: 'Créatif',
+    description: 'Zoom dynamique, inclinaison tilt 3D et points flottants',
+    defaultEntrance: 'zoom-in',
+    defaultHover: 'tilt',
+    scrollProgressBar: true,
+    ambientBackground: 'floating-dots',
+    durationMs: 520,
+    staggerMs: 80,
+    easing: 'spring',
   },
 };
 
@@ -660,6 +901,80 @@ export function createDefaultSectionData(
           },
         ],
       };
+    case 'timeline':
+      return {
+        items: [
+          { id: `tl-${Date.now().toString(36)}-1`, period: '2024 — Aujourd’hui', title: 'Étape clé récente', subtitle: 'Rôle ou jalon', description: 'Décrivez l’impact principal réalisé durant cette période.' },
+          { id: `tl-${Date.now().toString(36)}-2`, period: '2022 — 2024', title: 'Étape précédente', subtitle: 'Organisation', description: 'Résultats et apprentissages majeurs.' },
+        ],
+      };
+    case 'process':
+      return {
+        items: [
+          { id: `pr-${Date.now().toString(36)}-1`, step: '01', title: 'Cadrage', description: 'Analyse des objectifs, contraintes et priorités.' },
+          { id: `pr-${Date.now().toString(36)}-2`, step: '02', title: 'Conception', description: 'Prototypage rapide et validation des choix.' },
+          { id: `pr-${Date.now().toString(36)}-3`, step: '03', title: 'Livraison', description: 'Mise en ligne soignée, suivi et optimisation.' },
+        ],
+      };
+    case 'cta':
+      return {
+        body: 'Disponible pour des missions stratégiques, refontes complètes ou accompagnements sur mesure.',
+        ctaLabel: 'Me contacter',
+        ctaUrl: '#pf-contact',
+        secondaryCtaLabel: '',
+        secondaryCtaUrl: '',
+      };
+    case 'quote':
+      return {
+        body: 'Le meilleur design est celui qui rend l’action évidente et mémorable.',
+        quoteAuthor: cv?.personal?.fullName || '',
+        quoteRole: cv?.personal?.title || '',
+      };
+    case 'gallery':
+      return {
+        items: (data?.galleryImages || []).slice(0, 6).map((img) => ({
+          id: img.id,
+          title: img.label,
+          imageUrl: img.url,
+          description: '',
+        })),
+      };
+    case 'marquee':
+      return {
+        badges: (data?.valuesTicker || []).length > 0
+          ? data?.valuesTicker
+          : ['Stratégie', 'Design', 'Produit', 'Performance', 'Innovation'],
+      };
+    case 'comparison':
+      return {
+        items: [
+          { id: `cmp-${Date.now().toString(36)}-1`, title: 'Avant', subtitle: 'Situation initiale', bullets: ['Processus manuel', 'Manque de visibilité'] },
+          { id: `cmp-${Date.now().toString(36)}-2`, title: 'Après', subtitle: 'Avec notre approche', bullets: ['Flux automatisé', 'Résultats mesurables'], highlighted: true },
+        ],
+      };
+    case 'metrics':
+      return {
+        items: [
+          { id: `mt-${Date.now().toString(36)}-1`, value: '+120%', label: 'Croissance', subtitle: 'sur 12 mois' },
+          { id: `mt-${Date.now().toString(36)}-2`, value: '98%', label: 'Satisfaction', subtitle: 'clients actifs' },
+          { id: `mt-${Date.now().toString(36)}-3`, value: '48h', label: 'Réactivité', subtitle: 'délai moyen' },
+        ],
+      };
+    case 'highlights':
+      return {
+        items: [
+          { id: `hl-${Date.now().toString(36)}-1`, title: 'Vision produit', description: 'Orientation claire vers la valeur utilisateur.' },
+          { id: `hl-${Date.now().toString(36)}-2`, title: 'Exécution rapide', description: 'Itérations courtes avec qualité constante.' },
+          { id: `hl-${Date.now().toString(36)}-3`, title: 'Transparence', description: 'Suivi clair et communication directe.' },
+        ],
+      };
+    case 'video':
+      return {
+        videoUrl: '',
+        body: 'Ajoutez un lien YouTube, Vimeo ou Loom pour présenter votre projet.',
+        ctaLabel: '',
+        ctaUrl: '',
+      };
     case 'custom':
     default:
       return {
@@ -668,6 +983,7 @@ export function createDefaultSectionData(
         ctaLabel: '',
         ctaUrl: '',
         items: [],
+        blocks: [],
       };
   }
 }
@@ -680,13 +996,15 @@ export function createPortfolioSection(
     title?: string;
     subtitle?: string;
     enabled?: boolean;
-    layout?: PortfolioSection['layout'];
+    layout?: PortfolioSectionLayout;
+    animation?: PortfolioSectionAnimation;
+    visualStyle?: PortfolioSectionVisualStyle;
     data?: Record<string, unknown>;
     portfolioData?: PortfolioData;
     cv?: CVDocument;
   }
 ): PortfolioSection {
-  const meta = PORTFOLIO_SECTION_CATALOG[type];
+  const meta = PORTFOLIO_SECTION_CATALOG[type] || PORTFOLIO_SECTION_CATALOG.custom;
   return {
     id: options?.id || makeSectionId(type),
     type,
@@ -695,6 +1013,8 @@ export function createPortfolioSection(
     title: options?.title || meta.defaultTitle,
     subtitle: options?.subtitle ?? meta.defaultSubtitle,
     layout: options?.layout || 'default',
+    ...(options?.animation ? { animation: options.animation } : {}),
+    ...(options?.visualStyle ? { visualStyle: options.visualStyle } : {}),
     data: options?.data ?? createDefaultSectionData(type, options?.portfolioData, options?.cv),
   };
 }
@@ -750,12 +1070,16 @@ export function normalizeSections(
       title: typeof obj.title === 'string' && obj.title.trim() ? obj.title.trim() : meta.defaultTitle,
       subtitle: typeof obj.subtitle === 'string' ? obj.subtitle : '',
       layout:
-        obj.layout === 'cards' ||
-        obj.layout === 'split' ||
-        obj.layout === 'list' ||
-        obj.layout === 'bento'
-          ? obj.layout
+        typeof obj.layout === 'string' &&
+        (PORTFOLIO_SECTION_LAYOUTS as string[]).includes(obj.layout)
+          ? (obj.layout as PortfolioSectionLayout)
           : 'default',
+      ...(obj.animation && typeof obj.animation === 'object' && !Array.isArray(obj.animation)
+        ? { animation: obj.animation as PortfolioSectionAnimation }
+        : {}),
+      ...(obj.visualStyle && typeof obj.visualStyle === 'object' && !Array.isArray(obj.visualStyle)
+        ? { visualStyle: obj.visualStyle as PortfolioSectionVisualStyle }
+        : {}),
       data:
         obj.data && typeof obj.data === 'object' && !Array.isArray(obj.data)
           ? (obj.data as Record<string, unknown>)

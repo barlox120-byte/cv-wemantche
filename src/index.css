@@ -187,3 +187,142 @@
   animation: wm-orb-spin 18s linear infinite;
   will-change: transform;
 }
+
+/* Portfolio No-Code Animations & Effects (compositor-only, respects prefers-reduced-motion) */
+@keyframes pf-fade-up {
+  from { opacity: 0; transform: translate3d(0, 28px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes pf-fade-down {
+  from { opacity: 0; transform: translate3d(0, -28px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes pf-fade-left {
+  from { opacity: 0; transform: translate3d(32px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes pf-fade-right {
+  from { opacity: 0; transform: translate3d(-32px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes pf-zoom-in {
+  from { opacity: 0; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes pf-zoom-out {
+  from { opacity: 0; transform: scale(1.06); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes pf-blur-in {
+  from { opacity: 0; filter: blur(10px); transform: translate3d(0, 12px, 0); }
+  to { opacity: 1; filter: blur(0); transform: translate3d(0, 0, 0); }
+}
+@keyframes pf-flip-up {
+  from { opacity: 0; transform: perspective(900px) rotateX(14deg) translate3d(0, 24px, 0); }
+  to { opacity: 1; transform: perspective(900px) rotateX(0deg) translate3d(0, 0, 0); }
+}
+@keyframes pf-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -8px, 0); }
+}
+@keyframes pf-pulse-glow {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.94; transform: scale(1.012); }
+}
+@keyframes pf-marquee-scroll {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-50%, 0, 0); }
+}
+@keyframes pf-orb-drift {
+  0%, 100% { transform: translate3d(-6%, -4%, 0) scale(1); }
+  50% { transform: translate3d(8%, 6%, 0) scale(1.12); }
+}
+@keyframes pf-wave-shift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+@keyframes pf-scan-move {
+  0% { transform: translate3d(0, -100%, 0); }
+  100% { transform: translate3d(0, 1000%, 0); }
+}
+@keyframes pf-shine-sweep {
+  from { transform: translate3d(-130%, 0, 0) skewX(-20deg); }
+  to { transform: translate3d(230%, 0, 0) skewX(-20deg); }
+}
+
+.pf-reveal-pending {
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.pf-anim-fade-up { animation-name: pf-fade-up; animation-fill-mode: both; }
+.pf-anim-fade-down { animation-name: pf-fade-down; animation-fill-mode: both; }
+.pf-anim-fade-left { animation-name: pf-fade-left; animation-fill-mode: both; }
+.pf-anim-fade-right { animation-name: pf-fade-right; animation-fill-mode: both; }
+.pf-anim-zoom-in { animation-name: pf-zoom-in; animation-fill-mode: both; }
+.pf-anim-zoom-out { animation-name: pf-zoom-out; animation-fill-mode: both; }
+.pf-anim-blur-in { animation-name: pf-blur-in; animation-fill-mode: both; }
+.pf-anim-flip-up { animation-name: pf-flip-up; animation-fill-mode: both; }
+.pf-anim-slide-up-spring { animation-name: pf-fade-up; animation-fill-mode: both; animation-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1); }
+.pf-anim-float { animation: pf-float 5.5s ease-in-out infinite; }
+.pf-anim-pulse-glow { animation: pf-pulse-glow 3.8s ease-in-out infinite; }
+
+.pf-hover-lift { transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 280ms ease; }
+.pf-hover-lift:hover { transform: translate3d(0, -6px, 0); box-shadow: 0 18px 36px -14px rgba(0, 0, 0, 0.22); }
+
+.pf-hover-scale { transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1); }
+.pf-hover-scale:hover { transform: scale(1.025); }
+
+.pf-hover-glow { transition: box-shadow 280ms ease, border-color 280ms ease, transform 280ms ease; }
+.pf-hover-glow:hover { box-shadow: 0 0 0 1px var(--pf-accent), 0 16px 40px -12px var(--pf-accent); transform: translate3d(0, -2px, 0); }
+
+.pf-hover-tilt { transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1); }
+.pf-hover-tilt:hover { transform: perspective(900px) rotateX(2.5deg) rotateY(-2.5deg) translate3d(0, -3px, 0); }
+
+.pf-hover-border-accent { transition: border-color 250ms ease, background-color 250ms ease; }
+.pf-hover-border-accent:hover { border-color: var(--pf-accent) !important; }
+
+.pf-hover-shine { position: relative; overflow: hidden; }
+.pf-hover-shine::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+  transform: translate3d(-130%, 0, 0) skewX(-20deg);
+  pointer-events: none;
+}
+.pf-hover-shine:hover::after { animation: pf-shine-sweep 750ms ease forwards; }
+
+.pf-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: pf-marquee-scroll var(--pf-marquee-duration, 24s) linear infinite;
+}
+.pf-marquee-viewport:hover .pf-marquee-track {
+  animation-play-state: paused;
+}
+
+.pf-ambient-orbs {
+  animation: pf-orb-drift 16s ease-in-out infinite;
+  will-change: transform;
+}
+.pf-ambient-wave {
+  background-size: 200% 200%;
+  animation: pf-wave-shift 14s ease infinite;
+}
+.pf-ambient-scan {
+  animation: pf-scan-move 9s linear infinite;
+  will-change: transform;
+}
+.pf-bg-dots {
+  background-image: radial-gradient(currentColor 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+.pf-bg-grid {
+  background-image:
+    linear-gradient(to right, currentColor 1px, transparent 1px),
+    linear-gradient(to bottom, currentColor 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+

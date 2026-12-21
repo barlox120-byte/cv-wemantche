@@ -1,21 +1,45 @@
 import type {
+  CVCertification,
   CVDocument,
+  CVEducation,
+  CVExperience,
+  CVLanguage,
+  CVProject,
+  CVSkill,
   McpTokenScope,
   PortfolioColorMode,
   PortfolioData,
   PortfolioDensity,
+  PortfolioExpertItem,
   PortfolioFontPairing,
+  PortfolioGalleryImage,
   PortfolioGridStyle,
+  PortfolioImageSlot,
+  PortfolioProjectMeta,
   PortfolioRadiusStyle,
   PortfolioSection,
   PortfolioSectionType,
+  PortfolioServiceItem,
   PortfolioSocialLinks,
+  PortfolioStatItem,
+  PortfolioGlobalMotion,
+  PortfolioSectionAnimation,
+  PortfolioSectionVisualStyle,
+  PortfolioTestimonialItem,
   PortfolioThemeId,
 } from '../types/wemantche.ts';
 import {
+  PORTFOLIO_AMBIENT_EFFECTS,
+  PORTFOLIO_ANIMATION_TYPES,
+  PORTFOLIO_BACKGROUND_EFFECTS,
+  PORTFOLIO_BLOCK_KINDS,
+  PORTFOLIO_EASINGS,
   PORTFOLIO_FONT_PAIRINGS,
+  PORTFOLIO_HOVER_EFFECTS,
+  PORTFOLIO_MOTION_PRESETS,
   PORTFOLIO_PALETTES,
   PORTFOLIO_SECTION_CATALOG,
+  PORTFOLIO_SECTION_LAYOUTS,
   addSectionToList,
   createPortfolioSection,
   duplicateSectionInList,
@@ -54,8 +78,18 @@ export interface McpRevisionSummary {
 }
 
 export interface McpToolStore {
+  publicBaseUrl?: string;
   listPortfolios: () => Promise<McpPortfolioRow[]>;
   getPortfolio: (identifier: string) => Promise<McpPortfolioRow | null>;
+  createPortfolio?: (input: {
+    slug: string;
+    title: string;
+    isPublic: boolean;
+    showContact: boolean;
+    allowPdfDownload: boolean;
+    snapshot: CVDocument;
+  }) => Promise<McpPortfolioRow>;
+  deletePortfolio?: (onlineCvId: string) => Promise<boolean>;
   applyMutation: (input: {
     onlineCvId: string;
     action: string;
@@ -102,7 +136,43 @@ const VALID_RADII: PortfolioRadiusStyle[] = ['sharp', 'soft', 'rounded'];
 const VALID_DENSITIES: PortfolioDensity[] = ['compact', 'normal', 'airy'];
 const VALID_PROJECT_LAYOUTS: PortfolioGridStyle[] = ['grid', 'bento', 'list'];
 const VALID_SECTION_TYPES = Object.keys(PORTFOLIO_SECTION_CATALOG) as PortfolioSectionType[];
-const VALID_SECTION_LAYOUTS = ['default', 'cards', 'split', 'list', 'bento'] as const;
+const VALID_SECTION_LAYOUTS = PORTFOLIO_SECTION_LAYOUTS;
+const VALID_MOTION_PRESETS = Object.keys(PORTFOLIO_MOTION_PRESETS) as Array<NonNullable<PortfolioGlobalMotion['preset']>>;
+const VALID_SERVICE_ICONS: PortfolioServiceItem['icon'][] = [
+  'layout',
+  'code',
+  'palette',
+  'smartphone',
+  'layers',
+  'sparkles',
+];
+const VALID_IMAGE_SLOTS: PortfolioImageSlot[] = [
+  'unassigned',
+  'hero',
+  'about',
+  'editorial-1',
+  'editorial-2',
+  'services',
+  'cta',
+  'project',
+  'expert',
+  'testimonial',
+];
+const VALID_ITEM_COLLECTIONS = [
+  'projects',
+  'experiences',
+  'internships',
+  'volunteering',
+  'education',
+  'skills',
+  'services',
+  'stats',
+  'experts',
+  'testimonials',
+  'languages',
+  'certifications',
+] as const;
+type ItemCollectionName = (typeof VALID_ITEM_COLLECTIONS)[number];
 
 export const MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
   {
@@ -196,7 +266,7 @@ export const MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
   {
     name: 'add_portfolio_section',
     description:
-      'Ajoute une nouvelle section structurée au portfolio (services, faq, awards, pricing, testimonials, custom, etc.).',
+      'Ajoute une nouvelle section structurée no-code au portfolio (timeline, process, cta, quote, gallery, marquee, comparison, metrics, highlights, video, faq, awards, pricing, custom, etc.) avec disposition, style visuel et animations.',
     requiredScope: 'portfolio:write',
     inputSchema: {
       type: 'object',
@@ -207,7 +277,10 @@ export const MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
         subtitle: { type: 'string', maxLength: 260 },
         layout: { type: 'string', enum: VALID_SECTION_LAYOUTS },
         enabled: { type: 'boolean' },
-        data: { type: 'object', description: 'Données structurées optionnelles de la section.' },
+        insertAt: { type: 'number', description: 'Position d’insertion optionnelle (0 = tout en haut).' },
+        animation: { type: 'object', description: 'Animations : entrance, hover, ambient, durationMs, delayMs, staggerMs, easing, once, speed.' },
+        visualStyle: { type: 'object', description: 'Style visuel : background, accentColor, backgroundColor, textColor, gradientFrom, gradientTo, gradientAngle, alignment, paddingY, maxWidth, radius, columns, divider, eyebrow, badgeText.' },
+        data: { type: 'object', description: 'Données structurées optionnelles (items, body, bullets, badges, blocks, ctaLabel, ctaUrl, videoUrl, etc.).' },
       },
       required: ['portfolioId', 'type'],
       additionalProperties: false,
@@ -216,7 +289,7 @@ export const MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
   {
     name: 'update_portfolio_section',
     description:
-      'Modifie le titre, sous-titre, disposition, visibilité ou données structurées d’une section existante.',
+      'Modifie le titre, sous-titre, disposition, animations, style visuel, visibilité ou données structurées d’une section existante.',
     requiredScope: 'portfolio:write',
     inputSchema: {
       type: 'object',
@@ -227,6 +300,8 @@ export const MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
         subtitle: { type: 'string', maxLength: 260 },
         layout: { type: 'string', enum: VALID_SECTION_LAYOUTS },
         enabled: { type: 'boolean' },
+        animation: { type: 'object' },
+        visualStyle: { type: 'object' },
         data: { type: 'object' },
       },
       required: ['portfolioId', 'sectionId'],
@@ -349,6 +424,272 @@ export const MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'list_portfolio_catalog',
+    description:
+      'Retourne toutes les options officielles disponibles (modèles, palettes, polices, arrondis, densités, types de sections, dispositions, emplacements d’images, icônes de services et collections).',
+    requiredScope: 'portfolio:read',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'get_portfolio_public_url',
+    description:
+      'Retourne l’URL publique exacte d’un portfolio, son état de publication et son nombre de vues.',
+    requiredScope: 'portfolio:read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        portfolioId: { type: 'string' },
+      },
+      required: ['portfolioId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'create_portfolio',
+    description:
+      'Crée un nouveau portfolio en ligne complet (slug, titre, modèle, style, profil, héro, collections, sections et visibilité).',
+    requiredScope: 'portfolio:write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', maxLength: 140 },
+        slug: { type: 'string', minLength: 3, maxLength: 60 },
+        themeId: { type: 'string', enum: VALID_THEMES },
+        isPublic: { type: 'boolean' },
+        showContact: { type: 'boolean' },
+        allowPdfDownload: { type: 'boolean' },
+        identity: { type: 'object', description: 'Champs personal + valuesTicker.' },
+        hero: { type: 'object', description: 'Champs du Héro (headline, subheadline, etc.).' },
+        style: { type: 'object', description: 'Style (paletteId, accentColor, colorMode, fontPairing, radius, density, gridColumns, projectLayout).' },
+        collections: { type: 'object', description: 'Collections (projects, experiences, education, skills, services, stats, experts, testimonials, languages, certifications, publications, achievements, interests, references).' },
+        sections: { type: 'array', items: { type: 'object' } },
+      },
+      required: ['title'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'duplicate_portfolio',
+    description:
+      'Duplique intégralement un portfolio existant vers un nouveau titre et un nouveau slug.',
+    requiredScope: 'portfolio:write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        portfolioId: { type: 'string' },
+        title: { type: 'string', maxLength: 140 },
+        slug: { type: 'string', minLength: 3, maxLength: 60 },
+        isPublic: { type: 'boolean' },
+      },
+      required: ['portfolioId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'delete_portfolio',
+    description:
+      'Supprime définitivement un portfolio en ligne (le CV de base reste intact). Requiert confirmDelete: true.',
+    requiredScope: 'portfolio:write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        portfolioId: { type: 'string' },
+        confirmDelete: { type: 'boolean' },
+      },
+      required: ['portfolioId', 'confirmDelete'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'update_portfolio_identity',
+    description:
+      'Met à jour l’identité, la bio, la photo (URL https:// ou /uploads/), les coordonnées et le bandeau défilant (valuesTicker) d’un portfolio.',
+    requiredScope: 'portfolio:write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        portfolioId: { type: 'string' },
+        fullName: { type: 'string', maxLength: 120 },
+        title: { type: 'string', maxLength: 160 },
+        email: { type: 'string', maxLength: 160 },
+        phone: { type: 'string', maxLength: 60 },
+        location: { type: 'string', maxLength: 140 },
+        linkedin: { type: 'string', maxLength: 300 },
+        website: { type: 'string', maxLength: 300 },
+        summary: { type: 'string', maxLength: 2000 },
+        photoUrl: { type: 'string', maxLength: 500 },
+        valuesTicker: { type: 'array', items: { type: 'string' } },
+      },
+      required: ['portfolioId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'update_portfolio_collections',
+    description:
+      'Remplace une ou plusieurs collections complètes du portfolio : stats, services, experts, testimonials, projects, projectMeta, experiences, internships, volunteering, education, skills, languages, certifications, publications, achievements, interests, references, valuesTicker.',
+    requiredScope: 'portfolio:write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        portfolioId: { type: 'string' },
+        stats: { type: 'array', items: { type: 'object' } },
+        services: { type: 'array', items: { type: 'object' } },
+        experts: { type: 'array', items: { type: 'object' } },
+        testimonials: { type: 'array', items: { type: 'object' } },
+        projects: { type: 'array', items: { type: 'object' } },
+        projectMeta: { type: 'object' },
+        experiences: { type: 'array', items: { type: 'object' } },
+        internships: { type: 'array', items: { type: 'object' } },
+        volunteering: { type: 'array', items: { type: 'object' } },
+        education: { type: 'array', items: { type: 'object' } },
+        skills: { type: 'array', items: { type: 'object' } },
+        languages: { type: 'array', items: { type: 'object' } },
+        certifications: { type: 'array', items: { type: 'object' } },
+        publications: { type: 'array', items: { type: 'string' } },
+        achievements: { type: 'array', items: { type: 'string' } },
+        interests: { type: 'array', items: { type: 'string' } },
+        references: { type: 'string', maxLength: 1000 },
+        valuesTicker: { type: 'array', items: { type: 'string' } },
+      },
+      required: ['portfolioId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'upsert_portfolio_item',
+    description:
+      'Ajoute ou modifie un élément précis dans une collection du portfolio (projets, expériences, stages, bénévolat, formations, compétences, services, stats, experts, témoignages, langues, certifications). Pour les projets, permet aussi de définir category, linkUrl, tags et imageId.',
+    requiredScope: 'portfolio:write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        portfolioId: { type: 'string' },
+        collection: { type: 'string', enum: [...VALID_ITEM_COLLECTIONS] },
+        itemId: { type: 'string', description: 'Optionnel : si fourni et existant, met à jour l’élément.' },
+        item: { type: 'object', description: 'Champs de l’élément à créer ou mettre à jour.' },
+      },
+      required: ['portfolioId', 'collection', 'item'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'delete_portfolio_item',
+    description:
+      'Supprime un élément précis d’une collection du portfolio. Requiert confirmDelete: true.',
+    requiredScope: 'portfolio:write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        portfolioId: { type: 'string' },
+        collection: { type: 'string', enum: [...VALID_ITEM_COLLECTIONS] },
+        itemId: { type: 'string' },
+        confirmDelete: { type: 'boolean' },
+      },
+      required: ['portfolioId', 'collection', 'itemId', 'confirmDelete'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'manage_portfolio_media',
+    description:
+      'Gère les images du portfolio : ajouter une image (URL https:// ou /uploads/), assigner une image à un emplacement (hero, about, project, etc.), définir la photo de profil ou supprimer une image.',
+    requiredScope: 'portfolio:write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        portfolioId: { type: 'string' },
+        action: { type: 'string', enum: ['add', 'assign', 'delete', 'set_profile_photo'] },
+        imageId: { type: 'string' },
+        label: { type: 'string', maxLength: 100 },
+        url: { type: 'string', maxLength: 500 },
+        slot: { type: 'string', enum: VALID_IMAGE_SLOTS },
+        projectId: { type: 'string' },
+        expertId: { type: 'string' },
+        testimonialId: { type: 'string' },
+      },
+      required: ['portfolioId', 'action'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'update_portfolio_full',
+    description:
+      'Refonte ou mise à jour complète atomique d’un portfolio en une seule révision réversible : meta (slug, titre, visibilité), themeId, style, motion (animations globales), hero, identity, collections et/ou sections.',
+    requiredScope: 'portfolio:write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        portfolioId: { type: 'string' },
+        summary: { type: 'string', maxLength: 200 },
+        meta: { type: 'object' },
+        themeId: { type: 'string', enum: VALID_THEMES },
+        style: { type: 'object' },
+        motion: { type: 'object' },
+        hero: { type: 'object' },
+        identity: { type: 'object' },
+        collections: { type: 'object' },
+        sections: { type: 'array', items: { type: 'object' } },
+      },
+      required: ['portfolioId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'update_portfolio_motion',
+    description:
+      'Configure les animations globales du portfolio sans code : preset (none, subtle, editorial, dynamic, cinematic, playful), animation d’entrée par défaut, effet au survol, barre de progression au scroll, fond ambiant animé et application optionnelle à toutes les sections.',
+    requiredScope: 'portfolio:write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        portfolioId: { type: 'string' },
+        preset: { type: 'string', enum: VALID_MOTION_PRESETS },
+        defaultEntrance: { type: 'string', enum: PORTFOLIO_ANIMATION_TYPES },
+        defaultHover: { type: 'string', enum: PORTFOLIO_HOVER_EFFECTS },
+        scrollProgressBar: { type: 'boolean' },
+        ambientBackground: { type: 'string', enum: PORTFOLIO_AMBIENT_EFFECTS },
+        applyToAllSections: { type: 'boolean', description: 'Applique aussi l’animation à toutes les sections existantes.' },
+      },
+      required: ['portfolioId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'create_custom_section_blueprint',
+    description:
+      'Crée une section personnalisée complète et animée SANS CODE en combinant librement des blocs (heading, text, quote, callout, metrics, checklist, badges, cards, timeline, steps, accordion, image, buttons, progress, video, divider, spacer), un style visuel (aurora, gradient, dots, grid, glass, dark-contrast, spotlight) et des animations (fade-up, blur-in, flip-up, zoom-in, float, hover shine/glow/tilt/lift).',
+    requiredScope: 'portfolio:write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        portfolioId: { type: 'string' },
+        title: { type: 'string', maxLength: 120 },
+        subtitle: { type: 'string', maxLength: 260 },
+        layout: { type: 'string', enum: VALID_SECTION_LAYOUTS },
+        insertAt: { type: 'number' },
+        enabled: { type: 'boolean' },
+        animation: { type: 'object' },
+        visualStyle: { type: 'object' },
+        blocks: { type: 'array', items: { type: 'object' }, description: 'Blocs no-code ordonnés composant la section.' },
+        body: { type: 'string', maxLength: 3000 },
+        bullets: { type: 'array', items: { type: 'string' } },
+        badges: { type: 'array', items: { type: 'string' } },
+        items: { type: 'array', items: { type: 'object' } },
+        ctaLabel: { type: 'string', maxLength: 80 },
+        ctaUrl: { type: 'string', maxLength: 400 },
+        imageUrl: { type: 'string', maxLength: 500 },
+        videoUrl: { type: 'string', maxLength: 400 },
+      },
+      required: ['portfolioId', 'title'],
+      additionalProperties: false,
+    },
+  },
 ];
 
 export class McpToolError extends Error {
@@ -412,6 +753,8 @@ function sanitizeSectionDataUrls(value: unknown, depth = 0): unknown {
           out[k] = '';
         } else if (trimmed.startsWith('/uploads/') || trimmed.startsWith('/assets/')) {
           out[k] = trimmed.slice(0, 300);
+        } else if (trimmed.startsWith('#') && /^#[a-zA-Z0-9_-]+$/.test(trimmed)) {
+          out[k] = trimmed;
         } else {
           out[k] = sanitizeSafeHttpUrl(trimmed) ?? '';
         }
@@ -447,8 +790,363 @@ function formatIsoDate(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : String(value);
 }
 
-function formatPortfolioSummary(row: McpPortfolioRow) {
-  const { themeId, portfolio, sections } = getPortfolioContextFromRow(row);
+function sanitizeMediaUrl(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('/uploads/') || trimmed.startsWith('/assets/') || trimmed.startsWith('/images/')) {
+    return trimmed.slice(0, 500);
+  }
+  return sanitizeSafeHttpUrl(trimmed) ?? '';
+}
+
+function makeItemId(prefix: string): string {
+  return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function clampStringList(raw: unknown, maxItems: number, maxLen: number): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((v): v is string => typeof v === 'string')
+    .map((v) => v.trim().slice(0, maxLen))
+    .filter(Boolean)
+    .slice(0, maxItems);
+}
+
+function sanitizeExperiences(raw: unknown): CVExperience[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, 30).map((entry) => {
+    const o = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
+    return {
+      id: clampString(o.id, 80) || makeItemId('exp'),
+      role: clampString(o.role, 140) || 'Poste',
+      company: clampString(o.company, 140) || '',
+      location: clampString(o.location, 120) || '',
+      period: clampString(o.period, 80) || '',
+      description: clampString(o.description, 2000) || '',
+    };
+  });
+}
+
+function sanitizeEducation(raw: unknown): CVEducation[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, 20).map((entry) => {
+    const o = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
+    return {
+      id: clampString(o.id, 80) || makeItemId('edu'),
+      degree: clampString(o.degree, 160) || 'Diplôme',
+      school: clampString(o.school, 160) || '',
+      year: clampString(o.year, 60) || '',
+      details: clampString(o.details, 800) || '',
+    };
+  });
+}
+
+function sanitizeSkills(raw: unknown): CVSkill[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, 60).map((entry) => {
+    const o = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
+    const rawLevel = typeof o.level === 'number' && Number.isFinite(o.level) ? Math.round(o.level) : 4;
+    return {
+      id: clampString(o.id, 80) || makeItemId('skl'),
+      name: clampString(o.name, 80) || 'Compétence',
+      level: Math.max(1, Math.min(5, rawLevel)),
+    };
+  });
+}
+
+function sanitizeLanguages(raw: unknown): CVLanguage[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, 20).map((entry) => {
+    const o = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
+    return {
+      id: clampString(o.id, 80) || makeItemId('lng'),
+      name: clampString(o.name, 80) || 'Langue',
+      level: clampString(o.level, 80) || 'Courant',
+    };
+  });
+}
+
+function sanitizeCertifications(raw: unknown): CVCertification[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, 30).map((entry) => {
+    const o = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
+    return {
+      id: clampString(o.id, 80) || makeItemId('crt'),
+      title: clampString(o.title, 160) || 'Certification',
+      issuer: clampString(o.issuer, 140) || '',
+      year: clampString(o.year, 40) || '',
+    };
+  });
+}
+
+function sanitizeProjects(raw: unknown): CVProject[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, 40).map((entry) => {
+    const o = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
+    return {
+      id: clampString(o.id, 80) || makeItemId('prj'),
+      title: clampString(o.title, 160) || 'Projet',
+      role: clampString(o.role, 120) || '',
+      period: clampString(o.period, 80) || '',
+      description: clampString(o.description, 2000) || '',
+    };
+  });
+}
+
+function sanitizeStats(raw: unknown): PortfolioStatItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, 12).map((entry) => {
+    const o = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
+    return {
+      id: clampString(o.id, 80) || makeItemId('st'),
+      value: clampString(o.value, 40) || '0',
+      label: clampString(o.label, 120) || '',
+    };
+  });
+}
+
+function sanitizeServices(raw: unknown): PortfolioServiceItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, 20).map((entry) => {
+    const o = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
+    const iconCandidate = String(o.icon || 'sparkles') as PortfolioServiceItem['icon'];
+    return {
+      id: clampString(o.id, 80) || makeItemId('srv'),
+      title: clampString(o.title, 120) || 'Service',
+      description: clampString(o.description, 600) || '',
+      tags: clampStringList(o.tags, 10, 40),
+      icon: VALID_SERVICE_ICONS.includes(iconCandidate) ? iconCandidate : 'sparkles',
+    };
+  });
+}
+
+function sanitizeExperts(raw: unknown): PortfolioExpertItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, 20).map((entry) => {
+    const o = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
+    const imgId = clampString(o.imageId, 80);
+    return {
+      id: clampString(o.id, 80) || makeItemId('exp-p'),
+      name: clampString(o.name, 120) || 'Profil',
+      role: clampString(o.role, 120) || '',
+      bio: clampString(o.bio, 600) || '',
+      ...(imgId ? { imageId: imgId } : {}),
+    };
+  });
+}
+
+function sanitizeTestimonials(raw: unknown): PortfolioTestimonialItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, 24).map((entry) => {
+    const o = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
+    const rawRating = typeof o.rating === 'number' && Number.isFinite(o.rating) ? Math.round(o.rating) : 5;
+    const imgId = clampString(o.imageId, 80);
+    return {
+      id: clampString(o.id, 80) || makeItemId('tst'),
+      author: clampString(o.author, 120) || 'Client',
+      role: clampString(o.role, 120) || '',
+      company: clampString(o.company, 120) || '',
+      quote: clampString(o.quote, 1000) || '',
+      rating: Math.max(1, Math.min(5, rawRating)),
+      ...(imgId ? { imageId: imgId } : {}),
+    };
+  });
+}
+
+function sanitizeProjectMetaMap(raw: unknown): Record<string, PortfolioProjectMeta> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, PortfolioProjectMeta> = {};
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (!val || typeof val !== 'object' || Array.isArray(val)) continue;
+    const o = val as Record<string, unknown>;
+    const pid = clampString(o.projectId, 80) || key.slice(0, 80);
+    if (!pid) continue;
+    const link = o.linkUrl !== undefined ? sanitizeSafeHttpUrl(o.linkUrl) : undefined;
+    out[pid] = {
+      projectId: pid,
+      category: clampString(o.category, 80) || 'Projet',
+      ...(link ? { linkUrl: link } : {}),
+      ...(clampString(o.imageId, 80) ? { imageId: clampString(o.imageId, 80) } : {}),
+      ...(Array.isArray(o.tags) ? { tags: clampStringList(o.tags, 10, 40) } : {}),
+    };
+  }
+  return out;
+}
+
+function applyIdentityPatch(
+  snapshot: CVDocument,
+  portfolio: PortfolioData,
+  input: Record<string, unknown>
+): { snapshot: CVDocument; portfolio: PortfolioData } {
+  const nextPersonal = { ...snapshot.personal };
+  if (input.fullName !== undefined) nextPersonal.fullName = clampString(input.fullName, 120) ?? nextPersonal.fullName;
+  if (input.title !== undefined) nextPersonal.title = clampString(input.title, 160) ?? nextPersonal.title;
+  if (input.email !== undefined) nextPersonal.email = clampString(input.email, 160) ?? nextPersonal.email;
+  if (input.phone !== undefined) nextPersonal.phone = clampString(input.phone, 60) ?? nextPersonal.phone;
+  if (input.location !== undefined) nextPersonal.location = clampString(input.location, 140) ?? nextPersonal.location;
+  if (input.linkedin !== undefined) nextPersonal.linkedin = sanitizeSafeHttpUrl(input.linkedin) ?? '';
+  if (input.website !== undefined) nextPersonal.website = sanitizeSafeHttpUrl(input.website) ?? '';
+  if (input.summary !== undefined) nextPersonal.summary = clampString(input.summary, 2000) ?? nextPersonal.summary;
+  const photoInput = input.photoUrl ?? input.photoDataUrl;
+  if (photoInput !== undefined) {
+    nextPersonal.photoDataUrl = sanitizeMediaUrl(photoInput);
+  }
+  const nextPortfolio: PortfolioData = {
+    ...portfolio,
+    ...(input.valuesTicker !== undefined
+      ? { valuesTicker: clampStringList(input.valuesTicker, 20, 60) }
+      : {}),
+  };
+  return {
+    snapshot: { ...snapshot, personal: nextPersonal },
+    portfolio: nextPortfolio,
+  };
+}
+
+function applyCollectionsPatch(
+  snapshot: CVDocument,
+  portfolio: PortfolioData,
+  input: Record<string, unknown>
+): { snapshot: CVDocument; portfolio: PortfolioData } {
+  let nextSnapshot = { ...snapshot };
+  let nextPortfolio = { ...portfolio };
+  if (input.experiences !== undefined) nextSnapshot.experiences = sanitizeExperiences(input.experiences);
+  if (input.internships !== undefined) nextSnapshot.internships = sanitizeExperiences(input.internships);
+  if (input.volunteering !== undefined) nextSnapshot.volunteering = sanitizeExperiences(input.volunteering);
+  if (input.education !== undefined) nextSnapshot.education = sanitizeEducation(input.education);
+  if (input.skills !== undefined) nextSnapshot.skills = sanitizeSkills(input.skills);
+  if (input.languages !== undefined) nextSnapshot.languages = sanitizeLanguages(input.languages);
+  if (input.certifications !== undefined) nextSnapshot.certifications = sanitizeCertifications(input.certifications);
+  if (input.projects !== undefined) nextSnapshot.projects = sanitizeProjects(input.projects);
+  if (input.publications !== undefined) nextSnapshot.publications = clampStringList(input.publications, 40, 300);
+  if (input.achievements !== undefined) nextSnapshot.achievements = clampStringList(input.achievements, 40, 300);
+  if (input.interests !== undefined) nextSnapshot.interests = clampStringList(input.interests, 40, 120);
+  if (input.references !== undefined) nextSnapshot.references = clampString(input.references, 1000) ?? '';
+  if (input.stats !== undefined) nextPortfolio.stats = sanitizeStats(input.stats);
+  if (input.services !== undefined) nextPortfolio.services = sanitizeServices(input.services);
+  if (input.experts !== undefined) nextPortfolio.experts = sanitizeExperts(input.experts);
+  if (input.testimonials !== undefined) nextPortfolio.testimonials = sanitizeTestimonials(input.testimonials);
+  if (input.projectMeta !== undefined) {
+    nextPortfolio.projectMeta = {
+      ...(nextPortfolio.projectMeta || {}),
+      ...sanitizeProjectMetaMap(input.projectMeta),
+    };
+  }
+  if (input.valuesTicker !== undefined) {
+    nextPortfolio.valuesTicker = clampStringList(input.valuesTicker, 20, 60);
+  }
+  return { snapshot: nextSnapshot, portfolio: nextPortfolio };
+}
+
+function applyStylePatch(
+  currentThemeId: PortfolioThemeId,
+  portfolio: PortfolioData,
+  args: Record<string, unknown>
+) {
+  const nextThemeId =
+    typeof args.themeId === 'string' && VALID_THEMES.includes(args.themeId as PortfolioThemeId)
+      ? (args.themeId as PortfolioThemeId)
+      : currentThemeId;
+
+  if (args.themeId !== undefined && !VALID_THEMES.includes(args.themeId as PortfolioThemeId)) {
+    throw new McpToolError(`Modèle invalide. Valeurs acceptées : ${VALID_THEMES.join(', ')}.`);
+  }
+
+  const rawStylePatch: Record<string, unknown> = { ...(portfolio.style || {}) };
+  if (args.paletteId !== undefined) {
+    if (typeof args.paletteId !== 'string' || !VALID_PALETTES.includes(args.paletteId)) {
+      throw new McpToolError(`Palette invalide. Valeurs acceptées : ${VALID_PALETTES.join(', ')}.`);
+    }
+    rawStylePatch.paletteId = args.paletteId;
+  }
+  if (args.accentColor !== undefined) {
+    if (typeof args.accentColor === 'string' && args.accentColor.trim() === '') {
+      delete rawStylePatch.accentColor;
+    } else {
+      const hex = normalizeHexColor(typeof args.accentColor === 'string' ? args.accentColor : null);
+      if (!hex) throw new McpToolError('Couleur hexadécimale invalide (ex: #F5C400).');
+      rawStylePatch.accentColor = hex;
+    }
+  }
+  if (args.colorMode !== undefined) {
+    if (!VALID_COLOR_MODES.includes(args.colorMode as PortfolioColorMode)) {
+      throw new McpToolError('colorMode doit valoir auto, light ou dark.');
+    }
+    rawStylePatch.colorMode = args.colorMode;
+  }
+  if (args.fontPairing !== undefined) {
+    if (!VALID_FONTS.includes(args.fontPairing as PortfolioFontPairing)) {
+      throw new McpToolError(`fontPairing invalide. Valeurs acceptées : ${VALID_FONTS.join(', ')}.`);
+    }
+    rawStylePatch.fontPairing = args.fontPairing;
+  }
+  if (args.radius !== undefined) {
+    if (!VALID_RADII.includes(args.radius as PortfolioRadiusStyle)) {
+      throw new McpToolError('radius doit valoir sharp, soft ou rounded.');
+    }
+    rawStylePatch.radius = args.radius;
+  }
+  if (args.density !== undefined) {
+    if (!VALID_DENSITIES.includes(args.density as PortfolioDensity)) {
+      throw new McpToolError('density doit valoir compact, normal ou airy.');
+    }
+    rawStylePatch.density = args.density;
+  }
+  if (args.gridColumns !== undefined) {
+    if (args.gridColumns !== 2 && args.gridColumns !== 3) {
+      throw new McpToolError('gridColumns doit valoir 2 ou 3.');
+    }
+    rawStylePatch.gridColumns = args.gridColumns;
+  }
+  if (args.projectLayout !== undefined) {
+    if (!VALID_PROJECT_LAYOUTS.includes(args.projectLayout as PortfolioGridStyle)) {
+      throw new McpToolError('projectLayout doit valoir grid, bento ou list.');
+    }
+    rawStylePatch.projectLayout = args.projectLayout;
+  }
+
+  return {
+    themeId: nextThemeId,
+    style: normalizeStyleConfig(nextThemeId, rawStylePatch),
+  };
+}
+
+function applyHeroPatch(portfolio: PortfolioData, args: Record<string, unknown>): PortfolioData {
+  const nextSocial: PortfolioSocialLinks = { ...(portfolio.socialLinks || {}) };
+  if (args.socialLinks && typeof args.socialLinks === 'object' && !Array.isArray(args.socialLinks)) {
+    const inputSocial = args.socialLinks as Record<string, unknown>;
+    const keys: Array<keyof PortfolioSocialLinks> = [
+      'linkedin',
+      'github',
+      'twitter',
+      'instagram',
+      'website',
+      'behance',
+    ];
+    for (const key of keys) {
+      if (inputSocial[key] !== undefined) {
+        nextSocial[key] = sanitizeSafeHttpUrl(inputSocial[key]) ?? '';
+      }
+    }
+  }
+  return {
+    ...portfolio,
+    headline: clampString(args.headline, 180) ?? portfolio.headline,
+    subheadline: clampString(args.subheadline, 600) ?? portfolio.subheadline,
+    badgeLabel: clampString(args.badgeLabel, 120) ?? portfolio.badgeLabel,
+    availabilityText: clampString(args.availabilityText, 100) ?? portfolio.availabilityText,
+    ctaPrimaryLabel: clampString(args.ctaPrimaryLabel, 60) ?? portfolio.ctaPrimaryLabel,
+    ctaSecondaryLabel: clampString(args.ctaSecondaryLabel, 60) ?? portfolio.ctaSecondaryLabel,
+    quoteText: clampString(args.quoteText, 320) ?? portfolio.quoteText,
+    signatureName: clampString(args.signatureName, 120) ?? portfolio.signatureName,
+    socialLinks: nextSocial,
+  };
+}
+
+function formatPortfolioSummary(row: McpPortfolioRow, publicBaseUrl?: string) {
+  const { portfolio, sections, themeId } = getPortfolioContextFromRow(row);
+  const base = (publicBaseUrl || '').replace(/\/+$/, '');
   return {
     id: row.id,
     cvId: row.cvId,
@@ -458,6 +1156,7 @@ function formatPortfolioSummary(row: McpPortfolioRow) {
     showContact: row.showContact,
     allowPdfDownload: row.allowPdfDownload,
     viewsCount: row.viewsCount,
+    publicUrl: base ? `${base}/cv/${row.slug}` : `/cv/${row.slug}`,
     themeId,
     paletteId: portfolio.style?.paletteId,
     colorMode: portfolio.style?.colorMode,
@@ -467,11 +1166,16 @@ function formatPortfolioSummary(row: McpPortfolioRow) {
   };
 }
 
-function formatPortfolioDetail(row: McpPortfolioRow) {
-  const { themeId, portfolio, sections } = getPortfolioContextFromRow(row);
+function formatPortfolioDetail(row: McpPortfolioRow, publicBaseUrl?: string) {
+  const { snapshot, portfolio, sections } = getPortfolioContextFromRow(row);
   return {
-    ...formatPortfolioSummary(row),
+    ...formatPortfolioSummary(row, publicBaseUrl),
     style: portfolio.style,
+    motion: portfolio.motion || null,
+    identity: {
+      ...snapshot.personal,
+      valuesTicker: portfolio.valuesTicker || [],
+    },
     hero: {
       headline: portfolio.headline,
       subheadline: portfolio.subheadline,
@@ -483,6 +1187,26 @@ function formatPortfolioDetail(row: McpPortfolioRow) {
       signatureName: portfolio.signatureName,
       socialLinks: portfolio.socialLinks,
     },
+    collections: {
+      stats: portfolio.stats || [],
+      services: portfolio.services || [],
+      experts: portfolio.experts || [],
+      testimonials: portfolio.testimonials || [],
+      projects: snapshot.projects || [],
+      projectMeta: portfolio.projectMeta || {},
+      experiences: snapshot.experiences || [],
+      internships: snapshot.internships || [],
+      volunteering: snapshot.volunteering || [],
+      education: snapshot.education || [],
+      skills: snapshot.skills || [],
+      languages: snapshot.languages || [],
+      certifications: snapshot.certifications || [],
+      publications: snapshot.publications || [],
+      achievements: snapshot.achievements || [],
+      interests: snapshot.interests || [],
+      references: snapshot.references || '',
+    },
+    galleryImages: portfolio.galleryImages || [],
     sections: sections.map((s) => ({
       id: s.id,
       type: s.type,
@@ -491,9 +1215,120 @@ function formatPortfolioDetail(row: McpPortfolioRow) {
       title: s.title,
       subtitle: s.subtitle || '',
       layout: s.layout || 'default',
+      ...(s.animation ? { animation: s.animation } : {}),
+      ...(s.visualStyle ? { visualStyle: s.visualStyle } : {}),
       data: s.data,
     })),
   };
+}
+
+function sanitizeSafeHex(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  return /^#[0-9a-fA-F]{6}$/.test(trimmed) ? trimmed.toUpperCase() : undefined;
+}
+
+function sanitizeSectionAnimation(raw: unknown): PortfolioSectionAnimation | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const o = raw as Record<string, unknown>;
+  const out: PortfolioSectionAnimation = {};
+  if (typeof o.entrance === 'string' && (PORTFOLIO_ANIMATION_TYPES as string[]).includes(o.entrance)) {
+    out.entrance = o.entrance as PortfolioSectionAnimation['entrance'];
+  }
+  if (typeof o.hover === 'string' && (PORTFOLIO_HOVER_EFFECTS as string[]).includes(o.hover)) {
+    out.hover = o.hover as PortfolioSectionAnimation['hover'];
+  }
+  if (typeof o.ambient === 'string' && (PORTFOLIO_AMBIENT_EFFECTS as string[]).includes(o.ambient)) {
+    out.ambient = o.ambient as PortfolioSectionAnimation['ambient'];
+  }
+  if (typeof o.easing === 'string' && (PORTFOLIO_EASINGS as string[]).includes(o.easing)) {
+    out.easing = o.easing as PortfolioSectionAnimation['easing'];
+  }
+  if (typeof o.durationMs === 'number' && Number.isFinite(o.durationMs)) {
+    out.durationMs = Math.max(150, Math.min(2000, Math.round(o.durationMs)));
+  }
+  if (typeof o.delayMs === 'number' && Number.isFinite(o.delayMs)) {
+    out.delayMs = Math.max(0, Math.min(1500, Math.round(o.delayMs)));
+  }
+  if (typeof o.staggerMs === 'number' && Number.isFinite(o.staggerMs)) {
+    out.staggerMs = Math.max(0, Math.min(300, Math.round(o.staggerMs)));
+  }
+  if (typeof o.once === 'boolean') out.once = o.once;
+  if (o.speed === 'slow' || o.speed === 'normal' || o.speed === 'fast') out.speed = o.speed;
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function sanitizeSectionVisualStyle(raw: unknown): PortfolioSectionVisualStyle | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const o = raw as Record<string, unknown>;
+  const out: PortfolioSectionVisualStyle = {};
+  if (typeof o.background === 'string' && (PORTFOLIO_BACKGROUND_EFFECTS as string[]).includes(o.background)) {
+    out.background = o.background as PortfolioSectionVisualStyle['background'];
+  }
+  const ac = sanitizeSafeHex(o.accentColor);
+  if (ac) out.accentColor = ac;
+  const bg = sanitizeSafeHex(o.backgroundColor);
+  if (bg) out.backgroundColor = bg;
+  const tc = sanitizeSafeHex(o.textColor);
+  if (tc) out.textColor = tc;
+  const gf = sanitizeSafeHex(o.gradientFrom);
+  if (gf) out.gradientFrom = gf;
+  const gt = sanitizeSafeHex(o.gradientTo);
+  if (gt) out.gradientTo = gt;
+  if (typeof o.gradientAngle === 'number' && Number.isFinite(o.gradientAngle)) {
+    out.gradientAngle = Math.max(0, Math.min(360, Math.round(o.gradientAngle)));
+  }
+  if (o.alignment === 'left' || o.alignment === 'center' || o.alignment === 'right') out.alignment = o.alignment;
+  if (o.paddingY === 'compact' || o.paddingY === 'normal' || o.paddingY === 'spacious' || o.paddingY === 'hero') out.paddingY = o.paddingY;
+  if (o.maxWidth === 'narrow' || o.maxWidth === 'normal' || o.maxWidth === 'wide' || o.maxWidth === 'full') out.maxWidth = o.maxWidth;
+  if (o.radius === 'none' || o.radius === 'sm' || o.radius === 'md' || o.radius === 'lg' || o.radius === 'pill') out.radius = o.radius;
+  if (o.columns === 1 || o.columns === 2 || o.columns === 3 || o.columns === 4) out.columns = o.columns;
+  if (o.divider === 'none' || o.divider === 'line' || o.divider === 'gradient-line' || o.divider === 'double') out.divider = o.divider;
+  const eb = clampString(o.eyebrow, 80);
+  if (eb) out.eyebrow = eb;
+  const bd = clampString(o.badgeText, 50);
+  if (bd) out.badgeText = bd;
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function sanitizeGlobalMotion(current: PortfolioGlobalMotion | undefined, raw: Record<string, unknown>): PortfolioGlobalMotion {
+  const next: PortfolioGlobalMotion = { ...(current || {}) };
+  if (typeof raw.preset === 'string' && VALID_MOTION_PRESETS.includes(raw.preset as NonNullable<PortfolioGlobalMotion['preset']>)) {
+    const presetKey = raw.preset as NonNullable<PortfolioGlobalMotion['preset']>;
+    const p = PORTFOLIO_MOTION_PRESETS[presetKey];
+    next.preset = presetKey;
+    next.defaultEntrance = p.defaultEntrance;
+    next.defaultHover = p.defaultHover;
+    next.scrollProgressBar = p.scrollProgressBar;
+    next.ambientBackground = p.ambientBackground;
+  }
+  if (typeof raw.defaultEntrance === 'string' && (PORTFOLIO_ANIMATION_TYPES as string[]).includes(raw.defaultEntrance)) {
+    next.defaultEntrance = raw.defaultEntrance as PortfolioGlobalMotion['defaultEntrance'];
+  }
+  if (typeof raw.defaultHover === 'string' && (PORTFOLIO_HOVER_EFFECTS as string[]).includes(raw.defaultHover)) {
+    next.defaultHover = raw.defaultHover as PortfolioGlobalMotion['defaultHover'];
+  }
+  if (typeof raw.scrollProgressBar === 'boolean') next.scrollProgressBar = raw.scrollProgressBar;
+  if (typeof raw.ambientBackground === 'string' && (PORTFOLIO_AMBIENT_EFFECTS as string[]).includes(raw.ambientBackground)) {
+    next.ambientBackground = raw.ambientBackground as PortfolioGlobalMotion['ambientBackground'];
+  }
+  return next;
+}
+
+function sanitizeBlocks(raw: unknown): Array<Record<string, unknown>> {
+  if (!Array.isArray(raw)) return [];
+  const out: Array<Record<string, unknown>> = [];
+  for (const entry of raw.slice(0, 24)) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const o = entry as Record<string, unknown>;
+    const kind = String(o.kind || '');
+    if (!(PORTFOLIO_BLOCK_KINDS as string[]).includes(kind)) continue;
+    const clean = sanitizeSectionDataUrls(o) as Record<string, unknown>;
+    clean.kind = kind;
+    if (!clean.id) clean.id = makeItemId('blk');
+    out.push(clean);
+  }
+  return out;
 }
 
 function ensureScope(scopes: McpTokenScope[], required: McpTokenScope): void {
@@ -533,7 +1368,7 @@ export async function executeMcpTool(
       const rows = await store.listPortfolios();
       return {
         count: rows.length,
-        portfolios: rows.map(formatPortfolioSummary),
+        portfolios: rows.map((row) => formatPortfolioSummary(row, store.publicBaseUrl)),
       };
     }
 
@@ -542,7 +1377,7 @@ export async function executeMcpTool(
       if (!id) throw new McpToolError('Le paramètre portfolioId est requis.');
       const row = await store.getPortfolio(id);
       if (!row) throw new McpToolError('Portfolio introuvable dans votre espace.', -32004);
-      return { portfolio: formatPortfolioDetail(row) };
+      return { portfolio: formatPortfolioDetail(row, store.publicBaseUrl) };
     }
 
     case 'update_portfolio_theme': {
@@ -729,18 +1564,30 @@ export async function executeMcpTool(
         args.data && typeof args.data === 'object' && !Array.isArray(args.data)
           ? (sanitizeSectionDataUrls(args.data) as Record<string, unknown>)
           : undefined;
+      if (sanitizedData && Array.isArray(sanitizedData.blocks)) {
+        sanitizedData.blocks = sanitizeBlocks(sanitizedData.blocks);
+      }
 
       const added = createPortfolioSection(type, ctx.sections.length, {
         title: clampString(args.title, 120),
         subtitle: clampString(args.subtitle, 260),
         enabled: typeof args.enabled === 'boolean' ? args.enabled : true,
         layout: cleanLayout,
+        animation: sanitizeSectionAnimation(args.animation),
+        visualStyle: sanitizeSectionVisualStyle(args.visualStyle),
         data: sanitizedData,
         portfolioData: ctx.portfolio,
         cv: ctx.snapshot,
       });
 
-      const nextSections = [...ctx.sections, added].map((sec, idx) => ({ ...sec, order: idx }));
+      let nextSections = [...ctx.sections];
+      if (typeof args.insertAt === 'number' && Number.isFinite(args.insertAt)) {
+        const pos = Math.max(0, Math.min(nextSections.length, Math.round(args.insertAt)));
+        nextSections.splice(pos, 0, added);
+      } else {
+        nextSections.push(added);
+      }
+      nextSections = nextSections.map((sec, idx) => ({ ...sec, order: idx }));
       const nextPortfolio = syncLegacyFromSections(ctx.portfolio, nextSections);
 
       const { onlineCv, revisionId } = await store.applyMutation({
@@ -754,7 +1601,7 @@ export async function executeMcpTool(
         added: true,
         revisionId,
         section: added,
-        portfolio: formatPortfolioSummary(onlineCv),
+        portfolio: formatPortfolioSummary(onlineCv, store.publicBaseUrl),
       };
     }
 
@@ -788,11 +1635,21 @@ export async function executeMcpTool(
         }
         patch.layout = args.layout as PortfolioSection['layout'];
       }
+      if (args.animation !== undefined) {
+        patch.animation = sanitizeSectionAnimation(args.animation);
+      }
+      if (args.visualStyle !== undefined) {
+        patch.visualStyle = sanitizeSectionVisualStyle(args.visualStyle);
+      }
       if (args.data !== undefined) {
         if (!args.data || typeof args.data !== 'object' || Array.isArray(args.data)) {
           throw new McpToolError('Le champ data doit être un objet structuré.');
         }
-        patch.data = sanitizeSectionDataUrls(args.data) as Record<string, unknown>;
+        const cleaned = sanitizeSectionDataUrls(args.data) as Record<string, unknown>;
+        if (Array.isArray(cleaned.blocks)) {
+          cleaned.blocks = sanitizeBlocks(cleaned.blocks);
+        }
+        patch.data = cleaned;
       }
 
       const nextSections = updateSectionInList(ctx.sections, sectionId, patch);
@@ -1049,7 +1906,856 @@ export async function executeMcpTool(
       return {
         restored: true,
         newRevisionId: result.newRevisionId,
-        portfolio: formatPortfolioSummary(result.onlineCv),
+        portfolio: formatPortfolioSummary(result.onlineCv, store.publicBaseUrl),
+      };
+    }
+
+    case 'list_portfolio_catalog': {
+      return {
+        themes: VALID_THEMES,
+        palettes: PORTFOLIO_PALETTES.map((p) => ({
+          id: p.id,
+          name: p.name,
+          description: p.description,
+          accent: p.accent,
+        })),
+        colorModes: VALID_COLOR_MODES,
+        fontPairings: Object.entries(PORTFOLIO_FONT_PAIRINGS).map(([id, f]) => ({
+          id,
+          label: f.label,
+          description: f.description,
+        })),
+        radii: VALID_RADII,
+        densities: VALID_DENSITIES,
+        projectLayouts: VALID_PROJECT_LAYOUTS,
+        sectionTypes: VALID_SECTION_TYPES.map((type) => ({
+          type,
+          title: PORTFOLIO_SECTION_CATALOG[type].label,
+          subtitle: PORTFOLIO_SECTION_CATALOG[type].description,
+        })),
+        sectionLayouts: VALID_SECTION_LAYOUTS,
+        blockKinds: PORTFOLIO_BLOCK_KINDS,
+        motionPresets: Object.entries(PORTFOLIO_MOTION_PRESETS).map(([id, m]) => ({
+          id,
+          label: m.label,
+          description: m.description,
+          defaultEntrance: m.defaultEntrance,
+          defaultHover: m.defaultHover,
+          scrollProgressBar: m.scrollProgressBar,
+          ambientBackground: m.ambientBackground,
+        })),
+        animations: {
+          entrances: PORTFOLIO_ANIMATION_TYPES,
+          hovers: PORTFOLIO_HOVER_EFFECTS,
+          ambients: PORTFOLIO_AMBIENT_EFFECTS,
+          easings: PORTFOLIO_EASINGS,
+          speeds: ['slow', 'normal', 'fast'],
+          durationRangeMs: [150, 2000],
+          delayRangeMs: [0, 1500],
+        },
+        visualStyles: {
+          backgrounds: PORTFOLIO_BACKGROUND_EFFECTS,
+          alignments: ['left', 'center', 'right'],
+          paddings: ['compact', 'normal', 'spacious', 'hero'],
+          maxWidths: ['narrow', 'normal', 'wide', 'full'],
+          radii: ['none', 'sm', 'md', 'lg', 'pill'],
+          columns: [1, 2, 3, 4],
+          dividers: ['none', 'line', 'gradient-line', 'double'],
+        },
+        imageSlots: VALID_IMAGE_SLOTS,
+        serviceIcons: VALID_SERVICE_ICONS,
+        collections: [...VALID_ITEM_COLLECTIONS],
+      };
+    }
+
+    case 'get_portfolio_public_url': {
+      const id = clampString(args.portfolioId, 120);
+      if (!id) throw new McpToolError('Le paramètre portfolioId est requis.');
+      const row = await store.getPortfolio(id);
+      if (!row) throw new McpToolError('Portfolio introuvable dans votre espace.', -32004);
+      const summary = formatPortfolioSummary(row, store.publicBaseUrl);
+      return {
+        id: summary.id,
+        slug: summary.slug,
+        publicUrl: summary.publicUrl,
+        isPublic: summary.isPublic,
+        showContact: summary.showContact,
+        allowPdfDownload: summary.allowPdfDownload,
+        viewsCount: summary.viewsCount,
+      };
+    }
+
+    case 'create_portfolio': {
+      if (!store.createPortfolio) {
+        throw new McpToolError('La création de portfolio n’est pas disponible sur ce stockage.', -32000);
+      }
+      const title = clampString(args.title, 140);
+      if (!title) throw new McpToolError('Le titre du portfolio est requis.');
+      const rawSlug = typeof args.slug === 'string' && args.slug.trim() ? args.slug : title;
+      let slug = sanitizePortfolioSlug(rawSlug);
+      if (!/^[a-z0-9][a-z0-9-]{2,59}$/.test(slug)) {
+        slug = `${slug || 'portfolio'}-${Math.random().toString(36).slice(2, 6)}`.slice(0, 60);
+      }
+      const themeId: PortfolioThemeId =
+        typeof args.themeId === 'string' && VALID_THEMES.includes(args.themeId as PortfolioThemeId)
+          ? (args.themeId as PortfolioThemeId)
+          : 'agency-yellow';
+      const nowIso = new Date().toISOString();
+      const cvId = `cv-mcp-${Math.random().toString(36).slice(2, 10)}`;
+      let snapshot: CVDocument = {
+        id: cvId,
+        docTitle: title,
+        templateId: 'mathew-gold',
+        updatedAt: nowIso,
+        personal: {
+          fullName: title,
+          title: 'Professionnel',
+          email: '',
+          phone: '',
+          location: '',
+          summary: '',
+        },
+        experiences: [],
+        education: [],
+        skills: [],
+        languages: [],
+        certifications: [],
+        projects: [],
+        internships: [],
+        volunteering: [],
+        publications: [],
+        achievements: [],
+        interests: [],
+        references: '',
+        sectionOrder: [
+          'profile',
+          'experiences',
+          'education',
+          'skills',
+          'languages',
+          'certifications',
+          'projects',
+        ],
+        hiddenSections: [],
+        portfolioTheme: themeId,
+      };
+      let portfolio = normalizePortfolioData(snapshot, themeId);
+      if (args.style && typeof args.style === 'object' && !Array.isArray(args.style)) {
+        const applied = applyStylePatch(themeId, portfolio, {
+          ...(args.style as Record<string, unknown>),
+          themeId,
+        });
+        snapshot.portfolioTheme = applied.themeId;
+        portfolio = { ...portfolio, themeId: applied.themeId, style: applied.style };
+      }
+      if (args.identity && typeof args.identity === 'object' && !Array.isArray(args.identity)) {
+        const res = applyIdentityPatch(snapshot, portfolio, args.identity as Record<string, unknown>);
+        snapshot = res.snapshot;
+        portfolio = res.portfolio;
+      }
+      if (args.hero && typeof args.hero === 'object' && !Array.isArray(args.hero)) {
+        portfolio = applyHeroPatch(portfolio, args.hero as Record<string, unknown>);
+      }
+      if (args.collections && typeof args.collections === 'object' && !Array.isArray(args.collections)) {
+        const res = applyCollectionsPatch(snapshot, portfolio, args.collections as Record<string, unknown>);
+        snapshot = res.snapshot;
+        portfolio = res.portfolio;
+      }
+      if (Array.isArray(args.sections) && args.sections.length > 0) {
+        const builtSections: PortfolioSection[] = [];
+        for (const rawSec of args.sections.slice(0, 30)) {
+          if (!rawSec || typeof rawSec !== 'object' || Array.isArray(rawSec)) continue;
+          const s = rawSec as Record<string, unknown>;
+          const sType = String(s.type || 'custom') as PortfolioSectionType;
+          if (!VALID_SECTION_TYPES.includes(sType)) continue;
+          builtSections.push(
+            createPortfolioSection(sType, builtSections.length, {
+              title: clampString(s.title, 120),
+              subtitle: clampString(s.subtitle, 260),
+              enabled: typeof s.enabled === 'boolean' ? s.enabled : true,
+              layout:
+                typeof s.layout === 'string' &&
+                (VALID_SECTION_LAYOUTS as readonly string[]).includes(s.layout)
+                  ? (s.layout as PortfolioSection['layout'])
+                  : 'default',
+              data:
+                s.data && typeof s.data === 'object' && !Array.isArray(s.data)
+                  ? (sanitizeSectionDataUrls(s.data) as Record<string, unknown>)
+                  : undefined,
+              portfolioData: portfolio,
+              cv: snapshot,
+            })
+          );
+        }
+        if (builtSections.length > 0) {
+          portfolio = syncLegacyFromSections(portfolio, builtSections);
+        }
+      }
+      snapshot = { ...snapshot, portfolioData: portfolio };
+
+      const created = await store.createPortfolio({
+        slug,
+        title,
+        isPublic: typeof args.isPublic === 'boolean' ? args.isPublic : true,
+        showContact: typeof args.showContact === 'boolean' ? args.showContact : true,
+        allowPdfDownload: typeof args.allowPdfDownload === 'boolean' ? args.allowPdfDownload : true,
+        snapshot,
+      });
+
+      return {
+        created: true,
+        portfolio: formatPortfolioDetail(created, store.publicBaseUrl),
+      };
+    }
+
+    case 'duplicate_portfolio': {
+      if (!store.createPortfolio) {
+        throw new McpToolError('La duplication de portfolio n’est pas disponible sur ce stockage.', -32000);
+      }
+      const id = clampString(args.portfolioId, 120);
+      if (!id) throw new McpToolError('Le paramètre portfolioId est requis.');
+      const row = await store.getPortfolio(id);
+      if (!row) throw new McpToolError('Portfolio introuvable dans votre espace.', -32004);
+      const nextTitle = clampString(args.title, 140) || `${row.title} (Copie)`.slice(0, 140);
+      const rawSlug =
+        typeof args.slug === 'string' && args.slug.trim()
+          ? args.slug
+          : `${row.slug}-copie-${Math.random().toString(36).slice(2, 5)}`;
+      const slug = sanitizePortfolioSlug(rawSlug);
+      if (!/^[a-z0-9][a-z0-9-]{2,59}$/.test(slug)) {
+        throw new McpToolError('Slug invalide (3 à 60 caractères, minuscules, chiffres, tirets).');
+      }
+      const clonedSnapshot: CVDocument = {
+        ...structuredClone(row.snapshot),
+        id: `cv-mcp-${Math.random().toString(36).slice(2, 10)}`,
+        docTitle: nextTitle,
+        updatedAt: new Date().toISOString(),
+      };
+      const created = await store.createPortfolio({
+        slug,
+        title: nextTitle,
+        isPublic: typeof args.isPublic === 'boolean' ? args.isPublic : false,
+        showContact: row.showContact,
+        allowPdfDownload: row.allowPdfDownload,
+        snapshot: clonedSnapshot,
+      });
+      return {
+        duplicated: true,
+        portfolio: formatPortfolioSummary(created, store.publicBaseUrl),
+      };
+    }
+
+    case 'delete_portfolio': {
+      if (!store.deletePortfolio) {
+        throw new McpToolError('La suppression de portfolio n’est pas disponible sur ce stockage.', -32000);
+      }
+      const id = clampString(args.portfolioId, 120);
+      if (!id) throw new McpToolError('Le paramètre portfolioId est requis.');
+      if (args.confirmDelete !== true) {
+        throw new McpToolError('Suppression refusée : confirmez explicitement avec confirmDelete: true.');
+      }
+      const row = await store.getPortfolio(id);
+      if (!row) throw new McpToolError('Portfolio introuvable dans votre espace.', -32004);
+      const ok = await store.deletePortfolio(row.id);
+      if (!ok) throw new McpToolError('Impossible de supprimer ce portfolio.', -32004);
+      return { deleted: true, removedPortfolioId: row.id, slug: row.slug };
+    }
+
+    case 'update_portfolio_identity': {
+      const id = clampString(args.portfolioId, 120);
+      if (!id) throw new McpToolError('Le paramètre portfolioId est requis.');
+      const row = await store.getPortfolio(id);
+      if (!row) throw new McpToolError('Portfolio introuvable dans votre espace.', -32004);
+      const ctx = getPortfolioContextFromRow(row);
+      const res = applyIdentityPatch(ctx.snapshot, ctx.portfolio, args);
+      const nextSnapshot: CVDocument = { ...res.snapshot, portfolioData: res.portfolio };
+      const { onlineCv, revisionId } = await store.applyMutation({
+        onlineCvId: row.id,
+        action: 'update_portfolio_identity',
+        summary: `Identité mise à jour (« ${res.snapshot.personal.fullName || row.title} »)`,
+        nextSnapshot,
+      });
+      return {
+        updated: true,
+        revisionId,
+        identity: { ...res.snapshot.personal, valuesTicker: res.portfolio.valuesTicker || [] },
+        portfolio: formatPortfolioSummary(onlineCv, store.publicBaseUrl),
+      };
+    }
+
+    case 'update_portfolio_collections': {
+      const id = clampString(args.portfolioId, 120);
+      if (!id) throw new McpToolError('Le paramètre portfolioId est requis.');
+      const row = await store.getPortfolio(id);
+      if (!row) throw new McpToolError('Portfolio introuvable dans votre espace.', -32004);
+      const ctx = getPortfolioContextFromRow(row);
+      const res = applyCollectionsPatch(ctx.snapshot, ctx.portfolio, args);
+      const nextPortfolio = { ...res.portfolio };
+      if (Array.isArray(nextPortfolio.sections)) {
+        nextPortfolio.sections = nextPortfolio.sections.map((sec) => {
+          if (args.stats !== undefined && sec.type === 'stats') {
+            return { ...sec, data: { ...(sec.data || {}), items: nextPortfolio.stats || [] } };
+          }
+          if (args.services !== undefined && sec.type === 'services') {
+            return { ...sec, data: { ...(sec.data || {}), items: nextPortfolio.services || [] } };
+          }
+          if (args.experts !== undefined && sec.type === 'team') {
+            return { ...sec, data: { ...(sec.data || {}), items: nextPortfolio.experts || [] } };
+          }
+          if (args.testimonials !== undefined && sec.type === 'testimonials') {
+            return { ...sec, data: { ...(sec.data || {}), items: nextPortfolio.testimonials || [] } };
+          }
+          return sec;
+        });
+      }
+      const nextSnapshot: CVDocument = { ...res.snapshot, portfolioData: nextPortfolio };
+      const changedKeys = Object.keys(args).filter((k) => k !== 'portfolioId');
+      const { onlineCv, revisionId } = await store.applyMutation({
+        onlineCvId: row.id,
+        action: 'update_portfolio_collections',
+        summary: `Collections mises à jour (${changedKeys.join(', ').slice(0, 120)})`,
+        nextSnapshot,
+      });
+      return {
+        updated: true,
+        revisionId,
+        changed: changedKeys,
+        portfolio: formatPortfolioDetail(onlineCv, store.publicBaseUrl),
+      };
+    }
+
+    case 'upsert_portfolio_item': {
+      const id = clampString(args.portfolioId, 120);
+      const collection = String(args.collection || '') as ItemCollectionName;
+      if (!id || !VALID_ITEM_COLLECTIONS.includes(collection)) {
+        throw new McpToolError(`portfolioId et collection valide requis (${VALID_ITEM_COLLECTIONS.join(', ')}).`);
+      }
+      if (!args.item || typeof args.item !== 'object' || Array.isArray(args.item)) {
+        throw new McpToolError('Le champ item doit être un objet.');
+      }
+      const row = await store.getPortfolio(id);
+      if (!row) throw new McpToolError('Portfolio introuvable dans votre espace.', -32004);
+      const ctx = getPortfolioContextFromRow(row);
+      const rawItem = args.item as Record<string, unknown>;
+      const targetId = clampString(args.itemId ?? rawItem.id, 80);
+
+      const nextSnapshot = { ...ctx.snapshot };
+      const nextPortfolio = { ...ctx.portfolio };
+      let savedItem: Record<string, unknown> = {};
+
+      const upsertInArray = <T extends { id: string }>(arr: T[], built: T): T[] => {
+        const idx = arr.findIndex((x) => x.id === built.id);
+        if (idx >= 0) {
+          const copy = [...arr];
+          copy[idx] = { ...copy[idx], ...built };
+          return copy;
+        }
+        return [...arr, built];
+      };
+
+      switch (collection) {
+        case 'projects': {
+          const item = sanitizeProjects([{ ...rawItem, id: targetId || makeItemId('prj') }])[0];
+          nextSnapshot.projects = upsertInArray(nextSnapshot.projects || [], item);
+          if (rawItem.category !== undefined || rawItem.linkUrl !== undefined || rawItem.imageId !== undefined || rawItem.tags !== undefined) {
+            const existingMeta = nextPortfolio.projectMeta?.[item.id];
+            const nextLink =
+              rawItem.linkUrl !== undefined ? sanitizeSafeHttpUrl(rawItem.linkUrl) : existingMeta?.linkUrl;
+            nextPortfolio.projectMeta = {
+              ...(nextPortfolio.projectMeta || {}),
+              [item.id]: {
+                projectId: item.id,
+                category: clampString(rawItem.category, 80) ?? existingMeta?.category ?? 'Projet',
+                ...(nextLink ? { linkUrl: nextLink } : {}),
+                ...(clampString(rawItem.imageId, 80) || existingMeta?.imageId
+                  ? { imageId: clampString(rawItem.imageId, 80) || existingMeta?.imageId }
+                  : {}),
+                ...(rawItem.tags !== undefined
+                  ? { tags: clampStringList(rawItem.tags, 10, 40) }
+                  : existingMeta?.tags
+                    ? { tags: existingMeta.tags }
+                    : {}),
+              },
+            };
+          }
+          savedItem = { ...item, meta: nextPortfolio.projectMeta?.[item.id] ?? null };
+          break;
+        }
+        case 'experiences': {
+          const item = sanitizeExperiences([{ ...rawItem, id: targetId || makeItemId('exp') }])[0];
+          nextSnapshot.experiences = upsertInArray(nextSnapshot.experiences || [], item);
+          savedItem = { ...item };
+          break;
+        }
+        case 'internships': {
+          const item = sanitizeExperiences([{ ...rawItem, id: targetId || makeItemId('int') }])[0];
+          nextSnapshot.internships = upsertInArray(nextSnapshot.internships || [], item);
+          savedItem = { ...item };
+          break;
+        }
+        case 'volunteering': {
+          const item = sanitizeExperiences([{ ...rawItem, id: targetId || makeItemId('vol') }])[0];
+          nextSnapshot.volunteering = upsertInArray(nextSnapshot.volunteering || [], item);
+          savedItem = { ...item };
+          break;
+        }
+        case 'education': {
+          const item = sanitizeEducation([{ ...rawItem, id: targetId || makeItemId('edu') }])[0];
+          nextSnapshot.education = upsertInArray(nextSnapshot.education || [], item);
+          savedItem = { ...item };
+          break;
+        }
+        case 'skills': {
+          const item = sanitizeSkills([{ ...rawItem, id: targetId || makeItemId('skl') }])[0];
+          nextSnapshot.skills = upsertInArray(nextSnapshot.skills || [], item);
+          savedItem = { ...item };
+          break;
+        }
+        case 'languages': {
+          const item = sanitizeLanguages([{ ...rawItem, id: targetId || makeItemId('lng') }])[0];
+          nextSnapshot.languages = upsertInArray(nextSnapshot.languages || [], item);
+          savedItem = { ...item };
+          break;
+        }
+        case 'certifications': {
+          const item = sanitizeCertifications([{ ...rawItem, id: targetId || makeItemId('crt') }])[0];
+          nextSnapshot.certifications = upsertInArray(nextSnapshot.certifications || [], item);
+          savedItem = { ...item };
+          break;
+        }
+        case 'stats': {
+          const item = sanitizeStats([{ ...rawItem, id: targetId || makeItemId('st') }])[0];
+          nextPortfolio.stats = upsertInArray(nextPortfolio.stats || [], item);
+          savedItem = { ...item };
+          break;
+        }
+        case 'services': {
+          const item = sanitizeServices([{ ...rawItem, id: targetId || makeItemId('srv') }])[0];
+          nextPortfolio.services = upsertInArray(nextPortfolio.services || [], item);
+          savedItem = { ...item };
+          break;
+        }
+        case 'experts': {
+          const item = sanitizeExperts([{ ...rawItem, id: targetId || makeItemId('exp-p') }])[0];
+          nextPortfolio.experts = upsertInArray(nextPortfolio.experts || [], item);
+          savedItem = { ...item };
+          break;
+        }
+        case 'testimonials': {
+          const item = sanitizeTestimonials([{ ...rawItem, id: targetId || makeItemId('tst') }])[0];
+          nextPortfolio.testimonials = upsertInArray(nextPortfolio.testimonials || [], item);
+          savedItem = { ...item };
+          break;
+        }
+      }
+
+      const { onlineCv, revisionId } = await store.applyMutation({
+        onlineCvId: row.id,
+        action: 'upsert_portfolio_item',
+        summary: `Élément ${targetId ? 'modifié' : 'ajouté'} dans ${collection}`,
+        nextSnapshot: { ...nextSnapshot, portfolioData: nextPortfolio },
+      });
+      return {
+        saved: true,
+        revisionId,
+        collection,
+        item: savedItem,
+        portfolio: formatPortfolioSummary(onlineCv, store.publicBaseUrl),
+      };
+    }
+
+    case 'delete_portfolio_item': {
+      const id = clampString(args.portfolioId, 120);
+      const collection = String(args.collection || '') as ItemCollectionName;
+      const itemId = clampString(args.itemId, 80);
+      if (!id || !itemId || !VALID_ITEM_COLLECTIONS.includes(collection)) {
+        throw new McpToolError('portfolioId, itemId et collection valide sont requis.');
+      }
+      if (args.confirmDelete !== true) {
+        throw new McpToolError('Suppression refusée : confirmez explicitement avec confirmDelete: true.');
+      }
+      const row = await store.getPortfolio(id);
+      if (!row) throw new McpToolError('Portfolio introuvable dans votre espace.', -32004);
+      const ctx = getPortfolioContextFromRow(row);
+      const nextSnapshot = { ...ctx.snapshot };
+      const nextPortfolio = { ...ctx.portfolio };
+      let removed = false;
+
+      const removeById = <T extends { id: string }>(arr: T[]): T[] => {
+        const filtered = arr.filter((x) => x.id !== itemId);
+        if (filtered.length !== arr.length) removed = true;
+        return filtered;
+      };
+
+      if (collection === 'projects') {
+        nextSnapshot.projects = removeById(nextSnapshot.projects || []);
+        if (nextPortfolio.projectMeta?.[itemId]) {
+          const copy = { ...nextPortfolio.projectMeta };
+          delete copy[itemId];
+          nextPortfolio.projectMeta = copy;
+        }
+      } else if (collection === 'experiences') nextSnapshot.experiences = removeById(nextSnapshot.experiences || []);
+      else if (collection === 'internships') nextSnapshot.internships = removeById(nextSnapshot.internships || []);
+      else if (collection === 'volunteering') nextSnapshot.volunteering = removeById(nextSnapshot.volunteering || []);
+      else if (collection === 'education') nextSnapshot.education = removeById(nextSnapshot.education || []);
+      else if (collection === 'skills') nextSnapshot.skills = removeById(nextSnapshot.skills || []);
+      else if (collection === 'languages') nextSnapshot.languages = removeById(nextSnapshot.languages || []);
+      else if (collection === 'certifications') nextSnapshot.certifications = removeById(nextSnapshot.certifications || []);
+      else if (collection === 'stats') nextPortfolio.stats = removeById(nextPortfolio.stats || []);
+      else if (collection === 'services') nextPortfolio.services = removeById(nextPortfolio.services || []);
+      else if (collection === 'experts') nextPortfolio.experts = removeById(nextPortfolio.experts || []);
+      else if (collection === 'testimonials') nextPortfolio.testimonials = removeById(nextPortfolio.testimonials || []);
+
+      if (!removed) {
+        throw new McpToolError('Élément introuvable dans cette collection.', -32004);
+      }
+
+      const { onlineCv, revisionId } = await store.applyMutation({
+        onlineCvId: row.id,
+        action: 'delete_portfolio_item',
+        summary: `Élément supprimé de ${collection} (${itemId})`,
+        nextSnapshot: { ...nextSnapshot, portfolioData: nextPortfolio },
+      });
+      return {
+        deleted: true,
+        revisionId,
+        collection,
+        removedItemId: itemId,
+        portfolio: formatPortfolioSummary(onlineCv, store.publicBaseUrl),
+      };
+    }
+
+    case 'manage_portfolio_media': {
+      const id = clampString(args.portfolioId, 120);
+      const action = String(args.action || '');
+      if (!id || !['add', 'assign', 'delete', 'set_profile_photo'].includes(action)) {
+        throw new McpToolError('portfolioId et action valide (add, assign, delete, set_profile_photo) requis.');
+      }
+      const row = await store.getPortfolio(id);
+      if (!row) throw new McpToolError('Portfolio introuvable dans votre espace.', -32004);
+      const ctx = getPortfolioContextFromRow(row);
+      const nextSnapshot = { ...ctx.snapshot };
+      const nextPortfolio = { ...ctx.portfolio };
+      const images: PortfolioGalleryImage[] = [...(nextPortfolio.galleryImages || [])];
+      const slot =
+        typeof args.slot === 'string' && VALID_IMAGE_SLOTS.includes(args.slot as PortfolioImageSlot)
+          ? (args.slot as PortfolioImageSlot)
+          : 'unassigned';
+
+      if (action === 'set_profile_photo') {
+        const cleanUrl = sanitizeMediaUrl(args.url);
+        nextSnapshot.personal = { ...nextSnapshot.personal, photoDataUrl: cleanUrl };
+      } else if (action === 'add') {
+        const cleanUrl = sanitizeMediaUrl(args.url);
+        if (!cleanUrl) throw new McpToolError('URL d’image invalide (https://, http:// ou /uploads/...).');
+        const imgId = clampString(args.imageId, 80) || makeItemId('img');
+        images.push({
+          id: imgId,
+          label: clampString(args.label, 100) || 'Image portfolio',
+          url: cleanUrl,
+          storage: 'upload',
+          slot,
+        });
+        nextPortfolio.galleryImages = images.slice(-40);
+        if (slot === 'project' && args.projectId) {
+          const pid = String(args.projectId);
+          const existingMeta = nextPortfolio.projectMeta?.[pid];
+          nextPortfolio.projectMeta = {
+            ...(nextPortfolio.projectMeta || {}),
+            [pid]: {
+              ...existingMeta,
+              projectId: pid,
+              category: existingMeta?.category || 'Projet',
+              imageId: imgId,
+            },
+          };
+        }
+      } else if (action === 'assign') {
+        const imgId = clampString(args.imageId, 80);
+        if (!imgId || !images.some((i) => i.id === imgId)) {
+          throw new McpToolError('imageId introuvable dans la galerie.', -32004);
+        }
+        nextPortfolio.galleryImages = images.map((i) => (i.id === imgId ? { ...i, slot } : i));
+        if (slot === 'project' && args.projectId) {
+          const pid = String(args.projectId);
+          const existingMeta = nextPortfolio.projectMeta?.[pid];
+          nextPortfolio.projectMeta = {
+            ...(nextPortfolio.projectMeta || {}),
+            [pid]: {
+              ...existingMeta,
+              projectId: pid,
+              category: existingMeta?.category || 'Projet',
+              imageId: imgId,
+            },
+          };
+        } else if (slot === 'expert' && args.expertId) {
+          nextPortfolio.experts = (nextPortfolio.experts || []).map((e) =>
+            e.id === String(args.expertId) ? { ...e, imageId: imgId } : e
+          );
+        } else if (slot === 'testimonial' && args.testimonialId) {
+          nextPortfolio.testimonials = (nextPortfolio.testimonials || []).map((t) =>
+            t.id === String(args.testimonialId) ? { ...t, imageId: imgId } : t
+          );
+        }
+      } else if (action === 'delete') {
+        const imgId = clampString(args.imageId, 80);
+        if (!imgId) throw new McpToolError('imageId requis pour supprimer une image.');
+        nextPortfolio.galleryImages = images.filter((i) => i.id !== imgId);
+      }
+
+      const { onlineCv, revisionId } = await store.applyMutation({
+        onlineCvId: row.id,
+        action: 'manage_portfolio_media',
+        summary: `Média mis à jour (${action})`,
+        nextSnapshot: { ...nextSnapshot, portfolioData: nextPortfolio },
+      });
+      return {
+        updated: true,
+        revisionId,
+        action,
+        galleryImages: nextPortfolio.galleryImages || [],
+        photoUrl: nextSnapshot.personal.photoDataUrl || '',
+        portfolio: formatPortfolioSummary(onlineCv, store.publicBaseUrl),
+      };
+    }
+
+    case 'update_portfolio_full': {
+      const id = clampString(args.portfolioId, 120);
+      if (!id) throw new McpToolError('Le paramètre portfolioId est requis.');
+      const row = await store.getPortfolio(id);
+      if (!row) throw new McpToolError('Portfolio introuvable dans votre espace.', -32004);
+      const ctx = getPortfolioContextFromRow(row);
+      let nextSnapshot = ctx.snapshot;
+      let nextPortfolio = ctx.portfolio;
+      let nextThemeId = ctx.themeId;
+
+      if (args.themeId !== undefined || (args.style && typeof args.style === 'object' && !Array.isArray(args.style))) {
+        const styleArgs = {
+          ...(args.style && typeof args.style === 'object' && !Array.isArray(args.style)
+            ? (args.style as Record<string, unknown>)
+            : {}),
+          ...(args.themeId !== undefined ? { themeId: args.themeId } : {}),
+        };
+        const applied = applyStylePatch(nextThemeId, nextPortfolio, styleArgs);
+        nextThemeId = applied.themeId;
+        nextSnapshot = { ...nextSnapshot, portfolioTheme: nextThemeId };
+        nextPortfolio = { ...nextPortfolio, themeId: nextThemeId, style: applied.style };
+      }
+
+      if (args.identity && typeof args.identity === 'object' && !Array.isArray(args.identity)) {
+        const res = applyIdentityPatch(nextSnapshot, nextPortfolio, args.identity as Record<string, unknown>);
+        nextSnapshot = res.snapshot;
+        nextPortfolio = res.portfolio;
+      }
+
+      if (args.hero && typeof args.hero === 'object' && !Array.isArray(args.hero)) {
+        nextPortfolio = applyHeroPatch(nextPortfolio, args.hero as Record<string, unknown>);
+      }
+
+      if (args.collections && typeof args.collections === 'object' && !Array.isArray(args.collections)) {
+        const res = applyCollectionsPatch(nextSnapshot, nextPortfolio, args.collections as Record<string, unknown>);
+        nextSnapshot = res.snapshot;
+        nextPortfolio = res.portfolio;
+      }
+
+      if (args.motion && typeof args.motion === 'object' && !Array.isArray(args.motion)) {
+        nextPortfolio = {
+          ...nextPortfolio,
+          motion: sanitizeGlobalMotion(nextPortfolio.motion, args.motion as Record<string, unknown>),
+        };
+      }
+
+      if (Array.isArray(args.sections)) {
+        const builtSections: PortfolioSection[] = [];
+        for (const rawSec of args.sections.slice(0, 30)) {
+          if (!rawSec || typeof rawSec !== 'object' || Array.isArray(rawSec)) continue;
+          const s = rawSec as Record<string, unknown>;
+          const sType = String(s.type || 'custom') as PortfolioSectionType;
+          if (!VALID_SECTION_TYPES.includes(sType)) continue;
+          const cleanedData =
+            s.data && typeof s.data === 'object' && !Array.isArray(s.data)
+              ? (sanitizeSectionDataUrls(s.data) as Record<string, unknown>)
+              : undefined;
+          if (cleanedData && Array.isArray(cleanedData.blocks)) {
+            cleanedData.blocks = sanitizeBlocks(cleanedData.blocks);
+          }
+          builtSections.push(
+            createPortfolioSection(sType, builtSections.length, {
+              id: clampString(s.id, 80),
+              title: clampString(s.title, 120),
+              subtitle: clampString(s.subtitle, 260),
+              enabled: typeof s.enabled === 'boolean' ? s.enabled : true,
+              layout:
+                typeof s.layout === 'string' &&
+                (VALID_SECTION_LAYOUTS as readonly string[]).includes(s.layout)
+                  ? (s.layout as PortfolioSection['layout'])
+                  : 'default',
+              animation: sanitizeSectionAnimation(s.animation),
+              visualStyle: sanitizeSectionVisualStyle(s.visualStyle),
+              data: cleanedData,
+              portfolioData: nextPortfolio,
+              cv: nextSnapshot,
+            })
+          );
+        }
+        nextPortfolio = syncLegacyFromSections(nextPortfolio, builtSections);
+      }
+
+      const nextMeta: {
+        slug?: string;
+        title?: string;
+        isPublic?: boolean;
+        showContact?: boolean;
+        allowPdfDownload?: boolean;
+      } = {};
+      if (args.meta && typeof args.meta === 'object' && !Array.isArray(args.meta)) {
+        const m = args.meta as Record<string, unknown>;
+        if (m.slug !== undefined) {
+          const cleanSlug = sanitizePortfolioSlug(String(m.slug));
+          if (!/^[a-z0-9][a-z0-9-]{2,59}$/.test(cleanSlug)) {
+            throw new McpToolError('Slug invalide (3 à 60 caractères, minuscules, chiffres, tirets).');
+          }
+          nextMeta.slug = cleanSlug;
+        }
+        if (m.title !== undefined) {
+          const cleanTitle = clampString(m.title, 140);
+          if (cleanTitle) nextMeta.title = cleanTitle;
+        }
+        if (m.isPublic !== undefined) nextMeta.isPublic = Boolean(m.isPublic);
+        if (m.showContact !== undefined) nextMeta.showContact = Boolean(m.showContact);
+        if (m.allowPdfDownload !== undefined) nextMeta.allowPdfDownload = Boolean(m.allowPdfDownload);
+      }
+
+      nextSnapshot = { ...nextSnapshot, portfolioData: nextPortfolio };
+      const { onlineCv, revisionId } = await store.applyMutation({
+        onlineCvId: row.id,
+        action: 'update_portfolio_full',
+        summary: clampString(args.summary, 200) || `Mise à jour complète du portfolio (« ${nextMeta.title ?? row.title} »)`,
+        nextSnapshot,
+        nextMeta,
+      });
+      return {
+        updated: true,
+        revisionId,
+        portfolio: formatPortfolioDetail(onlineCv, store.publicBaseUrl),
+      };
+    }
+
+    case 'update_portfolio_motion': {
+      const id = clampString(args.portfolioId, 120);
+      if (!id) throw new McpToolError('Le paramètre portfolioId est requis.');
+      const row = await store.getPortfolio(id);
+      if (!row) throw new McpToolError('Portfolio introuvable dans votre espace.', -32004);
+      const ctx = getPortfolioContextFromRow(row);
+      const nextMotion = sanitizeGlobalMotion(ctx.portfolio.motion, args);
+      let nextSections = ctx.sections;
+      if (args.applyToAllSections === true) {
+        const presetCfg = nextMotion.preset ? PORTFOLIO_MOTION_PRESETS[nextMotion.preset] : undefined;
+        nextSections = ctx.sections.map((sec) => ({
+          ...sec,
+          animation: {
+            ...(sec.animation || {}),
+            entrance: nextMotion.defaultEntrance ?? presetCfg?.defaultEntrance ?? 'fade-up',
+            hover: nextMotion.defaultHover ?? presetCfg?.defaultHover ?? 'lift',
+            ...(presetCfg ? { durationMs: presetCfg.durationMs, easing: presetCfg.easing } : {}),
+          },
+        }));
+      }
+      const nextPortfolio = {
+        ...ctx.portfolio,
+        motion: nextMotion,
+        sections: nextSections,
+      };
+      const { onlineCv, revisionId } = await store.applyMutation({
+        onlineCvId: row.id,
+        action: 'update_portfolio_motion',
+        summary: `Animations globales mises à jour (${nextMotion.preset || 'personnalisé'})`,
+        nextSnapshot: { ...ctx.snapshot, portfolioData: nextPortfolio },
+      });
+      return {
+        updated: true,
+        revisionId,
+        motion: nextMotion,
+        appliedToSections: args.applyToAllSections === true ? nextSections.length : 0,
+        portfolio: formatPortfolioSummary(onlineCv, store.publicBaseUrl),
+      };
+    }
+
+    case 'create_custom_section_blueprint': {
+      const id = clampString(args.portfolioId, 120);
+      const title = clampString(args.title, 120);
+      if (!id || !title) {
+        throw new McpToolError('Les paramètres portfolioId et title sont requis.');
+      }
+      const row = await store.getPortfolio(id);
+      if (!row) throw new McpToolError('Portfolio introuvable dans votre espace.', -32004);
+      const ctx = getPortfolioContextFromRow(row);
+      if (ctx.sections.length >= 30) {
+        throw new McpToolError('Limite maximale de 30 sections atteinte pour ce portfolio.');
+      }
+
+      const data: Record<string, unknown> = {};
+      if (typeof args.body === 'string' && args.body.trim()) data.body = args.body.slice(0, 3000);
+      if (Array.isArray(args.bullets)) data.bullets = clampStringList(args.bullets, 30, 220);
+      if (Array.isArray(args.badges)) data.badges = clampStringList(args.badges, 40, 60);
+      if (Array.isArray(args.items)) data.items = sanitizeSectionDataUrls(args.items.slice(0, 30));
+      if (Array.isArray(args.blocks)) data.blocks = sanitizeBlocks(args.blocks);
+      const ctaLabel = clampString(args.ctaLabel, 80);
+      if (ctaLabel) data.ctaLabel = ctaLabel;
+      if (args.ctaUrl !== undefined) {
+        const rawUrl = String(args.ctaUrl || '').trim();
+        data.ctaUrl = rawUrl.startsWith('#') && /^#[a-zA-Z0-9_-]+$/.test(rawUrl)
+          ? rawUrl
+          : sanitizeMediaUrl(rawUrl);
+      }
+      if (args.imageUrl !== undefined) data.imageUrl = sanitizeMediaUrl(args.imageUrl);
+      if (args.videoUrl !== undefined) data.videoUrl = sanitizeSafeHttpUrl(String(args.videoUrl || ''));
+
+      const cleanLayout =
+        typeof args.layout === 'string' &&
+        (VALID_SECTION_LAYOUTS as readonly string[]).includes(args.layout)
+          ? (args.layout as PortfolioSection['layout'])
+          : 'default';
+
+      const added = createPortfolioSection('custom', ctx.sections.length, {
+        title,
+        subtitle: clampString(args.subtitle, 260) ?? '',
+        enabled: typeof args.enabled === 'boolean' ? args.enabled : true,
+        layout: cleanLayout,
+        animation: sanitizeSectionAnimation(args.animation) || {
+          entrance: 'fade-up',
+          hover: 'lift',
+          durationMs: 650,
+          easing: 'cubic-smooth',
+        },
+        visualStyle: sanitizeSectionVisualStyle(args.visualStyle),
+        data,
+        portfolioData: ctx.portfolio,
+        cv: ctx.snapshot,
+      });
+
+      const nextSections = [...ctx.sections];
+      if (typeof args.insertAt === 'number' && Number.isFinite(args.insertAt)) {
+        const pos = Math.max(0, Math.min(nextSections.length, Math.round(args.insertAt)));
+        nextSections.splice(pos, 0, added);
+      } else {
+        nextSections.push(added);
+      }
+      const reindexed = nextSections.map((sec, idx) => ({ ...sec, order: idx }));
+      const nextPortfolio = syncLegacyFromSections(ctx.portfolio, reindexed);
+
+      const { onlineCv, revisionId } = await store.applyMutation({
+        onlineCvId: row.id,
+        action: 'create_custom_section_blueprint',
+        summary: `Section personnalisée animée créée : « ${added.title} »`,
+        nextSnapshot: { ...ctx.snapshot, portfolioData: nextPortfolio },
+      });
+      const savedSection = reindexed.find((s) => s.id === added.id) || added;
+      return {
+        created: true,
+        revisionId,
+        section: savedSection,
+        portfolio: formatPortfolioSummary(onlineCv, store.publicBaseUrl),
       };
     }
 

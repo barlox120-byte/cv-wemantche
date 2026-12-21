@@ -129,7 +129,151 @@ export type PortfolioSectionType =
   | 'faq'
   | 'awards'
   | 'pricing'
+  | 'timeline'
+  | 'process'
+  | 'cta'
+  | 'quote'
+  | 'gallery'
+  | 'marquee'
+  | 'comparison'
+  | 'metrics'
+  | 'highlights'
+  | 'video'
   | 'custom';
+
+export type PortfolioSectionLayout =
+  | 'default'
+  | 'cards'
+  | 'split'
+  | 'list'
+  | 'bento'
+  | 'timeline'
+  | 'marquee'
+  | 'spotlight'
+  | 'banner'
+  | 'comparison'
+  | 'process'
+  | 'gallery';
+
+export type PortfolioAnimationType =
+  | 'none'
+  | 'fade-up'
+  | 'fade-down'
+  | 'fade-left'
+  | 'fade-right'
+  | 'zoom-in'
+  | 'zoom-out'
+  | 'blur-in'
+  | 'flip-up'
+  | 'slide-up-spring'
+  | 'float'
+  | 'pulse-glow';
+
+export type PortfolioHoverEffect =
+  | 'none'
+  | 'lift'
+  | 'glow'
+  | 'scale'
+  | 'tilt'
+  | 'border-accent'
+  | 'shine';
+
+export type PortfolioBackgroundEffect =
+  | 'none'
+  | 'surface'
+  | 'accent-soft'
+  | 'gradient'
+  | 'aurora'
+  | 'dots'
+  | 'grid'
+  | 'glass'
+  | 'dark-contrast'
+  | 'spotlight';
+
+export type PortfolioAmbientEffect =
+  | 'none'
+  | 'glow-orbs'
+  | 'subtle-grid'
+  | 'floating-dots'
+  | 'gradient-wave'
+  | 'scan-line';
+
+export type PortfolioEasing = 'ease' | 'ease-out' | 'spring' | 'cubic-smooth';
+
+export interface PortfolioSectionAnimation {
+  entrance?: PortfolioAnimationType;
+  hover?: PortfolioHoverEffect;
+  ambient?: PortfolioAmbientEffect;
+  durationMs?: number;
+  delayMs?: number;
+  staggerMs?: number;
+  easing?: PortfolioEasing;
+  once?: boolean;
+  speed?: 'slow' | 'normal' | 'fast';
+}
+
+export interface PortfolioSectionVisualStyle {
+  background?: PortfolioBackgroundEffect;
+  accentColor?: string;
+  backgroundColor?: string;
+  textColor?: string;
+  gradientFrom?: string;
+  gradientTo?: string;
+  gradientAngle?: number;
+  alignment?: 'left' | 'center' | 'right';
+  paddingY?: 'compact' | 'normal' | 'spacious' | 'hero';
+  maxWidth?: 'narrow' | 'normal' | 'wide' | 'full';
+  radius?: 'none' | 'sm' | 'md' | 'lg' | 'pill';
+  columns?: 1 | 2 | 3 | 4;
+  divider?: 'none' | 'line' | 'gradient-line' | 'double';
+  badgeText?: string;
+  eyebrow?: string;
+}
+
+export interface PortfolioGlobalMotion {
+  preset?: 'none' | 'subtle' | 'editorial' | 'dynamic' | 'cinematic' | 'playful';
+  defaultEntrance?: PortfolioAnimationType;
+  defaultHover?: PortfolioHoverEffect;
+  scrollProgressBar?: boolean;
+  ambientBackground?: PortfolioAmbientEffect;
+  smoothScroll?: boolean;
+}
+
+export type PortfolioSectionBlockKind =
+  | 'heading'
+  | 'text'
+  | 'quote'
+  | 'callout'
+  | 'metrics'
+  | 'checklist'
+  | 'badges'
+  | 'cards'
+  | 'timeline'
+  | 'steps'
+  | 'accordion'
+  | 'image'
+  | 'buttons'
+  | 'progress'
+  | 'video'
+  | 'divider'
+  | 'spacer';
+
+export interface PortfolioSectionBlock {
+  id?: string;
+  kind: PortfolioSectionBlockKind;
+  title?: string;
+  subtitle?: string;
+  body?: string;
+  align?: 'left' | 'center' | 'right';
+  accent?: boolean;
+  imageUrl?: string;
+  imageAlt?: string;
+  videoUrl?: string;
+  items?: Array<Record<string, unknown>>;
+  values?: string[];
+  buttons?: Array<{ label: string; url: string; variant?: 'primary' | 'secondary' | 'ghost' }>;
+  size?: 'sm' | 'md' | 'lg';
+}
 
 export interface PortfolioFaqItem {
   id: string;
@@ -159,10 +303,18 @@ export interface PortfolioPricingItem {
 export interface PortfolioCustomData {
   body?: string;
   bullets?: string[];
+  badges?: string[];
   ctaLabel?: string;
   ctaUrl?: string;
+  secondaryCtaLabel?: string;
+  secondaryCtaUrl?: string;
   imageId?: string;
-  items?: Array<{ title: string; subtitle?: string; value?: string; description?: string }>;
+  imageUrl?: string;
+  videoUrl?: string;
+  quoteAuthor?: string;
+  quoteRole?: string;
+  items?: Array<Record<string, unknown>>;
+  blocks?: PortfolioSectionBlock[];
 }
 
 export interface PortfolioSection {
@@ -172,7 +324,9 @@ export interface PortfolioSection {
   order: number;
   title: string;
   subtitle?: string;
-  layout?: 'default' | 'cards' | 'split' | 'list' | 'bento';
+  layout?: PortfolioSectionLayout;
+  animation?: PortfolioSectionAnimation;
+  visualStyle?: PortfolioSectionVisualStyle;
   data: Record<string, unknown>;
 }
 
@@ -196,6 +350,7 @@ export interface PortfolioData {
   galleryImages: PortfolioGalleryImage[];
   socialLinks: PortfolioSocialLinks;
   style?: PortfolioStyleConfig;
+  motion?: PortfolioGlobalMotion;
   sections?: PortfolioSection[];
 }
 
