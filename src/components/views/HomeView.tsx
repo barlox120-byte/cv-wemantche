@@ -20,6 +20,7 @@ import { useWemantche } from '../../context/WemantcheContext';
 import { CV_TEMPLATES } from '../../data/cvTemplates';
 import { CREDIT_PACKS, INITIAL_CV_DOCUMENT } from '../../data/defaultData';
 import { CVRenderer } from '../renderers/CVRenderer';
+import { McpEcosystemSection } from '../sections/McpEcosystemSection';
 import type { CVDocument, CVTemplate } from '../../types/wemantche';
 
 const AVATAR_1 = '/src/assets/images/avatar_candidat_1_1797681449391.jpg';
@@ -940,6 +941,9 @@ export function HomeView() {
           </div>
         </div>
       </section>
+
+      {/* 3.5. MCP & AI ASSISTANTS ECOSYSTEM SECTION */}
+      <McpEcosystemSection />
 
       {/* 4. REAL A4 TEMPLATES SHOWCASE CAROUSEL */}
       <section
