@@ -1,0 +1,1031 @@
+import React, { useRef, useState } from 'react';
+import {
+  Briefcase,
+  FolderKanban,
+  ImagePlus,
+  Loader2,
+  Plus,
+  RotateCcw,
+  Sparkles,
+  Trash2,
+  TrendingUp,
+  Upload,
+  Users,
+} from 'lucide-react';
+import {
+  CVDocument,
+  PortfolioData,
+  PortfolioExpertItem,
+  PortfolioGalleryImage,
+  PortfolioImageSlot,
+  PortfolioServiceItem,
+  PortfolioTestimonialItem,
+  PortfolioThemeId,
+} from '../../types/wemantche';
+import {
+  buildDefaultPortfolioDataFromCv,
+  compressPortfolioImage,
+  makePortfolioId,
+  MAX_PORTFOLIO_IMAGES,
+  PORTFOLIO_IMAGE_SLOT_LABELS,
+  safeImageSrc,
+} from '../../utils/portfolioHelpers';
+
+type EditorTab =
+  | 'presentation'
+  | 'stats'
+  | 'services'
+  | 'projects'
+  | 'social-proof'
+  | 'gallery';
+
+interface PortfolioContentEditorProps {
+  cv: CVDocument;
+  themeId: PortfolioThemeId;
+  data: PortfolioData;
+  onChange: (next: PortfolioData) => void;
+  onUploadImage: (dataUrl: string) => Promise<{ url: string; storage: 'upload' | 'inline' }>;
+  onNotify: (msg: string, type?: 'success' | 'error' | 'info') => void;
+}
+
+const FOCUS_RING =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0057B8]/40';
+const INPUT_CLS =
+  `w-full h-9 px-3 rounded-lg border border-[#DCE7F0] bg-white text-xs text-[#0B1F33] ${FOCUS_RING}`;
+const TEXTAREA_CLS =
+  `w-full px-3 py-2 rounded-lg border border-[#DCE7F0] bg-white text-xs text-[#0B1F33] leading-relaxed ${FOCUS_RING}`;
+
+const SERVICE_ICON_OPTIONS: { value: PortfolioServiceItem['icon']; label: string }[] = [
+  { value: 'layout', label: 'Interface / UI' },
+  { value: 'palette', label: 'Design / Marque' },
+  { value: 'code', label: 'Développement' },
+  { value: 'smartphone', label: 'Mobile' },
+  { value: 'layers', label: 'Architecture' },
+  { value: 'sparkles', label: 'Stratégie' },
+];
+
+export function PortfolioContentEditor({
+  cv,
+  themeId,
+  data,
+  onChange,
+  onUploadImage,
+  onNotify,
+}: PortfolioContentEditorProps) {
+  const [activeTab, setActiveTab] = useState<EditorTab>('gallery');
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const imageCount = data.galleryImages.length;
+  const remainingSlots = Math.max(0, MAX_PORTFOLIO_IMAGES - imageCount);
+
+  const updateField = <K extends keyof PortfolioData>(key: K, value: PortfolioData[K]) => {
+    onChange({ ...data, [key]: value });
+  };
+
+  const handleResetFromCv = () => {
+    const fresh = buildDefaultPortfolioDataFromCv(cv, themeId);
+    onChange({
+      ...fresh,
+      galleryImages: data.galleryImages, // Preserve user-uploaded photos
+    });
+    onNotify('Sections réinitialisées depuis votre CV (vos images sont conservées).', 'info');
+  };
+
+  const handleFilesSelected = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    if (remainingSlots <= 0) {
+      onNotify(`Limite atteinte : maximum ${MAX_PORTFOLIO_IMAGES} images par portfolio.`, 'error');
+      return;
+    }
+
+    const batch = Array.from(files).slice(0, remainingSlots);
+    if (files.length > remainingSlots) {
+      onNotify(
+        `Seulement ${remainingSlots} image(s) restante(s) : les ${batch.length} premières sont importées.`,
+        'info'
+      );
+    }
+
+    setUploading(true);
+    const added: PortfolioGalleryImage[] = [];
+    let inlineFallbackCount = 0;
+
+    try {
+      for (let i = 0; i < batch.length; i += 1) {
+        const file = batch[i];
+        try {
+          const compressed = await compressPortfolioImage(file);
+          const uploaded = await onUploadImage(compressed);
+          if (uploaded.storage === 'inline') {
+            inlineFallbackCount += 1;
+          }
+          const cleanLabel = file.name.replace(/\.[^.]+$/, '').slice(0, 40) || `Image ${imageCount + i + 1}`;
+          added.push({
+            id: makePortfolioId('img'),
+            label: cleanLabel,
+            url: uploaded.url,
+            storage: uploaded.storage,
+            slot: imageCount === 0 && i === 0 ? 'hero' : 'unassigned',
+          });
+        } catch (err: unknown) {
+          onNotify(
+            err instanceof Error ? err.message : `Erreur sur le fichier ${file.name}.`,
+            'error'
+          );
+        }
+      }
+
+      if (added.length > 0) {
+        updateField('galleryImages', [...data.galleryImages, ...added].slice(0, MAX_PORTFOLIO_IMAGES));
+        if (inlineFallbackCount > 0 && inlineFallbackCount === added.length) {
+          onNotify(
+            `${added.length} image(s) ajoutée(s) en mode compressé intégré.`,
+            'success'
+          );
+        } else {
+          onNotify(`${added.length} image(s) ajoutée(s) à votre galerie.`, 'success');
+        }
+      }
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const tabs: { id: EditorTab; label: string; icon: React.ReactNode; badge?: string }[] = [
+    {
+      id: 'gallery',
+      label: 'Galerie',
+      icon: <ImagePlus size={14} />,
+      badge: `${imageCount}/${MAX_PORTFOLIO_IMAGES}`,
+    },
+    { id: 'presentation', label: 'Présentation', icon: <Sparkles size={14} /> },
+    { id: 'services', label: 'Services', icon: <Briefcase size={14} /> },
+    { id: 'stats', label: 'Chiffres clés', icon: <TrendingUp size={14} /> },
+    { id: 'projects', label: 'Projets & Filtres', icon: <FolderKanban size={14} /> },
+    { id: 'social-proof', label: 'Experts & Avis', icon: <Users size={14} /> },
+  ];
+
+  return (
+    <section className="bg-white rounded-xl border border-[#DCE7F0] p-5 space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="space-y-0.5">
+          <h2 className="text-sm font-bold text-[#0B1F33]">
+            Contenu & médias du portfolio
+          </h2>
+          <p className="text-xs text-[#5B7083]">
+            Pré-rempli automatiquement depuis votre CV. Personnalisez chaque section et importez jusqu’à {MAX_PORTFOLIO_IMAGES} images.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleResetFromCv}
+          className={`h-8 px-3 rounded-lg border border-[#DCE7F0] bg-white hover:bg-[#F8FAFC] text-[#0B1F33] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
+        >
+          <RotateCcw size={13} />
+          <span>Réinitialiser depuis le CV</span>
+        </button>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex flex-wrap gap-1.5 border-b border-[#E2E8F0] pb-3">
+        {tabs.map((tab) => {
+          const active = tab.id === activeTab;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING} ${
+                active
+                  ? 'bg-[#0057B8] text-white'
+                  : 'bg-[#F4F8FC] text-[#334155] hover:bg-[#E7EFF8]'
+              }`}
+            >
+              {tab.icon}
+              <span>{tab.label}</span>
+              {tab.badge && (
+                <span
+                  className={`text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded-full ${
+                    active ? 'bg-white/20 text-white' : 'bg-white text-[#0057B8]'
+                  }`}
+                >
+                  {tab.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* TAB: Gallery (max 8 images) */}
+      {activeTab === 'gallery' && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <div className="text-xs font-bold text-[#0B1F33]">
+                Images importées :{' '}
+                <span className="font-mono tabular-nums text-[#0057B8]">
+                  {imageCount} / {MAX_PORTFOLIO_IMAGES}
+                </span>
+              </div>
+              <p className="text-[11px] text-[#64748B]">
+                Compression automatique JPG/WebP. Assignez chaque image à un emplacement ou directement à un projet.
+              </p>
+            </div>
+            <div className="w-full sm:w-48 h-2 rounded-full bg-[#E2E8F0] overflow-hidden shrink-0">
+              <div
+                className="h-full bg-[#0057B8] transition-all"
+                style={{ width: `${(imageCount / MAX_PORTFOLIO_IMAGES) * 100}%` }}
+              />
+            </div>
+          </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            className="hidden"
+            onChange={(e) => void handleFilesSelected(e.target.files)}
+          />
+
+          <button
+            type="button"
+            disabled={uploading || remainingSlots <= 0}
+            onClick={() => fileInputRef.current?.click()}
+            className={`w-full rounded-xl border-2 border-dashed p-6 flex flex-col items-center justify-center gap-2 transition-colors ${FOCUS_RING} ${
+              remainingSlots <= 0
+                ? 'border-[#CBD5E1] bg-[#F8FAFC] text-[#94A3B8] cursor-not-allowed'
+                : 'border-[#94B8E0] bg-[#F4F8FF] hover:bg-[#EAF2FE] text-[#0057B8] cursor-pointer'
+            }`}
+          >
+            {uploading ? (
+              <Loader2 size={22} className="animate-spin" />
+            ) : (
+              <Upload size={22} />
+            )}
+            <span className="text-xs font-bold">
+              {uploading
+                ? 'Compression et import en cours…'
+                : remainingSlots <= 0
+                  ? 'Quota maximum de 8 images atteint'
+                  : `Importer des images (${remainingSlots} emplacement${remainingSlots > 1 ? 's' : ''} libre${remainingSlots > 1 ? 's' : ''})`}
+            </span>
+            <span className="text-[11px] text-[#64748B]">
+              JPG, PNG ou WebP · redimensionnement et optimisation automatiques
+            </span>
+          </button>
+
+          {data.galleryImages.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {data.galleryImages.map((img) => {
+                const src = safeImageSrc(img.url);
+                return (
+                  <div
+                    key={img.id}
+                    className="rounded-xl border border-[#DCE7F0] bg-[#FAFCFF] overflow-hidden flex flex-col"
+                  >
+                    <div className="relative aspect-[16/10] bg-[#E2E8F0] overflow-hidden">
+                      {src && (
+                        <img
+                          src={src}
+                          alt={img.label}
+                          className="w-full h-full object-cover"
+                        />
+                      )}
+                      <span
+                        className={`absolute top-1.5 left-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          img.storage === 'upload'
+                            ? 'bg-emerald-600/90 text-white'
+                            : 'bg-slate-800/80 text-white'
+                        }`}
+                      >
+                        {img.storage === 'upload' ? 'Serveur' : 'Intégrée'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateField(
+                            'galleryImages',
+                            data.galleryImages.filter((item) => item.id !== img.id)
+                          )
+                        }
+                        className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-white/90 hover:bg-red-50 text-red-600 flex items-center justify-center shadow-xs cursor-pointer"
+                        aria-label={`Supprimer ${img.label}`}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                    <div className="p-2.5 space-y-2">
+                      <input
+                        type="text"
+                        value={img.label}
+                        onChange={(e) =>
+                          updateField(
+                            'galleryImages',
+                            data.galleryImages.map((item) =>
+                              item.id === img.id ? { ...item, label: e.target.value } : item
+                            )
+                          )
+                        }
+                        placeholder="Nom de l’image"
+                        className={`w-full h-7 px-2 rounded border border-[#DCE7F0] bg-white text-[11px] text-[#0B1F33] ${FOCUS_RING}`}
+                      />
+                      <select
+                        value={img.slot}
+                        onChange={(e) =>
+                          updateField(
+                            'galleryImages',
+                            data.galleryImages.map((item) =>
+                              item.id === img.id
+                                ? { ...item, slot: e.target.value as PortfolioImageSlot }
+                                : item
+                            )
+                          )
+                        }
+                        className={`w-full h-7 px-2 rounded border border-[#DCE7F0] bg-white text-[11px] text-[#0B1F33] ${FOCUS_RING}`}
+                      >
+                        {(Object.keys(PORTFOLIO_IMAGE_SLOT_LABELS) as PortfolioImageSlot[]).map(
+                          (slot) => (
+                            <option key={slot} value={slot}>
+                              {PORTFOLIO_IMAGE_SLOT_LABELS[slot]}
+                            </option>
+                          )
+                        )}
+                      </select>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB: Presentation */}
+      {activeTab === 'presentation' && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <label className="space-y-1">
+            <span className="text-[11px] font-semibold text-[#334155]">Titre principal (Héro)</span>
+            <input
+              type="text"
+              value={data.headline}
+              onChange={(e) => updateField('headline', e.target.value)}
+              className={INPUT_CLS}
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-[11px] font-semibold text-[#334155]">Badge d’accroche</span>
+            <input
+              type="text"
+              value={data.badgeLabel}
+              onChange={(e) => updateField('badgeLabel', e.target.value)}
+              className={INPUT_CLS}
+            />
+          </label>
+          <label className="space-y-1 md:col-span-2">
+            <span className="text-[11px] font-semibold text-[#334155]">Sous-titre / Présentation courte</span>
+            <textarea
+              rows={2}
+              value={data.subheadline}
+              onChange={(e) => updateField('subheadline', e.target.value)}
+              className={TEXTAREA_CLS}
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-[11px] font-semibold text-[#334155]">Statut de disponibilité</span>
+            <input
+              type="text"
+              value={data.availabilityText}
+              onChange={(e) => updateField('availabilityText', e.target.value)}
+              placeholder="ex: Ouvert aux opportunités"
+              className={INPUT_CLS}
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-[11px] font-semibold text-[#334155]">Signature manuscrite</span>
+            <input
+              type="text"
+              value={data.signatureName}
+              onChange={(e) => updateField('signatureName', e.target.value)}
+              className={INPUT_CLS}
+            />
+          </label>
+          <label className="space-y-1 md:col-span-2">
+            <span className="text-[11px] font-semibold text-[#334155]">Citation / Promesse clé</span>
+            <input
+              type="text"
+              value={data.quoteText}
+              onChange={(e) => updateField('quoteText', e.target.value)}
+              className={INPUT_CLS}
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-[11px] font-semibold text-[#334155]">Bouton principal</span>
+            <input
+              type="text"
+              value={data.ctaPrimaryLabel}
+              onChange={(e) => updateField('ctaPrimaryLabel', e.target.value)}
+              className={INPUT_CLS}
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-[11px] font-semibold text-[#334155]">Bouton secondaire</span>
+            <input
+              type="text"
+              value={data.ctaSecondaryLabel}
+              onChange={(e) => updateField('ctaSecondaryLabel', e.target.value)}
+              className={INPUT_CLS}
+            />
+          </label>
+          <label className="space-y-1 md:col-span-2">
+            <span className="text-[11px] font-semibold text-[#334155]">
+              Bandeau de valeurs / mots-clés (séparés par des virgules)
+            </span>
+            <input
+              type="text"
+              value={data.valuesTicker.join(', ')}
+              onChange={(e) =>
+                updateField(
+                  'valuesTicker',
+                  e.target.value
+                    .split(',')
+                    .map((s) => s.trim())
+                    .filter(Boolean)
+                )
+              }
+              className={INPUT_CLS}
+            />
+          </label>
+
+          {/* Social links */}
+          <label className="space-y-1">
+            <span className="text-[11px] font-semibold text-[#334155]">Lien LinkedIn</span>
+            <input
+              type="url"
+              value={data.socialLinks.linkedin || ''}
+              onChange={(e) =>
+                updateField('socialLinks', { ...data.socialLinks, linkedin: e.target.value })
+              }
+              placeholder="https://linkedin.com/in/..."
+              className={INPUT_CLS}
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-[11px] font-semibold text-[#334155]">Lien GitHub</span>
+            <input
+              type="url"
+              value={data.socialLinks.github || ''}
+              onChange={(e) =>
+                updateField('socialLinks', { ...data.socialLinks, github: e.target.value })
+              }
+              placeholder="https://github.com/..."
+              className={INPUT_CLS}
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-[11px] font-semibold text-[#334155]">Site web / Portfolio externe</span>
+            <input
+              type="url"
+              value={data.socialLinks.website || ''}
+              onChange={(e) =>
+                updateField('socialLinks', { ...data.socialLinks, website: e.target.value })
+              }
+              placeholder="https://..."
+              className={INPUT_CLS}
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-[11px] font-semibold text-[#334155]">Behance / Dribbble</span>
+            <input
+              type="url"
+              value={data.socialLinks.behance || ''}
+              onChange={(e) =>
+                updateField('socialLinks', { ...data.socialLinks, behance: e.target.value })
+              }
+              placeholder="https://behance.net/..."
+              className={INPUT_CLS}
+            />
+          </label>
+        </div>
+      )}
+
+      {/* TAB: Services */}
+      {activeTab === 'services' && (
+        <div className="space-y-3">
+          {data.services.map((srv, idx) => (
+            <div
+              key={srv.id}
+              className="p-3.5 rounded-xl border border-[#DCE7F0] bg-[#FAFCFF] space-y-2.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#0057B8] font-mono">
+                  Service 0{idx + 1}
+                </span>
+                {data.services.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateField(
+                        'services',
+                        data.services.filter((s) => s.id !== srv.id)
+                      )
+                    }
+                    className="text-xs text-red-600 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Trash2 size={12} />
+                    <span>Retirer</span>
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <input
+                  type="text"
+                  value={srv.title}
+                  onChange={(e) =>
+                    updateField(
+                      'services',
+                      data.services.map((s) =>
+                        s.id === srv.id ? { ...s, title: e.target.value } : s
+                      )
+                    )
+                  }
+                  placeholder="Titre du service"
+                  className={`sm:col-span-2 ${INPUT_CLS}`}
+                />
+                <select
+                  value={srv.icon}
+                  onChange={(e) =>
+                    updateField(
+                      'services',
+                      data.services.map((s) =>
+                        s.id === srv.id
+                          ? { ...s, icon: e.target.value as PortfolioServiceItem['icon'] }
+                          : s
+                      )
+                    )
+                  }
+                  className={INPUT_CLS}
+                >
+                  {SERVICE_ICON_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <textarea
+                rows={2}
+                value={srv.description}
+                onChange={(e) =>
+                  updateField(
+                    'services',
+                    data.services.map((s) =>
+                      s.id === srv.id ? { ...s, description: e.target.value } : s
+                    )
+                  )
+                }
+                placeholder="Description courte du service"
+                className={TEXTAREA_CLS}
+              />
+              <input
+                type="text"
+                value={srv.tags.join(', ')}
+                onChange={(e) =>
+                  updateField(
+                    'services',
+                    data.services.map((s) =>
+                      s.id === srv.id
+                        ? {
+                            ...s,
+                            tags: e.target.value
+                              .split(',')
+                              .map((t) => t.trim())
+                              .filter(Boolean),
+                          }
+                        : s
+                    )
+                  )
+                }
+                placeholder="Mots-clés séparés par des virgules (ex: Figma, Prototype, Responsive)"
+                className={INPUT_CLS}
+              />
+            </div>
+          ))}
+          {data.services.length < 6 && (
+            <button
+              type="button"
+              onClick={() =>
+                updateField('services', [
+                  ...data.services,
+                  {
+                    id: makePortfolioId('srv'),
+                    title: 'Nouveau service',
+                    description: 'Décrivez la valeur apportée à vos clients ou recruteurs.',
+                    tags: [],
+                    icon: 'sparkles',
+                  },
+                ])
+              }
+              className={`h-9 px-3.5 rounded-lg border border-dashed border-[#0057B8]/40 bg-[#F4F8FF] text-[#0057B8] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${FOCUS_RING}`}
+            >
+              <Plus size={14} />
+              <span>Ajouter un service ({data.services.length}/6)</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* TAB: Stats */}
+      {activeTab === 'stats' && (
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {data.stats.map((st, idx) => (
+              <div
+                key={st.id}
+                className="p-3 rounded-xl border border-[#DCE7F0] bg-[#FAFCFF] flex items-center gap-2.5"
+              >
+                <input
+                  type="text"
+                  value={st.value}
+                  onChange={(e) =>
+                    updateField(
+                      'stats',
+                      data.stats.map((item) =>
+                        item.id === st.id ? { ...item, value: e.target.value } : item
+                      )
+                    )
+                  }
+                  placeholder={`Ex: ${idx + 1}0+`}
+                  className={`w-24 font-mono font-bold ${INPUT_CLS}`}
+                />
+                <input
+                  type="text"
+                  value={st.label}
+                  onChange={(e) =>
+                    updateField(
+                      'stats',
+                      data.stats.map((item) =>
+                        item.id === st.id ? { ...item, label: e.target.value } : item
+                      )
+                    )
+                  }
+                  placeholder="Libellé du chiffre"
+                  className={`flex-1 ${INPUT_CLS}`}
+                />
+                {data.stats.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateField(
+                        'stats',
+                        data.stats.filter((item) => item.id !== st.id)
+                      )
+                    }
+                    className="p-1.5 text-red-500 hover:bg-red-50 rounded cursor-pointer"
+                    aria-label="Supprimer le chiffre"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+          {data.stats.length < 4 && (
+            <button
+              type="button"
+              onClick={() =>
+                updateField('stats', [
+                  ...data.stats,
+                  { id: makePortfolioId('stat'), value: '100%', label: 'Engagement qualité' },
+                ])
+              }
+              className={`h-9 px-3.5 rounded-lg border border-dashed border-[#0057B8]/40 bg-[#F4F8FF] text-[#0057B8] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${FOCUS_RING}`}
+            >
+              <Plus size={14} />
+              <span>Ajouter un chiffre clé ({data.stats.length}/4)</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* TAB: Projects & Filters */}
+      {activeTab === 'projects' && (
+        <div className="space-y-3">
+          {(cv.projects || []).length === 0 ? (
+            <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-6 text-center text-xs text-[#64748B]">
+              Aucun projet dans votre CV source pour l’instant. Ajoutez-en dans la rubrique « Projets » du Studio CV pour les enrichir ici.
+            </div>
+          ) : (
+            (cv.projects || []).map((proj) => {
+              const meta = data.projectMeta[proj.id] || {
+                projectId: proj.id,
+                category: 'Projet',
+                linkUrl: '',
+                imageId: '',
+                tags: [],
+              };
+              const updateMeta = (patch: Partial<typeof meta>) => {
+                updateField('projectMeta', {
+                  ...data.projectMeta,
+                  [proj.id]: { ...meta, ...patch },
+                });
+              };
+              return (
+                <div
+                  key={proj.id}
+                  className="p-3.5 rounded-xl border border-[#DCE7F0] bg-[#FAFCFF] space-y-2.5"
+                >
+                  <div className="text-xs font-bold text-[#0B1F33]">{proj.title}</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <input
+                      type="text"
+                      value={meta.category || ''}
+                      onChange={(e) => updateMeta({ category: e.target.value })}
+                      placeholder="Catégorie (ex: UI/UX, Web Design)"
+                      className={INPUT_CLS}
+                    />
+                    <input
+                      type="url"
+                      value={meta.linkUrl || ''}
+                      onChange={(e) => updateMeta({ linkUrl: e.target.value })}
+                      placeholder="Lien démo / GitHub (optionnel)"
+                      className={INPUT_CLS}
+                    />
+                    <select
+                      value={meta.imageId || ''}
+                      onChange={(e) => updateMeta({ imageId: e.target.value })}
+                      className={INPUT_CLS}
+                    >
+                      <option value="">Image auto / aucune</option>
+                      {data.galleryImages.map((img) => (
+                        <option key={img.id} value={img.id}>
+                          {img.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <input
+                    type="text"
+                    value={(meta.tags || []).join(', ')}
+                    onChange={(e) =>
+                      updateMeta({
+                        tags: e.target.value
+                          .split(',')
+                          .map((t) => t.trim())
+                          .filter(Boolean),
+                      })
+                    }
+                    placeholder="Technologies ou outils (séparés par des virgules)"
+                    className={INPUT_CLS}
+                  />
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {/* TAB: Experts & Testimonials */}
+      {activeTab === 'social-proof' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          {/* Experts */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold text-[#0B1F33]">
+                Équipe / Collaborateurs ({data.experts.length}/6)
+              </h3>
+              {data.experts.length < 6 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateField('experts', [
+                      ...data.experts,
+                      {
+                        id: makePortfolioId('exp'),
+                        name: '',
+                        role: '',
+                        bio: '',
+                      } as PortfolioExpertItem,
+                    ])
+                  }
+                  className="text-xs font-semibold text-[#0057B8] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus size={13} /> Ajouter
+                </button>
+              )}
+            </div>
+            {data.experts.map((exp) => (
+              <div
+                key={exp.id}
+                className="p-3 rounded-xl border border-[#DCE7F0] bg-[#FAFCFF] space-y-2"
+              >
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={exp.name}
+                    onChange={(e) =>
+                      updateField(
+                        'experts',
+                        data.experts.map((x) =>
+                          x.id === exp.id ? { ...x, name: e.target.value } : x
+                        )
+                      )
+                    }
+                    placeholder="Nom complet"
+                    className={`flex-1 ${INPUT_CLS}`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateField(
+                        'experts',
+                        data.experts.filter((x) => x.id !== exp.id)
+                      )
+                    }
+                    className="p-1.5 text-red-500 hover:bg-red-50 rounded cursor-pointer"
+                    aria-label="Retirer"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    value={exp.role}
+                    onChange={(e) =>
+                      updateField(
+                        'experts',
+                        data.experts.map((x) =>
+                          x.id === exp.id ? { ...x, role: e.target.value } : x
+                        )
+                      )
+                    }
+                    placeholder="Rôle / Poste"
+                    className={INPUT_CLS}
+                  />
+                  <select
+                    value={exp.imageId || ''}
+                    onChange={(e) =>
+                      updateField(
+                        'experts',
+                        data.experts.map((x) =>
+                          x.id === exp.id ? { ...x, imageId: e.target.value } : x
+                        )
+                      )
+                    }
+                    className={INPUT_CLS}
+                  >
+                    <option value="">Avatar (initiales)</option>
+                    {data.galleryImages.map((img) => (
+                      <option key={img.id} value={img.id}>
+                        {img.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <textarea
+                  rows={2}
+                  value={exp.bio}
+                  onChange={(e) =>
+                    updateField(
+                      'experts',
+                      data.experts.map((x) =>
+                        x.id === exp.id ? { ...x, bio: e.target.value } : x
+                      )
+                    )
+                  }
+                  placeholder="Courte présentation"
+                  className={TEXTAREA_CLS}
+                />
+              </div>
+            ))}
+            {data.experts.length === 0 && (
+              <p className="text-[11px] text-[#64748B] bg-[#F8FAFC] p-3 rounded-lg border border-[#E2E8F0]">
+                Optionnel : si vide, le modèle « Agence Noire & Jaune » affiche automatiquement vos expériences CV.
+              </p>
+            )}
+          </div>
+
+          {/* Testimonials */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold text-[#0B1F33]">
+                Témoignages clients ({data.testimonials.length}/6)
+              </h3>
+              {data.testimonials.length < 6 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateField('testimonials', [
+                      ...data.testimonials,
+                      {
+                        id: makePortfolioId('tst'),
+                        author: '',
+                        role: '',
+                        company: '',
+                        quote: '',
+                        rating: 5,
+                      } as PortfolioTestimonialItem,
+                    ])
+                  }
+                  className="text-xs font-semibold text-[#0057B8] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus size={13} /> Ajouter
+                </button>
+              )}
+            </div>
+            {data.testimonials.map((tst) => (
+              <div
+                key={tst.id}
+                className="p-3 rounded-xl border border-[#DCE7F0] bg-[#FAFCFF] space-y-2"
+              >
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={tst.author}
+                    onChange={(e) =>
+                      updateField(
+                        'testimonials',
+                        data.testimonials.map((x) =>
+                          x.id === tst.id ? { ...x, author: e.target.value } : x
+                        )
+                      )
+                    }
+                    placeholder="Nom de la personne"
+                    className={`flex-1 ${INPUT_CLS}`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateField(
+                        'testimonials',
+                        data.testimonials.filter((x) => x.id !== tst.id)
+                      )
+                    }
+                    className="p-1.5 text-red-500 hover:bg-red-50 rounded cursor-pointer"
+                    aria-label="Retirer"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    value={tst.role}
+                    onChange={(e) =>
+                      updateField(
+                        'testimonials',
+                        data.testimonials.map((x) =>
+                          x.id === tst.id ? { ...x, role: e.target.value } : x
+                        )
+                      )
+                    }
+                    placeholder="Poste"
+                    className={INPUT_CLS}
+                  />
+                  <input
+                    type="text"
+                    value={tst.company}
+                    onChange={(e) =>
+                      updateField(
+                        'testimonials',
+                        data.testimonials.map((x) =>
+                          x.id === tst.id ? { ...x, company: e.target.value } : x
+                        )
+                      )
+                    }
+                    placeholder="Entreprise"
+                    className={INPUT_CLS}
+                  />
+                </div>
+                <textarea
+                  rows={2}
+                  value={tst.quote}
+                  onChange={(e) =>
+                    updateField(
+                      'testimonials',
+                      data.testimonials.map((x) =>
+                        x.id === tst.id ? { ...x, quote: e.target.value } : x
+                      )
+                    )
+                  }
+                  placeholder="Texte du témoignage"
+                  className={TEXTAREA_CLS}
+                />
+              </div>
+            ))}
+            {data.testimonials.length === 0 && (
+              <p className="text-[11px] text-[#64748B] bg-[#F8FAFC] p-3 rounded-lg border border-[#E2E8F0]">
+                Optionnel : ajoutez des avis réels de clients, managers ou collègues.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

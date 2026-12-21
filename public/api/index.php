@@ -10,6 +10,7 @@ require_once __DIR__ . '/_mailer.php';
 require_once __DIR__ . '/_ai.php';
 require_once __DIR__ . '/_fedapay.php';
 require_once __DIR__ . '/_online_cv.php';
+require_once __DIR__ . '/_uploads.php';
 
 applyCorsHeaders();
 
@@ -169,6 +170,9 @@ try {
     }
     if ($method === 'GET' && preg_match('#^public/cv/([^/]+)$#', $route, $m)) {
         handleGetPublicOnlineCv(rawurldecode($m[1]));
+    }
+    if ($method === 'POST' && $route === 'uploads/portfolio-image') {
+        handleUploadPortfolioImage();
     }
 
     // -------------------------------------------------------------------------

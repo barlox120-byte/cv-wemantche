@@ -13,62 +13,74 @@ export interface PortfolioTemplateMeta {
   inkColor: string;
 }
 
-export const DEFAULT_PORTFOLIO_THEME: PortfolioThemeId = 'editorial-navy';
+export const DEFAULT_PORTFOLIO_THEME: PortfolioThemeId = 'agency-yellow';
+
+const LEGACY_THEME_MAP: Record<string, PortfolioThemeId> = {
+  'editorial-navy': 'agency-yellow',
+  'bento-modern': 'uiux-sunny',
+  'obsidian-studio': 'agency-yellow',
+  'warm-minimal': 'dev-minimal',
+};
 
 export const PORTFOLIO_TEMPLATES: PortfolioTemplateMeta[] = [
   {
-    id: 'editorial-navy',
-    name: 'Éditorial Exécutif',
-    tagline: 'Élégant & structuré',
-    description: 'Mise en page éditoriale lumineuse avec typographie serif, frise de carrière et cartes projets.',
-    audience: 'Managers, finance, conseil, cadres',
-    isDark: false,
-    defaultAccent: '#0057B8',
-    canvasBg: '#F6F8FB',
-    surfaceBg: '#FFFFFF',
-    inkColor: '#0B1F33',
-  },
-  {
-    id: 'bento-modern',
-    name: 'Bento Moderne',
-    tagline: 'Dynamique & modulaire',
-    description: 'Grille modulaire contemporaine avec chiffres clés, matrice de compétences et projets en vedette.',
-    audience: 'Produit, marketing, tech, freelances',
-    isDark: false,
-    defaultAccent: '#0F62FE',
-    canvasBg: '#EEF2F7',
-    surfaceBg: '#FFFFFF',
-    inkColor: '#0B172A',
-  },
-  {
-    id: 'obsidian-studio',
-    name: 'Obsidian Studio',
-    tagline: 'Sombre & créatif',
-    description: 'Portfolio nocturne haut contraste au style studio numérique avec accents nets et grille de projets.',
-    audience: 'Développeurs, designers, data, créatifs',
+    id: 'agency-yellow',
+    name: 'Agence Noire & Jaune',
+    tagline: 'Audacieux & complet',
+    description:
+      'Héro blanc courbé, navigation pilule noire, bande de chiffres clés, services numérotés, grille experts, témoignages et pied de page jaune vif.',
+    audience: 'Agences, consultants, directeurs créatifs, freelances',
     isDark: true,
-    defaultAccent: '#38BDF8',
-    canvasBg: '#080C14',
-    surfaceBg: '#101724',
-    inkColor: '#F1F5F9',
+    defaultAccent: '#F6D91A',
+    canvasBg: '#0D0E0D',
+    surfaceBg: '#181A18',
+    inkColor: '#F8FAFC',
   },
   {
-    id: 'warm-minimal',
-    name: 'Minimaliste Chaleureux',
-    tagline: 'Épuré & intemporel',
-    description: 'Fond papier ivoire apaisant, rythme de lecture en colonne centrale et séparateurs fins.',
-    audience: 'Juristes, enseignants, dirigeants, chercheurs',
+    id: 'designer-amber',
+    name: 'Designer Crème & Ambre',
+    tagline: 'Éditorial & chaleureux',
+    description:
+      'Fond crème soyeux, sceau rotatif, portrait central encadré de badges, bandeau défilant, accordéon services interactif et bloc À propos sombre.',
+    audience: 'Product designers, UI/UX, créatifs, indépendants',
     isDark: false,
-    defaultAccent: '#9A3412',
-    canvasBg: '#FAF7F2',
+    defaultAccent: '#F59E0B',
+    canvasBg: '#FBF8F1',
     surfaceBg: '#FFFFFF',
-    inkColor: '#1F1B16',
+    inkColor: '#16120E',
+  },
+  {
+    id: 'dev-minimal',
+    name: 'Développeur Minimaliste',
+    tagline: 'Épuré & technique',
+    description:
+      'Style éditorial papier clair, barre 3 zones, puces de stack technique, grille de projets phares, frise d’expérience et contact direct.',
+    audience: 'Développeurs, ingénieurs, data, DevOps',
+    isDark: false,
+    defaultAccent: '#111827',
+    canvasBg: '#FAF9F6',
+    surfaceBg: '#FFFFFF',
+    inkColor: '#111827',
+  },
+  {
+    id: 'uiux-sunny',
+    name: 'UI/UX Bleu & Soleil',
+    tagline: 'Frais & visuel',
+    description:
+      'Toile blanche nette, portraits sur coup de pinceau bleu vif, jauges de compétences jaunes, grille 3×2 de services et galerie projets filtrable.',
+    audience: 'Designers UI/UX, intégrateurs web, communicants',
+    isDark: false,
+    defaultAccent: '#1D8BF1',
+    canvasBg: '#FFFFFF',
+    surfaceBg: '#F1F5F9',
+    inkColor: '#0F172A',
   },
   {
     id: 'classic-a4',
     name: 'Feuille A4 Classique',
     tagline: 'Format CV officiel',
-    description: 'Affiche directement votre mise en page A4 telle que conçue dans le Studio CV.',
+    description:
+      'Affiche directement votre mise en page A4 telle que conçue dans le Studio CV.',
     audience: 'Candidatures formelles & RH',
     isDark: false,
     defaultAccent: '#0057B8',
@@ -81,23 +93,29 @@ export const PORTFOLIO_TEMPLATES: PortfolioTemplateMeta[] = [
 const VALID_THEME_IDS = new Set<string>(PORTFOLIO_TEMPLATES.map((t) => t.id));
 
 export function resolvePortfolioTheme(
-  docOrTheme?: CVDocument | PortfolioThemeId | null
+  docOrTheme?: CVDocument | PortfolioThemeId | string | null
 ): PortfolioThemeId {
-  if (typeof docOrTheme === 'string' && VALID_THEME_IDS.has(docOrTheme)) {
-    return docOrTheme as PortfolioThemeId;
-  }
-  if (docOrTheme && typeof docOrTheme === 'object') {
-    const candidate = docOrTheme.portfolioTheme;
-    if (typeof candidate === 'string' && VALID_THEME_IDS.has(candidate)) {
-      return candidate as PortfolioThemeId;
+  const raw =
+    typeof docOrTheme === 'string'
+      ? docOrTheme
+      : docOrTheme && typeof docOrTheme === 'object'
+        ? docOrTheme.portfolioTheme
+        : undefined;
+
+  if (typeof raw === 'string') {
+    if (VALID_THEME_IDS.has(raw)) {
+      return raw as PortfolioThemeId;
+    }
+    if (raw in LEGACY_THEME_MAP) {
+      return LEGACY_THEME_MAP[raw];
     }
   }
   return DEFAULT_PORTFOLIO_THEME;
 }
 
-export function getPortfolioTemplateMeta(themeId?: PortfolioThemeId | string | null): PortfolioTemplateMeta {
-  const resolved = resolvePortfolioTheme(
-    typeof themeId === 'string' ? (themeId as PortfolioThemeId) : undefined
-  );
+export function getPortfolioTemplateMeta(
+  themeId?: PortfolioThemeId | string | null
+): PortfolioTemplateMeta {
+  const resolved = resolvePortfolioTheme(themeId);
   return PORTFOLIO_TEMPLATES.find((t) => t.id === resolved) || PORTFOLIO_TEMPLATES[0];
 }

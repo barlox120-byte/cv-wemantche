@@ -28,7 +28,7 @@ export function PublicCVView({ slug }: PublicCVViewProps) {
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [viewMode, setViewMode] = useState<'portfolio' | 'a4'>('portfolio');
-  const [activeTheme, setActiveTheme] = useState<PortfolioThemeId>('editorial-navy');
+  const [activeTheme, setActiveTheme] = useState<PortfolioThemeId>('agency-yellow');
 
   useEffect(() => {
     let cancelled = false;

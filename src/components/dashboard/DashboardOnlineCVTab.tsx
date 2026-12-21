@@ -20,12 +20,14 @@ import {
   X,
 } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
-import { OnlineCVRecord, PortfolioThemeId } from '../../types/wemantche';
+import { OnlineCVRecord, PortfolioData, PortfolioThemeId } from '../../types/wemantche';
 import {
   PORTFOLIO_TEMPLATES,
   PortfolioTemplateMeta,
   resolvePortfolioTheme,
 } from '../../data/portfolioTemplates';
+import { normalizePortfolioData } from '../../utils/portfolioHelpers';
+import { PortfolioContentEditor } from './PortfolioContentEditor';
 import { PortfolioRenderer } from '../portfolio/PortfolioRenderer';
 import { CVRenderer } from '../renderers/CVRenderer';
 
@@ -43,83 +45,91 @@ function sanitizeSlugPreview(raw: string): string {
 }
 
 function ThemeMiniPreview({ template }: { template: PortfolioTemplateMeta }) {
-  if (template.id === 'obsidian-studio') {
+  if (template.id === 'agency-yellow') {
     return (
-      <div className="h-16 rounded-lg bg-[#080C14] border border-white/10 p-2 flex flex-col justify-between overflow-hidden">
-        <div className="flex items-center justify-between">
-          <div className="space-y-1">
-            <div className="h-1.5 w-10 rounded-full bg-white/90" />
-            <div className="h-1 w-7 rounded-full bg-sky-400" />
+      <div className="h-16 rounded-lg bg-[#0D0E0D] border border-white/10 overflow-hidden flex flex-col">
+        <div className="bg-white rounded-b-[10px] px-2 pt-1.5 pb-2 space-y-1">
+          <div className="h-2 w-full rounded-full bg-[#0D0E0D]" />
+          <div className="flex items-center justify-center gap-1">
+            <div className="w-1.5 h-1.5 rounded-full bg-[#F6D91A]" />
+            <div className="h-1.5 w-10 rounded-full bg-[#0D0E0D]" />
           </div>
-          <div className="w-5 h-5 rounded-md bg-sky-400/90" />
         </div>
-        <div className="grid grid-cols-2 gap-1.5">
-          <div className="h-4 rounded bg-white/10" />
-          <div className="h-4 rounded bg-white/10" />
-        </div>
-      </div>
-    );
-  }
-  if (template.id === 'bento-modern') {
-    return (
-      <div className="h-16 rounded-lg bg-[#EEF2F7] border border-[#DCE5F0] p-1.5 grid grid-cols-12 gap-1 overflow-hidden">
-        <div className="col-span-8 rounded bg-white border border-[#DCE5F0] p-1.5 space-y-1">
-          <div className="h-1.5 w-9 rounded-full bg-[#0B172A]" />
-          <div className="h-1 w-6 rounded-full bg-[#0F62FE]" />
-        </div>
-        <div className="col-span-4 rounded bg-[#0F62FE]" />
-        <div className="col-span-5 rounded bg-white border border-[#DCE5F0]" />
-        <div className="col-span-7 rounded bg-white border border-[#DCE5F0]" />
-      </div>
-    );
-  }
-  if (template.id === 'warm-minimal') {
-    return (
-      <div className="h-16 rounded-lg bg-[#FAF7F2] border border-[#E5DDD0] p-2.5 flex flex-col justify-between overflow-hidden">
-        <div className="space-y-1">
-          <div className="h-2 w-12 rounded-sm bg-[#1F1B16]" />
-          <div className="h-1 w-8 rounded-full bg-[#9A3412]" />
-        </div>
-        <div className="space-y-1 border-t border-[#E5DDD0] pt-1.5">
-          <div className="h-1 w-full rounded-full bg-[#CFC5B6]" />
-          <div className="h-1 w-3/4 rounded-full bg-[#DDD5C7]" />
+        <div className="flex-1 px-2 flex items-center justify-between gap-1">
+          <div className="h-3 flex-1 rounded bg-[#242624]" />
+          <div className="h-3 w-5 rounded bg-[#F6D91A]" />
         </div>
       </div>
     );
   }
-  if (template.id === 'classic-a4') {
+  if (template.id === 'designer-amber') {
     return (
-      <div className="h-16 rounded-lg bg-[#EFF4FA] border border-[#DCE5F0] p-1.5 flex items-center justify-center overflow-hidden">
-        <div className="w-10 h-full bg-white border border-[#CBD5E1] shadow-2xs p-1 space-y-1">
-          <div className="h-2 w-full rounded-[2px] bg-[#0B1F33]" />
-          <div className="grid grid-cols-3 gap-0.5 pt-0.5">
-            <div className="col-span-1 h-5 bg-[#EAF2F8] rounded-[1px]" />
-            <div className="col-span-2 space-y-0.5">
-              <div className="h-1 bg-[#CBD5E1] rounded-full" />
-              <div className="h-1 bg-[#E2E8F0] rounded-full" />
-              <div className="h-1 bg-[#E2E8F0] rounded-full" />
+      <div className="h-16 rounded-lg bg-[#FBF8F1] border border-[#E7E0D3] overflow-hidden flex flex-col justify-between">
+        <div className="p-1.5 space-y-1">
+          <div className="h-2 w-full rounded-full bg-[#16120E]" />
+          <div className="flex items-center justify-center gap-1 pt-0.5">
+            <div className="h-1.5 w-5 rounded-full bg-[#16120E]" />
+            <div className="h-1.5 w-7 rounded-full bg-[#F59E0B]" />
+          </div>
+          <div className="mx-auto w-6 h-4 rounded-t-full bg-[#DFD5C0]" />
+        </div>
+        <div className="h-2.5 bg-[#16120E] border-t-2 border-[#F59E0B]" />
+      </div>
+    );
+  }
+  if (template.id === 'dev-minimal') {
+    return (
+      <div className="h-16 rounded-lg bg-[#ECEBE6] border border-[#DFDDD6] p-1.5 flex">
+        <div className="w-full bg-[#FAF9F6] rounded border border-[#DFDDD6] p-1.5 flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <div className="space-y-1">
+              <div className="h-1.5 w-10 rounded-sm bg-[#111827]" />
+              <div className="h-1 w-7 rounded-full bg-[#9CA3AF]" />
             </div>
+            <div className="w-4 h-4 rounded-full bg-[#D6D3CB]" />
+          </div>
+          <div className="grid grid-cols-3 gap-1">
+            <div className="h-3 rounded-[2px] bg-[#E5E3DD]" />
+            <div className="h-3 rounded-[2px] bg-[#E5E3DD]" />
+            <div className="h-3 rounded-[2px] bg-[#E5E3DD]" />
           </div>
         </div>
       </div>
     );
   }
-  // editorial-navy
-  return (
-    <div className="h-16 rounded-lg bg-[#F6F8FB] border border-[#DCE5F0] overflow-hidden flex flex-col">
-      <div className="bg-white border-b border-[#DCE5F0] p-2 flex items-center justify-between">
-        <div className="space-y-1">
-          <div className="h-1.5 w-11 rounded-full bg-[#0B1F33]" />
-          <div className="h-1 w-7 rounded-full bg-[#0057B8]" />
+  if (template.id === 'uiux-sunny') {
+    return (
+      <div className="h-16 rounded-lg bg-white border border-[#E2E8F0] p-2 flex flex-col justify-between overflow-hidden">
+        <div className="flex items-center justify-between">
+          <div className="flex -space-x-1">
+            <div className="w-2.5 h-2.5 rounded-full bg-[#FACC15]" />
+            <div className="w-2.5 h-2.5 rounded-full bg-[#1D8BF1]" />
+          </div>
+          <div className="h-2 w-6 rounded-full bg-[#FACC15]" />
         </div>
-        <div className="w-4 h-4 rounded bg-[#0057B8]" />
+        <div className="flex items-center justify-between gap-2">
+          <div className="space-y-1 flex-1">
+            <div className="h-1.5 w-9 rounded-full bg-[#EAB308]" />
+            <div className="h-1 w-11 rounded-full bg-[#CBD5E1]" />
+          </div>
+          <div className="w-6 h-6 rounded-md bg-[#1D8BF1]" />
+        </div>
       </div>
-      <div className="p-1.5 grid grid-cols-3 gap-1 flex-1">
-        <div className="col-span-2 border-l-2 border-[#0057B8] pl-1 space-y-1">
-          <div className="h-1 w-8 rounded-full bg-[#94A3B8]" />
-          <div className="h-1 w-10 rounded-full bg-[#CBD5E1]" />
+    );
+  }
+  // classic-a4
+  return (
+    <div className="h-16 rounded-lg bg-[#EFF4FA] border border-[#DCE5F0] p-1.5 flex items-center justify-center overflow-hidden">
+      <div className="w-10 h-full bg-white border border-[#CBD5E1] shadow-2xs p-1 space-y-1">
+        <div className="h-2 w-full rounded-[2px] bg-[#0B1F33]" />
+        <div className="grid grid-cols-3 gap-0.5 pt-0.5">
+          <div className="col-span-1 h-5 bg-[#EAF2F8] rounded-[1px]" />
+          <div className="col-span-2 space-y-0.5">
+            <div className="h-1 bg-[#CBD5E1] rounded-full" />
+            <div className="h-1 bg-[#E2E8F0] rounded-full" />
+            <div className="h-1 bg-[#E2E8F0] rounded-full" />
+          </div>
         </div>
-        <div className="col-span-1 rounded bg-white border border-[#E2E8F0]" />
       </div>
     </div>
   );
@@ -133,6 +143,7 @@ export function DashboardOnlineCVTab() {
     listOnlineCvs,
     saveOnlineCv,
     deleteOnlineCv,
+    uploadPortfolioImage,
     notify,
   } = useWemantche();
 
@@ -250,6 +261,20 @@ export function DashboardOnlineCVTab() {
     }
   };
 
+  const portfolioData = useMemo(
+    () => (selectedCv ? normalizePortfolioData(selectedCv, selectedTheme) : null),
+    [selectedCv, selectedTheme]
+  );
+
+  const handlePortfolioDataChange = (next: PortfolioData) => {
+    if (!selectedCv) return;
+    updateCvById(selectedCv.id, (prev) => ({
+      ...prev,
+      portfolioTheme: selectedTheme,
+      portfolioData: { ...next, themeId: selectedTheme },
+    }));
+  };
+
   const handlePublish = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCv) {
@@ -262,12 +287,13 @@ export function DashboardOnlineCVTab() {
     }
     setSaving(true);
     try {
-      const snapshotWithTheme = {
+      const snapshotWithPortfolio = {
         ...selectedCv,
         portfolioTheme: selectedTheme,
+        portfolioData: portfolioData ? { ...portfolioData, themeId: selectedTheme } : undefined,
       };
       const saved = await saveOnlineCv({
-        cv: snapshotWithTheme,
+        cv: snapshotWithPortfolio,
         slug: cleanSlug,
         isPublic,
         showContact,
@@ -335,12 +361,13 @@ export function DashboardOnlineCVTab() {
         ? {
             ...selectedCv,
             portfolioTheme: selectedTheme,
+            portfolioData: portfolioData || undefined,
             personal: showContact
               ? selectedCv.personal
               : { ...selectedCv.personal, email: '', phone: '' },
           }
         : null,
-    [selectedCv, selectedTheme, showContact]
+    [selectedCv, selectedTheme, portfolioData, showContact]
   );
 
   return (
@@ -451,6 +478,18 @@ export function DashboardOnlineCVTab() {
           })}
         </div>
       </section>
+
+      {/* Dedicated Portfolio Section Editor & 8-Image Gallery */}
+      {selectedCv && portfolioData && selectedTheme !== 'classic-a4' && (
+        <PortfolioContentEditor
+          cv={selectedCv}
+          themeId={selectedTheme}
+          data={portfolioData}
+          onChange={handlePortfolioDataChange}
+          onUploadImage={uploadPortfolioImage}
+          onNotify={notify}
+        />
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Publish / Edit Form */}
@@ -644,7 +683,7 @@ export function DashboardOnlineCVTab() {
                 const tplName =
                   PORTFOLIO_TEMPLATES.find(
                     (t) => t.id === resolvePortfolioTheme(matchedCv)
-                  )?.name || 'Éditorial Exécutif';
+                  )?.name || 'Agence Noire & Jaune';
                 return (
                   <li key={item.id} className="p-4 bg-white hover:bg-[#F8FAFC] transition-colors space-y-3">
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">

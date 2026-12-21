@@ -82,6 +82,9 @@ interface WemantcheContextValue {
     allowPdfDownload: boolean;
   }) => Promise<OnlineCVRecord>;
   deleteOnlineCv: (onlineCvId: string) => Promise<void>;
+  uploadPortfolioImage: (
+    dataUrl: string
+  ) => Promise<{ url: string; storage: 'upload' | 'inline' }>;
   ensureCredits: (amount: number, actionLabel?: string) => boolean;
   spendCredits: (amount: number, label: string) => boolean;
 
@@ -1249,6 +1252,30 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     await parseApiJson(res, 'Impossible de supprimer ce CV en ligne.');
   };
 
+  const uploadPortfolioImage = async (
+    dataUrl: string
+  ): Promise<{ url: string; storage: 'upload' | 'inline' }> => {
+    if (!sessionToken) {
+      return { url: dataUrl, storage: 'inline' };
+    }
+    try {
+      const res = await dbFetch('/api/uploads/portfolio-image', {
+        method: 'POST',
+        body: JSON.stringify({ dataUrl }),
+      });
+      if (!res || !res.ok) {
+        return { url: dataUrl, storage: 'inline' };
+      }
+      const payload = (await res.json()) as { url?: string; storage?: string };
+      if (payload && typeof payload.url === 'string' && payload.url.startsWith('/uploads/')) {
+        return { url: payload.url, storage: 'upload' };
+      }
+      return { url: dataUrl, storage: 'inline' };
+    } catch {
+      return { url: dataUrl, storage: 'inline' };
+    }
+  };
+
   const clearAllData = () => {
     localStorage.removeItem(STORAGE_KEY);
     setSessionToken(null);
@@ -1293,6 +1320,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         listOnlineCvs,
         saveOnlineCv,
         deleteOnlineCv,
+        uploadPortfolioImage,
         ensureCredits,
         spendCredits,
         cvList,

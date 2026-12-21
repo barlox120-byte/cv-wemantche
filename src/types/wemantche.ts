@@ -20,11 +20,100 @@ export type DashboardTab =
 export type StudioSubTab = 'editor' | 'ats' | 'interview';
 
 export type PortfolioThemeId =
-  | 'editorial-navy'
-  | 'bento-modern'
-  | 'obsidian-studio'
-  | 'warm-minimal'
+  | 'agency-yellow'
+  | 'designer-amber'
+  | 'dev-minimal'
+  | 'uiux-sunny'
   | 'classic-a4';
+
+export type PortfolioImageSlot =
+  | 'unassigned'
+  | 'hero'
+  | 'about'
+  | 'editorial-1'
+  | 'editorial-2'
+  | 'services'
+  | 'cta'
+  | 'project'
+  | 'expert'
+  | 'testimonial';
+
+export interface PortfolioGalleryImage {
+  id: string;
+  label: string;
+  url: string;
+  storage: 'upload' | 'inline';
+  slot: PortfolioImageSlot;
+}
+
+export interface PortfolioServiceItem {
+  id: string;
+  title: string;
+  description: string;
+  tags: string[];
+  icon: 'layout' | 'code' | 'palette' | 'smartphone' | 'layers' | 'sparkles';
+}
+
+export interface PortfolioStatItem {
+  id: string;
+  value: string;
+  label: string;
+}
+
+export interface PortfolioExpertItem {
+  id: string;
+  name: string;
+  role: string;
+  bio: string;
+  imageId?: string;
+}
+
+export interface PortfolioTestimonialItem {
+  id: string;
+  author: string;
+  role: string;
+  company: string;
+  quote: string;
+  rating: number;
+  imageId?: string;
+}
+
+export interface PortfolioProjectMeta {
+  projectId: string;
+  category: string;
+  linkUrl?: string;
+  imageId?: string;
+  tags?: string[];
+}
+
+export interface PortfolioSocialLinks {
+  linkedin?: string;
+  github?: string;
+  twitter?: string;
+  instagram?: string;
+  website?: string;
+  behance?: string;
+}
+
+export interface PortfolioData {
+  themeId: PortfolioThemeId;
+  availabilityText: string;
+  headline: string;
+  subheadline: string;
+  badgeLabel: string;
+  quoteText: string;
+  ctaPrimaryLabel: string;
+  ctaSecondaryLabel: string;
+  signatureName: string;
+  valuesTicker: string[];
+  stats: PortfolioStatItem[];
+  services: PortfolioServiceItem[];
+  experts: PortfolioExpertItem[];
+  testimonials: PortfolioTestimonialItem[];
+  projectMeta: Record<string, PortfolioProjectMeta>;
+  galleryImages: PortfolioGalleryImage[];
+  socialLinks: PortfolioSocialLinks;
+}
 
 export interface AtsAnalysisResult {
   atsScore: number;
@@ -216,6 +305,7 @@ export interface CVDocument {
   sectionOrder: CVSectionKey[];
   hiddenSections: CVSectionKey[];
   portfolioTheme?: PortfolioThemeId;
+  portfolioData?: PortfolioData;
 }
 
 export interface CVTemplate {
