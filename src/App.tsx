@@ -27,6 +27,11 @@ const CVImportAgentsModal = lazyWithRetry(() =>
     default: m.CVImportAgentsModal,
   }))
 );
+const PublicCVView = lazyWithRetry(() =>
+  import('./components/views/PublicCVView').then((m) => ({
+    default: m.PublicCVView,
+  }))
+);
 
 function RouteFallback() {
   return (
@@ -38,6 +43,19 @@ function RouteFallback() {
 
 function AppShell() {
   const { route, user, isImportModalOpen } = useWemantche();
+  const publicCvSlug =
+    typeof window !== 'undefined'
+      ? (new URLSearchParams(window.location.search).get('cv') || '').trim()
+      : '';
+
+  if (publicCvSlug) {
+    return (
+      <Suspense fallback={<RouteFallback />}>
+        <PublicCVView slug={publicCvSlug} />
+      </Suspense>
+    );
+  }
+
   const effectiveRoute =
     !user && (route === 'workspace' || route === 'studio') ? 'login' : route;
   const isStandaloneView =

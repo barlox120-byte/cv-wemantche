@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Coins,
@@ -11,11 +11,32 @@ import {
 } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
 import { CREDIT_COST_ITEMS, CREDIT_PACKS } from '../../data/defaultData';
+import { FedapayPaymentRecord } from '../../types/wemantche';
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0057B8]/40 focus-visible:ring-offset-1';
 
 type TxFilter = 'all' | 'credit' | 'debit';
+
+function getPaymentStatusBadge(rawStatus: string): { label: string; className: string } {
+  const s = (rawStatus || '').toLowerCase();
+  if (s === 'approved' || s === 'transferred' || s === 'completed') {
+    return { label: 'Validé', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+  }
+  if (s === 'pending' || s === 'created') {
+    return { label: 'En attente', className: 'bg-amber-50 text-amber-700 border-amber-200' };
+  }
+  if (s === 'declined' || s === 'failed') {
+    return { label: 'Refusé', className: 'bg-red-50 text-red-700 border-red-200' };
+  }
+  if (s === 'canceled' || s === 'cancelled') {
+    return { label: 'Annulé', className: 'bg-slate-100 text-slate-600 border-slate-200' };
+  }
+  if (s === 'refunded') {
+    return { label: 'Remboursé', className: 'bg-sky-50 text-sky-700 border-sky-200' };
+  }
+  return { label: rawStatus || 'Inconnu', className: 'bg-slate-100 text-slate-600 border-slate-200' };
+}
 
 export function DashboardCreditsTab() {
   const {
@@ -23,12 +44,34 @@ export function DashboardCreditsTab() {
     transactions,
     startFedapayCheckout,
     verifyFedapayTransaction,
+    listFedapayPayments,
     pendingFedapayTxId,
     notify,
   } = useWemantche();
   const [filterType, setFilterType] = useState<TxFilter>('all');
   const [loadingPackId, setLoadingPackId] = useState<string | null>(null);
   const [verifyingPending, setVerifyingPending] = useState(false);
+  const [payments, setPayments] = useState<FedapayPaymentRecord[]>([]);
+  const [loadingPayments, setLoadingPayments] = useState(true);
+
+  const listPaymentsRef = useRef(listFedapayPayments);
+  listPaymentsRef.current = listFedapayPayments;
+
+  const loadPayments = useCallback(async () => {
+    setLoadingPayments(true);
+    try {
+      const items = await listPaymentsRef.current();
+      setPayments(items);
+    } catch {
+      // Keep UI usable if history endpoint is temporarily unreachable
+    } finally {
+      setLoadingPayments(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadPayments();
+  }, [loadPayments]);
 
   const { totalAdded, totalSpent } = useMemo(() => {
     let added = 0;
@@ -71,6 +114,7 @@ export function DashboardCreditsTab() {
     setVerifyingPending(true);
     try {
       await verifyFedapayTransaction(pendingFedapayTxId);
+      await loadPayments();
     } finally {
       setVerifyingPending(false);
     }
@@ -361,6 +405,94 @@ export function DashboardCreditsTab() {
           )}
         </section>
       </div>
+
+      {/* FedaPay Payment History */}
+      <section
+        aria-labelledby="fedapay-payments-heading"
+        className="bg-white p-5 rounded-xl border border-[#DCE7F0] space-y-4"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <h2
+              id="fedapay-payments-heading"
+              className="text-sm font-bold text-[#0B1F33] flex items-center gap-2"
+            >
+              <CreditCard size={15} className="text-[#0057B8] shrink-0" />
+              <span>Paiements FedaPay</span>
+            </h2>
+            <p className="text-xs text-[#5B7083]">
+              Suivi de vos tentatives et paiements validés ({payments.length}).
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={loadingPayments}
+            onClick={() => void loadPayments()}
+            className={`h-8 px-2.5 rounded-lg border border-[#DCE7F0] bg-white hover:bg-[#F8FAFC] text-[#0B1F33] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-60 ${FOCUS_RING}`}
+          >
+            <RefreshCw size={13} className={loadingPayments ? 'animate-spin' : ''} />
+            <span className="hidden sm:inline">Actualiser</span>
+          </button>
+        </div>
+
+        {loadingPayments ? (
+          <div className="py-8 flex items-center justify-center">
+            <Loader2 size={20} className="text-[#0057B8] animate-spin" />
+          </div>
+        ) : payments.length === 0 ? (
+          <div className="p-6 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-center text-xs text-[#5B7083]">
+            Aucun paiement FedaPay enregistré pour le moment.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-[#E2E8F0] text-[11px] font-semibold text-[#64748B]">
+                  <th scope="col" className="py-2.5 pr-3">Transaction</th>
+                  <th scope="col" className="py-2.5 px-3">Pack</th>
+                  <th scope="col" className="py-2.5 px-3">Mode</th>
+                  <th scope="col" className="py-2.5 px-3">Statut</th>
+                  <th scope="col" className="py-2.5 px-3">Date</th>
+                  <th scope="col" className="py-2.5 pl-3 text-right">Montant</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F1F5F9] text-xs">
+                {payments.map((p) => {
+                  const badge = getPaymentStatusBadge(p.status);
+                  return (
+                    <tr key={p.id} className="hover:bg-[#F8FAFC] transition-colors">
+                      <td className="py-3 pr-3 font-mono text-[#0B1F33] whitespace-nowrap">
+                        #{p.fedapayTxId}
+                      </td>
+                      <td className="py-3 px-3 text-[#0B1F33] whitespace-nowrap">
+                        <span className="font-semibold font-mono tabular-nums">
+                          {p.credits} cr.
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 text-[#5B7083] whitespace-nowrap">
+                        {p.paymentMode || 'FedaPay'}
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[11px] font-semibold ${badge.className}`}
+                        >
+                          {badge.label}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 font-mono tabular-nums text-[#64748B] whitespace-nowrap">
+                        {new Date(p.paidAt || p.createdAt).toLocaleDateString('fr-FR')}
+                      </td>
+                      <td className="py-3 pl-3 text-right font-mono font-semibold tabular-nums text-[#0B1F33] whitespace-nowrap">
+                        {p.amountXof.toLocaleString('fr-FR')} {p.currency || 'XOF'}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

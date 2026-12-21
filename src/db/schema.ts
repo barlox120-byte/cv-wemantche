@@ -199,12 +199,104 @@ export const coverLetters = pgTable(
   (table) => [index('cover_letters_user_updated_idx').on(table.userId, table.updatedAt)]
 );
 
+export const fedapayPayments = pgTable(
+  'fedapay_payments',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    fedapayTxId: text('fedapay_tx_id').notNull(),
+    packId: text('pack_id').notNull(),
+    credits: integer('credits').notNull(),
+    amountXof: integer('amount_xof').notNull(),
+    currency: text('currency').notNull().default('XOF'),
+    status: text('status').notNull().default('pending'),
+    paymentMode: text('payment_mode'),
+    checkoutUrl: text('checkout_url'),
+    creditedTxId: text('credited_tx_id'),
+    failureReason: text('failure_reason'),
+    rawMetadata: jsonb('raw_metadata').$type<Record<string, unknown>>().notNull().default({}),
+    paidAt: timestamp('paid_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('fedapay_payments_tx_id_unique_idx').on(table.fedapayTxId),
+    index('fedapay_payments_user_created_idx').on(table.userId, table.createdAt),
+    index('fedapay_payments_status_idx').on(table.status),
+  ]
+);
+
+export const aiUsageLogs = pgTable(
+  'ai_usage_logs',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    actionType: text('action_type').notNull(),
+    studio: text('studio').notNull().default('Studio'),
+    creditsSpent: integer('credits_spent').notNull().default(0),
+    label: text('label').notNull(),
+    cvId: text('cv_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index('ai_usage_logs_user_created_idx').on(table.userId, table.createdAt)]
+);
+
+export const onlineCvs = pgTable(
+  'online_cvs',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    cvId: text('cv_id')
+      .references(() => cvDocuments.id, { onDelete: 'cascade' })
+      .notNull(),
+    slug: text('slug').notNull(),
+    title: text('title').notNull(),
+    isPublic: boolean('is_public').notNull().default(true),
+    showContact: boolean('show_contact').notNull().default(true),
+    allowPdfDownload: boolean('allow_pdf_download').notNull().default(true),
+    snapshot: jsonb('snapshot').$type<CVDocument>().notNull(),
+    viewsCount: integer('views_count').notNull().default(0),
+    lastViewedAt: timestamp('last_viewed_at', { withTimezone: true }),
+    publishedAt: timestamp('published_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('online_cvs_slug_unique_idx').on(table.slug),
+    uniqueIndex('online_cvs_cv_id_unique_idx').on(table.cvId),
+    index('online_cvs_user_updated_idx').on(table.userId, table.updatedAt),
+  ]
+);
+
+export const onlineCvViews = pgTable(
+  'online_cv_views',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    onlineCvId: uuid('online_cv_id')
+      .references(() => onlineCvs.id, { onDelete: 'cascade' })
+      .notNull(),
+    referrer: text('referrer'),
+    deviceType: text('device_type').notNull().default('desktop'),
+    viewedAt: timestamp('viewed_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index('online_cv_views_cv_viewed_idx').on(table.onlineCvId, table.viewedAt)]
+);
+
 export const usersRelations = relations(users, ({ many }) => ({
   cvDocuments: many(cvDocuments),
   coverLetters: many(coverLetters),
   creditTransactions: many(creditTransactions),
   jobApplications: many(jobApplications),
   atsAnalyses: many(atsAnalyses),
+  fedapayPayments: many(fedapayPayments),
+  aiUsageLogs: many(aiUsageLogs),
+  onlineCvs: many(onlineCvs),
 }));
 
 export const cvDocumentsRelations = relations(cvDocuments, ({ one }) => ({
@@ -251,3 +343,7 @@ export type CoverLetterRow = typeof coverLetters.$inferSelect;
 export type CreditTransactionRow = typeof creditTransactions.$inferSelect;
 export type JobApplicationRow = typeof jobApplications.$inferSelect;
 export type AtsAnalysisRow = typeof atsAnalyses.$inferSelect;
+export type FedapayPaymentRow = typeof fedapayPayments.$inferSelect;
+export type AiUsageLogRow = typeof aiUsageLogs.$inferSelect;
+export type OnlineCvRow = typeof onlineCvs.$inferSelect;
+export type OnlineCvViewRow = typeof onlineCvViews.$inferSelect;

@@ -7,6 +7,7 @@ import {
   FileText,
   FileUp,
   FolderOpen,
+  Globe,
   Home,
   LayoutDashboard,
   LayoutTemplate,
@@ -29,6 +30,7 @@ import { DashboardTab } from '../../types/wemantche';
 import { DashboardOverviewTab } from '../dashboard/DashboardOverviewTab';
 import { DashboardDocumentsTab } from '../dashboard/DashboardDocumentsTab';
 import { DashboardApplicationsTab } from '../dashboard/DashboardApplicationsTab';
+import { DashboardOnlineCVTab } from '../dashboard/DashboardOnlineCVTab';
 import { DashboardCreditsTab } from '../dashboard/DashboardCreditsTab';
 import { DashboardSettingsTab } from '../dashboard/DashboardSettingsTab';
 import { SilentErrorBoundary, lazyWithRetry } from '../SilentErrorBoundary';
@@ -141,6 +143,16 @@ export function DashboardView() {
       isActive: dashboardTab === 'documents',
       onSelect: () => {
         setDashboardTab('documents');
+        closeMobile();
+      },
+    },
+    {
+      id: 'online-cv',
+      label: 'CV en ligne',
+      icon: Globe,
+      isActive: dashboardTab === 'online-cv',
+      onSelect: () => {
+        setDashboardTab('online-cv');
         closeMobile();
       },
     },
@@ -269,6 +281,10 @@ export function DashboardView() {
       documents: {
         title: 'Mes documents',
         subtitle: 'Gérez, dupliquez et exportez vos CV et lettres de motivation A4.',
+      },
+      'online-cv': {
+        title: 'CV en ligne',
+        subtitle: 'Publiez un lien personnalisé partageable et suivez le nombre de vues.',
       },
       applications: {
         title: 'Candidatures',
@@ -885,6 +901,7 @@ export function DashboardView() {
               {dashboardTab === 'documents' && (
                 <DashboardDocumentsTab searchQuery={searchQuery} />
               )}
+              {dashboardTab === 'online-cv' && <DashboardOnlineCVTab />}
               {dashboardTab === 'applications' && (
                 <DashboardApplicationsTab searchQuery={searchQuery} />
               )}

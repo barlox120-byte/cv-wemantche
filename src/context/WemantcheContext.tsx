@@ -6,9 +6,11 @@ import {
   CoverLetterDocument,
   CreditTransaction,
   DashboardTab,
+  FedapayPaymentRecord,
   ImportedStructuredCvPayload,
   JobApplication,
   JobApplicationStatus,
+  OnlineCVRecord,
   StudioSubTab,
   UserAccount,
 } from '../types/wemantche';
@@ -70,6 +72,16 @@ interface WemantcheContextValue {
   startFedapayCheckout: (packId: string) => Promise<void>;
   verifyFedapayTransaction: (transactionId: string) => Promise<boolean>;
   pendingFedapayTxId: string | null;
+  listFedapayPayments: () => Promise<FedapayPaymentRecord[]>;
+  listOnlineCvs: () => Promise<OnlineCVRecord[]>;
+  saveOnlineCv: (params: {
+    cv: CVDocument;
+    slug: string;
+    isPublic: boolean;
+    showContact: boolean;
+    allowPdfDownload: boolean;
+  }) => Promise<OnlineCVRecord>;
+  deleteOnlineCv: (onlineCvId: string) => Promise<void>;
   ensureCredits: (amount: number, actionLabel?: string) => boolean;
   spendCredits: (amount: number, label: string) => boolean;
 
@@ -1167,6 +1179,76 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const listFedapayPayments = async (): Promise<FedapayPaymentRecord[]> => {
+    const res = await dbFetch('/api/fedapay/payments');
+    if (!res) return [];
+    const data = await parseApiJson<{ payments: FedapayPaymentRecord[] }>(
+      res,
+      'Impossible de charger l’historique des paiements FedaPay.'
+    );
+    return Array.isArray(data.payments) ? data.payments : [];
+  };
+
+  const listOnlineCvs = async (): Promise<OnlineCVRecord[]> => {
+    const res = await dbFetch('/api/online-cvs');
+    if (!res) return [];
+    const data = await parseApiJson<{ onlineCvs: OnlineCVRecord[] }>(
+      res,
+      'Impossible de charger vos CV en ligne.'
+    );
+    return Array.isArray(data.onlineCvs) ? data.onlineCvs : [];
+  };
+
+  const saveOnlineCv = async (params: {
+    cv: CVDocument;
+    slug: string;
+    isPublic: boolean;
+    showContact: boolean;
+    allowPdfDownload: boolean;
+  }): Promise<OnlineCVRecord> => {
+    if (!sessionToken) {
+      throw new Error('Connectez-vous pour publier un CV en ligne.');
+    }
+    // Ensure the parent CV document exists in SQL before creating/updating its online snapshot.
+    const cvRes = await dbFetch(`/api/db/cvs/${encodeURIComponent(params.cv.id)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ cv: params.cv }),
+    });
+    if (cvRes && !cvRes.ok) {
+      await parseApiJson(cvRes, 'Impossible de synchroniser ce CV avant publication.');
+    }
+
+    const res = await dbFetch('/api/online-cvs', {
+      method: 'PUT',
+      body: JSON.stringify({
+        cvId: params.cv.id,
+        slug: params.slug,
+        isPublic: params.isPublic,
+        showContact: params.showContact,
+        allowPdfDownload: params.allowPdfDownload,
+        snapshot: params.cv,
+      }),
+    });
+    if (!res) {
+      throw new Error('Session expirée. Veuillez vous reconnecter.');
+    }
+    const data = await parseApiJson<{ onlineCv: OnlineCVRecord }>(
+      res,
+      'Impossible de publier ce CV en ligne.'
+    );
+    return data.onlineCv;
+  };
+
+  const deleteOnlineCv = async (onlineCvId: string): Promise<void> => {
+    const res = await dbFetch(`/api/online-cvs/${encodeURIComponent(onlineCvId)}`, {
+      method: 'DELETE',
+    });
+    if (!res) {
+      throw new Error('Session expirée. Veuillez vous reconnecter.');
+    }
+    await parseApiJson(res, 'Impossible de supprimer ce CV en ligne.');
+  };
+
   const clearAllData = () => {
     localStorage.removeItem(STORAGE_KEY);
     setSessionToken(null);
@@ -1207,6 +1289,10 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         startFedapayCheckout,
         verifyFedapayTransaction,
         pendingFedapayTxId,
+        listFedapayPayments,
+        listOnlineCvs,
+        saveOnlineCv,
+        deleteOnlineCv,
         ensureCredits,
         spendCredits,
         cvList,

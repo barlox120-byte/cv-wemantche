@@ -232,8 +232,17 @@ function ensurePostgreSqlSchema(PDO $pdo): void
 
     try {
         $existingUsers = $pdo->query("SELECT to_regclass('public.users')")->fetchColumn();
+        $existingCvDocs = $pdo->query("SELECT to_regclass('public.cv_documents')")->fetchColumn();
         $existingLetters = $pdo->query("SELECT to_regclass('public.cover_letters')")->fetchColumn();
-        if (is_string($existingUsers) && $existingUsers !== '' && is_string($existingLetters) && $existingLetters !== '') {
+        $existingPayments = $pdo->query("SELECT to_regclass('public.fedapay_payments')")->fetchColumn();
+        $existingOnlineCvs = $pdo->query("SELECT to_regclass('public.online_cvs')")->fetchColumn();
+        if (
+            is_string($existingUsers) && $existingUsers !== '' &&
+            is_string($existingCvDocs) && $existingCvDocs !== '' &&
+            is_string($existingLetters) && $existingLetters !== '' &&
+            is_string($existingPayments) && $existingPayments !== '' &&
+            is_string($existingOnlineCvs) && $existingOnlineCvs !== ''
+        ) {
             return;
         }
 
@@ -334,11 +343,119 @@ function ensurePostgreSqlSchema(PDO $pdo): void
         ");
         }
 
+        $detectColType = static function (string $table, string $column, string $fallback) use ($pdo): string {
+            $stmt = $pdo->prepare("
+                SELECT format_type(a.atttypid, a.atttypmod)
+                FROM pg_attribute a
+                JOIN pg_class c ON c.oid = a.attrelid
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = current_schema()
+                  AND c.relname = :tbl
+                  AND a.attname = :col
+                  AND a.attnum > 0
+                  AND NOT a.attisdropped
+                LIMIT 1
+            ");
+            $stmt->execute([':tbl' => $table, ':col' => $column]);
+            $type = $stmt->fetchColumn();
+            if (is_string($type) && (
+                in_array(strtolower($type), ['uuid', 'text', 'bigint', 'integer'], true)
+                || preg_match('/^character varying(\(\d+\))?$/i', $type)
+            )) {
+                return strtoupper($type);
+            }
+            return $fallback;
+        };
+
+        $userIdType = $detectColType('users', 'id', 'UUID');
+        $hasCvDocs = is_string($pdo->query("SELECT to_regclass('public.cv_documents')")->fetchColumn());
+
+        if (!$hasCvDocs) {
+            $pdo->exec("
+                CREATE TABLE IF NOT EXISTS email_otp_codes (
+                    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    email TEXT NOT NULL,
+                    purpose TEXT NOT NULL DEFAULT 'signup',
+                    code_hash TEXT NOT NULL,
+                    attempts INTEGER NOT NULL DEFAULT 0,
+                    expires_at TIMESTAMPTZ NOT NULL,
+                    consumed_at TIMESTAMPTZ,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+                CREATE INDEX IF NOT EXISTS email_otp_lookup_idx ON email_otp_codes (email, purpose, created_at);
+
+                CREATE TABLE IF NOT EXISTS cv_documents (
+                    id TEXT PRIMARY KEY,
+                    user_id {$userIdType} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    doc_title TEXT NOT NULL,
+                    template_id TEXT NOT NULL,
+                    accent_override TEXT,
+                    personal JSONB NOT NULL,
+                    experiences JSONB NOT NULL DEFAULT '[]'::jsonb,
+                    education JSONB NOT NULL DEFAULT '[]'::jsonb,
+                    skills JSONB NOT NULL DEFAULT '[]'::jsonb,
+                    languages JSONB NOT NULL DEFAULT '[]'::jsonb,
+                    certifications JSONB NOT NULL DEFAULT '[]'::jsonb,
+                    projects JSONB NOT NULL DEFAULT '[]'::jsonb,
+                    internships JSONB NOT NULL DEFAULT '[]'::jsonb,
+                    volunteering JSONB NOT NULL DEFAULT '[]'::jsonb,
+                    publications JSONB NOT NULL DEFAULT '[]'::jsonb,
+                    achievements JSONB NOT NULL DEFAULT '[]'::jsonb,
+                    interests JSONB NOT NULL DEFAULT '[]'::jsonb,
+                    references_text TEXT NOT NULL DEFAULT '',
+                    section_order JSONB NOT NULL,
+                    hidden_sections JSONB NOT NULL DEFAULT '[]'::jsonb,
+                    search_text TEXT NOT NULL DEFAULT '',
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+                CREATE INDEX IF NOT EXISTS cv_docs_user_updated_idx ON cv_documents (user_id, updated_at);
+
+                CREATE TABLE IF NOT EXISTS credit_transactions (
+                    id TEXT PRIMARY KEY,
+                    user_id {$userIdType} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    type TEXT NOT NULL,
+                    amount INTEGER NOT NULL,
+                    label TEXT NOT NULL,
+                    balance_after INTEGER NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+                CREATE INDEX IF NOT EXISTS credit_tx_user_created_idx ON credit_transactions (user_id, created_at);
+
+                CREATE TABLE IF NOT EXISTS job_applications (
+                    id TEXT PRIMARY KEY,
+                    user_id {$userIdType} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    cv_id TEXT NOT NULL,
+                    company TEXT NOT NULL,
+                    role TEXT NOT NULL,
+                    location TEXT,
+                    salary TEXT,
+                    status TEXT NOT NULL DEFAULT 'todo',
+                    applied_at TEXT NOT NULL,
+                    job_url TEXT,
+                    notes TEXT,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+                CREATE INDEX IF NOT EXISTS job_apps_user_status_idx ON job_applications (user_id, status);
+
+                CREATE TABLE IF NOT EXISTS ats_analyses (
+                    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    user_id {$userIdType} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    cv_id TEXT NOT NULL,
+                    ats_score INTEGER NOT NULL,
+                    job_excerpt TEXT NOT NULL,
+                    result JSONB NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+                CREATE INDEX IF NOT EXISTS ats_analyses_user_created_idx ON ats_analyses (user_id, created_at);
+            ");
+        }
+
         if (!is_string($existingLetters) || $existingLetters === '') {
             $pdo->exec("
                 CREATE TABLE IF NOT EXISTS cover_letters (
                     id TEXT PRIMARY KEY,
-                    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    user_id {$userIdType} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                     doc_title TEXT NOT NULL,
                     linked_cv_id TEXT NOT NULL DEFAULT '',
                     template_id TEXT NOT NULL DEFAULT 'mathew-gold',
@@ -353,6 +470,84 @@ function ensurePostgreSqlSchema(PDO $pdo): void
                     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
                 );
                 CREATE INDEX IF NOT EXISTS cover_letters_user_updated_idx ON cover_letters (user_id, updated_at);
+            ");
+        }
+
+        $cvIdType = $detectColType('cv_documents', 'id', 'TEXT');
+        $cvFkClause = is_string($pdo->query("SELECT to_regclass('public.cv_documents')")->fetchColumn())
+            ? 'REFERENCES cv_documents(id) ON DELETE CASCADE'
+            : '';
+
+        if (!is_string($existingPayments) || $existingPayments === '') {
+            $pdo->exec("
+                CREATE TABLE IF NOT EXISTS fedapay_payments (
+                    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    user_id {$userIdType} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    fedapay_tx_id TEXT NOT NULL,
+                    pack_id TEXT NOT NULL,
+                    credits INTEGER NOT NULL,
+                    amount_xof INTEGER NOT NULL,
+                    currency TEXT NOT NULL DEFAULT 'XOF',
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    payment_mode TEXT,
+                    checkout_url TEXT,
+                    credited_tx_id TEXT,
+                    failure_reason TEXT,
+                    raw_metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+                    paid_at TIMESTAMPTZ,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS fedapay_payments_tx_id_unique_idx ON fedapay_payments (fedapay_tx_id);
+                CREATE INDEX IF NOT EXISTS fedapay_payments_user_created_idx ON fedapay_payments (user_id, created_at DESC);
+                CREATE INDEX IF NOT EXISTS fedapay_payments_status_idx ON fedapay_payments (status);
+
+                CREATE TABLE IF NOT EXISTS ai_usage_logs (
+                    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    user_id {$userIdType} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    action_type TEXT NOT NULL,
+                    studio TEXT NOT NULL DEFAULT 'Studio',
+                    credits_spent INTEGER NOT NULL DEFAULT 0,
+                    label TEXT NOT NULL,
+                    cv_id {$cvIdType},
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+                CREATE INDEX IF NOT EXISTS ai_usage_logs_user_created_idx ON ai_usage_logs (user_id, created_at DESC);
+            ");
+        }
+
+        if (!is_string($existingOnlineCvs) || $existingOnlineCvs === '') {
+            $pdo->exec("
+                CREATE TABLE IF NOT EXISTS online_cvs (
+                    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    user_id {$userIdType} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    cv_id {$cvIdType} NOT NULL {$cvFkClause},
+                    slug TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    is_public BOOLEAN NOT NULL DEFAULT true,
+                    show_contact BOOLEAN NOT NULL DEFAULT true,
+                    allow_pdf_download BOOLEAN NOT NULL DEFAULT true,
+                    snapshot JSONB NOT NULL,
+                    views_count INTEGER NOT NULL DEFAULT 0,
+                    last_viewed_at TIMESTAMPTZ,
+                    published_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS online_cvs_slug_unique_idx ON online_cvs (slug);
+                CREATE UNIQUE INDEX IF NOT EXISTS online_cvs_cv_id_unique_idx ON online_cvs (cv_id);
+                CREATE INDEX IF NOT EXISTS online_cvs_user_updated_idx ON online_cvs (user_id, updated_at DESC);
+            ");
+            $onlineCvIdType = $detectColType('online_cvs', 'id', 'UUID');
+            $pdo->exec("
+                CREATE TABLE IF NOT EXISTS online_cv_views (
+                    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    online_cv_id {$onlineCvIdType} NOT NULL REFERENCES online_cvs(id) ON DELETE CASCADE,
+                    referrer TEXT,
+                    device_type TEXT NOT NULL DEFAULT 'desktop',
+                    viewed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+                CREATE INDEX IF NOT EXISTS online_cv_views_cv_viewed_idx ON online_cv_views (online_cv_id, viewed_at DESC);
             ");
         }
     } catch (Throwable $e) {
@@ -1201,3 +1396,91 @@ function deleteCoverLetterDb(PDO $pdo, string $userId, string $letterId): bool
     $stmt->execute([':id' => $letterId, ':uid' => $userId]);
     return (bool) $stmt->fetch();
 }
+
+function mapRowToFedapayPayment(array $row): array
+{
+    return [
+        'id' => (string) $row['id'],
+        'fedapayTxId' => (string) $row['fedapay_tx_id'],
+        'packId' => (string) $row['pack_id'],
+        'credits' => (int) $row['credits'],
+        'amountXof' => (int) $row['amount_xof'],
+        'currency' => (string) ($row['currency'] ?? 'XOF'),
+        'status' => (string) ($row['status'] ?? 'pending'),
+        'paymentMode' => isset($row['payment_mode']) && $row['payment_mode'] !== null ? (string) $row['payment_mode'] : null,
+        'creditedTxId' => isset($row['credited_tx_id']) && $row['credited_tx_id'] !== null ? (string) $row['credited_tx_id'] : null,
+        'failureReason' => isset($row['failure_reason']) && $row['failure_reason'] !== null ? (string) $row['failure_reason'] : null,
+        'paidAt' => !empty($row['paid_at']) ? toIsoString((string) $row['paid_at']) : null,
+        'createdAt' => toIsoString($row['created_at'] ?? null),
+        'updatedAt' => toIsoString($row['updated_at'] ?? null),
+    ];
+}
+
+function upsertFedapayPaymentDb(PDO $pdo, array $input): array
+{
+    $metaJson = json_encode(is_array($input['rawMetadata'] ?? null) ? $input['rawMetadata'] : [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}';
+    $stmt = $pdo->prepare(
+        'INSERT INTO fedapay_payments (
+            user_id, fedapay_tx_id, pack_id, credits, amount_xof, currency,
+            status, payment_mode, checkout_url, credited_tx_id, failure_reason,
+            raw_metadata, paid_at, updated_at
+        ) VALUES (
+            :user_id, :tx_id, :pack_id, :credits, :amount_xof, :currency,
+            :status, :payment_mode, :checkout_url, :credited_tx_id, :failure_reason,
+            :raw_metadata::jsonb, :paid_at, now()
+        )
+        ON CONFLICT (fedapay_tx_id) DO UPDATE SET
+            status = EXCLUDED.status,
+            payment_mode = COALESCE(EXCLUDED.payment_mode, fedapay_payments.payment_mode),
+            checkout_url = COALESCE(EXCLUDED.checkout_url, fedapay_payments.checkout_url),
+            credited_tx_id = COALESCE(EXCLUDED.credited_tx_id, fedapay_payments.credited_tx_id),
+            failure_reason = COALESCE(EXCLUDED.failure_reason, fedapay_payments.failure_reason),
+            paid_at = COALESCE(EXCLUDED.paid_at, fedapay_payments.paid_at),
+            updated_at = now()
+        RETURNING *'
+    );
+    $stmt->execute([
+        ':user_id' => (string) $input['userId'],
+        ':tx_id' => (string) $input['fedapayTxId'],
+        ':pack_id' => (string) $input['packId'],
+        ':credits' => (int) $input['credits'],
+        ':amount_xof' => (int) $input['amountXof'],
+        ':currency' => (string) ($input['currency'] ?? 'XOF'),
+        ':status' => (string) ($input['status'] ?? 'pending'),
+        ':payment_mode' => $input['paymentMode'] ?? null,
+        ':checkout_url' => $input['checkoutUrl'] ?? null,
+        ':credited_tx_id' => $input['creditedTxId'] ?? null,
+        ':failure_reason' => $input['failureReason'] ?? null,
+        ':raw_metadata' => $metaJson,
+        ':paid_at' => $input['paidAt'] ?? null,
+    ]);
+    return mapRowToFedapayPayment($stmt->fetch());
+}
+
+function listFedapayPaymentsDb(PDO $pdo, string $userId): array
+{
+    $stmt = $pdo->prepare('SELECT * FROM fedapay_payments WHERE user_id = :uid ORDER BY created_at DESC LIMIT 100');
+    $stmt->execute([':uid' => $userId]);
+    return array_map('mapRowToFedapayPayment', $stmt->fetchAll());
+}
+
+function logAiUsageDb(PDO $pdo, string $userId, string $actionType, string $studio, int $creditsSpent, string $label, ?string $cvId = null): void
+{
+    try {
+        $stmt = $pdo->prepare(
+            'INSERT INTO ai_usage_logs (user_id, action_type, studio, credits_spent, label, cv_id)
+             VALUES (:uid, :action_type, :studio, :credits_spent, :label, :cv_id)'
+        );
+        $stmt->execute([
+            ':uid' => $userId,
+            ':action_type' => mb_substr($actionType, 0, 80, 'UTF-8'),
+            ':studio' => mb_substr($studio, 0, 60, 'UTF-8'),
+            ':credits_spent' => max(0, $creditsSpent),
+            ':label' => mb_substr($label, 0, 240, 'UTF-8'),
+            ':cv_id' => $cvId,
+        ]);
+    } catch (Throwable $e) {
+        error_log('AI usage log error: ' . $e->getMessage());
+    }
+}
+

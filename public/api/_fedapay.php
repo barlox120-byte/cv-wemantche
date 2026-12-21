@@ -165,6 +165,32 @@ function creditVerifiedFedapayTransaction(PDO $pdo, array $tx, ?string $expected
     $status = strtolower(trim((string) ($tx['status'] ?? '')));
 
     if ($status !== 'approved') {
+        $metaNonApproved = is_array($tx['custom_metadata'] ?? null) ? $tx['custom_metadata'] : [];
+        $nonAppUserId = is_string($metaNonApproved['user_id'] ?? null) ? trim($metaNonApproved['user_id']) : '';
+        $nonAppPackId = is_string($metaNonApproved['pack_id'] ?? null) ? trim($metaNonApproved['pack_id']) : '';
+        $catalog = getFedapayPackCatalog();
+        if ($nonAppUserId !== '' && isset($catalog[$nonAppPackId])) {
+            $nonAppPack = $catalog[$nonAppPackId];
+            $modeRaw = is_string($tx['mode'] ?? null) ? trim($tx['mode']) : null;
+            try {
+                upsertFedapayPaymentDb($pdo, [
+                    'userId' => $nonAppUserId,
+                    'fedapayTxId' => $txIdStr,
+                    'packId' => $nonAppPack['id'],
+                    'credits' => (int) $nonAppPack['credits'],
+                    'amountXof' => (int) $nonAppPack['price'],
+                    'currency' => 'XOF',
+                    'status' => $status !== '' ? $status : 'pending',
+                    'paymentMode' => $modeRaw,
+                    'failureReason' => in_array($status, ['declined', 'canceled', 'refunded'], true)
+                        ? "Transaction {$status}"
+                        : null,
+                    'rawMetadata' => $metaNonApproved,
+                ]);
+            } catch (Throwable $dbErr) {
+                error_log('FedaPay payment status log error: ' . $dbErr->getMessage());
+            }
+        }
         return [
             'credited' => false,
             'alreadyCredited' => false,
@@ -239,6 +265,25 @@ function creditVerifiedFedapayTransaction(PDO $pdo, array $tx, ?string $expected
         $label,
         'fedapay_' . $txIdStr
     );
+
+    $paymentMode = is_string($tx['mode'] ?? null) ? trim($tx['mode']) : null;
+    try {
+        upsertFedapayPaymentDb($pdo, [
+            'userId' => $userId,
+            'fedapayTxId' => $txIdStr,
+            'packId' => $pack['id'],
+            'credits' => (int) $pack['credits'],
+            'amountXof' => (int) $pack['price'],
+            'currency' => $currencyIso !== '' ? $currencyIso : 'XOF',
+            'status' => 'approved',
+            'paymentMode' => $paymentMode,
+            'creditedTxId' => 'fedapay_' . $txIdStr,
+            'rawMetadata' => $metadata,
+            'paidAt' => gmdate('c'),
+        ]);
+    } catch (Throwable $dbErr) {
+        error_log('FedaPay approved payment log error: ' . $dbErr->getMessage());
+    }
 
     $alreadyCredited = (bool) ($result['alreadyCredited'] ?? false);
     if (!$alreadyCredited) {
@@ -316,6 +361,14 @@ function handleFedapayStatus(): never
     ]);
 }
 
+function handleFedapayListPayments(): never
+{
+    $session = requireSession();
+    $pdo = requireDatabase();
+    $payments = listFedapayPaymentsDb($pdo, (string) $session['uid']);
+    sendJson(200, ['payments' => $payments]);
+}
+
 function handleFedapayCheckout(): never
 {
     $session = requireSession();
@@ -389,6 +442,26 @@ function handleFedapayCheckout(): never
         $checkoutUrl = is_string($tokenRes['body']['url'] ?? null) ? trim($tokenRes['body']['url']) : '';
         if (!isValidFedapayCheckoutUrl($checkoutUrl)) {
             sendJson(502, ['error' => 'URL de paiement FedaPay invalide.']);
+        }
+
+        try {
+            upsertFedapayPaymentDb($pdo, [
+                'userId' => (string) $session['uid'],
+                'fedapayTxId' => $txIdStr,
+                'packId' => $pack['id'],
+                'credits' => (int) $pack['credits'],
+                'amountXof' => (int) $pack['price'],
+                'currency' => 'XOF',
+                'status' => 'pending',
+                'checkoutUrl' => $checkoutUrl,
+                'rawMetadata' => [
+                    'user_id' => (string) $session['uid'],
+                    'pack_id' => $pack['id'],
+                    'credits' => (int) $pack['credits'],
+                ],
+            ]);
+        } catch (Throwable $dbErr) {
+            error_log('FedaPay pending payment log error: ' . $dbErr->getMessage());
         }
 
         sendJson(200, [

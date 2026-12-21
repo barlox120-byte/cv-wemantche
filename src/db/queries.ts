@@ -1,25 +1,34 @@
 import { and, desc, eq, ilike, isNull, or, sql } from 'drizzle-orm';
 import type { WemantcheDatabase } from './index.ts';
 import {
+  aiUsageLogs,
   atsAnalyses,
   coverLetters,
   creditTransactions,
   cvDocuments,
   emailOtpCodes,
+  fedapayPayments,
   jobApplications,
+  onlineCvViews,
+  onlineCvs,
   users,
   type AtsResultPayload,
   type CoverLetterRow,
   type CvDocumentRow,
   type EmailOtpPurpose,
+  type FedapayPaymentRow,
   type JobApplicationRow,
+  type OnlineCvRow,
 } from './schema.ts';
 import type {
   CVDocument,
   CoverLetterDocument,
   CreditTransaction,
+  FedapayPaymentRecord,
   JobApplication,
   JobApplicationStatus,
+  OnlineCVRecord,
+  PublicOnlineCVPayload,
   UserAccount,
 } from '../types/wemantche.ts';
 
@@ -1021,4 +1030,268 @@ export async function deleteCoverLetterDb(
     console.error('Database cover letter delete error:', error);
     throw new Error('Impossible de supprimer la lettre de motivation.', { cause: error });
   }
+}
+
+// ============================================================================
+// FedaPay Payments Persistence
+// ============================================================================
+function mapRowToFedapayPayment(row: FedapayPaymentRow): FedapayPaymentRecord {
+  return {
+    id: row.id,
+    fedapayTxId: row.fedapayTxId,
+    packId: row.packId,
+    credits: row.credits,
+    amountXof: row.amountXof,
+    currency: row.currency,
+    status: row.status,
+    paymentMode: row.paymentMode,
+    creditedTxId: row.creditedTxId,
+    failureReason: row.failureReason,
+    paidAt: row.paidAt ? row.paidAt.toISOString() : null,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export async function upsertFedapayPaymentDb(
+  db: WemantcheDatabase,
+  input: {
+    userId: string;
+    fedapayTxId: string;
+    packId: string;
+    credits: number;
+    amountXof: number;
+    currency?: string;
+    status: string;
+    paymentMode?: string | null;
+    checkoutUrl?: string | null;
+    creditedTxId?: string | null;
+    failureReason?: string | null;
+    rawMetadata?: Record<string, unknown>;
+    paidAt?: Date | null;
+  }
+): Promise<FedapayPaymentRecord> {
+  const now = new Date();
+  const [saved] = await db
+    .insert(fedapayPayments)
+    .values({
+      userId: input.userId,
+      fedapayTxId: input.fedapayTxId,
+      packId: input.packId,
+      credits: input.credits,
+      amountXof: input.amountXof,
+      currency: input.currency || 'XOF',
+      status: input.status,
+      paymentMode: input.paymentMode ?? null,
+      checkoutUrl: input.checkoutUrl ?? null,
+      creditedTxId: input.creditedTxId ?? null,
+      failureReason: input.failureReason ?? null,
+      rawMetadata: input.rawMetadata ?? {},
+      paidAt: input.paidAt ?? null,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: fedapayPayments.fedapayTxId,
+      set: {
+        status: input.status,
+        paymentMode: sql`coalesce(${input.paymentMode ?? null}, ${fedapayPayments.paymentMode})`,
+        checkoutUrl: sql`coalesce(${input.checkoutUrl ?? null}, ${fedapayPayments.checkoutUrl})`,
+        creditedTxId: sql`coalesce(${input.creditedTxId ?? null}, ${fedapayPayments.creditedTxId})`,
+        failureReason: sql`coalesce(${input.failureReason ?? null}, ${fedapayPayments.failureReason})`,
+        paidAt: sql`coalesce(${input.paidAt ?? null}, ${fedapayPayments.paidAt})`,
+        updatedAt: now,
+      },
+    })
+    .returning();
+  return mapRowToFedapayPayment(saved);
+}
+
+export async function listFedapayPaymentsDb(
+  db: WemantcheDatabase,
+  userId: string
+): Promise<FedapayPaymentRecord[]> {
+  const rows = await db
+    .select()
+    .from(fedapayPayments)
+    .where(eq(fedapayPayments.userId, userId))
+    .orderBy(desc(fedapayPayments.createdAt))
+    .limit(100);
+  return rows.map(mapRowToFedapayPayment);
+}
+
+// ============================================================================
+// AI Usage Logs
+// ============================================================================
+export async function logAiUsageDb(
+  db: WemantcheDatabase,
+  input: {
+    userId: string;
+    actionType: string;
+    studio: string;
+    creditsSpent: number;
+    label: string;
+    cvId?: string | null;
+  }
+): Promise<void> {
+  await db.insert(aiUsageLogs).values({
+    userId: input.userId,
+    actionType: input.actionType,
+    studio: input.studio,
+    creditsSpent: Math.max(0, Math.round(input.creditsSpent)),
+    label: input.label.slice(0, 240),
+    cvId: input.cvId ?? null,
+  });
+}
+
+// ============================================================================
+// Online CVs (Published Shareable CV Links & View Tracking)
+// ============================================================================
+function mapRowToOnlineCv(row: OnlineCvRow): OnlineCVRecord {
+  return {
+    id: row.id,
+    cvId: row.cvId,
+    slug: row.slug,
+    title: row.title,
+    isPublic: row.isPublic,
+    showContact: row.showContact,
+    allowPdfDownload: row.allowPdfDownload,
+    viewsCount: row.viewsCount,
+    lastViewedAt: row.lastViewedAt ? row.lastViewedAt.toISOString() : null,
+    publishedAt: row.publishedAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export async function listOnlineCvsDb(
+  db: WemantcheDatabase,
+  userId: string
+): Promise<OnlineCVRecord[]> {
+  const rows = await db
+    .select()
+    .from(onlineCvs)
+    .where(eq(onlineCvs.userId, userId))
+    .orderBy(desc(onlineCvs.updatedAt));
+  return rows.map(mapRowToOnlineCv);
+}
+
+export async function upsertOnlineCvDb(
+  db: WemantcheDatabase,
+  input: {
+    userId: string;
+    cvId: string;
+    slug: string;
+    title: string;
+    isPublic: boolean;
+    showContact: boolean;
+    allowPdfDownload: boolean;
+    snapshot: CVDocument;
+  }
+): Promise<OnlineCVRecord> {
+  const now = new Date();
+  return db.transaction(async (tx) => {
+    const [cvOwner] = await tx
+      .select({ userId: cvDocuments.userId })
+      .from(cvDocuments)
+      .where(eq(cvDocuments.id, input.cvId))
+      .limit(1);
+    if (!cvOwner || cvOwner.userId !== input.userId) {
+      throw new ConflictError('CV introuvable ou non autorisé dans votre espace.');
+    }
+
+    const [slugTaken] = await tx
+      .select({ cvId: onlineCvs.cvId, userId: onlineCvs.userId })
+      .from(onlineCvs)
+      .where(eq(onlineCvs.slug, input.slug))
+      .limit(1);
+    if (slugTaken && slugTaken.cvId !== input.cvId) {
+      throw new ConflictError('Ce lien personnalisé est déjà utilisé. Choisissez un autre slug.');
+    }
+
+    const [saved] = await tx
+      .insert(onlineCvs)
+      .values({
+        userId: input.userId,
+        cvId: input.cvId,
+        slug: input.slug,
+        title: input.title,
+        isPublic: input.isPublic,
+        showContact: input.showContact,
+        allowPdfDownload: input.allowPdfDownload,
+        snapshot: input.snapshot,
+        publishedAt: now,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: onlineCvs.cvId,
+        set: {
+          slug: input.slug,
+          title: input.title,
+          isPublic: input.isPublic,
+          showContact: input.showContact,
+          allowPdfDownload: input.allowPdfDownload,
+          snapshot: input.snapshot,
+          updatedAt: now,
+        },
+      })
+      .returning();
+
+    return mapRowToOnlineCv(saved);
+  });
+}
+
+export async function deleteOnlineCvDb(
+  db: WemantcheDatabase,
+  userId: string,
+  onlineCvId: string
+): Promise<boolean> {
+  const deleted = await db
+    .delete(onlineCvs)
+    .where(and(eq(onlineCvs.id, onlineCvId), eq(onlineCvs.userId, userId)))
+    .returning({ id: onlineCvs.id });
+  return deleted.length > 0;
+}
+
+export async function getPublicOnlineCvAndTrackViewDb(
+  db: WemantcheDatabase,
+  slug: string,
+  meta: { referrer?: string | null; deviceType?: string }
+): Promise<PublicOnlineCVPayload | null> {
+  const [row] = await db
+    .select()
+    .from(onlineCvs)
+    .where(and(eq(onlineCvs.slug, slug), eq(onlineCvs.isPublic, true)))
+    .limit(1);
+  if (!row) return null;
+
+  const now = new Date();
+  await db
+    .update(onlineCvs)
+    .set({
+      viewsCount: sql`${onlineCvs.viewsCount} + 1`,
+      lastViewedAt: now,
+    })
+    .where(eq(onlineCvs.id, row.id));
+
+  await db.insert(onlineCvViews).values({
+    onlineCvId: row.id,
+    referrer: meta.referrer ? meta.referrer.slice(0, 300) : null,
+    deviceType: meta.deviceType || 'desktop',
+  });
+
+  const snapshot = structuredClone(row.snapshot);
+  if (!row.showContact && snapshot?.personal) {
+    snapshot.personal.email = '';
+    snapshot.personal.phone = '';
+  }
+
+  return {
+    slug: row.slug,
+    title: row.title,
+    showContact: row.showContact,
+    allowPdfDownload: row.allowPdfDownload,
+    viewsCount: row.viewsCount + 1,
+    publishedAt: row.publishedAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+    snapshot,
+  };
 }

@@ -18,9 +18,14 @@ import {
   deleteCoverLetterDb,
   deleteCvDocument,
   deleteJobApplicationDb,
+  deleteOnlineCvDb,
   findUserByEmail,
   findUserById,
+  getPublicOnlineCvAndTrackViewDb,
   getWorkspaceForUser,
+  listFedapayPaymentsDb,
+  listOnlineCvsDb,
+  logAiUsageDb,
   recordCreditMovement,
   registerUserWithWelcomeCredits,
   resetUserPasswordByEmail,
@@ -30,6 +35,8 @@ import {
   updateUserFavoritesDb,
   upsertCoverLetterDb,
   upsertCvDocument,
+  upsertFedapayPaymentDb,
+  upsertOnlineCvDb,
   verifyAndConsumeEmailOtp,
 } from './src/db/queries.ts';
 import {
@@ -1321,6 +1328,23 @@ app.post('/api/db/credits/move', requireSession, async (req: AuthenticatedReques
       label,
     });
 
+    if (type === 'credit.spend') {
+      const studio = label.includes('Studio AI')
+        ? 'Studio AI'
+        : label.includes('Lettre')
+          ? 'Studio Lettre'
+          : label.includes('ATS')
+            ? 'Analyseur ATS'
+            : 'Studio simple';
+      void logAiUsageDb(db, {
+        userId: req.session!.uid,
+        actionType: 'ai_task',
+        studio,
+        creditsSpent: Math.abs(amount),
+        label,
+      }).catch(() => {});
+    }
+
     if (type === 'credit.purchase') {
       void findUserById(db, req.session!.uid)
         .then((userRow) => {
@@ -1596,6 +1620,26 @@ async function creditVerifiedFedapayTx(
   }
   const status = String(tx?.status ?? '').trim().toLowerCase();
   if (status !== 'approved') {
+    const metaRaw = tx?.custom_metadata && typeof tx.custom_metadata === 'object' ? tx.custom_metadata : {};
+    const pUserId = typeof metaRaw.user_id === 'string' ? metaRaw.user_id.trim() : '';
+    const pPackId = typeof metaRaw.pack_id === 'string' ? metaRaw.pack_id.trim() : '';
+    const pPack = FEDAPAY_PACKS[pPackId];
+    if (pUserId && pPack) {
+      void upsertFedapayPaymentDb(db, {
+        userId: pUserId,
+        fedapayTxId: txIdStr,
+        packId: pPack.id,
+        credits: pPack.credits,
+        amountXof: pPack.price,
+        currency: 'XOF',
+        status: status || 'pending',
+        paymentMode: typeof tx?.mode === 'string' ? tx.mode.trim() : null,
+        failureReason: ['declined', 'canceled', 'refunded'].includes(status)
+          ? `Transaction ${status}`
+          : null,
+        rawMetadata: metaRaw,
+      }).catch((err) => console.error('FedaPay status log error:', err));
+    }
     return { credited: false, alreadyCredited: false, status: status || 'pending', transactionId: txIdStr };
   }
 
@@ -1629,6 +1673,20 @@ async function creditVerifiedFedapayTx(
     label,
     customId: `fedapay_${txIdStr}`,
   });
+
+  void upsertFedapayPaymentDb(db, {
+    userId,
+    fedapayTxId: txIdStr,
+    packId: pack.id,
+    credits: pack.credits,
+    amountXof: pack.price,
+    currency: currencyIso || 'XOF',
+    status: 'approved',
+    paymentMode: typeof tx?.mode === 'string' ? tx.mode.trim() : null,
+    creditedTxId: `fedapay_${txIdStr}`,
+    rawMetadata: meta,
+    paidAt: new Date(),
+  }).catch((err) => console.error('FedaPay approved log error:', err));
 
   if (!result.alreadyCredited) {
     void findUserById(db, userId)
@@ -1713,6 +1771,18 @@ app.post('/api/fedapay/checkout', requireSession, async (req: AuthenticatedReque
       return res.status(502).json({ error: 'Impossible de générer le lien de paiement FedaPay.' });
     }
 
+    void upsertFedapayPaymentDb(db, {
+      userId: req.session!.uid,
+      fedapayTxId: txIdStr,
+      packId: pack.id,
+      credits: pack.credits,
+      amountXof: pack.price,
+      currency: 'XOF',
+      status: 'pending',
+      checkoutUrl,
+      rawMetadata: { user_id: req.session!.uid, pack_id: pack.id, credits: pack.credits },
+    }).catch((err) => console.error('FedaPay pending log error:', err));
+
     return res.json({ transactionId: txIdStr, checkoutUrl, pack });
   } catch (error: any) {
     console.error('FedaPay checkout error:', error);
@@ -1780,6 +1850,128 @@ app.post('/api/fedapay/webhook', async (req: any, res) => {
   } catch (error) {
     console.error('FedaPay webhook error:', error);
     return res.status(500).json({ error: 'Erreur interne webhook FedaPay.' });
+  }
+});
+
+app.get('/api/fedapay/payments', requireSession, async (req: AuthenticatedRequest, res) => {
+  const db = getDb();
+  if (!db) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const payments = await listFedapayPaymentsDb(db, req.session!.uid);
+    return res.json({ payments });
+  } catch (error) {
+    console.error('List FedaPay payments error:', error);
+    return res.status(500).json({ error: 'Erreur lors du chargement des paiements.' });
+  }
+});
+
+// ============================================================================
+// Online CVs (Published Shareable CV Links & View Tracking)
+// ============================================================================
+function sanitizeOnlineSlug(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+    .replace(/-+$/g, '');
+}
+
+app.get('/api/online-cvs', requireSession, async (req: AuthenticatedRequest, res) => {
+  const db = getDb();
+  if (!db) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const onlineCvsList = await listOnlineCvsDb(db, req.session!.uid);
+    return res.json({ onlineCvs: onlineCvsList });
+  } catch (error) {
+    console.error('List online CVs error:', error);
+    return res.status(500).json({ error: 'Erreur lors du chargement des CV en ligne.' });
+  }
+});
+
+app.put('/api/online-cvs', requireSession, async (req: AuthenticatedRequest, res) => {
+  const db = getDb();
+  if (!db) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const cvId = typeof req.body?.cvId === 'string' ? req.body.cvId.trim() : '';
+    const slug = sanitizeOnlineSlug(typeof req.body?.slug === 'string' ? req.body.slug : '');
+    const isPublic = req.body?.isPublic !== undefined ? Boolean(req.body.isPublic) : true;
+    const showContact = req.body?.showContact !== undefined ? Boolean(req.body.showContact) : true;
+    const allowPdfDownload = req.body?.allowPdfDownload !== undefined ? Boolean(req.body.allowPdfDownload) : true;
+    const snapshot = req.body?.snapshot && typeof req.body.snapshot === 'object' ? req.body.snapshot : null;
+
+    if (!cvId || !snapshot) {
+      return res.status(400).json({ error: 'Document CV et identifiant requis.' });
+    }
+    if (!/^[a-z0-9][a-z0-9-]{2,59}$/.test(slug)) {
+      return res.status(400).json({
+        error: 'Choisissez un lien personnalisé valide (3 à 60 caractères, lettres, chiffres ou tirets).',
+      });
+    }
+
+    const title =
+      typeof snapshot.docTitle === 'string' && snapshot.docTitle.trim()
+        ? snapshot.docTitle.trim()
+        : 'CV en ligne';
+
+    const saved = await upsertOnlineCvDb(db, {
+      userId: req.session!.uid,
+      cvId,
+      slug,
+      title,
+      isPublic,
+      showContact,
+      allowPdfDownload,
+      snapshot,
+    });
+    return res.json({ onlineCv: saved });
+  } catch (error) {
+    if (error instanceof ConflictError) {
+      return res.status(409).json({ error: error.message });
+    }
+    console.error('Upsert online CV error:', error);
+    return res.status(500).json({ error: 'Erreur lors de la publication du CV en ligne.' });
+  }
+});
+
+app.delete('/api/online-cvs/:id', requireSession, async (req: AuthenticatedRequest, res) => {
+  const db = getDb();
+  if (!db) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const deleted = await deleteOnlineCvDb(db, req.session!.uid, req.params.id);
+    if (!deleted) return res.status(404).json({ error: 'CV en ligne introuvable.' });
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error('Delete online CV error:', error);
+    return res.status(500).json({ error: 'Erreur lors de la suppression.' });
+  }
+});
+
+app.get('/api/public/cv/:slug', async (req, res) => {
+  const db = getDb();
+  if (!db) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const slug = sanitizeOnlineSlug(req.params.slug || '');
+    if (slug.length < 3) {
+      return res.status(404).json({ error: 'CV en ligne introuvable.' });
+    }
+    const ua = String(req.headers['user-agent'] || '').toLowerCase();
+    const deviceType = /mobile|android|iphone/.test(ua)
+      ? 'mobile'
+      : /tablet|ipad/.test(ua)
+        ? 'tablet'
+        : 'desktop';
+    const referrer = typeof req.headers.referer === 'string' ? req.headers.referer : null;
+    const payload = await getPublicOnlineCvAndTrackViewDb(db, slug, { referrer, deviceType });
+    if (!payload) {
+      return res.status(404).json({ error: 'Ce CV en ligne est introuvable ou a été rendu privé.' });
+    }
+    return res.json(payload);
+  } catch (error) {
+    console.error('Public online CV error:', error);
+    return res.status(500).json({ error: 'Erreur lors du chargement du CV en ligne.' });
   }
 });
 

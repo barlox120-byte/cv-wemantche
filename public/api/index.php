@@ -9,6 +9,7 @@ require_once __DIR__ . '/_db.php';
 require_once __DIR__ . '/_mailer.php';
 require_once __DIR__ . '/_ai.php';
 require_once __DIR__ . '/_fedapay.php';
+require_once __DIR__ . '/_online_cv.php';
 
 applyCorsHeaders();
 
@@ -141,6 +142,9 @@ try {
     if ($method === 'GET' && $route === 'fedapay/status') {
         handleFedapayStatus();
     }
+    if ($method === 'GET' && $route === 'fedapay/payments') {
+        handleFedapayListPayments();
+    }
     if ($method === 'POST' && $route === 'fedapay/checkout') {
         handleFedapayCheckout();
     }
@@ -149,6 +153,22 @@ try {
     }
     if ($method === 'POST' && $route === 'fedapay/webhook') {
         handleFedapayWebhook();
+    }
+
+    // -------------------------------------------------------------------------
+    // Online CV Endpoints (published shareable CV links & view analytics)
+    // -------------------------------------------------------------------------
+    if ($method === 'GET' && $route === 'online-cvs') {
+        handleListOnlineCvs();
+    }
+    if ($method === 'PUT' && $route === 'online-cvs') {
+        handleUpsertOnlineCv();
+    }
+    if ($method === 'DELETE' && preg_match('#^online-cvs/([^/]+)$#', $route, $m)) {
+        handleDeleteOnlineCv(rawurldecode($m[1]));
+    }
+    if ($method === 'GET' && preg_match('#^public/cv/([^/]+)$#', $route, $m)) {
+        handleGetPublicOnlineCv(rawurldecode($m[1]));
     }
 
     // -------------------------------------------------------------------------
@@ -524,24 +544,14 @@ try {
 
         try {
             $result = recordCreditMovement($pdo, (string) $session['uid'], $type, $amount, $label);
-
-            if ($type === 'credit.purchase') {
-                try {
-                    $userRow = findUserById($pdo, (string) $session['uid']);
-                    if ($userRow) {
-                        sendCreditPurchaseEmail(
-                            (string) $userRow['email'],
-                            (string) ($userRow['full_name'] ?? 'Candidat'),
-                            $amount,
-                            $label,
-                            (int) $result['balanceAfter']
-                        );
-                    }
-                } catch (Throwable $mailErr) {
-                    error_log('Credit purchase email error: ' . $mailErr->getMessage());
-                }
+            if ($type === 'credit.spend') {
+                $studioName = str_contains($label, 'Studio AI')
+                    ? 'Studio AI'
+                    : (str_contains($label, 'Lettre')
+                        ? 'Studio Lettre'
+                        : (str_contains($label, 'ATS') ? 'Analyseur ATS' : 'Studio simple'));
+                logAiUsageDb($pdo, (string) $session['uid'], 'ai_task', $studioName, abs($amount), $label, null);
             }
-
             sendJson(200, $result);
         } catch (InsufficientCreditsException $e) {
             sendJson(409, ['error' => $e->getMessage()]);

@@ -12,6 +12,7 @@ export type DashboardTab =
   | 'letter'
   | 'ats'
   | 'documents'
+  | 'online-cv'
   | 'applications'
   | 'credits'
   | 'settings';
@@ -278,6 +279,47 @@ export interface CreditPack {
   credits: number;
   price: number;
   label: string;
+}
+
+export interface FedapayPaymentRecord {
+  id: string;
+  fedapayTxId: string;
+  packId: string;
+  credits: number;
+  amountXof: number;
+  currency: string;
+  status: string;
+  paymentMode?: string | null;
+  creditedTxId?: string | null;
+  failureReason?: string | null;
+  paidAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OnlineCVRecord {
+  id: string;
+  cvId: string;
+  slug: string;
+  title: string;
+  isPublic: boolean;
+  showContact: boolean;
+  allowPdfDownload: boolean;
+  viewsCount: number;
+  lastViewedAt?: string | null;
+  publishedAt: string;
+  updatedAt: string;
+}
+
+export interface PublicOnlineCVPayload {
+  slug: string;
+  title: string;
+  showContact: boolean;
+  allowPdfDownload: boolean;
+  viewsCount: number;
+  publishedAt: string;
+  updatedAt: string;
+  snapshot: CVDocument;
 }
 
 export interface ImportedStructuredCvPayload {
