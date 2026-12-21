@@ -529,3 +529,27 @@ export interface ImportedStructuredCvPayload {
   interests: string[];
   references: string;
 }
+
+export type McpTokenScope = 'portfolio:read' | 'portfolio:write';
+
+export interface McpTokenRecord {
+  id: string;
+  name: string;
+  tokenPrefix: string;
+  scopes: McpTokenScope[];
+  lastUsedAt?: string | null;
+  expiresAt?: string | null;
+  revokedAt?: string | null;
+  createdAt: string;
+}
+
+export interface PortfolioRevisionRecord {
+  id: string;
+  onlineCvId: string;
+  portfolioSlug: string;
+  portfolioTitle: string;
+  action: string;
+  summary: string;
+  createdAt: string;
+}
+

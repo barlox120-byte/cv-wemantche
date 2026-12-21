@@ -1,0 +1,531 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Check,
+  Copy,
+  History,
+  KeyRound,
+  Link2,
+  Loader2,
+  Plus,
+  RotateCcw,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react';
+import { useWemantche } from '../../context/WemantcheContext';
+import type { McpTokenRecord, PortfolioRevisionRecord } from '../../types/wemantche';
+
+const FOCUS_RING =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0057B8]/40 focus-visible:ring-offset-1';
+
+function formatShortDate(iso?: string | null): string {
+  if (!iso) return 'Jamais';
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return '—';
+  return parsed.toLocaleDateString('fr-FR', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export function ChatGptMcpSettingsCard() {
+  const {
+    user,
+    getMcpInfo,
+    listMcpTokens,
+    createMcpToken,
+    revokeMcpToken,
+    listPortfolioRevisions,
+    rollbackPortfolioRevision,
+    notify,
+  } = useWemantche();
+
+  const actionsRef = useRef({
+    getMcpInfo,
+    listMcpTokens,
+    listPortfolioRevisions,
+  });
+  actionsRef.current = { getMcpInfo, listMcpTokens, listPortfolioRevisions };
+
+  const [endpointUrl, setEndpointUrl] = useState<string>('');
+  const [dbConfigured, setDbConfigured] = useState<boolean>(true);
+  const [toolsCount, setToolsCount] = useState<number>(13);
+  const [tokens, setTokens] = useState<McpTokenRecord[]>([]);
+  const [revisions, setRevisions] = useState<PortfolioRevisionRecord[]>([]);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [creating, setCreating] = useState<boolean>(false);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [restoringId, setRestoringId] = useState<string | null>(null);
+
+  const [tokenName, setTokenName] = useState<string>('Mon ChatGPT');
+  const [tokenMode, setTokenMode] = useState<'read_write' | 'read'>('read_write');
+  const [expiresInDays, setExpiresInDays] = useState<string>('90');
+  const [revealedToken, setRevealedToken] = useState<string | null>(null);
+  const [copiedField, setCopiedField] = useState<'url' | 'token' | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [sessionMissing, setSessionMissing] = useState<boolean>(false);
+
+  const userId = user?.id ?? null;
+
+  const refreshAll = useCallback(async () => {
+    if (!userId) return;
+    setLoading(true);
+    setLoadError(null);
+    setSessionMissing(false);
+    try {
+      const info = await actionsRef.current.getMcpInfo();
+      if (!info) {
+        setSessionMissing(true);
+        setTokens([]);
+        setRevisions([]);
+        return;
+      }
+      setEndpointUrl(info.endpointUrl);
+      setDbConfigured(info.dbConfigured);
+      setToolsCount(info.toolsCount);
+      if (info.dbConfigured) {
+        const [tokList, revList] = await Promise.all([
+          actionsRef.current.listMcpTokens(),
+          actionsRef.current.listPortfolioRevisions(),
+        ]);
+        setTokens(tokList);
+        setRevisions(revList);
+      }
+    } catch (err) {
+      setLoadError(
+        err instanceof Error
+          ? err.message
+          : 'Impossible de contacter le serveur API pour la connexion ChatGPT.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    void refreshAll();
+  }, [refreshAll]);
+
+  const handleCopy = async (value: string, field: 'url' | 'token') => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedField(field);
+      notify(
+        field === 'url'
+          ? 'Adresse du serveur MCP copiée.'
+          : 'Clé d’accès ChatGPT copiée. Conservez-la en lieu sûr.',
+        'success'
+      );
+      window.setTimeout(() => setCopiedField(null), 2200);
+    } catch {
+      notify('Copie automatique impossible. Sélectionnez et copiez le texte.', 'error');
+    }
+  };
+
+  const handleCreateToken = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = tokenName.trim();
+    if (!cleanName) {
+      notify('Donnez un nom à cette clé d’accès (ex. : Mon ChatGPT).', 'error');
+      return;
+    }
+    setCreating(true);
+    try {
+      const days = expiresInDays === 'never' ? null : Number(expiresInDays);
+      const res = await createMcpToken({
+        name: cleanName,
+        mode: tokenMode,
+        expiresInDays: days,
+      });
+      setRevealedToken(res.rawToken);
+      if (res.endpointUrl) setEndpointUrl(res.endpointUrl);
+      setTokens((prev) => [res.token, ...prev]);
+      notify('Clé d’accès ChatGPT créée. Copiez-la maintenant, elle ne sera plus affichée.', 'success');
+    } catch (err) {
+      notify(
+        err instanceof Error ? err.message : 'Impossible de créer la clé d’accès.',
+        'error'
+      );
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleRevokeToken = async (token: McpTokenRecord) => {
+    setRevokingId(token.id);
+    try {
+      await revokeMcpToken(token.id);
+      setTokens((prev) =>
+        prev.map((t) =>
+          t.id === token.id ? { ...t, revokedAt: new Date().toISOString() } : t
+        )
+      );
+      notify(`Clé « ${token.name} » révoquée immédiatement.`, 'info');
+    } catch (err) {
+      notify(
+        err instanceof Error ? err.message : 'Impossible de révoquer cette clé.',
+        'error'
+      );
+    } finally {
+      setRevokingId(null);
+    }
+  };
+
+  const handleRollback = async (revision: PortfolioRevisionRecord) => {
+    setRestoringId(revision.id);
+    try {
+      await rollbackPortfolioRevision(revision.id);
+      notify(`Portfolio « ${revision.portfolioTitle} » restauré avec succès.`, 'success');
+      await refreshAll();
+    } catch (err) {
+      notify(
+        err instanceof Error ? err.message : 'Impossible de restaurer cette version.',
+        'error'
+      );
+    } finally {
+      setRestoringId(null);
+    }
+  };
+
+  const activeTokens = tokens.filter((t) => !t.revokedAt);
+
+  return (
+    <section
+      aria-labelledby="settings-mcp-heading"
+      className="lg:col-span-12 bg-white p-5 sm:p-6 rounded-xl border border-[#DCE7F0] space-y-5"
+    >
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-lg bg-[#EAF2F8] text-[#0057B8] flex items-center justify-center shrink-0">
+            <Link2 size={18} />
+          </div>
+          <div className="min-w-0">
+            <h2
+              id="settings-mcp-heading"
+              className="text-sm font-bold text-[#0B1F33]"
+            >
+              Connexion ChatGPT (MCP temps réel)
+            </h2>
+            <p className="text-xs text-[#5B7083]">
+              Modifiez vos portfolios en ligne depuis ChatGPT (thème, textes, sections, visibilité) sans reconstruire le site.
+            </p>
+          </div>
+        </div>
+        <div className="text-xs font-medium text-[#5B7083] whitespace-nowrap shrink-0">
+          {toolsCount} actions disponibles
+        </div>
+      </div>
+
+      {!user ? (
+        <div className="p-4 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs text-[#5B7083]">
+          Connectez-vous à votre compte Wemantche CV Go pour générer une clé d’accès personnelle ChatGPT.
+        </div>
+      ) : (
+        <div className="space-y-5">
+          {/* Endpoint URL */}
+          <div className="space-y-1.5">
+            <label
+              htmlFor="mcp-endpoint-url"
+              className="block text-xs font-semibold text-[#0B1F33]"
+            >
+              Adresse du serveur MCP (à coller dans ChatGPT)
+            </label>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                id="mcp-endpoint-url"
+                type="text"
+                readOnly
+                value={endpointUrl || `${window.location.origin}/mcp`}
+                className={`flex-1 min-w-0 h-10 px-3 text-xs font-mono bg-[#F8FAFC] border border-[#DCE7F0] rounded-lg text-[#0B1F33] ${FOCUS_RING}`}
+              />
+              <button
+                type="button"
+                onClick={() => void handleCopy(endpointUrl || `${window.location.origin}/mcp`, 'url')}
+                className={`h-10 px-4 bg-[#EAF2F8] hover:bg-[#DCE7F0] border border-[#DCE7F0] text-[#0057B8] text-xs font-semibold rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+              >
+                {copiedField === 'url' ? <Check size={14} /> : <Copy size={14} />}
+                <span>{copiedField === 'url' ? 'Copié' : 'Copier l’adresse'}</span>
+              </button>
+            </div>
+            <p className="text-[11px] text-[#64748B]">
+              Votre site vitrine peut rester statique sur LWS : cette adresse pointe vers le serveur API connecté à la base de données.
+            </p>
+          </div>
+
+          {sessionMissing && (
+            <div
+              role="alert"
+              className="p-3.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900"
+            >
+              Reconnectez-vous à votre compte sur le serveur API pour activer la création et la gestion des clés d’accès ChatGPT.
+            </div>
+          )}
+
+          {!sessionMissing && !dbConfigured && (
+            <div
+              role="alert"
+              className="p-3.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900"
+            >
+              La base PostgreSQL n’est pas encore connectée sur ce serveur. Configurez les variables de base de données et exécutez la migration SQL pour activer la création des clés ChatGPT.
+            </div>
+          )}
+
+          {loadError && (
+            <div
+              role="alert"
+              className="p-3.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800"
+            >
+              {loadError}
+            </div>
+          )}
+
+          {/* One-time revealed raw token */}
+          {revealedToken && (
+            <div
+              role="status"
+              className="p-4 rounded-xl bg-[#EAF2F8] border border-[#0057B8]/30 space-y-2.5"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-0.5">
+                  <div className="text-xs font-bold text-[#0B1F33] flex items-center gap-1.5">
+                    <ShieldCheck size={15} className="text-[#0057B8]" />
+                    <span>Votre nouvelle clé d’accès (affichée une seule fois)</span>
+                  </div>
+                  <p className="text-[11px] text-[#475569]">
+                    Copiez-la maintenant et collez-la comme jeton Bearer dans ChatGPT. Par sécurité, nous ne stockons jamais cette clé en clair.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRevealedToken(null)}
+                  className="text-[11px] font-semibold text-[#475569] hover:text-[#0B1F33] cursor-pointer whitespace-nowrap"
+                >
+                  Fermer
+                </button>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  readOnly
+                  aria-label="Nouvelle clé d’accès ChatGPT"
+                  value={revealedToken}
+                  className="flex-1 min-w-0 h-10 px-3 text-xs font-mono bg-white border border-[#0057B8]/30 rounded-lg text-[#0B1F33]"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleCopy(revealedToken, 'token')}
+                  className={`h-10 px-4 bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+                >
+                  {copiedField === 'token' ? <Check size={14} /> : <Copy size={14} />}
+                  <span>{copiedField === 'token' ? 'Clé copiée' : 'Copier la clé'}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Create new token form */}
+          <form
+            onSubmit={handleCreateToken}
+            className="grid grid-cols-1 md:grid-cols-12 gap-3 p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] items-end"
+          >
+            <div className="md:col-span-5 space-y-1">
+              <label
+                htmlFor="mcp-token-name"
+                className="block text-xs font-semibold text-[#0B1F33]"
+              >
+                Nom de la clé
+              </label>
+              <input
+                id="mcp-token-name"
+                type="text"
+                maxLength={80}
+                value={tokenName}
+                onChange={(e) => setTokenName(e.target.value)}
+                placeholder="Ex. : ChatGPT Bureau"
+                className={`w-full h-10 px-3 text-sm bg-white border border-[#DCE7F0] rounded-lg text-[#0B1F33] focus:border-[#0057B8] ${FOCUS_RING}`}
+              />
+            </div>
+
+            <div className="md:col-span-3 space-y-1">
+              <label
+                htmlFor="mcp-token-mode"
+                className="block text-xs font-semibold text-[#0B1F33]"
+              >
+                Autorisations
+              </label>
+              <select
+                id="mcp-token-mode"
+                value={tokenMode}
+                onChange={(e) => setTokenMode(e.target.value as 'read_write' | 'read')}
+                className={`w-full h-10 px-3 text-xs font-medium bg-white border border-[#DCE7F0] rounded-lg text-[#0B1F33] focus:border-[#0057B8] ${FOCUS_RING}`}
+              >
+                <option value="read_write">Lecture &amp; modification</option>
+                <option value="read">Lecture seule</option>
+              </select>
+            </div>
+
+            <div className="md:col-span-2 space-y-1">
+              <label
+                htmlFor="mcp-token-expiry"
+                className="block text-xs font-semibold text-[#0B1F33]"
+              >
+                Expiration
+              </label>
+              <select
+                id="mcp-token-expiry"
+                value={expiresInDays}
+                onChange={(e) => setExpiresInDays(e.target.value)}
+                className={`w-full h-10 px-3 text-xs font-medium bg-white border border-[#DCE7F0] rounded-lg text-[#0B1F33] focus:border-[#0057B8] ${FOCUS_RING}`}
+              >
+                <option value="30">30 jours</option>
+                <option value="90">90 jours</option>
+                <option value="365">1 an</option>
+                <option value="never">Sans limite</option>
+              </select>
+            </div>
+
+            <div className="md:col-span-2">
+              <button
+                type="submit"
+                disabled={creating || !dbConfigured || sessionMissing}
+                className={`w-full h-10 px-4 bg-[#0057B8] hover:bg-[#063B73] disabled:opacity-50 text-white text-xs font-semibold rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+              >
+                {creating ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
+                <span>Générer</span>
+              </button>
+            </div>
+          </form>
+
+          {/* Active Keys List */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-bold text-[#0B1F33] flex items-center gap-1.5">
+                <KeyRound size={14} className="text-[#0057B8]" />
+                <span>Clés actives ({activeTokens.length})</span>
+              </h3>
+              {loading && (
+                <span className="text-[11px] text-[#64748B] inline-flex items-center gap-1">
+                  <Loader2 size={12} className="animate-spin" />
+                  Actualisation…
+                </span>
+              )}
+            </div>
+
+            {activeTokens.length === 0 ? (
+              <p className="text-xs text-[#64748B] py-3 px-3.5 rounded-lg border border-dashed border-[#DCE7F0] bg-[#FAFBFD]">
+                Aucune clé active pour le moment. Générez une clé ci-dessus pour connecter ChatGPT à vos portfolios.
+              </p>
+            ) : (
+              <ul className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-lg overflow-hidden">
+                {activeTokens.map((tok) => {
+                  const canWrite = tok.scopes.includes('portfolio:write');
+                  return (
+                    <li
+                      key={tok.id}
+                      className="px-3.5 py-3 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-semibold text-[#0B1F33]">{tok.name}</span>
+                          <span className="font-mono text-[11px] text-[#5B7083]">
+                            {tok.tokenPrefix}…
+                          </span>
+                          <span className="text-[11px] font-medium text-[#0057B8]">
+                            {canWrite ? 'Lecture & modification' : 'Lecture seule'}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#64748B]">
+                          Dernière utilisation : {formatShortDate(tok.lastUsedAt)}
+                          {tok.expiresAt ? ` · Expire le ${formatShortDate(tok.expiresAt)}` : ' · Sans expiration'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={revokingId === tok.id}
+                        onClick={() => void handleRevokeToken(tok)}
+                        aria-label={`Révoquer la clé ${tok.name}`}
+                        className={`h-8 px-3 text-xs font-semibold text-red-700 border border-red-200 hover:bg-red-50 disabled:opacity-50 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors shrink-0 ${FOCUS_RING}`}
+                      >
+                        {revokingId === tok.id ? (
+                          <Loader2 size={13} className="animate-spin" />
+                        ) : (
+                          <Trash2 size={13} />
+                        )}
+                        <span>Révoquer</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
+          {/* Recent Revisions & 1-click Rollback */}
+          <div className="space-y-2.5 pt-2 border-t border-[#E2E8F0]">
+            <h3 className="text-xs font-bold text-[#0B1F33] flex items-center gap-1.5">
+              <History size={14} className="text-[#0057B8]" />
+              <span>Dernières modifications enregistrées ({revisions.length})</span>
+            </h3>
+            {revisions.length === 0 ? (
+              <p className="text-xs text-[#64748B]">
+                Chaque changement effectué depuis ChatGPT est sauvegardé ici pour vous permettre de revenir en arrière en un clic.
+              </p>
+            ) : (
+              <ul className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-lg overflow-hidden">
+                {revisions.slice(0, 6).map((rev) => (
+                  <li
+                    key={rev.id}
+                    className="px-3.5 py-2.5 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="text-xs font-medium text-[#0B1F33] truncate">
+                        {rev.summary}
+                      </div>
+                      <p className="text-[11px] text-[#64748B]">
+                        {rev.portfolioTitle} ({rev.portfolioSlug}) · {formatShortDate(rev.createdAt)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={restoringId === rev.id}
+                      onClick={() => void handleRollback(rev)}
+                      aria-label={`Restaurer la version avant ${rev.summary}`}
+                      className={`h-8 px-3 text-xs font-semibold text-[#0B1F33] bg-[#F8FAFC] hover:bg-[#EAF2F8] border border-[#DCE7F0] rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors shrink-0 ${FOCUS_RING}`}
+                    >
+                      {restoringId === rev.id ? (
+                        <Loader2 size={13} className="animate-spin" />
+                      ) : (
+                        <RotateCcw size={13} />
+                      )}
+                      <span>Restaurer</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {/* 3-step guide */}
+          <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-2">
+            <h3 className="text-xs font-bold text-[#0B1F33]">
+              Comment connecter ChatGPT en 3 étapes
+            </h3>
+            <ol className="text-xs text-[#475569] space-y-1.5 list-decimal list-inside">
+              <li>
+                Ouvrez ChatGPT → Paramètres → Connecteurs / Applications → Ajouter un serveur MCP personnalisé.
+              </li>
+              <li>
+                Collez l’adresse du serveur MCP affichée ci-dessus et choisissez l’authentification par jeton Bearer avec votre clé générée.
+              </li>
+              <li>
+                Demandez simplement par exemple : « Passe mon portfolio en thème Minimal Papier et ajoute une section FAQ ».
+              </li>
+            </ol>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

@@ -6,6 +6,7 @@ import {
   getUserGroqApiKey,
   setUserGroqApiKey,
 } from '../../utils/api';
+import { ChatGptMcpSettingsCard } from './ChatGptMcpSettingsCard';
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0057B8]/40 focus-visible:ring-offset-1';
@@ -355,6 +356,9 @@ export function DashboardSettingsTab() {
           </p>
         </form>
       </section>
+
+      {/* Real-time ChatGPT MCP Integration */}
+      <ChatGptMcpSettingsCard />
     </div>
   );
 }

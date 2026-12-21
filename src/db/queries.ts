@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { and, desc, eq, ilike, isNull, or, sql } from 'drizzle-orm';
 import type { WemantcheDatabase } from './index.ts';
 import {
@@ -9,8 +10,10 @@ import {
   emailOtpCodes,
   fedapayPayments,
   jobApplications,
+  mcpApiTokens,
   onlineCvViews,
   onlineCvs,
+  portfolioRevisions,
   users,
   type AtsResultPayload,
   type CoverLetterRow,
@@ -18,6 +21,7 @@ import {
   type EmailOtpPurpose,
   type FedapayPaymentRow,
   type JobApplicationRow,
+  type McpApiTokenRow,
   type OnlineCvRow,
 } from './schema.ts';
 import type {
@@ -27,7 +31,10 @@ import type {
   FedapayPaymentRecord,
   JobApplication,
   JobApplicationStatus,
+  McpTokenRecord,
+  McpTokenScope,
   OnlineCVRecord,
+  PortfolioRevisionRecord,
   PublicOnlineCVPayload,
   UserAccount,
 } from '../types/wemantche.ts';
@@ -1295,3 +1302,359 @@ export async function getPublicOnlineCvAndTrackViewDb(
     snapshot,
   };
 }
+
+// ============================================================================
+// MCP API Tokens & Portfolio Revisions (ChatGPT / Real-Time Portfolio Editing)
+// ============================================================================
+export function hashMcpToken(rawToken: string): string {
+  return crypto.createHash('sha256').update(rawToken, 'utf8').digest('hex');
+}
+
+function mapRowToMcpToken(row: McpApiTokenRow): McpTokenRecord {
+  return {
+    id: row.id,
+    name: row.name,
+    tokenPrefix: row.tokenPrefix,
+    scopes: Array.isArray(row.scopes) ? row.scopes : ['portfolio:read'],
+    lastUsedAt: row.lastUsedAt ? row.lastUsedAt.toISOString() : null,
+    expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
+    revokedAt: row.revokedAt ? row.revokedAt.toISOString() : null,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+export async function listMcpTokensDb(
+  db: WemantcheDatabase,
+  userId: string
+): Promise<McpTokenRecord[]> {
+  const rows = await db
+    .select()
+    .from(mcpApiTokens)
+    .where(eq(mcpApiTokens.userId, userId))
+    .orderBy(desc(mcpApiTokens.createdAt))
+    .limit(50);
+  return rows.map(mapRowToMcpToken);
+}
+
+export async function createMcpTokenDb(
+  db: WemantcheDatabase,
+  input: {
+    userId: string;
+    name: string;
+    scopes: McpTokenScope[];
+    expiresAt?: Date | null;
+  }
+): Promise<{ token: McpTokenRecord; rawToken: string }> {
+  const randomPart = crypto.randomBytes(32).toString('base64url');
+  const rawToken = `wmc_mcp_${randomPart}`;
+  const tokenPrefix = rawToken.slice(0, 14);
+  const tokenHash = hashMcpToken(rawToken);
+  const cleanScopes: McpTokenScope[] = Array.from(
+    new Set(
+      input.scopes.filter((s): s is McpTokenScope => s === 'portfolio:read' || s === 'portfolio:write')
+    )
+  );
+  if (cleanScopes.includes('portfolio:write') && !cleanScopes.includes('portfolio:read')) {
+    cleanScopes.unshift('portfolio:read');
+  }
+  if (cleanScopes.length === 0) {
+    cleanScopes.push('portfolio:read');
+  }
+
+  const [created] = await db
+    .insert(mcpApiTokens)
+    .values({
+      userId: input.userId,
+      name: input.name.trim().slice(0, 80) || 'ChatGPT MCP',
+      tokenPrefix,
+      tokenHash,
+      scopes: cleanScopes,
+      expiresAt: input.expiresAt ?? null,
+    })
+    .returning();
+
+  return { token: mapRowToMcpToken(created), rawToken };
+}
+
+export async function revokeMcpTokenDb(
+  db: WemantcheDatabase,
+  userId: string,
+  tokenId: string
+): Promise<boolean> {
+  const updated = await db
+    .update(mcpApiTokens)
+    .set({ revokedAt: new Date() })
+    .where(
+      and(
+        eq(mcpApiTokens.id, tokenId),
+        eq(mcpApiTokens.userId, userId),
+        isNull(mcpApiTokens.revokedAt)
+      )
+    )
+    .returning({ id: mcpApiTokens.id });
+  return updated.length > 0;
+}
+
+export async function verifyMcpApiTokenDb(
+  db: WemantcheDatabase,
+  rawToken: string
+): Promise<{
+  tokenId: string;
+  userId: string;
+  scopes: McpTokenScope[];
+  tokenName: string;
+} | null> {
+  const trimmed = rawToken.trim();
+  if (!trimmed.startsWith('wmc_mcp_') || trimmed.length < 32 || trimmed.length > 200) {
+    return null;
+  }
+
+  const candidateHash = hashMcpToken(trimmed);
+  const [row] = await db
+    .select()
+    .from(mcpApiTokens)
+    .where(eq(mcpApiTokens.tokenHash, candidateHash))
+    .limit(1);
+
+  if (!row) return null;
+
+  const expectedBuf = Buffer.from(row.tokenHash, 'hex');
+  const candidateBuf = Buffer.from(candidateHash, 'hex');
+  if (expectedBuf.length !== candidateBuf.length || !crypto.timingSafeEqual(expectedBuf, candidateBuf)) {
+    return null;
+  }
+  if (row.revokedAt) return null;
+  if (row.expiresAt && row.expiresAt.getTime() <= Date.now()) return null;
+
+  await db
+    .update(mcpApiTokens)
+    .set({ lastUsedAt: new Date() })
+    .where(eq(mcpApiTokens.id, row.id));
+
+  return {
+    tokenId: row.id,
+    userId: row.userId,
+    scopes: Array.isArray(row.scopes) ? row.scopes : ['portfolio:read'],
+    tokenName: row.name,
+  };
+}
+
+export async function listUserOnlineCvRowsDb(
+  db: WemantcheDatabase,
+  userId: string
+): Promise<OnlineCvRow[]> {
+  return db
+    .select()
+    .from(onlineCvs)
+    .where(eq(onlineCvs.userId, userId))
+    .orderBy(desc(onlineCvs.updatedAt));
+}
+
+export async function findUserOnlineCvByIdOrSlugDb(
+  db: WemantcheDatabase,
+  userId: string,
+  identifier: string
+): Promise<OnlineCvRow | null> {
+  const clean = identifier.trim();
+  if (!clean) return null;
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(clean);
+
+  const condition = isUuid
+    ? and(eq(onlineCvs.userId, userId), or(eq(onlineCvs.id, clean), eq(onlineCvs.slug, clean)))
+    : and(eq(onlineCvs.userId, userId), or(eq(onlineCvs.slug, clean), eq(onlineCvs.cvId, clean)));
+
+  const [row] = await db.select().from(onlineCvs).where(condition).limit(1);
+  return row ?? null;
+}
+
+export async function applyPortfolioMutationWithRevisionDb(
+  db: WemantcheDatabase,
+  input: {
+    userId: string;
+    onlineCvId: string;
+    tokenId?: string | null;
+    action: string;
+    summary: string;
+    nextSnapshot: CVDocument;
+    nextMeta?: {
+      slug?: string;
+      title?: string;
+      isPublic?: boolean;
+      showContact?: boolean;
+      allowPdfDownload?: boolean;
+    };
+  }
+): Promise<{ onlineCv: OnlineCvRow; revisionId: string }> {
+  return db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(onlineCvs)
+      .where(and(eq(onlineCvs.id, input.onlineCvId), eq(onlineCvs.userId, input.userId)))
+      .limit(1);
+
+    if (!existing) {
+      throw new ConflictError('Portfolio introuvable ou non autorisé dans votre espace.');
+    }
+
+    const nextSlug = input.nextMeta?.slug ?? existing.slug;
+    if (nextSlug !== existing.slug) {
+      const [taken] = await tx
+        .select({ id: onlineCvs.id })
+        .from(onlineCvs)
+        .where(eq(onlineCvs.slug, nextSlug))
+        .limit(1);
+      if (taken && taken.id !== existing.id) {
+        throw new ConflictError('Ce lien personnalisé (slug) est déjà utilisé par un autre portfolio.');
+      }
+    }
+
+    const [revision] = await tx
+      .insert(portfolioRevisions)
+      .values({
+        onlineCvId: existing.id,
+        userId: input.userId,
+        tokenId: input.tokenId ?? null,
+        action: input.action.slice(0, 80),
+        summary: input.summary.slice(0, 240),
+        previousSnapshot: existing.snapshot,
+        previousMeta: {
+          slug: existing.slug,
+          title: existing.title,
+          isPublic: existing.isPublic,
+          showContact: existing.showContact,
+          allowPdfDownload: existing.allowPdfDownload,
+        },
+      })
+      .returning({ id: portfolioRevisions.id });
+
+    const [updated] = await tx
+      .update(onlineCvs)
+      .set({
+        slug: nextSlug,
+        title: input.nextMeta?.title ?? existing.title,
+        isPublic: input.nextMeta?.isPublic ?? existing.isPublic,
+        showContact: input.nextMeta?.showContact ?? existing.showContact,
+        allowPdfDownload: input.nextMeta?.allowPdfDownload ?? existing.allowPdfDownload,
+        snapshot: input.nextSnapshot,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(onlineCvs.id, existing.id), eq(onlineCvs.userId, input.userId)))
+      .returning();
+
+    return { onlineCv: updated, revisionId: revision.id };
+  });
+}
+
+export async function listPortfolioRevisionsDb(
+  db: WemantcheDatabase,
+  userId: string,
+  onlineCvId?: string,
+  limit = 25
+): Promise<PortfolioRevisionRecord[]> {
+  const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
+  const whereClause = onlineCvId
+    ? and(eq(portfolioRevisions.userId, userId), eq(portfolioRevisions.onlineCvId, onlineCvId))
+    : eq(portfolioRevisions.userId, userId);
+
+  const rows = await db
+    .select({
+      id: portfolioRevisions.id,
+      onlineCvId: portfolioRevisions.onlineCvId,
+      portfolioSlug: onlineCvs.slug,
+      portfolioTitle: onlineCvs.title,
+      action: portfolioRevisions.action,
+      summary: portfolioRevisions.summary,
+      createdAt: portfolioRevisions.createdAt,
+    })
+    .from(portfolioRevisions)
+    .innerJoin(onlineCvs, eq(portfolioRevisions.onlineCvId, onlineCvs.id))
+    .where(whereClause)
+    .orderBy(desc(portfolioRevisions.createdAt))
+    .limit(safeLimit);
+
+  return rows.map((row) => ({
+    id: row.id,
+    onlineCvId: row.onlineCvId,
+    portfolioSlug: row.portfolioSlug,
+    portfolioTitle: row.portfolioTitle,
+    action: row.action,
+    summary: row.summary,
+    createdAt: row.createdAt.toISOString(),
+  }));
+}
+
+export async function rollbackPortfolioRevisionDb(
+  db: WemantcheDatabase,
+  userId: string,
+  revisionId: string,
+  tokenId?: string | null
+): Promise<{ onlineCv: OnlineCvRow; newRevisionId: string } | null> {
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(revisionId);
+  if (!isUuid) return null;
+
+  return db.transaction(async (tx) => {
+    const [rev] = await tx
+      .select()
+      .from(portfolioRevisions)
+      .where(and(eq(portfolioRevisions.id, revisionId), eq(portfolioRevisions.userId, userId)))
+      .limit(1);
+
+    if (!rev) return null;
+
+    const [current] = await tx
+      .select()
+      .from(onlineCvs)
+      .where(and(eq(onlineCvs.id, rev.onlineCvId), eq(onlineCvs.userId, userId)))
+      .limit(1);
+
+    if (!current) return null;
+
+    let restoredSlug = rev.previousMeta.slug;
+    if (restoredSlug !== current.slug) {
+      const [taken] = await tx
+        .select({ id: onlineCvs.id })
+        .from(onlineCvs)
+        .where(eq(onlineCvs.slug, restoredSlug))
+        .limit(1);
+      if (taken && taken.id !== current.id) {
+        restoredSlug = current.slug;
+      }
+    }
+
+    const [rollbackRecord] = await tx
+      .insert(portfolioRevisions)
+      .values({
+        onlineCvId: current.id,
+        userId,
+        tokenId: tokenId ?? null,
+        action: 'rollback_portfolio_revision',
+        summary: `Restauration avant « ${rev.summary} »`,
+        previousSnapshot: current.snapshot,
+        previousMeta: {
+          slug: current.slug,
+          title: current.title,
+          isPublic: current.isPublic,
+          showContact: current.showContact,
+          allowPdfDownload: current.allowPdfDownload,
+        },
+      })
+      .returning({ id: portfolioRevisions.id });
+
+    const [updated] = await tx
+      .update(onlineCvs)
+      .set({
+        slug: restoredSlug,
+        title: rev.previousMeta.title,
+        isPublic: rev.previousMeta.isPublic,
+        showContact: rev.previousMeta.showContact,
+        allowPdfDownload: rev.previousMeta.allowPdfDownload,
+        snapshot: rev.previousSnapshot,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(onlineCvs.id, current.id), eq(onlineCvs.userId, userId)))
+      .returning();
+
+    return { onlineCv: updated, newRevisionId: rollbackRecord.id };
+  });
+}
+

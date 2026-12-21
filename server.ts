@@ -57,6 +57,10 @@ import {
   sendPasswordResetSuccessEmail,
   sendWelcomeEmail,
 } from './src/lib/mailer.ts';
+import {
+  createMcpAdminRouter,
+  createMcpEndpointRouter,
+} from './src/server/mcpRouter.ts';
 
 dotenv.config();
 
@@ -102,6 +106,10 @@ app.use(
     },
   })
 );
+
+// Real-time MCP server for ChatGPT & external AI clients (API-token authenticated)
+app.use('/mcp', createMcpEndpointRouter(allowedOrigins));
+app.use('/api/mcp', createMcpAdminRouter());
 
 const cvUpload = multer({
   storage: multer.memoryStorage(),

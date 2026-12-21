@@ -288,6 +288,61 @@ export const onlineCvViews = pgTable(
   (table) => [index('online_cv_views_cv_viewed_idx').on(table.onlineCvId, table.viewedAt)]
 );
 
+export type McpTokenScope = 'portfolio:read' | 'portfolio:write';
+
+export const mcpApiTokens = pgTable(
+  'mcp_api_tokens',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    name: text('name').notNull(),
+    tokenPrefix: text('token_prefix').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    scopes: jsonb('scopes').$type<McpTokenScope[]>().notNull().default(['portfolio:read', 'portfolio:write']),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('mcp_api_tokens_hash_unique_idx').on(table.tokenHash),
+    index('mcp_api_tokens_user_created_idx').on(table.userId, table.createdAt),
+  ]
+);
+
+export const portfolioRevisions = pgTable(
+  'portfolio_revisions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    onlineCvId: uuid('online_cv_id')
+      .references(() => onlineCvs.id, { onDelete: 'cascade' })
+      .notNull(),
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    tokenId: uuid('token_id').references(() => mcpApiTokens.id, { onDelete: 'set null' }),
+    action: text('action').notNull(),
+    summary: text('summary').notNull(),
+    previousSnapshot: jsonb('previous_snapshot').$type<CVDocument>().notNull(),
+    previousMeta: jsonb('previous_meta')
+      .$type<{
+        slug: string;
+        title: string;
+        isPublic: boolean;
+        showContact: boolean;
+        allowPdfDownload: boolean;
+      }>()
+      .notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('portfolio_revisions_user_created_idx').on(table.userId, table.createdAt),
+    index('portfolio_revisions_online_cv_created_idx').on(table.onlineCvId, table.createdAt),
+  ]
+);
+
 export const usersRelations = relations(users, ({ many }) => ({
   cvDocuments: many(cvDocuments),
   coverLetters: many(coverLetters),
@@ -297,6 +352,8 @@ export const usersRelations = relations(users, ({ many }) => ({
   fedapayPayments: many(fedapayPayments),
   aiUsageLogs: many(aiUsageLogs),
   onlineCvs: many(onlineCvs),
+  mcpApiTokens: many(mcpApiTokens),
+  portfolioRevisions: many(portfolioRevisions),
 }));
 
 export const cvDocumentsRelations = relations(cvDocuments, ({ one }) => ({
@@ -347,3 +404,5 @@ export type FedapayPaymentRow = typeof fedapayPayments.$inferSelect;
 export type AiUsageLogRow = typeof aiUsageLogs.$inferSelect;
 export type OnlineCvRow = typeof onlineCvs.$inferSelect;
 export type OnlineCvViewRow = typeof onlineCvViews.$inferSelect;
+export type McpApiTokenRow = typeof mcpApiTokens.$inferSelect;
+export type PortfolioRevisionRow = typeof portfolioRevisions.$inferSelect;
