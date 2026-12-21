@@ -610,101 +610,7 @@ export function HomeView() {
         </div>
       </section>
 
-      {/* 2. REAL A4 TEMPLATES SHOWCASE CAROUSEL */}
-      <section
-        id="modeles"
-        className="py-12 sm:py-20 bg-gradient-to-b from-white via-[#F4F8FF] to-white scroll-mt-16"
-      >
-        <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-8 sm:space-y-10">
-          <motion.div
-            initial={{ opacity: 0, y: 14 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={REVEAL_VIEWPORT}
-            transition={{ duration: 0.42, ease: PRO_EASE }}
-            className="max-w-xl mx-auto text-center space-y-2.5"
-          >
-            <h2 className="font-display text-[1.75rem] sm:text-[2.45rem] font-extrabold tracking-[-0.03em] text-[#050A38] text-balance">
-              20 Modèles A4 Fidèles et Gratuits
-            </h2>
-            <p className="text-[14px] text-[#64748B]">
-              Cliquez sur un modèle pour l&apos;ouvrir instantanément dans le Studio CV.
-            </p>
-          </motion.div>
-
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={carouselOffset}
-              initial={{ opacity: 0, x: carouselDir * 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: carouselDir * -20 }}
-              transition={{ duration: 0.24, ease: PRO_EASE }}
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 justify-items-center"
-            >
-              {showcaseTemplates
-                .slice(carouselOffset, carouselOffset + visibleCount)
-                .map((tpl) => (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    onClick={() => handleOpenTemplate(tpl)}
-                    className="group w-full max-w-[260px] rounded-[22px] bg-white border border-[#E1EAF8] p-3 shadow-[0_10px_28px_rgba(17,17,20,0.05)] hover:shadow-[0_18px_42px_rgba(11,86,164,0.16)] hover:-translate-y-1 active:scale-[0.99] transition-all text-left cursor-pointer"
-                  >
-                    <div className="rounded-xl overflow-hidden border border-[#E1EAF8] flex justify-center bg-white">
-                      <MiniA4Preview
-                        doc={demoDoc}
-                        template={tpl}
-                        widthPx={228}
-                      />
-                    </div>
-                    <div className="pt-3 px-1 flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-[13px] font-bold text-[#050A38] truncate">
-                          {tpl.name}
-                        </p>
-                        <p className="text-[11px] text-[#64748B] truncate">
-                          {tpl.style}
-                        </p>
-                      </div>
-                      <span className="text-[10.5px] font-mono tabular-nums font-semibold text-[#0B56A4] bg-[#F4F8FF] px-2 py-0.5 rounded-full shrink-0">
-                        ATS {tpl.ats}%
-                      </span>
-                    </div>
-                  </button>
-                ))}
-            </motion.div>
-          </AnimatePresence>
-
-          {/* Circular pagination buttons matching reference */}
-          <div className="flex items-center justify-center gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                setCarouselDir(-1);
-                setCarouselOffset((prev) => Math.max(0, prev - 1));
-              }}
-              disabled={carouselOffset === 0}
-              aria-label="Modèles précédents"
-              className="w-10 h-10 sm:w-9 sm:h-9 rounded-full border border-[#DCE9FD] bg-white text-[#050A38] hover:bg-[#F4F8FF] active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center transition-[transform,background-color] cursor-pointer"
-            >
-              <ChevronLeft size={16} />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setCarouselDir(1);
-                setCarouselOffset((prev) => Math.min(maxOffset, prev + 1));
-              }}
-              disabled={carouselOffset >= maxOffset}
-              aria-label="Modèles suivants"
-              className="w-10 h-10 sm:w-9 sm:h-9 rounded-full border border-[#DCE9FD] bg-white text-[#050A38] hover:bg-[#F4F8FF] active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center transition-[transform,background-color] cursor-pointer"
-            >
-              <ChevronRight size={16} />
-            </button>
-          </div>
-        </div>
-      </section>
-
-      {/* 3. BENTO GRID: "Tout ce qu'il vous faut. Rien de superflu." */}
+      {/* 2. BENTO GRID: "Tout ce qu'il vous faut. Rien de superflu." */}
       <section
         id="fonctionnalites"
         className="py-12 sm:py-24 bg-white scroll-mt-16"
@@ -898,7 +804,7 @@ export function HomeView() {
         </div>
       </section>
 
-      {/* 4. SOFT LAVENDER BAND: "Pourquoi les candidats choisissent Wemantche" */}
+      {/* 3. SOFT LAVENDER BAND: "Pourquoi les candidats choisissent Wemantche" */}
       <section className="py-12 sm:py-24 bg-[#F4F8FF] border-y border-[#DCE9FD]">
         <div className="max-w-[1160px] mx-auto px-4 sm:px-6 space-y-9 sm:space-y-12">
           <motion.div
@@ -1036,100 +942,96 @@ export function HomeView() {
         </div>
       </section>
 
-      {/* 5. TESTIMONIALS 2x2 GRID: "De vrais parcours. De vrais résultats." */}
-      <section className="py-12 sm:py-20 bg-white">
-        <div className="max-w-[980px] mx-auto px-4 sm:px-6 space-y-8 sm:space-y-10">
+      {/* 3.5. MCP & AI ASSISTANTS ECOSYSTEM SECTION */}
+      <McpEcosystemSection />
+
+      {/* 4. REAL A4 TEMPLATES SHOWCASE CAROUSEL */}
+      <section
+        id="modeles"
+        className="py-12 sm:py-20 bg-gradient-to-b from-white via-[#F4F8FF] to-white scroll-mt-16"
+      >
+        <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-8 sm:space-y-10">
           <motion.div
             initial={{ opacity: 0, y: 14 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={REVEAL_VIEWPORT}
             transition={{ duration: 0.42, ease: PRO_EASE }}
-            className="text-center space-y-2"
+            className="max-w-xl mx-auto text-center space-y-2.5"
           >
-            <h2 className="font-display text-[1.75rem] sm:text-[2.5rem] font-extrabold tracking-[-0.03em] text-[#050A38] text-balance">
-              De Vrais Parcours. De Vrais Résultats.
+            <h2 className="font-display text-[1.75rem] sm:text-[2.45rem] font-extrabold tracking-[-0.03em] text-[#050A38] text-balance">
+              20 Modèles A4 Fidèles et Gratuits
             </h2>
             <p className="text-[14px] text-[#64748B]">
-              Des candidats satisfaits qui préparent leurs entretiens avec
-              Wemantche.
+              Cliquez sur un modèle pour l&apos;ouvrir instantanément dans le Studio CV.
             </p>
           </motion.div>
 
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
-              key={testimonialPage}
-              initial={{ opacity: 0, x: testimonialDir * 16 }}
+              key={carouselOffset}
+              initial={{ opacity: 0, x: carouselDir * 20 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: testimonialDir * -16 }}
+              exit={{ opacity: 0, x: carouselDir * -20 }}
               transition={{ duration: 0.24, ease: PRO_EASE }}
-              className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 justify-items-center"
             >
-              {currentTestimonials.map((t) => (
-                <article
-                  key={t.name}
-                  className="rounded-[20px] bg-[#F4F8FF] border border-[#E1EAF8] p-5 sm:p-6 space-y-4 flex flex-col justify-between"
-                >
-                  <div className="space-y-3.5">
-                    <div className="flex items-center gap-3">
-                      <img
-                        src={t.avatar}
-                        alt={t.name}
-                        width={40}
-                        height={40}
-                        loading="lazy"
-                        className="w-10 h-10 rounded-full object-cover border border-white shadow-xs shrink-0"
-                        referrerPolicy="no-referrer"
+              {showcaseTemplates
+                .slice(carouselOffset, carouselOffset + visibleCount)
+                .map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => handleOpenTemplate(tpl)}
+                    className="group w-full max-w-[260px] rounded-[22px] bg-white border border-[#E1EAF8] p-3 shadow-[0_10px_28px_rgba(17,17,20,0.05)] hover:shadow-[0_18px_42px_rgba(11,86,164,0.16)] hover:-translate-y-1 active:scale-[0.99] transition-all text-left cursor-pointer"
+                  >
+                    <div className="rounded-xl overflow-hidden border border-[#E1EAF8] flex justify-center bg-white">
+                      <MiniA4Preview
+                        doc={demoDoc}
+                        template={tpl}
+                        widthPx={228}
                       />
+                    </div>
+                    <div className="pt-3 px-1 flex items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="text-[13.5px] font-bold text-[#050A38] truncate">
-                          {t.name}
+                        <p className="text-[13px] font-bold text-[#050A38] truncate">
+                          {tpl.name}
                         </p>
-                        <p className="text-[11.5px] text-[#64748B] truncate">
-                          {t.role}
+                        <p className="text-[11px] text-[#64748B] truncate">
+                          {tpl.style}
                         </p>
                       </div>
+                      <span className="text-[10.5px] font-mono tabular-nums font-semibold text-[#0B56A4] bg-[#F4F8FF] px-2 py-0.5 rounded-full shrink-0">
+                        ATS {tpl.ats}%
+                      </span>
                     </div>
-                    <p className="text-[13px] text-[#334155] leading-relaxed">
-                      « {t.quote} »
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-1" aria-label={`${t.stars} étoiles sur 5`}>
-                    {Array.from({ length: t.stars }).map((_, sIdx) => (
-                      <Star
-                        key={sIdx}
-                        size={14}
-                        className="text-[#F5A623] fill-[#F5A623]"
-                      />
-                    ))}
-                  </div>
-                </article>
-              ))}
+                  </button>
+                ))}
             </motion.div>
           </AnimatePresence>
 
+          {/* Circular pagination buttons matching reference */}
           <div className="flex items-center justify-center gap-3">
             <button
               type="button"
               onClick={() => {
-                setTestimonialDir(-1);
-                setTestimonialPage((p) =>
-                  p === 0 ? TESTIMONIAL_PAGES.length - 1 : p - 1
-                );
+                setCarouselDir(-1);
+                setCarouselOffset((prev) => Math.max(0, prev - 1));
               }}
-              aria-label="Avis précédents"
-              className="w-10 h-10 sm:w-9 sm:h-9 rounded-full border border-[#DCE9FD] bg-white text-[#050A38] hover:bg-[#F4F8FF] active:scale-95 flex items-center justify-center transition-[transform,background-color] cursor-pointer"
+              disabled={carouselOffset === 0}
+              aria-label="Modèles précédents"
+              className="w-10 h-10 sm:w-9 sm:h-9 rounded-full border border-[#DCE9FD] bg-white text-[#050A38] hover:bg-[#F4F8FF] active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center transition-[transform,background-color] cursor-pointer"
             >
               <ChevronLeft size={16} />
             </button>
             <button
               type="button"
               onClick={() => {
-                setTestimonialDir(1);
-                setTestimonialPage((p) => (p + 1) % TESTIMONIAL_PAGES.length);
+                setCarouselDir(1);
+                setCarouselOffset((prev) => Math.min(maxOffset, prev + 1));
               }}
-              aria-label="Avis suivants"
-              className="w-10 h-10 sm:w-9 sm:h-9 rounded-full border border-[#DCE9FD] bg-white text-[#050A38] hover:bg-[#F4F8FF] active:scale-95 flex items-center justify-center transition-[transform,background-color] cursor-pointer"
+              disabled={carouselOffset >= maxOffset}
+              aria-label="Modèles suivants"
+              className="w-10 h-10 sm:w-9 sm:h-9 rounded-full border border-[#DCE9FD] bg-white text-[#050A38] hover:bg-[#F4F8FF] active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center transition-[transform,background-color] cursor-pointer"
             >
               <ChevronRight size={16} />
             </button>
@@ -1137,10 +1039,7 @@ export function HomeView() {
         </div>
       </section>
 
-      {/* 6. MCP & AI ASSISTANTS ECOSYSTEM SECTION */}
-      <McpEcosystemSection />
-
-      {/* 7. PRICING / CREDITS PLANS */}
+      {/* 5. PRICING / CREDITS PLANS */}
       <section id="tarifs" className="py-12 sm:py-24 bg-white scroll-mt-16">
         <div className="max-w-[1080px] mx-auto px-4 sm:px-6 space-y-9 sm:space-y-12">
           <motion.div
@@ -1347,84 +1246,8 @@ export function HomeView() {
         </div>
       </section>
 
-      {/* 8. FAQ ACCORDÉON */}
-      <section id="faq" className="py-12 sm:py-20 bg-white scroll-mt-16">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 space-y-8 sm:space-y-10">
-          <motion.div
-            initial={{ opacity: 0, y: 14 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={REVEAL_VIEWPORT}
-            transition={{ duration: 0.42, ease: PRO_EASE }}
-            className="text-center space-y-2.5"
-          >
-            <h2 className="font-display text-[1.75rem] sm:text-[2.45rem] font-extrabold tracking-[-0.03em] text-[#050A38] text-balance">
-              Questions Fréquentes
-            </h2>
-            <p className="text-[14px] text-[#64748B]">
-              Tout savoir sur l&apos;import PDF/Word, l&apos;analyse ATS et vos
-              données.
-            </p>
-          </motion.div>
-
-          <div className="space-y-3">
-            {FAQ_ITEMS.map((item, idx) => {
-              const isOpen = openFaqIndex === idx;
-              const btnId = `faq-trigger-${idx}`;
-              const panelId = `faq-panel-${idx}`;
-
-              return (
-                <div
-                  key={item.question}
-                  className="bg-[#F4F8FF] border border-[#E1EAF8] rounded-2xl overflow-hidden"
-                >
-                  <h3>
-                    <button
-                      id={btnId}
-                      type="button"
-                      aria-expanded={isOpen}
-                      aria-controls={panelId}
-                      onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
-                      className="w-full px-4 sm:px-6 py-4 flex items-center justify-between gap-3 sm:gap-4 text-left cursor-pointer hover:bg-[#EDF5FF] transition-colors"
-                    >
-                      <span className="text-[14px] sm:text-[15px] font-bold text-[#050A38] leading-snug">
-                        {item.question}
-                      </span>
-                      <ChevronDown
-                        size={18}
-                        className={`shrink-0 text-[#0B56A4] transition-transform duration-200 ${
-                          isOpen ? 'rotate-180' : ''
-                        }`}
-                      />
-                    </button>
-                  </h3>
-
-                  <AnimatePresence initial={false}>
-                    {isOpen && (
-                      <motion.div
-                        id={panelId}
-                        role="region"
-                        aria-labelledby={btnId}
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: 'auto', opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                        className="overflow-hidden"
-                      >
-                        <div className="px-4 sm:px-6 pb-5 pt-1 text-[13.5px] text-[#475569] leading-relaxed border-t border-[#DCE9FD]/70">
-                          {item.answer}
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* 9. FINAL LUMINOUS SKY-BLUE CTA BANNER */}
-      <section className="pt-4 pb-12 sm:pt-6 sm:pb-16 bg-white">
+      {/* 6. LUMINOUS SKY-BLUE CTA BANNER */}
+      <section className="py-8 sm:py-12 bg-white">
         <div className="max-w-[1160px] mx-auto px-4 sm:px-6">
           <div
             className="relative overflow-hidden rounded-[24px] sm:rounded-[34px] px-5 py-12 sm:px-14 sm:py-22 text-center text-white shadow-[0_28px_68px_-18px_rgba(11,86,164,0.34)]"
@@ -1648,6 +1471,183 @@ export function HomeView() {
                 </button>
               </div>
             </motion.div>
+          </div>
+        </div>
+      </section>
+
+      {/* 7. FAQ ACCORDÉON */}
+      <section id="faq" className="py-12 sm:py-20 bg-white scroll-mt-16">
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 space-y-8 sm:space-y-10">
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={REVEAL_VIEWPORT}
+            transition={{ duration: 0.42, ease: PRO_EASE }}
+            className="text-center space-y-2.5"
+          >
+            <h2 className="font-display text-[1.75rem] sm:text-[2.45rem] font-extrabold tracking-[-0.03em] text-[#050A38] text-balance">
+              Questions Fréquentes
+            </h2>
+            <p className="text-[14px] text-[#64748B]">
+              Tout savoir sur l&apos;import PDF/Word, l&apos;analyse ATS et vos
+              données.
+            </p>
+          </motion.div>
+
+          <div className="space-y-3">
+            {FAQ_ITEMS.map((item, idx) => {
+              const isOpen = openFaqIndex === idx;
+              const btnId = `faq-trigger-${idx}`;
+              const panelId = `faq-panel-${idx}`;
+
+              return (
+                <div
+                  key={item.question}
+                  className="bg-[#F4F8FF] border border-[#E1EAF8] rounded-2xl overflow-hidden"
+                >
+                  <h3>
+                    <button
+                      id={btnId}
+                      type="button"
+                      aria-expanded={isOpen}
+                      aria-controls={panelId}
+                      onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
+                      className="w-full px-4 sm:px-6 py-4 flex items-center justify-between gap-3 sm:gap-4 text-left cursor-pointer hover:bg-[#EDF5FF] transition-colors"
+                    >
+                      <span className="text-[14px] sm:text-[15px] font-bold text-[#050A38] leading-snug">
+                        {item.question}
+                      </span>
+                      <ChevronDown
+                        size={18}
+                        className={`shrink-0 text-[#0B56A4] transition-transform duration-200 ${
+                          isOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+                  </h3>
+
+                  <AnimatePresence initial={false}>
+                    {isOpen && (
+                      <motion.div
+                        id={panelId}
+                        role="region"
+                        aria-labelledby={btnId}
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: 'auto', opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                        className="overflow-hidden"
+                      >
+                        <div className="px-4 sm:px-6 pb-5 pt-1 text-[13.5px] text-[#475569] leading-relaxed border-t border-[#DCE9FD]/70">
+                          {item.answer}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* 8. TESTIMONIALS 2x2 GRID: "De vrais parcours. De vrais résultats." */}
+      <section className="pt-8 pb-14 sm:pb-24 bg-white">
+        <div className="max-w-[980px] mx-auto px-4 sm:px-6 space-y-8 sm:space-y-10">
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={REVEAL_VIEWPORT}
+            transition={{ duration: 0.42, ease: PRO_EASE }}
+            className="text-center space-y-2"
+          >
+            <h2 className="font-display text-[1.75rem] sm:text-[2.5rem] font-extrabold tracking-[-0.03em] text-[#050A38] text-balance">
+              De Vrais Parcours. De Vrais Résultats.
+            </h2>
+            <p className="text-[14px] text-[#64748B]">
+              Des candidats satisfaits qui préparent leurs entretiens avec
+              Wemantche.
+            </p>
+          </motion.div>
+
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={testimonialPage}
+              initial={{ opacity: 0, x: testimonialDir * 16 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: testimonialDir * -16 }}
+              transition={{ duration: 0.24, ease: PRO_EASE }}
+              className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5"
+            >
+              {currentTestimonials.map((t) => (
+                <article
+                  key={t.name}
+                  className="rounded-[20px] bg-[#F4F8FF] border border-[#E1EAF8] p-5 sm:p-6 space-y-4 flex flex-col justify-between"
+                >
+                  <div className="space-y-3.5">
+                    <div className="flex items-center gap-3">
+                      <img
+                        src={t.avatar}
+                        alt={t.name}
+                        width={40}
+                        height={40}
+                        loading="lazy"
+                        className="w-10 h-10 rounded-full object-cover border border-white shadow-xs shrink-0"
+                        referrerPolicy="no-referrer"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-[13.5px] font-bold text-[#050A38] truncate">
+                          {t.name}
+                        </p>
+                        <p className="text-[11.5px] text-[#64748B] truncate">
+                          {t.role}
+                        </p>
+                      </div>
+                    </div>
+                    <p className="text-[13px] text-[#334155] leading-relaxed">
+                      « {t.quote} »
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-1" aria-label={`${t.stars} étoiles sur 5`}>
+                    {Array.from({ length: t.stars }).map((_, sIdx) => (
+                      <Star
+                        key={sIdx}
+                        size={14}
+                        className="text-[#F5A623] fill-[#F5A623]"
+                      />
+                    ))}
+                  </div>
+                </article>
+              ))}
+            </motion.div>
+          </AnimatePresence>
+
+          <div className="flex items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setTestimonialDir(-1);
+                setTestimonialPage((p) =>
+                  p === 0 ? TESTIMONIAL_PAGES.length - 1 : p - 1
+                );
+              }}
+              aria-label="Avis précédents"
+              className="w-10 h-10 sm:w-9 sm:h-9 rounded-full border border-[#DCE9FD] bg-white text-[#050A38] hover:bg-[#F4F8FF] active:scale-95 flex items-center justify-center transition-[transform,background-color] cursor-pointer"
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTestimonialDir(1);
+                setTestimonialPage((p) => (p + 1) % TESTIMONIAL_PAGES.length);
+              }}
+              aria-label="Avis suivants"
+              className="w-10 h-10 sm:w-9 sm:h-9 rounded-full border border-[#DCE9FD] bg-white text-[#050A38] hover:bg-[#F4F8FF] active:scale-95 flex items-center justify-center transition-[transform,background-color] cursor-pointer"
+            >
+              <ChevronRight size={16} />
+            </button>
           </div>
         </div>
       </section>
