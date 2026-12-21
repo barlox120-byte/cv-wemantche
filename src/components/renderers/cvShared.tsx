@@ -161,29 +161,29 @@ export function splitDescriptionBullets(desc: string): string[] {
 export function hasSectionContent(doc: CVDocument, key: CVSectionKey): boolean {
   switch (key) {
     case 'profile':
-      return Boolean(doc.personal.summary?.trim());
+      return Boolean(doc.personal?.summary?.trim());
     case 'experiences':
-      return doc.experiences.length > 0;
+      return Array.isArray(doc.experiences) && doc.experiences.length > 0;
     case 'education':
-      return doc.education.length > 0;
+      return Array.isArray(doc.education) && doc.education.length > 0;
     case 'skills':
-      return doc.skills.length > 0;
+      return Array.isArray(doc.skills) && doc.skills.length > 0;
     case 'languages':
-      return doc.languages.length > 0;
+      return Array.isArray(doc.languages) && doc.languages.length > 0;
     case 'certifications':
-      return doc.certifications.length > 0;
+      return Array.isArray(doc.certifications) && doc.certifications.length > 0;
     case 'projects':
-      return doc.projects.length > 0;
+      return Array.isArray(doc.projects) && doc.projects.length > 0;
     case 'internships':
-      return doc.internships.length > 0;
+      return Array.isArray(doc.internships) && doc.internships.length > 0;
     case 'volunteering':
-      return doc.volunteering.length > 0;
+      return Array.isArray(doc.volunteering) && doc.volunteering.length > 0;
     case 'publications':
-      return doc.publications.some((p) => Boolean(p.trim()));
+      return Array.isArray(doc.publications) && doc.publications.some((p) => Boolean(p?.trim()));
     case 'achievements':
-      return doc.achievements.some((a) => Boolean(a.trim()));
+      return Array.isArray(doc.achievements) && doc.achievements.some((a) => Boolean(a?.trim()));
     case 'interests':
-      return doc.interests.some((i) => Boolean(i.trim()));
+      return Array.isArray(doc.interests) && doc.interests.some((i) => Boolean(i?.trim()));
     case 'references':
       return Boolean(doc.references?.trim());
     default:

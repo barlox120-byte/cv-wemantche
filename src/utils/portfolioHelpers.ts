@@ -11,6 +11,13 @@ import {
   PortfolioThemeId,
 } from '../types/wemantche';
 import { resolvePortfolioTheme } from '../data/portfolioTemplates';
+import {
+  buildDefaultSectionsFromPortfolio,
+  getDefaultStyleForTheme,
+  normalizeSections,
+  normalizeStyleConfig,
+  PORTFOLIO_SCHEMA_VERSION,
+} from './portfolioSchema';
 
 export const MAX_PORTFOLIO_IMAGES = 8;
 export const MAX_PORTFOLIO_IMAGE_BYTES = 2 * 1024 * 1024;
@@ -275,7 +282,8 @@ export function buildDefaultPortfolioDataFromCv(
       ? valuesFromSkills
       : ['Créativité', 'Excellence', 'Fiabilité', 'Innovation'];
 
-  return {
+  const built: PortfolioData = {
+    schemaVersion: PORTFOLIO_SCHEMA_VERSION,
     themeId: resolvedTheme,
     availabilityText: 'Disponible pour opportunités',
     headline,
@@ -309,7 +317,10 @@ export function buildDefaultPortfolioDataFromCv(
           ? cv.personal.website
           : '',
     },
+    style: getDefaultStyleForTheme(resolvedTheme),
   };
+  built.sections = buildDefaultSectionsFromPortfolio(cv, built);
+  return built;
 }
 
 export function normalizePortfolioData(
@@ -355,8 +366,10 @@ export function normalizePortfolioData(
     });
   }
 
-  return {
-    themeId: resolvePortfolioTheme(existing.themeId || theme),
+  const resolvedThemeId = resolvePortfolioTheme(existing.themeId || theme);
+  const baseMerged: PortfolioData = {
+    schemaVersion: PORTFOLIO_SCHEMA_VERSION,
+    themeId: resolvedThemeId,
     availabilityText: existing.availabilityText ?? defaults.availabilityText,
     headline: existing.headline || defaults.headline,
     subheadline: existing.subheadline || defaults.subheadline,
@@ -371,15 +384,15 @@ export function normalizePortfolioData(
         : defaults.valuesTicker,
     stats:
       Array.isArray(existing.stats) && existing.stats.length > 0
-        ? existing.stats.slice(0, 4)
+        ? existing.stats.slice(0, 6)
         : defaults.stats,
     services:
       Array.isArray(existing.services) && existing.services.length > 0
-        ? existing.services.slice(0, 6)
+        ? existing.services.slice(0, 8)
         : defaults.services,
-    experts: Array.isArray(existing.experts) ? existing.experts.slice(0, 6) : defaults.experts,
+    experts: Array.isArray(existing.experts) ? existing.experts.slice(0, 8) : defaults.experts,
     testimonials: Array.isArray(existing.testimonials)
-      ? existing.testimonials.slice(0, 6)
+      ? existing.testimonials.slice(0, 8)
       : defaults.testimonials,
     projectMeta: mergedProjectMeta,
     galleryImages,
@@ -387,7 +400,10 @@ export function normalizePortfolioData(
       ...defaults.socialLinks,
       ...(existing.socialLinks || {}),
     },
+    style: normalizeStyleConfig(resolvedThemeId, existing.style),
   };
+  baseMerged.sections = normalizeSections(existing.sections, cv, baseMerged);
+  return baseMerged;
 }
 
 export function getImageById(

@@ -95,7 +95,89 @@ export interface PortfolioSocialLinks {
   behance?: string;
 }
 
+export type PortfolioColorMode = 'auto' | 'light' | 'dark';
+
+export type PortfolioFontPairing = 'modern-sans' | 'editorial-serif' | 'tech-mono' | 'bold-display';
+
+export type PortfolioRadiusStyle = 'sharp' | 'soft' | 'rounded';
+
+export type PortfolioDensity = 'compact' | 'normal' | 'airy';
+
+export type PortfolioGridStyle = 'grid' | 'bento' | 'list';
+
+export interface PortfolioStyleConfig {
+  paletteId: string;
+  accentColor?: string;
+  colorMode: PortfolioColorMode;
+  fontPairing: PortfolioFontPairing;
+  radius: PortfolioRadiusStyle;
+  density: PortfolioDensity;
+  gridColumns: 2 | 3;
+  projectLayout: PortfolioGridStyle;
+}
+
+export type PortfolioSectionType =
+  | 'about'
+  | 'stats'
+  | 'services'
+  | 'projects'
+  | 'experience'
+  | 'skills'
+  | 'testimonials'
+  | 'team'
+  | 'education'
+  | 'faq'
+  | 'awards'
+  | 'pricing'
+  | 'custom';
+
+export interface PortfolioFaqItem {
+  id: string;
+  question: string;
+  answer: string;
+}
+
+export interface PortfolioAwardItem {
+  id: string;
+  title: string;
+  issuer: string;
+  year: string;
+  description?: string;
+}
+
+export interface PortfolioPricingItem {
+  id: string;
+  name: string;
+  price: string;
+  period?: string;
+  description: string;
+  features: string[];
+  highlighted?: boolean;
+  ctaLabel?: string;
+}
+
+export interface PortfolioCustomData {
+  body?: string;
+  bullets?: string[];
+  ctaLabel?: string;
+  ctaUrl?: string;
+  imageId?: string;
+  items?: Array<{ title: string; subtitle?: string; value?: string; description?: string }>;
+}
+
+export interface PortfolioSection {
+  id: string;
+  type: PortfolioSectionType;
+  enabled: boolean;
+  order: number;
+  title: string;
+  subtitle?: string;
+  layout?: 'default' | 'cards' | 'split' | 'list' | 'bento';
+  data: Record<string, unknown>;
+}
+
 export interface PortfolioData {
+  schemaVersion?: number;
   themeId: PortfolioThemeId;
   availabilityText: string;
   headline: string;
@@ -113,6 +195,8 @@ export interface PortfolioData {
   projectMeta: Record<string, PortfolioProjectMeta>;
   galleryImages: PortfolioGalleryImage[];
   socialLinks: PortfolioSocialLinks;
+  style?: PortfolioStyleConfig;
+  sections?: PortfolioSection[];
 }
 
 export interface AtsAnalysisResult {

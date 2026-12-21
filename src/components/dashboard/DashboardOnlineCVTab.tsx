@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Check,
+  Columns2,
   Copy,
   Download,
   ExternalLink,
@@ -16,6 +17,7 @@ import {
   Pencil,
   RefreshCw,
   Smartphone,
+  Tablet,
   Trash2,
   X,
 } from 'lucide-react';
@@ -27,7 +29,7 @@ import {
   resolvePortfolioTheme,
 } from '../../data/portfolioTemplates';
 import { normalizePortfolioData } from '../../utils/portfolioHelpers';
-import { PortfolioContentEditor } from './PortfolioContentEditor';
+import { PortfolioContentEditor, PortfolioEditorTab } from './PortfolioContentEditor';
 import { PortfolioRenderer } from '../portfolio/PortfolioRenderer';
 import { CVRenderer } from '../renderers/CVRenderer';
 
@@ -164,7 +166,12 @@ export function DashboardOnlineCVTab() {
   const [allowPdfDownload, setAllowPdfDownload] = useState<boolean>(true);
 
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [previewViewport, setPreviewViewport] = useState<'desktop' | 'mobile'>('desktop');
+  const [splitPreview, setSplitPreview] = useState(false);
+  const [previewViewport, setPreviewViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
+  const [editorExternalTab, setEditorExternalTab] = useState<PortfolioEditorTab | null>(null);
+  const [selectedSectionId, setSelectedSectionId] = useState<string | null>(null);
+  const [historyPast, setHistoryPast] = useState<PortfolioData[]>([]);
+  const [historyFuture, setHistoryFuture] = useState<PortfolioData[]>([]);
 
   const selectedCv = useMemo(
     () => cvList.find((c) => c.id === selectedCvId) || cvList[0] || null,
@@ -266,14 +273,83 @@ export function DashboardOnlineCVTab() {
     [selectedCv, selectedTheme]
   );
 
-  const handlePortfolioDataChange = (next: PortfolioData) => {
-    if (!selectedCv) return;
+  const handlePortfolioDataChange = useCallback(
+    (next: PortfolioData) => {
+      if (!selectedCv) return;
+      if (portfolioData) {
+        setHistoryPast((prev) => [...prev.slice(-24), portfolioData]);
+        setHistoryFuture([]);
+      }
+      const nextTheme = next.themeId || selectedTheme;
+      updateCvById(selectedCv.id, (prev) => ({
+        ...prev,
+        portfolioTheme: nextTheme,
+        portfolioData: { ...next, themeId: nextTheme },
+      }));
+    },
+    [selectedCv, portfolioData, selectedTheme, updateCvById]
+  );
+
+  const handleUndo = useCallback(() => {
+    if (!selectedCv || historyPast.length === 0 || !portfolioData) return;
+    const previous = historyPast[historyPast.length - 1];
+    setHistoryPast((prev) => prev.slice(0, -1));
+    setHistoryFuture((prev) => [portfolioData, ...prev.slice(0, 24)]);
+    setSelectedTheme(resolvePortfolioTheme(previous.themeId || selectedTheme));
     updateCvById(selectedCv.id, (prev) => ({
       ...prev,
-      portfolioTheme: selectedTheme,
-      portfolioData: { ...next, themeId: selectedTheme },
+      portfolioTheme: resolvePortfolioTheme(previous.themeId || selectedTheme),
+      portfolioData: previous,
     }));
-  };
+  }, [selectedCv, historyPast, portfolioData, selectedTheme, updateCvById]);
+
+  const handleRedo = useCallback(() => {
+    if (!selectedCv || historyFuture.length === 0 || !portfolioData) return;
+    const next = historyFuture[0];
+    setHistoryFuture((prev) => prev.slice(1));
+    setHistoryPast((prev) => [...prev.slice(-24), portfolioData]);
+    setSelectedTheme(resolvePortfolioTheme(next.themeId || selectedTheme));
+    updateCvById(selectedCv.id, (prev) => ({
+      ...prev,
+      portfolioTheme: resolvePortfolioTheme(next.themeId || selectedTheme),
+      portfolioData: next,
+    }));
+  }, [selectedCv, historyFuture, portfolioData, selectedTheme, updateCvById]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const inInput =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+      if (inInput) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        if (historyPast.length > 0) {
+          e.preventDefault();
+          handleUndo();
+        }
+      } else if (
+        ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') ||
+        ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'z')
+      ) {
+        if (historyFuture.length > 0) {
+          e.preventDefault();
+          handleRedo();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [historyPast.length, historyFuture.length, handleUndo, handleRedo]);
+
+  const handleJumpToSection = useCallback((sectionId: string) => {
+    setSelectedSectionId(sectionId);
+    setEditorExternalTab('sections');
+    window.setTimeout(() => setEditorExternalTab(null), 100);
+  }, []);
 
   const handlePublish = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -433,14 +509,28 @@ export function DashboardOnlineCVTab() {
             </p>
           </div>
           {previewDoc && (
-            <button
-              type="button"
-              onClick={() => setPreviewOpen(true)}
-              className={`h-9 px-3.5 rounded-lg border border-[#0057B8]/30 bg-[#EAF2F8] hover:bg-[#DCE7F0] text-[#0057B8] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
-            >
-              <Eye size={14} />
-              <span>Aperçu en direct</span>
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setSplitPreview((v) => !v)}
+                className={`h-9 px-3.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING} ${
+                  splitPreview
+                    ? 'border-[#0057B8] bg-[#0057B8] text-white'
+                    : 'border-[#DCE7F0] bg-white hover:bg-[#F8FAFC] text-[#0B1F33]'
+                }`}
+              >
+                <Columns2 size={14} />
+                <span>{splitPreview ? 'Masquer l’aperçu' : 'Aperçu côte à côte'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreviewOpen(true)}
+                className={`h-9 px-3.5 rounded-lg border border-[#0057B8]/30 bg-[#EAF2F8] hover:bg-[#DCE7F0] text-[#0057B8] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+              >
+                <Eye size={14} />
+                <span>Plein écran</span>
+              </button>
+            </div>
           )}
         </div>
 
@@ -479,16 +569,59 @@ export function DashboardOnlineCVTab() {
         </div>
       </section>
 
-      {/* Dedicated Portfolio Section Editor & 8-Image Gallery */}
+      {/* Dedicated Portfolio Section Editor & Live Split Preview */}
       {selectedCv && portfolioData && selectedTheme !== 'classic-a4' && (
-        <PortfolioContentEditor
-          cv={selectedCv}
-          themeId={selectedTheme}
-          data={portfolioData}
-          onChange={handlePortfolioDataChange}
-          onUploadImage={uploadPortfolioImage}
-          onNotify={notify}
-        />
+        <div
+          className={
+            splitPreview
+              ? 'grid grid-cols-1 xl:grid-cols-12 gap-5 items-start'
+              : 'block'
+          }
+        >
+          <div className={splitPreview ? 'xl:col-span-6' : ''}>
+            <PortfolioContentEditor
+              cv={selectedCv}
+              themeId={selectedTheme}
+              data={portfolioData}
+              onChange={handlePortfolioDataChange}
+              onSelectTheme={handleChooseTheme}
+              onUploadImage={uploadPortfolioImage}
+              onNotify={notify}
+              canUndo={historyPast.length > 0}
+              canRedo={historyFuture.length > 0}
+              onUndo={handleUndo}
+              onRedo={handleRedo}
+              externalTab={editorExternalTab}
+              selectedSectionId={selectedSectionId}
+              onSelectSectionId={setSelectedSectionId}
+            />
+          </div>
+          {splitPreview && previewDoc && (
+            <div className="xl:col-span-6 bg-white rounded-xl border border-[#DCE7F0] overflow-hidden xl:sticky xl:top-6 flex flex-col max-h-[82vh]">
+              <div className="px-4 h-11 border-b border-[#E2E8F0] flex items-center justify-between gap-2 shrink-0 bg-[#F8FAFC]">
+                <span className="text-xs font-bold text-[#0B1F33]">
+                  Aperçu en direct (cliquez sur « Modifier » sur une section)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPreviewOpen(true)}
+                  className="text-[11px] font-semibold text-[#0057B8] hover:underline cursor-pointer whitespace-nowrap"
+                >
+                  Agrandir
+                </button>
+              </div>
+              <div className="flex-1 overflow-auto bg-[#E2E8F0]">
+                <PortfolioRenderer
+                  doc={previewDoc}
+                  themeId={selectedTheme}
+                  showContact={showContact}
+                  editMode
+                  onSelectSection={handleJumpToSection}
+                />
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -809,6 +942,18 @@ export function DashboardOnlineCVTab() {
                 </button>
                 <button
                   type="button"
+                  onClick={() => setPreviewViewport('tablet')}
+                  className={`h-7 px-2.5 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                    previewViewport === 'tablet'
+                      ? 'bg-white text-[#0B1F33] shadow-2xs'
+                      : 'text-[#5B7083]'
+                  }`}
+                >
+                  <Tablet size={13} />
+                  <span>Tablette</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => setPreviewViewport('mobile')}
                   className={`h-7 px-2.5 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${
                     previewViewport === 'mobile'
@@ -833,7 +978,11 @@ export function DashboardOnlineCVTab() {
           <div className="flex-1 overflow-auto bg-[#DCE5F0] rounded-b-2xl border-x border-b border-[#DCE7F0] flex justify-center p-2 sm:p-4">
             <div
               className={`bg-white shadow-xl rounded-xl overflow-hidden transition-all h-fit ${
-                previewViewport === 'mobile' ? 'w-[390px] max-w-full' : 'w-full max-w-6xl'
+                previewViewport === 'mobile'
+                  ? 'w-[390px] max-w-full'
+                  : previewViewport === 'tablet'
+                    ? 'w-[768px] max-w-full'
+                    : 'w-full max-w-6xl'
               }`}
             >
               {selectedTheme === 'classic-a4' ? (
@@ -845,6 +994,11 @@ export function DashboardOnlineCVTab() {
                   doc={previewDoc}
                   themeId={selectedTheme}
                   showContact={showContact}
+                  editMode
+                  onSelectSection={(secId) => {
+                    setPreviewOpen(false);
+                    handleJumpToSection(secId);
+                  }}
                 />
               )}
             </div>

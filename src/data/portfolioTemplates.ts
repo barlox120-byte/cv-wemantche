@@ -28,7 +28,7 @@ export const PORTFOLIO_TEMPLATES: PortfolioTemplateMeta[] = [
     name: 'Agence Noire & Jaune',
     tagline: 'Audacieux & complet',
     description:
-      'Héro blanc courbé, navigation pilule noire, bande de chiffres clés, services numérotés, grille experts, témoignages et pied de page jaune vif.',
+      'En-tête éditorial 3 zones, héro split avec portrait, bande de chiffres clés tabulaires, services interactifs numérotés, projets bento/grille/liste, équipe et témoignages.',
     audience: 'Agences, consultants, directeurs créatifs, freelances',
     isDark: true,
     defaultAccent: '#F6D91A',
@@ -41,7 +41,7 @@ export const PORTFOLIO_TEMPLATES: PortfolioTemplateMeta[] = [
     name: 'Designer Crème & Ambre',
     tagline: 'Éditorial & chaleureux',
     description:
-      'Fond crème soyeux, sceau rotatif, portrait central encadré de badges, bandeau défilant, accordéon services interactif et bloc À propos sombre.',
+      'Monographie chaleureuse sur fond crème, typographie soignée, bandeau éditorial, accordéon services numéroté, galerie projets et section À propos avec signature.',
     audience: 'Product designers, UI/UX, créatifs, indépendants',
     isDark: false,
     defaultAccent: '#F59E0B',
@@ -54,7 +54,7 @@ export const PORTFOLIO_TEMPLATES: PortfolioTemplateMeta[] = [
     name: 'Développeur Minimaliste',
     tagline: 'Épuré & technique',
     description:
-      'Style éditorial papier clair, barre 3 zones, puces de stack technique, grille de projets phares, frise d’expérience et contact direct.',
+      'Style éditorial papier clair, barre 3 zones, compétences structurées, projets bento/grille/liste, frise d’expérience et contact direct.',
     audience: 'Développeurs, ingénieurs, data, DevOps',
     isDark: false,
     defaultAccent: '#111827',
@@ -67,7 +67,7 @@ export const PORTFOLIO_TEMPLATES: PortfolioTemplateMeta[] = [
     name: 'UI/UX Bleu & Soleil',
     tagline: 'Frais & visuel',
     description:
-      'Toile blanche nette, portraits sur coup de pinceau bleu vif, jauges de compétences jaunes, grille 3×2 de services et galerie projets filtrable.',
+      'Mise en page lumineuse et structurée, portrait encadré, jauges de compétences sobres, grille de services et galerie projets filtrable par catégorie.',
     audience: 'Designers UI/UX, intégrateurs web, communicants',
     isDark: false,
     defaultAccent: '#1D8BF1',

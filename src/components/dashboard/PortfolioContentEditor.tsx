@@ -1,14 +1,18 @@
 import React, { useRef, useState } from 'react';
 import {
   Briefcase,
+  Braces,
   FolderKanban,
   ImagePlus,
   Loader2,
+  Palette,
   Plus,
+  Redo2,
   RotateCcw,
   Sparkles,
   Trash2,
   TrendingUp,
+  Undo2,
   Upload,
   Users,
 } from 'lucide-react';
@@ -19,6 +23,7 @@ import {
   PortfolioGalleryImage,
   PortfolioImageSlot,
   PortfolioServiceItem,
+  PortfolioStyleConfig,
   PortfolioTestimonialItem,
   PortfolioThemeId,
 } from '../../types/wemantche';
@@ -30,8 +35,17 @@ import {
   PORTFOLIO_IMAGE_SLOT_LABELS,
   safeImageSrc,
 } from '../../utils/portfolioHelpers';
+import {
+  buildDefaultSectionsFromPortfolio,
+  getDefaultStyleForTheme,
+  syncLegacyFromSections,
+} from '../../utils/portfolioSchema';
+import { PortfolioThemePanel } from './PortfolioThemePanel';
+import { PortfolioSectionsManager } from './PortfolioSectionsManager';
 
-type EditorTab =
+export type PortfolioEditorTab =
+  | 'theme'
+  | 'sections'
   | 'presentation'
   | 'stats'
   | 'services'
@@ -44,8 +58,16 @@ interface PortfolioContentEditorProps {
   themeId: PortfolioThemeId;
   data: PortfolioData;
   onChange: (next: PortfolioData) => void;
+  onSelectTheme?: (themeId: PortfolioThemeId) => void;
   onUploadImage: (dataUrl: string) => Promise<{ url: string; storage: 'upload' | 'inline' }>;
   onNotify: (msg: string, type?: 'success' | 'error' | 'info') => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  externalTab?: PortfolioEditorTab | null;
+  selectedSectionId?: string | null;
+  onSelectSectionId?: (id: string | null) => void;
 }
 
 const FOCUS_RING =
@@ -69,28 +91,83 @@ export function PortfolioContentEditor({
   themeId,
   data,
   onChange,
+  onSelectTheme,
   onUploadImage,
   onNotify,
+  canUndo = false,
+  canRedo = false,
+  onUndo,
+  onRedo,
+  externalTab = null,
+  selectedSectionId = null,
+  onSelectSectionId,
 }: PortfolioContentEditorProps) {
-  const [activeTab, setActiveTab] = useState<EditorTab>('gallery');
+  const [activeTab, setActiveTab] = useState<PortfolioEditorTab>('theme');
+  const [localSectionId, setLocalSectionId] = useState<string | null>(selectedSectionId);
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  React.useEffect(() => {
+    if (externalTab) setActiveTab(externalTab);
+  }, [externalTab]);
+
+  React.useEffect(() => {
+    if (selectedSectionId) setLocalSectionId(selectedSectionId);
+  }, [selectedSectionId]);
+
+  const currentSectionId = selectedSectionId ?? localSectionId;
+  const handleSelectSection = (id: string | null) => {
+    setLocalSectionId(id);
+    onSelectSectionId?.(id);
+  };
 
   const imageCount = data.galleryImages.length;
   const remainingSlots = Math.max(0, MAX_PORTFOLIO_IMAGES - imageCount);
 
   const updateField = <K extends keyof PortfolioData>(key: K, value: PortfolioData[K]) => {
-    onChange({ ...data, [key]: value });
+    const next: PortfolioData = { ...data, [key]: value };
+    if (
+      key === 'stats' ||
+      key === 'services' ||
+      key === 'experts' ||
+      key === 'testimonials'
+    ) {
+      const targetType =
+        key === 'experts' ? 'team' : key;
+      const syncedSections = (next.sections || []).map((sec) =>
+        sec.type === targetType ? { ...sec, data: { ...sec.data, items: value } } : sec
+      );
+      next.sections = syncedSections;
+    }
+    onChange(next);
   };
 
-  const handleResetFromCv = () => {
+  const handleResetFromCv = (scope: 'all' | 'services' | 'stats' | 'projects' = 'all') => {
     const fresh = buildDefaultPortfolioDataFromCv(cv, themeId);
-    onChange({
-      ...fresh,
-      galleryImages: data.galleryImages, // Preserve user-uploaded photos
-    });
-    onNotify('Sections réinitialisées depuis votre CV (vos images sont conservées).', 'info');
+    if (scope === 'all') {
+      const preserved: PortfolioData = {
+        ...fresh,
+        galleryImages: data.galleryImages,
+        style: data.style || getDefaultStyleForTheme(themeId),
+      };
+      preserved.sections = buildDefaultSectionsFromPortfolio(cv, preserved);
+      onChange(preserved);
+      onNotify('Contenu réinitialisé depuis votre CV (images et thème conservés).', 'info');
+      return;
+    }
+    if (scope === 'services') {
+      updateField('services', fresh.services);
+      onNotify('Services synchronisés depuis vos compétences CV.', 'info');
+    } else if (scope === 'stats') {
+      updateField('stats', fresh.stats);
+      onNotify('Chiffres clés recalculés depuis votre CV.', 'info');
+    } else if (scope === 'projects') {
+      updateField('projectMeta', fresh.projectMeta);
+      onNotify('Métadonnées projets synchronisées depuis votre CV.', 'info');
+    }
   };
+
+  const currentStyle: PortfolioStyleConfig = data.style || getDefaultStyleForTheme(themeId);
 
   const handleFilesSelected = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -153,7 +230,15 @@ export function PortfolioContentEditor({
     }
   };
 
-  const tabs: { id: EditorTab; label: string; icon: React.ReactNode; badge?: string }[] = [
+  const sectionsCount = (data.sections || []).length;
+  const tabs: { id: PortfolioEditorTab; label: string; icon: React.ReactNode; badge?: string }[] = [
+    { id: 'theme', label: 'Thème & Style', icon: <Palette size={14} /> },
+    {
+      id: 'sections',
+      label: 'Sections JSON',
+      icon: <Braces size={14} />,
+      badge: `${sectionsCount}`,
+    },
     {
       id: 'gallery',
       label: 'Galerie',
@@ -172,21 +257,68 @@ export function PortfolioContentEditor({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-0.5">
           <h2 className="text-sm font-bold text-[#0B1F33]">
-            Contenu & médias du portfolio
+            Studio de personnalisation du portfolio
           </h2>
           <p className="text-xs text-[#5B7083]">
-            Pré-rempli automatiquement depuis votre CV. Personnalisez chaque section et importez jusqu’à {MAX_PORTFOLIO_IMAGES} images.
+            Changez le thème, ajoutez des sections structurées en JSON et ajustez chaque détail en direct.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleResetFromCv}
-          className={`h-8 px-3 rounded-lg border border-[#DCE7F0] bg-white hover:bg-[#F8FAFC] text-[#0B1F33] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
-        >
-          <RotateCcw size={13} />
-          <span>Réinitialiser depuis le CV</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {(onUndo || onRedo) && (
+            <div className="inline-flex items-center p-0.5 rounded-lg border border-[#DCE7F0] bg-[#F8FAFC]">
+              <button
+                type="button"
+                disabled={!canUndo}
+                onClick={onUndo}
+                title="Annuler (Ctrl+Z)"
+                aria-label="Annuler la dernière modification"
+                className={`h-7 px-2 rounded-md text-xs font-semibold text-[#0B1F33] hover:bg-white disabled:opacity-35 inline-flex items-center gap-1 cursor-pointer transition-colors ${FOCUS_RING}`}
+              >
+                <Undo2 size={13} />
+                <span className="hidden sm:inline">Annuler</span>
+              </button>
+              <button
+                type="button"
+                disabled={!canRedo}
+                onClick={onRedo}
+                title="Rétablir (Ctrl+Y)"
+                aria-label="Rétablir la modification"
+                className={`h-7 px-2 rounded-md text-xs font-semibold text-[#0B1F33] hover:bg-white disabled:opacity-35 inline-flex items-center gap-1 cursor-pointer transition-colors ${FOCUS_RING}`}
+              >
+                <Redo2 size={13} />
+                <span className="hidden sm:inline">Rétablir</span>
+              </button>
+            </div>
+          )}
+
+          <select
+            aria-label="Synchroniser depuis le CV source"
+            defaultValue=""
+            onChange={(e) => {
+              const val = e.target.value as 'all' | 'services' | 'stats' | 'projects' | '';
+              if (val) handleResetFromCv(val);
+              e.target.value = '';
+            }}
+            className={`h-8 px-2.5 rounded-lg border border-[#DCE7F0] bg-white hover:bg-[#F8FAFC] text-[#0B1F33] text-xs font-semibold cursor-pointer ${FOCUS_RING}`}
+          >
+            <option value="">Synchroniser depuis le CV…</option>
+            <option value="all">Tout réinitialiser (garder images)</option>
+            <option value="services">Services uniquement</option>
+            <option value="stats">Chiffres clés uniquement</option>
+            <option value="projects">Projets uniquement</option>
+          </select>
+
+          <button
+            type="button"
+            onClick={() => handleResetFromCv('all')}
+            className={`h-8 px-2.5 rounded-lg border border-[#DCE7F0] bg-white hover:bg-[#F8FAFC] text-[#0B1F33] text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+            title="Réinitialiser tout depuis le CV"
+          >
+            <RotateCcw size={13} />
+            <span className="hidden md:inline">Réinit.</span>
+          </button>
+        </div>
       </div>
 
       {/* Tabs */}
@@ -219,6 +351,36 @@ export function PortfolioContentEditor({
           );
         })}
       </div>
+
+      {/* TAB: Theme & Style */}
+      {activeTab === 'theme' && (
+        <PortfolioThemePanel
+          themeId={themeId}
+          style={currentStyle}
+          onChangeStyle={(nextStyle) => onChange({ ...data, style: nextStyle })}
+          onApplyPreset={(nextThemeId, nextStyle) => {
+            onSelectTheme?.(nextThemeId);
+            onChange({ ...data, themeId: nextThemeId, style: nextStyle });
+            onNotify('Préréglage de design appliqué.', 'success');
+          }}
+        />
+      )}
+
+      {/* TAB: Sections Manager & JSON Editor */}
+      {activeTab === 'sections' && (
+        <PortfolioSectionsManager
+          cv={cv}
+          data={data}
+          selectedSectionId={currentSectionId}
+          onSelectSection={handleSelectSection}
+          onChangeData={(next) => {
+            onChange(
+              next.sections ? syncLegacyFromSections(next, next.sections) : next
+            );
+          }}
+          onNotify={onNotify}
+        />
+      )}
 
       {/* TAB: Gallery (max 8 images) */}
       {activeTab === 'gallery' && (

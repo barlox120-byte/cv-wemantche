@@ -2,17 +2,16 @@ import React, { useMemo, useState } from 'react';
 import {
   Code2,
   Download,
-  Globe,
   Layers,
   Layout,
   Lightbulb,
-  Linkedin,
   Mail,
   Palette,
+  Pencil,
   Smartphone,
-  Sparkles,
 } from 'lucide-react';
 import { CVDocument, PortfolioData, PortfolioServiceItem } from '../../types/wemantche';
+import { ResolvedPortfolioThemeTokens } from '../../utils/portfolioSchema';
 import {
   getInitials,
   getProjectImageUrl,
@@ -25,75 +24,83 @@ interface Props {
   doc: CVDocument;
   data: PortfolioData;
   showContact: boolean;
+  tokens: ResolvedPortfolioThemeTokens;
+  editMode?: boolean;
+  onSelectSection?: (sectionId: string) => void;
+  extraSectionsSlot?: React.ReactNode;
 }
 
-function ServiceDuoIcon({ icon }: { icon: PortfolioServiceItem['icon'] }) {
-  const map: Record<PortfolioServiceItem['icon'], React.ReactNode> = {
-    layout: <Layout size={26} className="text-[#1D8BF1]" />,
-    code: <Code2 size={26} className="text-[#1D8BF1]" />,
-    palette: <Palette size={26} className="text-[#1D8BF1]" />,
-    smartphone: <Smartphone size={26} className="text-[#1D8BF1]" />,
-    layers: <Layers size={26} className="text-[#1D8BF1]" />,
-    sparkles: <Lightbulb size={26} className="text-[#1D8BF1]" />,
+function isSectionVisible(data: PortfolioData, type: string): boolean {
+  const sec = (data.sections || []).find((s) => s.type === type);
+  return sec ? sec.enabled : true;
+}
+
+function getSectionMeta(data: PortfolioData, type: string, fallbackTitle: string, fallbackSubtitle = '') {
+  const sec = (data.sections || []).find((s) => s.type === type);
+  return {
+    id: sec?.id || `sec-core-${type}`,
+    title: sec?.title || fallbackTitle,
+    subtitle: sec?.subtitle ?? fallbackSubtitle,
   };
-  return (
-    <div className="w-14 h-14 mx-auto rounded-2xl bg-[#FACC15]/25 border border-[#FACC15]/60 flex items-center justify-center relative">
-      {map[icon] || <Sparkles size={26} className="text-[#1D8BF1]" />}
-      <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-[#FACC15] border-2 border-[#F1F5F9]" />
-    </div>
-  );
 }
 
-function BrushPortraitFrame({
-  imageUrl,
-  alt,
-  initials,
-  variant = 'hero',
+function EditChip({
+  editMode,
+  onClick,
+  label,
 }: {
-  imageUrl: string | null;
-  alt: string;
-  initials: string;
-  variant?: 'hero' | 'about';
+  editMode?: boolean;
+  onClick?: () => void;
+  label: string;
 }) {
+  if (!editMode || !onClick) return null;
   return (
-    <div className="relative w-64 h-64 sm:w-80 sm:h-80 mx-auto flex items-center justify-center">
-      {/* Vivid Blue Painted Brush Layers */}
-      <svg
-        viewBox="0 0 320 320"
-        className="absolute inset-0 w-full h-full pointer-events-none"
-        aria-hidden="true"
-      >
-        <path
-          d={
-            variant === 'hero'
-              ? 'M42 58 L272 34 L286 64 L32 82 Z M28 96 L288 78 L296 128 L22 142 Z M36 146 L292 134 L282 198 L30 208 Z M26 212 L292 204 L276 266 L38 278 Z M46 270 L264 260 L252 288 L56 294 Z'
-              : 'M32 66 L268 42 L280 92 L24 108 Z M26 112 L286 98 L294 158 L22 168 Z M34 174 L288 164 L276 226 L26 238 Z M38 242 L272 232 L258 282 L48 288 Z'
-          }
-          fill="#1D8BF1"
-          opacity="0.92"
-        />
-        <path
-          d="M52 24 L256 18 L248 38 L44 44 Z M22 260 L278 250 L268 272 L18 280 Z"
-          fill="#38BDF8"
-          opacity="0.5"
-        />
-      </svg>
-
-      <div className="relative z-10 w-52 h-56 sm:w-60 sm:h-64 rounded-2xl overflow-hidden bg-white/15 backdrop-blur-[1px] flex items-end justify-center shadow-lg border-2 border-white/60">
-        {imageUrl ? (
-          <img src={imageUrl} alt={alt} className="w-full h-full object-cover object-top" />
-        ) : (
-          <div className="w-full h-full bg-gradient-to-br from-[#0EA5E9] to-[#1D4ED8] flex flex-col items-center justify-center text-white">
-            <span className="text-6xl font-extrabold">{initials}</span>
-            <span className="text-xs text-white/85 font-semibold mt-1">{alt}</span>
-          </div>
-        )}
-      </div>
-    </div>
+    <button
+      type="button"
+      onClick={onClick}
+      className="h-7 px-2.5 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-opacity hover:opacity-85 whitespace-nowrap shrink-0"
+      style={{
+        backgroundColor: 'var(--pf-accent)',
+        color: 'var(--pf-accent-fg)',
+        borderRadius: 'var(--pf-radius-sm)',
+      }}
+      aria-label={`Modifier ${label}`}
+    >
+      <Pencil size={11} />
+      <span>Modifier</span>
+    </button>
   );
 }
 
-export function UiUxSunnyPortfolio({ doc, data, showContact }: Props) {
+function ServiceIcon({ icon }: { icon: PortfolioServiceItem['icon'] }) {
+  const cls = 'shrink-0';
+  const style = { color: 'var(--pf-accent)' };
+  switch (icon) {
+    case 'code':
+      return <Code2 size={22} className={cls} style={style} />;
+    case 'palette':
+      return <Palette size={22} className={cls} style={style} />;
+    case 'smartphone':
+      return <Smartphone size={22} className={cls} style={style} />;
+    case 'layers':
+      return <Layers size={22} className={cls} style={style} />;
+    case 'sparkles':
+      return <Lightbulb size={22} className={cls} style={style} />;
+    case 'layout':
+    default:
+      return <Layout size={22} className={cls} style={style} />;
+  }
+}
+
+export function UiUxSunnyPortfolio({
+  doc,
+  data,
+  showContact,
+  tokens,
+  editMode,
+  onSelectSection,
+  extraSectionsSlot,
+}: Props) {
   const [selectedCategory, setSelectedCategory] = useState<string>('Tous');
   const [lightboxItem, setLightboxItem] = useState<LightboxProjectItem | null>(null);
 
@@ -134,367 +141,533 @@ export function UiUxSunnyPortfolio({ doc, data, showContact }: Props) {
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  const aboutMeta = getSectionMeta(data, 'about', 'À propos');
+  const servicesMeta = getSectionMeta(data, 'services', 'Services');
+  const projectsMeta = getSectionMeta(data, 'projects', 'Projets sélectionnés');
+
+  const gridColsClass =
+    tokens.projectLayout === 'bento' && filteredProjects.length === 3
+      ? 'grid-cols-1 md:grid-cols-2'
+      : tokens.gridColumns === 2
+        ? 'grid-cols-1 md:grid-cols-2'
+        : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3';
+
   return (
     <div
-      className="min-h-screen bg-white text-[#0F172A] overflow-x-clip"
-      style={{ fontFamily: "'Plus Jakarta Sans', 'DM Sans', sans-serif" }}
+      className="min-h-screen overflow-x-clip"
+      style={{
+        backgroundColor: 'var(--pf-bg)',
+        color: 'var(--pf-text)',
+        fontFamily: 'var(--pf-font-body)',
+      }}
     >
-      {/* Top Bar */}
-      <header className="max-w-5xl mx-auto px-4 sm:px-6 h-18 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2.5 shrink-0">
-          <span className="inline-flex items-center -space-x-2" aria-hidden="true">
-            <span className="w-6 h-6 rounded-full bg-[#FACC15]" />
-            <span className="w-6 h-6 rounded-full bg-[#1D8BF1]" />
-          </span>
-          <span className="text-sm sm:text-base font-extrabold tracking-tight text-[#0F172A] whitespace-nowrap">
+      {/* Clean 3-Zone Header */}
+      <header
+        className="w-full"
+        style={{ borderBottom: '1px solid var(--pf-border)' }}
+      >
+        <div className="max-w-6xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-8">
+          <a
+            href="#ux-hero"
+            className="text-base sm:text-lg font-bold tracking-tight whitespace-nowrap shrink-0"
+            style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
+          >
             {fullName}
-          </span>
+          </a>
+
+          <nav
+            aria-label="Navigation principale"
+            className="hidden md:flex items-center gap-7 text-sm font-medium"
+            style={{ color: 'var(--pf-muted)' }}
+          >
+            <button type="button" onClick={() => scrollTo('ux-about')} className="hover:opacity-100 opacity-85 transition-opacity whitespace-nowrap shrink-0 cursor-pointer">
+              À propos
+            </button>
+            <button type="button" onClick={() => scrollTo('ux-services')} className="hover:opacity-100 opacity-85 transition-opacity whitespace-nowrap shrink-0 cursor-pointer">
+              Services
+            </button>
+            <button type="button" onClick={() => scrollTo('ux-projects')} className="hover:opacity-100 opacity-85 transition-opacity whitespace-nowrap shrink-0 cursor-pointer">
+              Projets
+            </button>
+          </nav>
+
+          <button
+            type="button"
+            onClick={() => scrollTo('pf-contact')}
+            className="h-9 px-4 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-opacity hover:opacity-90"
+            style={{
+              backgroundColor: 'var(--pf-accent)',
+              color: 'var(--pf-accent-fg)',
+              borderRadius: 'var(--pf-radius-sm)',
+            }}
+          >
+            Me contacter
+          </button>
         </div>
-
-        <nav className="hidden md:flex items-center gap-6 text-xs font-semibold text-[#334155]">
-          <button
-            type="button"
-            onClick={() => scrollTo('ux-hero')}
-            className="hover:text-[#1D8BF1] whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-          >
-            Accueil
-          </button>
-          <button
-            type="button"
-            onClick={() => scrollTo('ux-about')}
-            className="hover:text-[#1D8BF1] whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-          >
-            À propos
-          </button>
-          <button
-            type="button"
-            onClick={() => scrollTo('ux-services')}
-            className="hover:text-[#1D8BF1] whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-          >
-            Services
-          </button>
-          <button
-            type="button"
-            onClick={() => scrollTo('ux-projects')}
-            className="hover:text-[#1D8BF1] whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-          >
-            Projets
-          </button>
-        </nav>
-
-        <button
-          type="button"
-          onClick={() =>
-            showContact && doc.personal.email
-              ? (window.location.href = `mailto:${doc.personal.email}`)
-              : scrollTo('ux-about')
-          }
-          className="h-9 px-5 rounded-full bg-[#FACC15] hover:bg-[#EAB308] text-[#0F172A] text-xs font-extrabold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-        >
-          Contactez-moi
-        </button>
       </header>
 
-      {/* Asymmetric Hero */}
+      {/* Gallery Hero Split */}
       <section
         id="ux-hero"
-        className="max-w-5xl mx-auto px-4 sm:px-6 pt-8 sm:pt-12 pb-10 grid grid-cols-1 md:grid-cols-12 gap-8 items-center"
+        className="max-w-6xl mx-auto px-5 sm:px-8"
+        style={{ paddingBlock: 'var(--pf-section-py)' }}
       >
-        <div className="md:col-span-6 space-y-4 text-center md:text-left">
-          <div className="space-y-1">
-            <p className="text-sm font-semibold text-[#334155]">Bonjour, je suis</p>
-            <p className="text-base font-extrabold text-[#1D8BF1]">{fullName}</p>
-            <h1 className="text-4xl sm:text-5xl font-extrabold leading-[1.08] tracking-tight text-[#EAB308]">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
+          <div className="lg:col-span-6 flex flex-col justify-center gap-5">
+            <p className="text-xs font-medium" style={{ color: 'var(--pf-muted)' }}>
+              {fullName}
+              {doc.personal.location ? ` · ${doc.personal.location}` : ''}
+            </p>
+            <h1
+              className="text-4xl sm:text-5xl font-bold leading-[1.08] tracking-tight"
+              style={{
+                fontFamily: 'var(--pf-font-display)',
+                color: 'var(--pf-text)',
+                textWrap: 'balance',
+              }}
+            >
               {doc.personal.title || data.headline}
             </h1>
-          </div>
-          <p className="text-xs sm:text-sm text-[#475569] leading-relaxed max-w-md mx-auto md:mx-0">
-            {data.subheadline}
-          </p>
-          <div className="flex flex-wrap items-center justify-center md:justify-start gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() =>
-                showContact && doc.personal.email
-                  ? (window.location.href = `mailto:${doc.personal.email}`)
-                  : scrollTo('ux-projects')
-              }
-              className="h-10 px-6 rounded-full bg-[#FACC15] hover:bg-[#EAB308] text-[#0F172A] text-xs font-extrabold cursor-pointer transition-colors"
-            >
-              {data.ctaPrimaryLabel || 'Me recruter'}
-            </button>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="h-10 px-5 rounded-full border border-[#CBD5E1] hover:border-[#1D8BF1] text-[#0F172A] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-            >
-              <Download size={13} />
-              <span>{data.ctaSecondaryLabel || 'Télécharger CV'}</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="md:col-span-6">
-          <BrushPortraitFrame
-            imageUrl={heroImg}
-            alt={fullName}
-            initials={initials}
-            variant="hero"
-          />
-        </div>
-      </section>
-
-      {/* Centered Social Icon Row */}
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 pb-12 flex items-center justify-center gap-6 text-[#1D8BF1]">
-        {linkedinUrl && (
-          <a
-            href={linkedinUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="LinkedIn"
-            className="w-9 h-9 rounded-full bg-[#EFF6FF] hover:bg-[#1D8BF1] hover:text-white flex items-center justify-center transition-colors"
-          >
-            <Linkedin size={16} />
-          </a>
-        )}
-        {websiteUrl && (
-          <a
-            href={websiteUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Site web"
-            className="w-9 h-9 rounded-full bg-[#EFF6FF] hover:bg-[#1D8BF1] hover:text-white flex items-center justify-center transition-colors"
-          >
-            <Globe size={16} />
-          </a>
-        )}
-        {githubUrl && (
-          <a
-            href={githubUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="GitHub"
-            className="w-9 h-9 rounded-full bg-[#EFF6FF] hover:bg-[#1D8BF1] hover:text-white flex items-center justify-center text-xs font-extrabold transition-colors"
-          >
-            GH
-          </a>
-        )}
-        {showContact && doc.personal.email && (
-          <a
-            href={`mailto:${doc.personal.email}`}
-            aria-label="E-mail"
-            className="w-9 h-9 rounded-full bg-[#EFF6FF] hover:bg-[#1D8BF1] hover:text-white flex items-center justify-center transition-colors"
-          >
-            <Mail size={16} />
-          </a>
-        )}
-      </div>
-
-      {/* About Me Split with Yellow Slider Skill Bars */}
-      <section
-        id="ux-about"
-        className="max-w-5xl mx-auto px-4 sm:px-6 py-12 sm:py-16 grid grid-cols-1 md:grid-cols-12 gap-10 items-center"
-      >
-        <div className="md:col-span-5">
-          <BrushPortraitFrame
-            imageUrl={aboutImg}
-            alt={fullName}
-            initials={initials}
-            variant="about"
-          />
-        </div>
-
-        <div className="md:col-span-7 space-y-5">
-          <h2 className="text-3xl font-extrabold text-[#0F172A]">À propos de moi</h2>
-          <p className="text-sm text-[#475569] leading-relaxed">
-            {doc.personal.summary || data.subheadline}
-          </p>
-
-          <div className="space-y-4 pt-2">
-            {(skills.length > 0
-              ? skills
-              : [
-                  { id: 's1', name: 'UI / UX Design', level: 5 },
-                  { id: 's2', name: 'Design Web', level: 4 },
-                  { id: 's3', name: 'Design Mobile', level: 4 },
-                  { id: 's4', name: 'Identité Visuelle', level: 4 },
-                ]
-            ).map((sk) => {
-              const pct = Math.min(100, Math.max(20, Math.round((sk.level / 5) * 96)));
-              return (
-                <div key={sk.id} className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs font-extrabold text-[#0F172A]">
-                    <span>{sk.name}</span>
-                    <span className="font-mono tabular-nums">{pct}%</span>
-                  </div>
-                  <div className="relative h-2 rounded-full bg-[#E2E8F0]">
-                    <div
-                      className="h-full rounded-full bg-[#FACC15]"
-                      style={{ width: `${pct}%` }}
-                    />
-                    <span
-                      className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-white border-2 border-[#FACC15] shadow-xs"
-                      style={{ left: `${pct}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* Services 3x2 Soft Gray Card Grid */}
-      <section
-        id="ux-services"
-        className="max-w-5xl mx-auto px-4 sm:px-6 py-12 sm:py-16 space-y-8 text-center"
-      >
-        <div className="space-y-2 max-w-lg mx-auto">
-          <h2 className="text-3xl font-extrabold text-[#0F172A]">Services</h2>
-          <p className="text-xs sm:text-sm text-[#64748B]">
-            Des compétences complémentaires pour concevoir des produits utiles, esthétiques et performants.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {services.map((srv) => (
-            <div
-              key={srv.id}
-              className="rounded-2xl bg-[#F1F5F9] hover:bg-[#E8F2FC] border border-transparent hover:border-[#1D8BF1]/30 p-7 space-y-3 transition-colors"
-            >
-              <ServiceDuoIcon icon={srv.icon} />
-              <h3 className="text-sm font-extrabold uppercase tracking-wide text-[#0F172A] pt-1">
-                {srv.title}
-              </h3>
-              <p className="text-xs text-[#64748B] leading-relaxed line-clamp-3">
-                {srv.description}
-              </p>
+            <p className="text-base leading-relaxed max-w-lg" style={{ color: 'var(--pf-muted)' }}>
+              {data.subheadline}
+            </p>
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => scrollTo('ux-projects')}
+                className="h-11 px-6 text-sm font-semibold cursor-pointer transition-opacity hover:opacity-90 whitespace-nowrap"
+                style={{
+                  backgroundColor: 'var(--pf-accent)',
+                  color: 'var(--pf-accent-fg)',
+                  borderRadius: 'var(--pf-radius-sm)',
+                }}
+              >
+                {data.ctaPrimaryLabel || 'Voir mes projets'}
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="h-11 px-5 text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition-opacity hover:opacity-80 whitespace-nowrap"
+                style={{
+                  border: '1px solid var(--pf-border)',
+                  color: 'var(--pf-text)',
+                  borderRadius: 'var(--pf-radius-sm)',
+                }}
+              >
+                <Download size={14} />
+                <span>{data.ctaSecondaryLabel || 'Télécharger CV'}</span>
+              </button>
             </div>
-          ))}
+          </div>
+
+          <div className="lg:col-span-6">
+            <div
+              className="w-full h-full min-h-[340px] p-6 sm:p-8 flex items-center justify-center relative overflow-hidden"
+              style={{
+                borderRadius: 'var(--pf-radius)',
+                backgroundColor: 'var(--pf-accent-soft)',
+                border: '1px solid var(--pf-border)',
+              }}
+            >
+              <div
+                className="w-full max-w-xs aspect-[4/5] overflow-hidden relative flex items-center justify-center shadow-lg"
+                style={{
+                  borderRadius: 'var(--pf-radius)',
+                  backgroundColor: 'var(--pf-surface)',
+                }}
+              >
+                {heroImg ? (
+                  <img
+                    src={heroImg}
+                    alt={fullName}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover object-top"
+                  />
+                ) : (
+                  <span
+                    className="text-7xl font-bold"
+                    style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-accent)' }}
+                  >
+                    {initials}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       </section>
+
+      {/* About & Skills Progress Meters */}
+      {isSectionVisible(data, 'about') && (
+        <section
+          id="ux-about"
+          className="w-full"
+          style={{
+            paddingBlock: 'var(--pf-section-py)',
+            borderTop: '1px solid var(--pf-border)',
+            backgroundColor: 'var(--pf-surface)',
+          }}
+        >
+          <div className="max-w-6xl mx-auto px-5 sm:px-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+            {aboutImg && (
+              <div className="lg:col-span-5">
+                <div
+                  className="w-full aspect-[4/3] overflow-hidden flex items-center justify-center"
+                  style={{
+                    borderRadius: 'var(--pf-radius)',
+                    backgroundColor: 'var(--pf-accent-soft)',
+                    border: '1px solid var(--pf-border)',
+                  }}
+                >
+                  <img
+                    src={aboutImg}
+                    alt={fullName}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover object-top"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className={`${aboutImg ? 'lg:col-span-7' : 'lg:col-span-10'} space-y-6`}>
+              <div className="flex items-center justify-between gap-4">
+                <h2
+                  className="text-2xl sm:text-3xl font-bold tracking-tight"
+                  style={{ fontFamily: 'var(--pf-font-display)' }}
+                >
+                  {aboutMeta.title}
+                </h2>
+                <EditChip
+                  editMode={editMode}
+                  onClick={() => onSelectSection?.(aboutMeta.id)}
+                  label={aboutMeta.title}
+                />
+              </div>
+              <p className="text-base leading-relaxed" style={{ color: 'var(--pf-muted)' }}>
+                {doc.personal.summary || data.subheadline}
+              </p>
+
+              {isSectionVisible(data, 'skills') && skills.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4 pt-2">
+                  {skills.map((sk) => {
+                    const pct = Math.min(100, Math.max(20, Math.round((sk.level / 5) * 96)));
+                    return (
+                      <div key={sk.id} className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs font-semibold">
+                          <span style={{ color: 'var(--pf-text)' }}>{sk.name}</span>
+                          <span className="font-mono tabular-nums" style={{ color: 'var(--pf-muted)' }}>
+                            {pct}%
+                          </span>
+                        </div>
+                        <div
+                          className="h-1.5 w-full overflow-hidden rounded-full"
+                          style={{ backgroundColor: 'var(--pf-border)' }}
+                        >
+                          <div
+                            className="h-full rounded-full"
+                            style={{ width: `${pct}%`, backgroundColor: 'var(--pf-accent)' }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Services Grid */}
+      {isSectionVisible(data, 'services') && services.length > 0 && (
+        <section
+          id="ux-services"
+          className="w-full"
+          style={{
+            paddingBlock: 'var(--pf-section-py)',
+            borderTop: '1px solid var(--pf-border)',
+          }}
+        >
+          <div className="max-w-6xl mx-auto px-5 sm:px-8 space-y-8">
+            <div className="flex items-end justify-between gap-4">
+              <div className="space-y-2 max-w-2xl">
+                <h2
+                  className="text-2xl sm:text-3xl font-bold tracking-tight"
+                  style={{ fontFamily: 'var(--pf-font-display)' }}
+                >
+                  {servicesMeta.title}
+                </h2>
+                {servicesMeta.subtitle && (
+                  <p className="text-sm sm:text-[15px]" style={{ color: 'var(--pf-muted)' }}>
+                    {servicesMeta.subtitle}
+                  </p>
+                )}
+              </div>
+              <EditChip
+                editMode={editMode}
+                onClick={() => onSelectSection?.(servicesMeta.id)}
+                label={servicesMeta.title}
+              />
+            </div>
+
+            <div className={`grid ${gridColsClass} gap-5`}>
+              {services.map((srv) => (
+                <article
+                  key={srv.id}
+                  className="p-6 space-y-3"
+                  style={{
+                    backgroundColor: 'var(--pf-surface)',
+                    border: '1px solid var(--pf-border)',
+                    borderRadius: 'var(--pf-radius)',
+                  }}
+                >
+                  <ServiceIcon icon={srv.icon} />
+                  <h3
+                    className="text-base font-bold pt-1"
+                    style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
+                  >
+                    {srv.title}
+                  </h3>
+                  <p className="text-sm leading-relaxed line-clamp-3" style={{ color: 'var(--pf-muted)' }}>
+                    {srv.description}
+                  </p>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Filterable Projects Gallery */}
-      <section
-        id="ux-projects"
-        className="max-w-5xl mx-auto px-4 sm:px-6 py-12 sm:py-16 space-y-7 text-center"
-      >
-        <div className="space-y-2 max-w-lg mx-auto">
-          <h2 className="text-3xl font-extrabold text-[#0F172A]">Mes Projets</h2>
-          <p className="text-xs sm:text-sm text-[#64748B]">
-            Parcourez une sélection de réalisations filtrées par discipline.
-          </p>
-        </div>
-
-        {categories.length > 1 && (
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            {categories.map((cat) => {
-              const active = cat === selectedCategory;
-              return (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`h-8 px-4 rounded-full text-xs font-bold transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-[#FACC15] text-[#0F172A] shadow-2xs'
-                      : 'bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0]'
-                  }`}
+      {isSectionVisible(data, 'projects') && (
+        <section
+          id="ux-projects"
+          className="w-full"
+          style={{
+            paddingBlock: 'var(--pf-section-py)',
+            borderTop: '1px solid var(--pf-border)',
+          }}
+        >
+          <div className="max-w-6xl mx-auto px-5 sm:px-8 space-y-7">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div className="space-y-2 max-w-2xl">
+                <h2
+                  className="text-2xl sm:text-3xl font-bold tracking-tight"
+                  style={{ fontFamily: 'var(--pf-font-display)' }}
                 >
-                  {cat}
-                </button>
-              );
-            })}
-          </div>
-        )}
+                  {projectsMeta.title}
+                </h2>
+                {projectsMeta.subtitle && (
+                  <p className="text-sm sm:text-[15px]" style={{ color: 'var(--pf-muted)' }}>
+                    {projectsMeta.subtitle}
+                  </p>
+                )}
+              </div>
+              <EditChip
+                editMode={editMode}
+                onClick={() => onSelectSection?.(projectsMeta.id)}
+                label={projectsMeta.title}
+              />
+            </div>
 
-        {filteredProjects.length === 0 ? (
-          <div className="rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] p-8 text-xs text-[#64748B]">
-            Aucun projet dans cette catégorie pour le moment.
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 text-left">
-            {filteredProjects.map((proj, idx) => {
-              const imgUrl = getProjectImageUrl(data, proj.id, idx);
-              const meta = data.projectMeta?.[proj.id];
-              return (
-                <button
-                  key={proj.id}
-                  type="button"
-                  onClick={() =>
-                    setLightboxItem({
-                      title: proj.title,
-                      category: meta?.category,
-                      role: proj.role,
-                      period: proj.period,
-                      description: proj.description,
-                      tags: meta?.tags,
-                      imageUrl: imgUrl,
-                      linkUrl: meta?.linkUrl,
-                    })
-                  }
-                  className="rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] hover:border-[#1D8BF1] overflow-hidden shadow-xs hover:shadow-md transition-all cursor-pointer group flex flex-col"
-                >
-                  <div className="aspect-[4/3] w-full bg-gradient-to-br from-[#EFF6FF] to-[#FEF9C3] overflow-hidden flex items-center justify-center">
-                    {imgUrl ? (
-                      <img
-                        src={imgUrl}
-                        alt={proj.title}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      />
-                    ) : (
-                      <div className="text-center p-4 space-y-1">
-                        <span className="w-10 h-10 rounded-xl bg-white text-[#1D8BF1] flex items-center justify-center mx-auto shadow-2xs">
-                          <Layout size={20} />
-                        </span>
-                        <span className="block text-[11px] font-bold text-[#1D8BF1]">
-                          {meta?.category || 'Projet'}
-                        </span>
+            {categories.length > 1 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {categories.map((cat) => {
+                  const active = cat === selectedCategory;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setSelectedCategory(cat)}
+                      className="h-8 px-3.5 text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap"
+                      style={{
+                        borderRadius: 'var(--pf-radius-sm)',
+                        backgroundColor: active ? 'var(--pf-accent)' : 'var(--pf-surface)',
+                        color: active ? 'var(--pf-accent-fg)' : 'var(--pf-muted)',
+                        border: active ? 'none' : '1px solid var(--pf-border)',
+                      }}
+                    >
+                      {cat}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {filteredProjects.length === 0 ? (
+              <p className="text-sm" style={{ color: 'var(--pf-muted)' }}>
+                Aucun projet dans cette catégorie pour le moment.
+              </p>
+            ) : tokens.projectLayout === 'list' ? (
+              <div className="divide-y" style={{ borderColor: 'var(--pf-border)' }}>
+                {filteredProjects.map((proj, idx) => {
+                  const imgUrl = getProjectImageUrl(data, proj.id, idx);
+                  const meta = data.projectMeta?.[proj.id];
+                  return (
+                    <button
+                      key={proj.id}
+                      type="button"
+                      onClick={() =>
+                        setLightboxItem({
+                          title: proj.title,
+                          category: meta?.category,
+                          role: proj.role,
+                          period: proj.period,
+                          description: proj.description,
+                          tags: meta?.tags,
+                          imageUrl: imgUrl,
+                          linkUrl: meta?.linkUrl,
+                        })
+                      }
+                      className="w-full py-5 grid grid-cols-1 md:grid-cols-12 gap-3 text-left items-baseline cursor-pointer group"
+                      style={{ borderColor: 'var(--pf-border)' }}
+                    >
+                      <div className="md:col-span-3 text-xs" style={{ color: 'var(--pf-muted)' }}>
+                        {meta?.category || 'Projet'}
+                        {proj.period ? ` · ${proj.period}` : ''}
                       </div>
-                    )}
-                  </div>
-                  <div className="p-4 space-y-1 flex-1">
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#1D8BF1]">
-                      {meta?.category || 'Projet'}
-                    </div>
-                    <h3 className="text-sm font-extrabold text-[#0F172A] line-clamp-1">
-                      {proj.title}
-                    </h3>
-                    <p className="text-xs text-[#64748B] line-clamp-2">{proj.description}</p>
-                  </div>
-                </button>
-              );
-            })}
+                      <div className="md:col-span-4 text-base font-bold group-hover:underline" style={{ fontFamily: 'var(--pf-font-display)' }}>
+                        {proj.title}
+                      </div>
+                      <div className="md:col-span-5 text-sm line-clamp-2" style={{ color: 'var(--pf-muted)' }}>
+                        {proj.description}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className={`grid ${gridColsClass} gap-5`}>
+                {filteredProjects.map((proj, idx) => {
+                  const imgUrl = getProjectImageUrl(data, proj.id, idx);
+                  const meta = data.projectMeta?.[proj.id];
+                  const isFeatured = tokens.projectLayout === 'bento' && idx === 0;
+                  return (
+                    <button
+                      key={proj.id}
+                      type="button"
+                      onClick={() =>
+                        setLightboxItem({
+                          title: proj.title,
+                          category: meta?.category,
+                          role: proj.role,
+                          period: proj.period,
+                          description: proj.description,
+                          tags: meta?.tags,
+                          imageUrl: imgUrl,
+                          linkUrl: meta?.linkUrl,
+                        })
+                      }
+                      className={`text-left overflow-hidden flex flex-col cursor-pointer group ${
+                        isFeatured ? 'sm:col-span-2' : ''
+                      }`}
+                      style={{
+                        backgroundColor: 'var(--pf-surface)',
+                        border: '1px solid var(--pf-border)',
+                        borderRadius: 'var(--pf-radius)',
+                      }}
+                    >
+                      <div
+                        className={`w-full overflow-hidden flex items-center justify-center ${
+                          isFeatured ? 'aspect-[21/10]' : 'aspect-[4/3]'
+                        }`}
+                        style={{ backgroundColor: 'var(--pf-accent-soft)' }}
+                      >
+                        {imgUrl ? (
+                          <img
+                            src={imgUrl}
+                            alt={proj.title}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                          />
+                        ) : (
+                          <span
+                            className="text-3xl font-bold font-mono tabular-nums"
+                            style={{ color: 'var(--pf-accent)' }}
+                          >
+                            0{idx + 1}
+                          </span>
+                        )}
+                      </div>
+                      <div className="p-5 space-y-1.5 flex-1">
+                        <div className="text-xs flex items-center gap-2" style={{ color: 'var(--pf-muted)' }}>
+                          <span>{meta?.category || 'Projet'}</span>
+                          {proj.period && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-mono tabular-nums">{proj.period}</span>
+                            </>
+                          )}
+                        </div>
+                        <h3
+                          className="text-base font-bold line-clamp-1"
+                          style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
+                        >
+                          {proj.title}
+                        </h3>
+                        <p className="text-sm line-clamp-2" style={{ color: 'var(--pf-muted)' }}>
+                          {proj.description}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
-        )}
-      </section>
+        </section>
+      )}
+
+      {extraSectionsSlot}
 
       {/* Clean Footer */}
-      <footer className="border-t border-[#E2E8F0] bg-[#F8FAFC] py-8 px-4">
-        <div className="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#64748B]">
-          <div className="flex items-center gap-2 font-extrabold text-[#0F172A]">
-            <span className="inline-flex items-center -space-x-1.5" aria-hidden="true">
-              <span className="w-4 h-4 rounded-full bg-[#FACC15]" />
-              <span className="w-4 h-4 rounded-full bg-[#1D8BF1]" />
-            </span>
-            <span>{fullName}</span>
+      <footer
+        id="pf-contact"
+        className="w-full py-10 px-5 sm:px-8"
+        style={{
+          borderTop: '1px solid var(--pf-border)',
+          backgroundColor: 'var(--pf-surface)',
+        }}
+      >
+        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs sm:text-sm">
+          <div className="font-bold" style={{ fontFamily: 'var(--pf-font-display)' }}>
+            {fullName}
           </div>
-          {showContact && doc.personal.email && (
-            <a
-              href={`mailto:${doc.personal.email}`}
-              className="font-semibold text-[#1D8BF1] hover:underline"
-            >
-              {doc.personal.email}
-            </a>
-          )}
+          <div className="flex flex-wrap items-center gap-5" style={{ color: 'var(--pf-muted)' }}>
+            {showContact && doc.personal.email && (
+              <a
+                href={`mailto:${doc.personal.email}`}
+                className="inline-flex items-center gap-1.5 font-semibold hover:underline"
+                style={{ color: 'var(--pf-accent)' }}
+              >
+                <Mail size={14} />
+                <span>{doc.personal.email}</span>
+              </a>
+            )}
+            {linkedinUrl && (
+              <a href={linkedinUrl} target="_blank" rel="noopener noreferrer" className="hover:underline">
+                LinkedIn
+              </a>
+            )}
+            {githubUrl && (
+              <a href={githubUrl} target="_blank" rel="noopener noreferrer" className="hover:underline">
+                GitHub
+              </a>
+            )}
+            {websiteUrl && (
+              <a href={websiteUrl} target="_blank" rel="noopener noreferrer" className="hover:underline">
+                Site web
+              </a>
+            )}
+          </div>
         </div>
       </footer>
 
       <PortfolioLightbox
         item={lightboxItem}
         onClose={() => setLightboxItem(null)}
-        isDark={false}
-        accentColor="#1D8BF1"
+        isDark={tokens.isDark}
+        accentColor={tokens.accent}
         contactEmail={doc.personal.email}
         showContact={showContact}
       />

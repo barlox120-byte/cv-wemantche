@@ -317,9 +317,9 @@ export function CVRenderer({
   const isDense = activeSections.length >= 8;
   const baseDensity: CVDensityLevel = activeSections.length >= 10 ? 1 : 0;
 
-  const cleanPublications = doc.publications.filter((p) => p.trim());
-  const cleanAchievements = doc.achievements.filter((a) => a.trim());
-  const cleanInterests = doc.interests.filter((i) => i.trim());
+  const cleanPublications = (doc.publications || []).filter((p) => p?.trim());
+  const cleanAchievements = (doc.achievements || []).filter((a) => a?.trim());
+  const cleanInterests = (doc.interests || []).filter((i) => i?.trim());
 
   const renderAvatarImage = (
     imgClass: string,
@@ -360,30 +360,30 @@ export function CVRenderer({
         doc.personal.linkedin || '',
         doc.personal.website || '',
         doc.personal.summary,
-        doc.experiences
+        (doc.experiences || [])
           .map((e) => `${e.id}:${e.role}:${e.company}:${e.period}:${e.description}`)
           .join('|'),
-        doc.education
+        (doc.education || [])
           .map((e) => `${e.id}:${e.degree}:${e.school}:${e.year}:${e.details || ''}`)
           .join('|'),
-        doc.skills.map((s) => `${s.id}:${s.name}:${s.level}`).join('|'),
-        doc.languages.map((l) => `${l.id}:${l.name}:${l.level}`).join('|'),
-        doc.certifications
+        (doc.skills || []).map((s) => `${s.id}:${s.name}:${s.level}`).join('|'),
+        (doc.languages || []).map((l) => `${l.id}:${l.name}:${l.level}`).join('|'),
+        (doc.certifications || [])
           .map((c) => `${c.id}:${c.title}:${c.issuer}:${c.year}`)
           .join('|'),
-        doc.projects
+        (doc.projects || [])
           .map((p) => `${p.id}:${p.title}:${p.role || ''}:${p.period || ''}:${p.description}`)
           .join('|'),
-        doc.internships
+        (doc.internships || [])
           .map((e) => `${e.id}:${e.role}:${e.company}:${e.period}:${e.description}`)
           .join('|'),
-        doc.volunteering
+        (doc.volunteering || [])
           .map((e) => `${e.id}:${e.role}:${e.company}:${e.period}:${e.description}`)
           .join('|'),
         cleanPublications.join('|'),
         cleanAchievements.join('|'),
         cleanInterests.join('|'),
-        doc.references,
+        doc.references || '',
       ].join('::'),
     [
       template.id,

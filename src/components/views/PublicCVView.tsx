@@ -9,6 +9,7 @@ import { apiUrl, parseApiJson } from '../../utils/api';
 import { getPortfolioTemplateMeta, resolvePortfolioTheme } from '../../data/portfolioTemplates';
 import { PortfolioRenderer } from '../portfolio/PortfolioRenderer';
 import { CVRenderer } from '../renderers/CVRenderer';
+import { resolveThemeTokens } from '../../utils/portfolioSchema';
 
 interface PublicCVViewProps {
   slug: string;
@@ -96,13 +97,17 @@ export function PublicCVView({ slug }: PublicCVViewProps) {
 
   const themeMeta = getPortfolioTemplateMeta(activeTheme);
   const isPortfolioView = activeTheme !== 'classic-a4';
-  const isDarkChrome = isPortfolioView && themeMeta.isDark;
+  const tokens = resolveThemeTokens(activeTheme, payload.snapshot.portfolioData?.style);
+  const isDarkChrome = isPortfolioView ? tokens.isDark : themeMeta.isDark;
 
   return (
     <div
-      className={`min-h-screen flex flex-col ${
-        isDarkChrome ? 'bg-[#080C14] text-slate-100' : 'bg-[#EFF4FA] text-[#0B1F33]'
-      }`}
+      className="min-h-screen flex flex-col"
+      style={
+        isPortfolioView
+          ? { backgroundColor: tokens.bg, color: tokens.text }
+          : { backgroundColor: '#EFF4FA', color: '#0B1F33' }
+      }
     >
       {/* Screen view: Interactive Portfolio or A4 Preview */}
       <main className="flex-1 print:hidden">
@@ -131,7 +136,7 @@ export function PublicCVView({ slug }: PublicCVViewProps) {
       <footer
         className={`no-print py-6 text-center text-[11px] border-t ${
           isDarkChrome
-            ? 'border-white/10 text-slate-500 bg-[#080C14]'
+            ? 'border-white/10 text-slate-400 bg-[#080C14]'
             : 'border-[#DCE7F0] text-[#64748B] bg-white'
         }`}
       >
