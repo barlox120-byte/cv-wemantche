@@ -1,12 +1,23 @@
 -- Migration SQL PostgreSQL : Jetons MCP (ChatGPT) et historique de révisions des portfolios
 -- Exécutable plusieurs fois en toute sécurité (IF NOT EXISTS).
--- Détecte automatiquement le type réel de users(id) et online_cvs(id).
+-- Détecte automatiquement le type réel de users(id), online_cvs(id) et la disponibilité de gen_random_uuid().
 
 DO $$
 DECLARE
     v_user_id_type TEXT;
     v_online_cv_id_type TEXT;
+    v_token_id_type TEXT;
+    v_has_gen_uuid BOOLEAN := false;
+    v_uuid_default TEXT := '';
 BEGIN
+    SELECT EXISTS (
+        SELECT 1 FROM pg_proc WHERE proname = 'gen_random_uuid'
+    ) INTO v_has_gen_uuid;
+
+    IF v_has_gen_uuid THEN
+        v_uuid_default := ' DEFAULT gen_random_uuid()';
+    END IF;
+
     SELECT format_type(a.atttypid, a.atttypmod)
     INTO v_user_id_type
     FROM pg_attribute a
@@ -39,7 +50,7 @@ BEGIN
 
     EXECUTE format($sql$
         CREATE TABLE IF NOT EXISTS mcp_api_tokens (
-            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            id UUID PRIMARY KEY%s,
             user_id %s NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             name TEXT NOT NULL,
             token_prefix TEXT NOT NULL,
@@ -50,24 +61,35 @@ BEGIN
             revoked_at TIMESTAMPTZ,
             created_at TIMESTAMPTZ NOT NULL DEFAULT now()
         )
-    $sql$, v_user_id_type);
+    $sql$, v_uuid_default, v_user_id_type);
 
     CREATE UNIQUE INDEX IF NOT EXISTS mcp_api_tokens_hash_unique_idx ON mcp_api_tokens (token_hash);
     CREATE INDEX IF NOT EXISTS mcp_api_tokens_user_created_idx ON mcp_api_tokens (user_id, created_at DESC);
 
+    SELECT format_type(a.atttypid, a.atttypmod)
+    INTO v_token_id_type
+    FROM pg_attribute a
+    JOIN pg_class c ON c.oid = a.attrelid
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = current_schema()
+      AND c.relname = 'mcp_api_tokens'
+      AND a.attname = 'id'
+      AND a.attnum > 0
+      AND NOT a.attisdropped;
+
     EXECUTE format($sql$
         CREATE TABLE IF NOT EXISTS portfolio_revisions (
-            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            id UUID PRIMARY KEY%s,
             online_cv_id %s NOT NULL REFERENCES online_cvs(id) ON DELETE CASCADE,
             user_id %s NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-            token_id UUID REFERENCES mcp_api_tokens(id) ON DELETE SET NULL,
+            token_id %s REFERENCES mcp_api_tokens(id) ON DELETE SET NULL,
             action TEXT NOT NULL,
             summary TEXT NOT NULL,
             previous_snapshot JSONB NOT NULL,
             previous_meta JSONB NOT NULL,
             created_at TIMESTAMPTZ NOT NULL DEFAULT now()
         )
-    $sql$, v_online_cv_id_type, v_user_id_type);
+    $sql$, v_uuid_default, v_online_cv_id_type, v_user_id_type, COALESCE(v_token_id_type, 'UUID'));
 
     CREATE INDEX IF NOT EXISTS portfolio_revisions_user_created_idx ON portfolio_revisions (user_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS portfolio_revisions_online_cv_created_idx ON portfolio_revisions (online_cv_id, created_at DESC);

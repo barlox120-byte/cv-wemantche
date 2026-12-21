@@ -1,11 +1,15 @@
 import crypto from 'crypto';
 import express, { type Request, type Response } from 'express';
-import { getDb } from '../db/index.ts';
+import { getDb, type WemantcheDatabase } from '../db/index.ts';
 import {
   ConflictError,
   applyPortfolioMutationWithRevisionDb,
   createMcpTokenDb,
+  ensureMcpTablesDb,
   findUserOnlineCvByIdOrSlugDb,
+  formatMcpDbErrorMessage,
+  getPgErrorCode,
+  isMissingMcpSchemaError,
   listMcpTokensDb,
   listPortfolioRevisionsDb,
   listUserOnlineCvRowsDb,
@@ -21,6 +25,27 @@ import {
   executeMcpTool,
   type McpToolStore,
 } from './mcpPortfolioService.ts';
+
+async function runWithMcpSchemaRetry<T>(
+  db: WemantcheDatabase,
+  operation: () => Promise<T>
+): Promise<T> {
+  try {
+    return await operation();
+  } catch (error) {
+    if (!isMissingMcpSchemaError(error)) {
+      throw error;
+    }
+    await ensureMcpTablesDb(db);
+    return operation();
+  }
+}
+
+function sendMcpDbError(res: Response, error: unknown, fallback: string): void {
+  const code = getPgErrorCode(error);
+  const status = code === '42P01' || code === '42501' || code === '42883' ? 503 : 500;
+  res.status(status).json({ error: formatMcpDbErrorMessage(error, fallback) });
+}
 
 const SUPPORTED_PROTOCOL_VERSIONS = ['2025-03-26', '2024-11-05'];
 const DEFAULT_PROTOCOL_VERSION = '2025-03-26';
@@ -207,10 +232,12 @@ export function createMcpEndpointRouter(allowedOrigins: Set<string>) {
 
     let auth: Awaited<ReturnType<typeof verifyMcpApiTokenDb>>;
     try {
-      auth = await verifyMcpApiTokenDb(db, rawToken);
+      auth = await runWithMcpSchemaRetry(db, () => verifyMcpApiTokenDb(db, rawToken));
     } catch (error) {
       console.error('MCP token verification error:', error);
-      res.status(500).json(jsonRpcError(null, -32603, 'Erreur interne de vérification.'));
+      res.status(500).json(
+        jsonRpcError(null, -32603, formatMcpDbErrorMessage(error, 'Erreur interne de vérification.'))
+      );
       return;
     }
 
@@ -376,11 +403,11 @@ export function createMcpAdminRouter() {
       return;
     }
     try {
-      const tokens = await listMcpTokensDb(db, req.session!.uid);
+      const tokens = await runWithMcpSchemaRetry(db, () => listMcpTokensDb(db, req.session!.uid));
       res.json({ tokens });
     } catch (error) {
       console.error('List MCP tokens error:', error);
-      res.status(500).json({ error: 'Impossible de charger vos clés d’accès ChatGPT.' });
+      sendMcpDbError(res, error, 'Impossible de charger vos clés d’accès ChatGPT.');
     }
   });
 
@@ -410,12 +437,14 @@ export function createMcpAdminRouter() {
         expiresAt = new Date(Date.now() + Math.floor(days) * 86_400_000);
       }
 
-      const { token, rawToken } = await createMcpTokenDb(db, {
-        userId: req.session!.uid,
-        name,
-        scopes,
-        expiresAt,
-      });
+      const { token, rawToken } = await runWithMcpSchemaRetry(db, () =>
+        createMcpTokenDb(db, {
+          userId: req.session!.uid,
+          name,
+          scopes,
+          expiresAt,
+        })
+      );
 
       res.status(201).json({
         token,
@@ -424,7 +453,7 @@ export function createMcpAdminRouter() {
       });
     } catch (error) {
       console.error('Create MCP token error:', error);
-      res.status(500).json({ error: 'Impossible de créer la clé d’accès ChatGPT.' });
+      sendMcpDbError(res, error, 'Impossible de créer la clé d’accès ChatGPT.');
     }
   });
 
@@ -440,7 +469,9 @@ export function createMcpAdminRouter() {
       return;
     }
     try {
-      const revoked = await revokeMcpTokenDb(db, req.session!.uid, tokenId);
+      const revoked = await runWithMcpSchemaRetry(db, () =>
+        revokeMcpTokenDb(db, req.session!.uid, tokenId)
+      );
       if (!revoked) {
         res.status(404).json({ error: 'Clé introuvable ou déjà révoquée.' });
         return;
@@ -448,7 +479,7 @@ export function createMcpAdminRouter() {
       res.json({ ok: true });
     } catch (error) {
       console.error('Revoke MCP token error:', error);
-      res.status(500).json({ error: 'Impossible de révoquer cette clé.' });
+      sendMcpDbError(res, error, 'Impossible de révoquer cette clé.');
     }
   });
 
@@ -459,11 +490,13 @@ export function createMcpAdminRouter() {
       return;
     }
     try {
-      const revisions = await listPortfolioRevisionsDb(db, req.session!.uid, undefined, 25);
+      const revisions = await runWithMcpSchemaRetry(db, () =>
+        listPortfolioRevisionsDb(db, req.session!.uid, undefined, 25)
+      );
       res.json({ revisions });
     } catch (error) {
       console.error('List portfolio revisions error:', error);
-      res.status(500).json({ error: 'Impossible de charger l’historique des modifications.' });
+      sendMcpDbError(res, error, 'Impossible de charger l’historique des modifications.');
     }
   });
 
@@ -477,7 +510,9 @@ export function createMcpAdminRouter() {
         return;
       }
       try {
-        const result = await rollbackPortfolioRevisionDb(db, req.session!.uid, req.params.id);
+        const result = await runWithMcpSchemaRetry(db, () =>
+          rollbackPortfolioRevisionDb(db, req.session!.uid, req.params.id)
+        );
         if (!result) {
           res.status(404).json({ error: 'Révision introuvable dans votre espace.' });
           return;
@@ -489,7 +524,7 @@ export function createMcpAdminRouter() {
         });
       } catch (error) {
         console.error('Rollback portfolio revision error:', error);
-        res.status(500).json({ error: 'Impossible de restaurer cette version.' });
+        sendMcpDbError(res, error, 'Impossible de restaurer cette version.');
       }
     }
   );

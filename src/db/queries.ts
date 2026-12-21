@@ -1306,6 +1306,239 @@ export async function getPublicOnlineCvAndTrackViewDb(
 // ============================================================================
 // MCP API Tokens & Portfolio Revisions (ChatGPT / Real-Time Portfolio Editing)
 // ============================================================================
+const ALLOWED_SQL_ID_TYPES = new Set(['uuid', 'text', 'bigint', 'integer']);
+
+function sanitizeDetectedSqlType(raw: unknown, fallback: string): string {
+  if (typeof raw !== 'string') return fallback;
+  const trimmed = raw.trim().toLowerCase();
+  if (ALLOWED_SQL_ID_TYPES.has(trimmed)) {
+    return trimmed.toUpperCase();
+  }
+  if (/^character varying(\(\d+\))?$/.test(trimmed)) {
+    return trimmed.toUpperCase();
+  }
+  return fallback;
+}
+
+export function getPgErrorCode(error: unknown): string | null {
+  if (!error || typeof error !== 'object') return null;
+  const direct = (error as { code?: unknown }).code;
+  if (typeof direct === 'string' && /^[0-9A-Z]{5}$/.test(direct)) return direct;
+  const cause = (error as { cause?: unknown }).cause;
+  if (cause && typeof cause === 'object') {
+    const causeCode = (cause as { code?: unknown }).code;
+    if (typeof causeCode === 'string' && /^[0-9A-Z]{5}$/.test(causeCode)) return causeCode;
+  }
+  return null;
+}
+
+export function isMissingMcpSchemaError(error: unknown): boolean {
+  const code = getPgErrorCode(error);
+  return code === '42P01' || code === '42703';
+}
+
+export function formatMcpDbErrorMessage(error: unknown, fallback: string): string {
+  const code = getPgErrorCode(error);
+  if (code === '42P01') {
+    return 'Les tables ChatGPT (mcp_api_tokens / portfolio_revisions) ne sont pas encore créées dans PostgreSQL. Exécutez la migration database/migrations/mcp_tokens_and_revisions.sql.';
+  }
+  if (code === '42703') {
+    return 'La structure des tables ChatGPT est obsolète dans PostgreSQL (colonne manquante). Exécutez la migration database/migrations/mcp_tokens_and_revisions.sql.';
+  }
+  if (code === '42501') {
+    return 'Droits PostgreSQL insuffisants pour créer ou lire les tables ChatGPT (code SQL 42501). Exécutez database/migrations/mcp_tokens_and_revisions.sql avec un compte administrateur.';
+  }
+  if (code === '42883') {
+    return 'Fonction PostgreSQL manquante (ex. gen_random_uuid, code SQL 42883). Exécutez database/migrations/mcp_tokens_and_revisions.sql.';
+  }
+  return code ? `${fallback} (code SQL ${code}).` : fallback;
+}
+
+let mcpSchemaEnsured = false;
+
+async function detectColumnTypeDb(
+  db: WemantcheDatabase,
+  table: string,
+  column: string,
+  fallback: string
+): Promise<string> {
+  try {
+    const res = await db.execute(sql`
+      SELECT format_type(a.atttypid, a.atttypmod) AS col_type
+      FROM pg_attribute a
+      JOIN pg_class c ON c.oid = a.attrelid
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = current_schema()
+        AND c.relname = ${table}
+        AND a.attname = ${column}
+        AND a.attnum > 0
+        AND NOT a.attisdropped
+      LIMIT 1
+    `);
+    const first = (res as { rows?: Array<{ col_type?: unknown }> }).rows?.[0];
+    return sanitizeDetectedSqlType(first?.col_type, fallback);
+  } catch {
+    return fallback;
+  }
+}
+
+async function relationExistsDb(db: WemantcheDatabase, name: string): Promise<boolean> {
+  try {
+    const res = await db.execute(sql`SELECT to_regclass(${name}::text) AS reg`);
+    const reg = (res as { rows?: Array<{ reg?: unknown }> }).rows?.[0]?.reg;
+    return typeof reg === 'string' && reg.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+export async function ensureMcpTablesDb(db: WemantcheDatabase): Promise<void> {
+  if (mcpSchemaEnsured) return;
+
+  const hasTokens = await relationExistsDb(db, 'mcp_api_tokens');
+  const hasRevisions = await relationExistsDb(db, 'portfolio_revisions');
+  const hasOnlineCvs = await relationExistsDb(db, 'online_cvs');
+
+  if (hasTokens && hasRevisions && hasOnlineCvs) {
+    mcpSchemaEnsured = true;
+    return;
+  }
+
+  const hasUsers = await relationExistsDb(db, 'users');
+  const hasCvDocs = await relationExistsDb(db, 'cv_documents');
+  const userIdType = await detectColumnTypeDb(db, 'users', 'id', 'UUID');
+  const cvIdType = await detectColumnTypeDb(db, 'cv_documents', 'id', 'TEXT');
+
+  const execCreateWithFallback = async (
+    buildSql: (useDefaultUuid: boolean, useFks: boolean) => string
+  ): Promise<void> => {
+    const attempts: Array<[boolean, boolean]> = [
+      [true, true],
+      [false, true],
+      [false, false],
+    ];
+    let lastError: unknown = null;
+    for (const [useDefaultUuid, useFks] of attempts) {
+      try {
+        await db.execute(sql.raw(buildSql(useDefaultUuid, useFks)));
+        return;
+      } catch (err) {
+        lastError = err;
+        const code = getPgErrorCode(err);
+        // Retry on missing gen_random_uuid (42883), FK type mismatch (42804), or FK constraint issue (42830/42P01)
+        if (code === '42883' || code === '42804' || code === '42830' || code === '42P01') {
+          continue;
+        }
+        throw err;
+      }
+    }
+    throw lastError;
+  };
+
+  if (!hasOnlineCvs) {
+    await execCreateWithFallback((useDefaultUuid, useFks) => {
+      const idDef = useDefaultUuid ? 'UUID PRIMARY KEY DEFAULT gen_random_uuid()' : 'UUID PRIMARY KEY';
+      const userFk = useFks && hasUsers ? ' REFERENCES users(id) ON DELETE CASCADE' : '';
+      const cvFk = useFks && hasCvDocs ? ' REFERENCES cv_documents(id) ON DELETE CASCADE' : '';
+      return `
+        CREATE TABLE IF NOT EXISTS online_cvs (
+          id ${idDef},
+          user_id ${userIdType} NOT NULL${userFk},
+          cv_id ${cvIdType} NOT NULL${cvFk},
+          slug TEXT NOT NULL,
+          title TEXT NOT NULL,
+          is_public BOOLEAN NOT NULL DEFAULT true,
+          show_contact BOOLEAN NOT NULL DEFAULT true,
+          allow_pdf_download BOOLEAN NOT NULL DEFAULT true,
+          snapshot JSONB NOT NULL,
+          views_count INTEGER NOT NULL DEFAULT 0,
+          last_viewed_at TIMESTAMPTZ,
+          published_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+      `;
+    });
+    for (const idxSql of [
+      'CREATE UNIQUE INDEX IF NOT EXISTS online_cvs_slug_unique_idx ON online_cvs (slug)',
+      'CREATE UNIQUE INDEX IF NOT EXISTS online_cvs_cv_id_unique_idx ON online_cvs (cv_id)',
+      'CREATE INDEX IF NOT EXISTS online_cvs_user_updated_idx ON online_cvs (user_id, updated_at DESC)',
+    ]) {
+      try {
+        await db.execute(sql.raw(idxSql));
+      } catch (err) {
+        console.warn('ensureMcpTablesDb online_cvs index warning:', err);
+      }
+    }
+  }
+
+  if (!hasTokens) {
+    await execCreateWithFallback((useDefaultUuid, useFks) => {
+      const idDef = useDefaultUuid ? 'UUID PRIMARY KEY DEFAULT gen_random_uuid()' : 'UUID PRIMARY KEY';
+      const userFk = useFks && hasUsers ? ' REFERENCES users(id) ON DELETE CASCADE' : '';
+      return `
+        CREATE TABLE IF NOT EXISTS mcp_api_tokens (
+          id ${idDef},
+          user_id ${userIdType} NOT NULL${userFk},
+          name TEXT NOT NULL,
+          token_prefix TEXT NOT NULL,
+          token_hash TEXT NOT NULL,
+          scopes JSONB NOT NULL DEFAULT '["portfolio:read","portfolio:write"]'::jsonb,
+          last_used_at TIMESTAMPTZ,
+          expires_at TIMESTAMPTZ,
+          revoked_at TIMESTAMPTZ,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+      `;
+    });
+  }
+
+  const onlineCvIdType = await detectColumnTypeDb(db, 'online_cvs', 'id', 'UUID');
+  const tokenIdType = await detectColumnTypeDb(db, 'mcp_api_tokens', 'id', 'UUID');
+  const onlineCvsNowExists = await relationExistsDb(db, 'online_cvs');
+  const tokensNowExists = await relationExistsDb(db, 'mcp_api_tokens');
+
+  if (!hasRevisions) {
+    await execCreateWithFallback((useDefaultUuid, useFks) => {
+      const idDef = useDefaultUuid ? 'UUID PRIMARY KEY DEFAULT gen_random_uuid()' : 'UUID PRIMARY KEY';
+      const onlineCvFk =
+        useFks && onlineCvsNowExists ? ' REFERENCES online_cvs(id) ON DELETE CASCADE' : '';
+      const userFk = useFks && hasUsers ? ' REFERENCES users(id) ON DELETE CASCADE' : '';
+      const tokenFk =
+        useFks && tokensNowExists ? ' REFERENCES mcp_api_tokens(id) ON DELETE SET NULL' : '';
+      return `
+        CREATE TABLE IF NOT EXISTS portfolio_revisions (
+          id ${idDef},
+          online_cv_id ${onlineCvIdType} NOT NULL${onlineCvFk},
+          user_id ${userIdType} NOT NULL${userFk},
+          token_id ${tokenIdType}${tokenFk},
+          action TEXT NOT NULL,
+          summary TEXT NOT NULL,
+          previous_snapshot JSONB NOT NULL,
+          previous_meta JSONB NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+      `;
+    });
+  }
+
+  const indexes = [
+    'CREATE UNIQUE INDEX IF NOT EXISTS mcp_api_tokens_hash_unique_idx ON mcp_api_tokens (token_hash)',
+    'CREATE INDEX IF NOT EXISTS mcp_api_tokens_user_created_idx ON mcp_api_tokens (user_id, created_at DESC)',
+    'CREATE INDEX IF NOT EXISTS portfolio_revisions_user_created_idx ON portfolio_revisions (user_id, created_at DESC)',
+    'CREATE INDEX IF NOT EXISTS portfolio_revisions_online_cv_created_idx ON portfolio_revisions (online_cv_id, created_at DESC)',
+  ];
+  for (const idxSql of indexes) {
+    try {
+      await db.execute(sql.raw(idxSql));
+    } catch (err) {
+      console.warn('ensureMcpTablesDb index warning:', err);
+    }
+  }
+
+  mcpSchemaEnsured = true;
+}
+
 export function hashMcpToken(rawToken: string): string {
   return crypto.createHash('sha256').update(rawToken, 'utf8').digest('hex');
 }
@@ -1364,6 +1597,7 @@ export async function createMcpTokenDb(
   const [created] = await db
     .insert(mcpApiTokens)
     .values({
+      id: crypto.randomUUID(),
       userId: input.userId,
       name: input.name.trim().slice(0, 80) || 'ChatGPT MCP',
       tokenPrefix,
@@ -1511,6 +1745,7 @@ export async function applyPortfolioMutationWithRevisionDb(
     const [revision] = await tx
       .insert(portfolioRevisions)
       .values({
+        id: crypto.randomUUID(),
         onlineCvId: existing.id,
         userId: input.userId,
         tokenId: input.tokenId ?? null,
@@ -1624,6 +1859,7 @@ export async function rollbackPortfolioRevisionDb(
     const [rollbackRecord] = await tx
       .insert(portfolioRevisions)
       .values({
+        id: crypto.randomUUID(),
         onlineCvId: current.id,
         userId,
         tokenId: tokenId ?? null,

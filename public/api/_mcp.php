@@ -267,61 +267,174 @@ function getMcpToolDefinitionsPhp(): array
     ];
 }
 
+function generateUuidV4Php(): string
+{
+    $bytes = random_bytes(16);
+    $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+    $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+    return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
+}
+
+function getSqlStatePhp(Throwable $e): string
+{
+    if ($e instanceof PDOException) {
+        $code = (string) ($e->getCode() ?? '');
+        if ($code !== '') {
+            return $code;
+        }
+        $info = $e->errorInfo ?? null;
+        if (is_array($info) && isset($info[0]) && is_string($info[0])) {
+            return $info[0];
+        }
+    }
+    return '';
+}
+
+function isMissingMcpSchemaPhp(Throwable $e): bool
+{
+    $state = getSqlStatePhp($e);
+    return $state === '42P01' || $state === '42703';
+}
+
+function formatMcpDbErrorPhp(Throwable $e, string $fallback): string
+{
+    $state = getSqlStatePhp($e);
+    if ($state === '42P01') {
+        return 'Les tables ChatGPT (mcp_api_tokens / portfolio_revisions) ne sont pas encore créées dans PostgreSQL. Exécutez database/migrations/mcp_tokens_and_revisions.sql.';
+    }
+    if ($state === '42703') {
+        return 'La structure des tables ChatGPT est obsolète dans PostgreSQL (colonne manquante). Exécutez database/migrations/mcp_tokens_and_revisions.sql.';
+    }
+    if ($state === '42501') {
+        return 'Droits PostgreSQL insuffisants pour créer ou lire les tables ChatGPT (code SQL 42501). Exécutez database/migrations/mcp_tokens_and_revisions.sql avec un compte administrateur.';
+    }
+    if ($state === '42883') {
+        return 'Fonction PostgreSQL manquante (ex. gen_random_uuid, code SQL 42883). Exécutez database/migrations/mcp_tokens_and_revisions.sql.';
+    }
+    return $state !== '' ? "{$fallback} (code SQL {$state})." : $fallback;
+}
+
+function sendMcpDbErrorPhp(Throwable $e, string $fallback): never
+{
+    $state = getSqlStatePhp($e);
+    $status = in_array($state, ['42P01', '42501', '42883'], true) ? 503 : 500;
+    sendJson($status, ['error' => formatMcpDbErrorPhp($e, $fallback)]);
+}
+
+function mcpTableExistsPhp(PDO $pdo, string $tableName): bool
+{
+    try {
+        $stmt = $pdo->prepare('SELECT to_regclass(CAST(:name AS TEXT))');
+        $stmt->execute([':name' => $tableName]);
+        $val = $stmt->fetchColumn();
+        return is_string($val) && $val !== '';
+    } catch (Throwable) {
+        return false;
+    }
+}
+
+function execMcpCreateWithFallbackPhp(PDO $pdo, callable $sqlBuilder): void
+{
+    $attempts = [
+        [true, true],
+        [false, true],
+        [false, false],
+    ];
+    $lastError = null;
+    foreach ($attempts as [$useDefaultUuid, $useFks]) {
+        try {
+            $pdo->exec((string) $sqlBuilder($useDefaultUuid, $useFks));
+            return;
+        } catch (Throwable $e) {
+            $lastError = $e;
+            $state = getSqlStatePhp($e);
+            if (in_array($state, ['42883', '42804', '42830', '42P01'], true)) {
+                continue;
+            }
+            throw $e;
+        }
+    }
+    if ($lastError !== null) {
+        throw $lastError;
+    }
+}
+
 function ensureMcpTables(PDO $pdo): void
 {
     static $done = false;
     if ($done) {
         return;
     }
-    $done = true;
 
-    ensureOnlineCvTables($pdo);
+    $hasOnlineCvs = mcpTableExistsPhp($pdo, 'online_cvs');
+    $hasTokens = mcpTableExistsPhp($pdo, 'mcp_api_tokens');
+    $hasRevisions = mcpTableExistsPhp($pdo, 'portfolio_revisions');
 
+    if ($hasOnlineCvs && $hasTokens && $hasRevisions) {
+        $done = true;
+        return;
+    }
+
+    if (!$hasOnlineCvs) {
+        ensureOnlineCvTables($pdo);
+        $hasOnlineCvs = mcpTableExistsPhp($pdo, 'online_cvs');
+    }
+
+    $hasUsers = mcpTableExistsPhp($pdo, 'users');
     $userIdType = detectOnlineCvColumnType($pdo, 'users', 'id', 'UUID');
     $onlineCvIdType = detectOnlineCvColumnType($pdo, 'online_cvs', 'id', 'UUID');
 
-    $hasUsers = false;
-    $hasOnlineCvs = false;
-    try {
-        $u = $pdo->query("SELECT to_regclass('users')")->fetchColumn();
-        $hasUsers = is_string($u) && $u !== '';
-        $o = $pdo->query("SELECT to_regclass('online_cvs')")->fetchColumn();
-        $hasOnlineCvs = is_string($o) && $o !== '';
-    } catch (Throwable) {
-        // Ignore detection warnings
+    if (!$hasTokens) {
+        execMcpCreateWithFallbackPhp(
+            $pdo,
+            static function (bool $useDefaultUuid, bool $useFks) use ($userIdType, $hasUsers): string {
+                $idDef = $useDefaultUuid ? 'UUID PRIMARY KEY DEFAULT gen_random_uuid()' : 'UUID PRIMARY KEY';
+                $userFk = ($useFks && $hasUsers) ? 'REFERENCES users(id) ON DELETE CASCADE' : '';
+                return "
+                    CREATE TABLE IF NOT EXISTS mcp_api_tokens (
+                        id {$idDef},
+                        user_id {$userIdType} NOT NULL {$userFk},
+                        name TEXT NOT NULL,
+                        token_prefix TEXT NOT NULL,
+                        token_hash TEXT NOT NULL,
+                        scopes JSONB NOT NULL DEFAULT '[\"portfolio:read\",\"portfolio:write\"]'::jsonb,
+                        last_used_at TIMESTAMPTZ,
+                        expires_at TIMESTAMPTZ,
+                        revoked_at TIMESTAMPTZ,
+                        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                    )
+                ";
+            }
+        );
+        $hasTokens = mcpTableExistsPhp($pdo, 'mcp_api_tokens');
     }
 
-    $userFk = $hasUsers ? 'REFERENCES users(id) ON DELETE CASCADE' : '';
-    $onlineCvFk = $hasOnlineCvs ? 'REFERENCES online_cvs(id) ON DELETE CASCADE' : '';
+    $tokenIdType = detectOnlineCvColumnType($pdo, 'mcp_api_tokens', 'id', 'UUID');
 
-    $pdo->exec("
-        CREATE TABLE IF NOT EXISTS mcp_api_tokens (
-            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-            user_id {$userIdType} NOT NULL {$userFk},
-            name TEXT NOT NULL,
-            token_prefix TEXT NOT NULL,
-            token_hash TEXT NOT NULL,
-            scopes JSONB NOT NULL DEFAULT '[\"portfolio:read\",\"portfolio:write\"]'::jsonb,
-            last_used_at TIMESTAMPTZ,
-            expires_at TIMESTAMPTZ,
-            revoked_at TIMESTAMPTZ,
-            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-        )
-    ");
-
-    $pdo->exec("
-        CREATE TABLE IF NOT EXISTS portfolio_revisions (
-            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-            online_cv_id {$onlineCvIdType} NOT NULL {$onlineCvFk},
-            user_id {$userIdType} NOT NULL {$userFk},
-            token_id UUID REFERENCES mcp_api_tokens(id) ON DELETE SET NULL,
-            action TEXT NOT NULL,
-            summary TEXT NOT NULL,
-            previous_snapshot JSONB NOT NULL,
-            previous_meta JSONB NOT NULL,
-            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-        )
-    ");
+    if (!$hasRevisions) {
+        execMcpCreateWithFallbackPhp(
+            $pdo,
+            static function (bool $useDefaultUuid, bool $useFks) use ($onlineCvIdType, $userIdType, $tokenIdType, $hasOnlineCvs, $hasUsers, $hasTokens): string {
+                $idDef = $useDefaultUuid ? 'UUID PRIMARY KEY DEFAULT gen_random_uuid()' : 'UUID PRIMARY KEY';
+                $onlineCvFk = ($useFks && $hasOnlineCvs) ? 'REFERENCES online_cvs(id) ON DELETE CASCADE' : '';
+                $userFk = ($useFks && $hasUsers) ? 'REFERENCES users(id) ON DELETE CASCADE' : '';
+                $tokenFk = ($useFks && $hasTokens) ? 'REFERENCES mcp_api_tokens(id) ON DELETE SET NULL' : '';
+                return "
+                    CREATE TABLE IF NOT EXISTS portfolio_revisions (
+                        id {$idDef},
+                        online_cv_id {$onlineCvIdType} NOT NULL {$onlineCvFk},
+                        user_id {$userIdType} NOT NULL {$userFk},
+                        token_id {$tokenIdType} {$tokenFk},
+                        action TEXT NOT NULL,
+                        summary TEXT NOT NULL,
+                        previous_snapshot JSONB NOT NULL,
+                        previous_meta JSONB NOT NULL,
+                        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                    )
+                ";
+            }
+        );
+    }
 
     $indexes = [
         'CREATE UNIQUE INDEX IF NOT EXISTS mcp_api_tokens_hash_unique_idx ON mcp_api_tokens (token_hash)',
@@ -335,6 +448,21 @@ function ensureMcpTables(PDO $pdo): void
         } catch (Throwable $e) {
             error_log('ensureMcpTables index warning: ' . $e->getMessage());
         }
+    }
+
+    $done = true;
+}
+
+function runWithMcpSchemaRetryPhp(PDO $pdo, callable $operation): mixed
+{
+    try {
+        return $operation();
+    } catch (Throwable $e) {
+        if (!isMissingMcpSchemaPhp($e)) {
+            throw $e;
+        }
+        ensureMcpTables($pdo);
+        return $operation();
     }
 }
 
@@ -694,11 +822,13 @@ function applyPortfolioMutationPhp(
             : (json_encode($existing['snapshot'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}');
         $prevMetaJson = json_encode($prevMeta, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}';
 
+        $revId = generateUuidV4Php();
         $revStmt = $pdo->prepare(
-            'INSERT INTO portfolio_revisions (online_cv_id, user_id, token_id, action, summary, previous_snapshot, previous_meta)
-             VALUES (:oid, :uid, :tid, :action, :summary, CAST(:psnap AS jsonb), CAST(:pmeta AS jsonb))
+            'INSERT INTO portfolio_revisions (id, online_cv_id, user_id, token_id, action, summary, previous_snapshot, previous_meta)
+             VALUES (:id, :oid, :uid, :tid, :action, :summary, CAST(:psnap AS jsonb), CAST(:pmeta AS jsonb))
              RETURNING id'
         );
+        $revStmt->bindValue(':id', $revId, PDO::PARAM_STR);
         $revStmt->bindValue(':oid', (string) $existing['id'], PDO::PARAM_STR);
         $revStmt->bindValue(':uid', $userId, PDO::PARAM_STR);
         $revStmt->bindValue(':tid', ($tokenId !== null && isValidUuidPhp($tokenId)) ? $tokenId : null, $tokenId !== null && isValidUuidPhp($tokenId) ? PDO::PARAM_STR : PDO::PARAM_NULL);
@@ -799,11 +929,13 @@ function rollbackPortfolioRevisionPhp(PDO $pdo, string $userId, string $revision
             ? $current['snapshot']
             : (json_encode($current['snapshot'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}');
 
+        $rbId = generateUuidV4Php();
         $rbLog = $pdo->prepare(
-            'INSERT INTO portfolio_revisions (online_cv_id, user_id, token_id, action, summary, previous_snapshot, previous_meta)
-             VALUES (:oid, :uid, :tid, :action, :summary, CAST(:psnap AS jsonb), CAST(:pmeta AS jsonb))
+            'INSERT INTO portfolio_revisions (id, online_cv_id, user_id, token_id, action, summary, previous_snapshot, previous_meta)
+             VALUES (:id, :oid, :uid, :tid, :action, :summary, CAST(:psnap AS jsonb), CAST(:pmeta AS jsonb))
              RETURNING id'
         );
+        $rbLog->bindValue(':id', $rbId, PDO::PARAM_STR);
         $rbLog->bindValue(':oid', (string) $current['id'], PDO::PARAM_STR);
         $rbLog->bindValue(':uid', $userId, PDO::PARAM_STR);
         $rbLog->bindValue(':tid', ($tokenId !== null && isValidUuidPhp($tokenId)) ? $tokenId : null, $tokenId !== null && isValidUuidPhp($tokenId) ? PDO::PARAM_STR : PDO::PARAM_NULL);
@@ -1576,20 +1708,26 @@ function handleListMcpTokens(): never
 {
     $session = requireSession();
     $pdo = requireDatabase();
-    ensureMcpTables($pdo);
-    $stmt = $pdo->prepare(
-        'SELECT * FROM mcp_api_tokens WHERE CAST(user_id AS TEXT) = :uid ORDER BY created_at DESC LIMIT 50'
-    );
-    $stmt->execute([':uid' => (string) $session['uid']]);
-    $rows = $stmt->fetchAll();
-    sendJson(200, ['tokens' => array_map('mapMcpTokenRowPhp', $rows)]);
+    $userId = (string) ($session['uid'] ?? '');
+    try {
+        $rows = runWithMcpSchemaRetryPhp($pdo, static function () use ($pdo, $userId): array {
+            $stmt = $pdo->prepare(
+                'SELECT * FROM mcp_api_tokens WHERE CAST(user_id AS TEXT) = :uid ORDER BY created_at DESC LIMIT 50'
+            );
+            $stmt->execute([':uid' => $userId]);
+            return $stmt->fetchAll();
+        });
+        sendJson(200, ['tokens' => array_map('mapMcpTokenRowPhp', $rows)]);
+    } catch (Throwable $e) {
+        error_log('List MCP tokens error: ' . $e->getMessage());
+        sendMcpDbErrorPhp($e, 'Impossible de charger vos clés d’accès ChatGPT.');
+    }
 }
 
 function handleCreateMcpToken(): never
 {
     $session = requireSession();
     $pdo = requireDatabase();
-    ensureMcpTables($pdo);
     $body = readJsonBody();
 
     $name = isset($body['name']) && is_string($body['name']) ? trim($body['name']) : '';
@@ -1609,78 +1747,116 @@ function handleCreateMcpToken(): never
         $expiresAt = gmdate('Y-m-d\TH:i:s\Z', time() + ($days * 86400));
     }
 
+    $tokenId = generateUuidV4Php();
     $rawToken = 'wmc_mcp_' . base64UrlEncode(random_bytes(32));
     $prefix = substr($rawToken, 0, 14);
     $hash = hashMcpTokenPhp($rawToken);
     $scopesJson = json_encode($scopes, JSON_UNESCAPED_SLASHES) ?: '["portfolio:read"]';
+    $userId = (string) ($session['uid'] ?? '');
 
-    $stmt = $pdo->prepare(
-        'INSERT INTO mcp_api_tokens (user_id, name, token_prefix, token_hash, scopes, expires_at)
-         VALUES (:uid, :name, :prefix, :hash, CAST(:scopes AS jsonb), :expires_at)
-         RETURNING *'
-    );
-    $stmt->bindValue(':uid', (string) $session['uid'], PDO::PARAM_STR);
-    $stmt->bindValue(':name', $name, PDO::PARAM_STR);
-    $stmt->bindValue(':prefix', $prefix, PDO::PARAM_STR);
-    $stmt->bindValue(':hash', $hash, PDO::PARAM_STR);
-    $stmt->bindValue(':scopes', $scopesJson, PDO::PARAM_STR);
-    $stmt->bindValue(':expires_at', $expiresAt, $expiresAt !== null ? PDO::PARAM_STR : PDO::PARAM_NULL);
-    $stmt->execute();
-    $created = $stmt->fetch();
+    try {
+        $created = runWithMcpSchemaRetryPhp($pdo, static function () use ($pdo, $tokenId, $userId, $name, $prefix, $hash, $scopesJson, $expiresAt): array {
+            $stmt = $pdo->prepare(
+                'INSERT INTO mcp_api_tokens (id, user_id, name, token_prefix, token_hash, scopes, expires_at)
+                 VALUES (:id, :uid, :name, :prefix, :hash, CAST(:scopes AS jsonb), :expires_at)
+                 RETURNING *'
+            );
+            $stmt->bindValue(':id', $tokenId, PDO::PARAM_STR);
+            $stmt->bindValue(':uid', $userId, PDO::PARAM_STR);
+            $stmt->bindValue(':name', $name, PDO::PARAM_STR);
+            $stmt->bindValue(':prefix', $prefix, PDO::PARAM_STR);
+            $stmt->bindValue(':hash', $hash, PDO::PARAM_STR);
+            $stmt->bindValue(':scopes', $scopesJson, PDO::PARAM_STR);
+            $stmt->bindValue(':expires_at', $expiresAt, $expiresAt !== null ? PDO::PARAM_STR : PDO::PARAM_NULL);
+            $stmt->execute();
+            $row = $stmt->fetch();
+            if (!is_array($row)) {
+                throw new RuntimeException('Réponse SQL vide après création de la clé MCP.');
+            }
+            return $row;
+        });
 
-    sendJson(201, [
-        'token' => mapMcpTokenRowPhp($created),
-        'rawToken' => $rawToken,
-        'endpointUrl' => resolvePublicMcpEndpointPhp(),
-    ]);
+        sendJson(201, [
+            'token' => mapMcpTokenRowPhp($created),
+            'rawToken' => $rawToken,
+            'endpointUrl' => resolvePublicMcpEndpointPhp(),
+        ]);
+    } catch (Throwable $e) {
+        error_log('Create MCP token error: ' . $e->getMessage());
+        sendMcpDbErrorPhp($e, 'Impossible de créer la clé d’accès ChatGPT.');
+    }
 }
 
 function handleRevokeMcpToken(string $tokenId): never
 {
     $session = requireSession();
     $pdo = requireDatabase();
-    ensureMcpTables($pdo);
 
     if (!isValidUuidPhp($tokenId)) {
         sendJson(400, ['error' => 'Identifiant de clé invalide.']);
     }
 
-    $stmt = $pdo->prepare(
-        'UPDATE mcp_api_tokens
-         SET revoked_at = now()
-         WHERE id = :id AND CAST(user_id AS TEXT) = :uid AND revoked_at IS NULL
-         RETURNING id'
-    );
-    $stmt->execute([':id' => $tokenId, ':uid' => (string) $session['uid']]);
-    if (!$stmt->fetch()) {
-        sendJson(404, ['error' => 'Clé introuvable ou déjà révoquée.']);
+    $userId = (string) ($session['uid'] ?? '');
+    try {
+        $revoked = runWithMcpSchemaRetryPhp($pdo, static function () use ($pdo, $tokenId, $userId): bool {
+            $stmt = $pdo->prepare(
+                'UPDATE mcp_api_tokens
+                 SET revoked_at = now()
+                 WHERE id = :id AND CAST(user_id AS TEXT) = :uid AND revoked_at IS NULL
+                 RETURNING id'
+            );
+            $stmt->execute([':id' => $tokenId, ':uid' => $userId]);
+            return (bool) $stmt->fetch();
+        });
+        if (!$revoked) {
+            sendJson(404, ['error' => 'Clé introuvable ou déjà révoquée.']);
+        }
+        sendJson(200, ['ok' => true]);
+    } catch (Throwable $e) {
+        error_log('Revoke MCP token error: ' . $e->getMessage());
+        sendMcpDbErrorPhp($e, 'Impossible de révoquer cette clé.');
     }
-    sendJson(200, ['ok' => true]);
 }
 
 function handleListPortfolioRevisions(): never
 {
     $session = requireSession();
     $pdo = requireDatabase();
-    ensureMcpTables($pdo);
-    $revisions = listPortfolioRevisionsPhp($pdo, (string) $session['uid'], null, 25);
-    sendJson(200, ['revisions' => $revisions]);
+    $userId = (string) ($session['uid'] ?? '');
+    try {
+        $revisions = runWithMcpSchemaRetryPhp(
+            $pdo,
+            static fn(): array => listPortfolioRevisionsPhp($pdo, $userId, null, 25)
+        );
+        sendJson(200, ['revisions' => $revisions]);
+    } catch (Throwable $e) {
+        error_log('List portfolio revisions error: ' . $e->getMessage());
+        sendMcpDbErrorPhp($e, 'Impossible de charger l’historique des modifications.');
+    }
 }
 
 function handleRollbackPortfolioRevision(string $revisionId): never
 {
     $session = requireSession();
     $pdo = requireDatabase();
-    ensureMcpTables($pdo);
-    $result = rollbackPortfolioRevisionPhp($pdo, (string) $session['uid'], $revisionId);
-    if (!$result) {
-        sendJson(404, ['error' => 'Révision introuvable dans votre espace.']);
+    $userId = (string) ($session['uid'] ?? '');
+    try {
+        $result = runWithMcpSchemaRetryPhp(
+            $pdo,
+            static fn(): ?array => rollbackPortfolioRevisionPhp($pdo, $userId, $revisionId)
+        );
+        if (!$result) {
+            sendJson(404, ['error' => 'Révision introuvable dans votre espace.']);
+        }
+        sendJson(200, [
+            'restored' => true,
+            'slug' => (string) ($result['onlineCv']['slug'] ?? ''),
+            'updatedAt' => toIsoString(isset($result['onlineCv']['updated_at']) ? (string) $result['onlineCv']['updated_at'] : null),
+        ]);
+    } catch (Throwable $e) {
+        error_log('Rollback portfolio revision error: ' . $e->getMessage());
+        sendMcpDbErrorPhp($e, 'Impossible de restaurer cette version.');
     }
-    sendJson(200, [
-        'restored' => true,
-        'slug' => (string) ($result['onlineCv']['slug'] ?? ''),
-        'updatedAt' => toIsoString(isset($result['onlineCv']['updated_at']) ? (string) $result['onlineCv']['updated_at'] : null),
-    ]);
 }
 
 function handleMcpProtocolRequest(string $method): never
@@ -1730,12 +1906,22 @@ function handleMcpProtocolRequest(string $method): never
     }
 
     $pdo = requireDatabase();
-    ensureMcpTables($pdo);
 
     $candidateHash = hashMcpTokenPhp($rawToken);
-    $tokStmt = $pdo->prepare('SELECT * FROM mcp_api_tokens WHERE token_hash = :hash LIMIT 1');
-    $tokStmt->execute([':hash' => $candidateHash]);
-    $tokRow = $tokStmt->fetch();
+    try {
+        $tokRow = runWithMcpSchemaRetryPhp($pdo, static function () use ($pdo, $candidateHash): mixed {
+            $tokStmt = $pdo->prepare('SELECT * FROM mcp_api_tokens WHERE token_hash = :hash LIMIT 1');
+            $tokStmt->execute([':hash' => $candidateHash]);
+            return $tokStmt->fetch();
+        });
+    } catch (Throwable $e) {
+        error_log('MCP PHP token verification error: ' . $e->getMessage());
+        sendJson(500, [
+            'jsonrpc' => '2.0',
+            'id' => null,
+            'error' => ['code' => -32603, 'message' => formatMcpDbErrorPhp($e, 'Erreur interne de vérification.')],
+        ]);
+    }
 
     if (!$tokRow || !hash_equals((string) $tokRow['token_hash'], $candidateHash) || !empty($tokRow['revoked_at'])) {
         if (!checkMcpRateLimitPhp('ip:' . $ip)) {
