@@ -32,6 +32,8 @@ import {
 import { CV_TEMPLATES } from '../../data/cvTemplates';
 import { apiUrl, parseApiJson, withUserGroqHeaders } from '../../utils/api';
 import { StudioStructureManager } from './StudioStructureManager';
+import { useWemantche } from '../../context/WemantcheContext';
+import { CREDIT_COSTS } from '../../data/defaultData';
 
 export type WorkbenchTab =
   | 'profil'
@@ -173,6 +175,7 @@ export function StudioWorkbenchTabs({
     | 'achievements'
     | 'publications'
   >('references');
+  const { ensureCredits, spendCredits } = useWemantche();
   const [showStructure, setShowStructure] = useState(false);
 
   const photoInputRef = useRef<HTMLInputElement | null>(null);
@@ -226,6 +229,9 @@ export function StudioWorkbenchTabs({
       notify('Écrivez quelques lignes de présentation avant de lancer l’IA.', 'error');
       return;
     }
+    if (!ensureCredits(CREDIT_COSTS.ai_bullet_enhance, 'Reformulation résumé IA')) {
+      return;
+    }
     setEnhancingKey('summary');
     try {
       const res = await fetch(apiUrl('/api/ai/enhance-bullet'), {
@@ -241,11 +247,12 @@ export function StudioWorkbenchTabs({
         'Erreur serveur'
       );
       if (data.enhancedText) {
+        spendCredits(CREDIT_COSTS.ai_bullet_enhance, 'Studio simple · Reformulation résumé IA');
         setActiveCv((prev) => ({
           ...prev,
           personal: { ...prev.personal, summary: data.enhancedText || text },
         }));
-        notify('Résumé professionnel reformulé par IA.', 'success');
+        notify('Résumé professionnel reformulé par IA (-2 cr.).', 'success');
       }
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Erreur IA', 'error');
@@ -262,6 +269,9 @@ export function StudioWorkbenchTabs({
       notify('Saisissez une description avant de lancer l’amélioration.', 'error');
       return;
     }
+    if (!ensureCredits(CREDIT_COSTS.ai_bullet_enhance, 'Reformulation expérience IA')) {
+      return;
+    }
     const token = `${listKey}:${item.id}`;
     setEnhancingKey(token);
     try {
@@ -275,13 +285,14 @@ export function StudioWorkbenchTabs({
         'Erreur serveur'
       );
       if (data.enhancedText) {
+        spendCredits(CREDIT_COSTS.ai_bullet_enhance, 'Studio simple · Reformulation expérience IA');
         setActiveCv((prev) => ({
           ...prev,
           [listKey]: prev[listKey].map((x) =>
             x.id === item.id ? { ...x, description: data.enhancedText } : x
           ),
         }));
-        notify('Description reformulée avec verbes d’action.', 'success');
+        notify('Description reformulée avec verbes d’action (-2 cr.).', 'success');
       }
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Erreur IA', 'error');

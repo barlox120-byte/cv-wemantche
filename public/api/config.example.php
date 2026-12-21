@@ -25,6 +25,11 @@ return [
     'SMTP_PASSWORD' => '',
     'SMTP_FROM' => 'Wemantche CV Go <contact@wemantche.com>',
 
+    // FedaPay (paiement Mobile Money & Carte — ne jamais commiter de vraie clé)
+    'FEDAPAY_SECRET_KEY' => '',
+    'FEDAPAY_ENV' => 'live',
+    'FEDAPAY_WEBHOOK_SECRET' => '',
+
     // URL publique de l'application
     'APP_URL' => 'https://cv.wemantche.com',
     'CORS_ORIGIN' => 'https://cv.wemantche.com',

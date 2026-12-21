@@ -1,7 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { Coins, CreditCard, Plus } from 'lucide-react';
+import {
+  CheckCircle2,
+  Coins,
+  CreditCard,
+  Loader2,
+  RefreshCw,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+} from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
-import { CREDIT_PACKS } from '../../data/defaultData';
+import { CREDIT_COST_ITEMS, CREDIT_PACKS } from '../../data/defaultData';
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0057B8]/40 focus-visible:ring-offset-1';
@@ -9,8 +18,17 @@ const FOCUS_RING =
 type TxFilter = 'all' | 'credit' | 'debit';
 
 export function DashboardCreditsTab() {
-  const { creditsBalance, transactions, purchaseCredits } = useWemantche();
+  const {
+    creditsBalance,
+    transactions,
+    startFedapayCheckout,
+    verifyFedapayTransaction,
+    pendingFedapayTxId,
+    notify,
+  } = useWemantche();
   const [filterType, setFilterType] = useState<TxFilter>('all');
+  const [loadingPackId, setLoadingPackId] = useState<string | null>(null);
+  const [verifyingPending, setVerifyingPending] = useState(false);
 
   const { totalAdded, totalSpent } = useMemo(() => {
     let added = 0;
@@ -31,6 +49,32 @@ export function DashboardCreditsTab() {
       }),
     [transactions, filterType]
   );
+
+  const handleBuyPack = async (packId: string) => {
+    if (loadingPackId) return;
+    setLoadingPackId(packId);
+    try {
+      await startFedapayCheckout(packId);
+    } catch (err: unknown) {
+      notify(
+        err instanceof Error
+          ? err.message
+          : 'Impossible d’ouvrir la page de paiement FedaPay.',
+        'error'
+      );
+      setLoadingPackId(null);
+    }
+  };
+
+  const handleVerifyPending = async () => {
+    if (!pendingFedapayTxId || verifyingPending) return;
+    setVerifyingPending(true);
+    try {
+      await verifyFedapayTransaction(pendingFedapayTxId);
+    } finally {
+      setVerifyingPending(false);
+    }
+  };
 
   const filterOptions: { id: TxFilter; label: string }[] = [
     { id: 'all', label: 'Tout' },
@@ -66,7 +110,7 @@ export function DashboardCreditsTab() {
             +{totalAdded}
           </div>
           <div className="text-[11px] text-[#64748B]">
-            Crédits de bienvenue et recharges
+            Crédits de bienvenue et recharges FedaPay
           </div>
         </div>
 
@@ -76,54 +120,127 @@ export function DashboardCreditsTab() {
             -{totalSpent}
           </div>
           <div className="text-[11px] text-[#64748B]">
-            Imports, améliorations IA et analyses ATS
+            Tâches Studio AI, Studio simple, Lettre et ATS
           </div>
         </div>
       </div>
 
+      {pendingFedapayTxId && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#EAF2F8] border border-[#0057B8]/25 text-[#0B1F33]">
+          <div className="text-xs leading-relaxed">
+            <span className="font-semibold">Paiement FedaPay en cours de vérification</span>{' '}
+            <span className="font-mono text-[#0057B8]">#{pendingFedapayTxId}</span>. Si vous avez
+            validé sur Mobile Money, cliquez pour actualiser votre solde.
+          </div>
+          <button
+            type="button"
+            disabled={verifyingPending}
+            onClick={handleVerifyPending}
+            className={`h-8 px-3 rounded-lg bg-[#0057B8] hover:bg-[#063B73] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
+          >
+            {verifyingPending ? (
+              <Loader2 size={13} className="animate-spin" />
+            ) : (
+              <RefreshCw size={13} />
+            )}
+            <span>Vérifier le paiement</span>
+          </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Credit Packs */}
-        <section
-          aria-labelledby="credits-packs-heading"
-          className="lg:col-span-5 bg-white p-5 rounded-xl border border-[#DCE7F0] space-y-4"
-        >
-          <div className="space-y-1">
+        {/* Left column: Credit packs + task tariff */}
+        <div className="lg:col-span-5 space-y-5">
+          <section
+            aria-labelledby="credits-packs-heading"
+            className="bg-white p-5 rounded-xl border border-[#DCE7F0] space-y-4"
+          >
+            <div className="space-y-1">
+              <h2
+                id="credits-packs-heading"
+                className="text-sm font-bold text-[#0B1F33] flex items-center gap-2"
+              >
+                <CreditCard size={16} className="text-[#0057B8] shrink-0" />
+                <span>Recharger via FedaPay</span>
+              </h2>
+              <p className="text-xs text-[#5B7083] leading-relaxed">
+                1 crédit = 10 FCFA. Paiement sécurisé par Mobile Money (MTN MoMo, Moov Money) ou
+                carte bancaire.
+              </p>
+            </div>
+
+            <div className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-xl overflow-hidden">
+              {CREDIT_PACKS.map((pack) => {
+                const isBusy = loadingPackId === pack.id;
+                return (
+                  <div
+                    key={pack.id}
+                    className="flex items-center justify-between gap-3 px-4 py-3 bg-white hover:bg-[#F8FAFC] transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-[#0B1F33] font-mono tabular-nums">
+                        {pack.credits} crédits
+                      </div>
+                      <div className="text-xs text-[#64748B] truncate">Pack {pack.label}</div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={Boolean(loadingPackId)}
+                      onClick={() => handleBuyPack(pack.id)}
+                      className={`h-9 px-3.5 bg-[#0057B8] hover:bg-[#063B73] disabled:opacity-60 text-white text-xs font-semibold rounded-lg font-mono tabular-nums inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
+                    >
+                      {isBusy ? (
+                        <Loader2 size={13} className="animate-spin" />
+                      ) : (
+                        <Smartphone size={13} />
+                      )}
+                      <span>{pack.price.toLocaleString('fr-FR')} FCFA</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-2 text-[11px] text-[#5B7083]">
+              <ShieldCheck size={14} className="text-emerald-600 shrink-0" />
+              <span>Crédits ajoutés automatiquement dès validation FedaPay.</span>
+            </div>
+          </section>
+
+          {/* Transparent credit tariff */}
+          <section
+            aria-labelledby="credits-tariff-heading"
+            className="bg-white p-5 rounded-xl border border-[#DCE7F0] space-y-3"
+          >
             <h2
-              id="credits-packs-heading"
+              id="credits-tariff-heading"
               className="text-sm font-bold text-[#0B1F33] flex items-center gap-2"
             >
-              <CreditCard size={16} className="text-[#0057B8] shrink-0" />
-              <span>Recharger des crédits</span>
+              <Sparkles size={15} className="text-[#0057B8] shrink-0" />
+              <span>Barème des tâches IA</span>
             </h2>
-            <p className="text-xs text-[#5B7083] leading-relaxed">
-              Barème officiel : 1 crédit = 10 FCFA. Utilisable pour l&apos;import PDF/Word, l&apos;amélioration IA, le score ATS et la préparation d&apos;entretien.
-            </p>
-          </div>
-
-          <div className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-xl overflow-hidden">
-            {CREDIT_PACKS.map((pack) => (
-              <div
-                key={pack.id}
-                className="flex items-center justify-between gap-3 px-4 py-3 bg-white hover:bg-[#F8FAFC] transition-colors"
-              >
-                <div className="min-w-0">
-                  <div className="text-sm font-semibold text-[#0B1F33] font-mono tabular-nums">
-                    {pack.credits} crédits
-                  </div>
-                  <div className="text-xs text-[#64748B] truncate">Pack {pack.label}</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => purchaseCredits(pack.credits, pack.price, pack.label)}
-                  className={`h-9 px-3.5 bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold rounded-lg font-mono tabular-nums inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
+            <ul className="divide-y divide-[#F1F5F9] text-xs">
+              {CREDIT_COST_ITEMS.map((item) => (
+                <li
+                  key={item.id}
+                  className="py-2 flex items-center justify-between gap-3"
                 >
-                  <Plus size={13} />
-                  <span>{pack.price.toLocaleString('fr-FR')} FCFA</span>
-                </button>
-              </div>
-            ))}
-          </div>
-        </section>
+                  <div className="min-w-0">
+                    <div className="font-medium text-[#0B1F33] truncate">{item.label}</div>
+                    <div className="text-[11px] text-[#64748B]">{item.studio}</div>
+                  </div>
+                  <span className="font-mono font-semibold text-[#0057B8] tabular-nums whitespace-nowrap shrink-0">
+                    {item.cost} cr.
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <div className="pt-1 flex items-start gap-1.5 text-[11px] text-[#64748B]">
+              <CheckCircle2 size={13} className="text-emerald-600 shrink-0 mt-0.5" />
+              <span>Aucun crédit n’est débité en cas d’erreur ou de clé API invalide.</span>
+            </div>
+          </section>
+        </div>
 
         {/* Transaction Ledger */}
         <section
@@ -139,7 +256,8 @@ export function DashboardCreditsTab() {
                 Historique des opérations
               </h2>
               <p className="text-xs text-[#5B7083]">
-                {filteredTx.length} opération{filteredTx.length > 1 ? 's' : ''} affichée{filteredTx.length > 1 ? 's' : ''}.
+                {filteredTx.length} opération{filteredTx.length > 1 ? 's' : ''} affichée
+                {filteredTx.length > 1 ? 's' : ''}.
               </p>
             </div>
 

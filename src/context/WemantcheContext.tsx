@@ -67,6 +67,10 @@ interface WemantcheContextValue {
   updateUserProfile: (fullName: string, email: string) => void;
   logoutUser: () => void;
   purchaseCredits: (credits: number, priceFcfa: number, label: string) => void;
+  startFedapayCheckout: (packId: string) => Promise<void>;
+  verifyFedapayTransaction: (transactionId: string) => Promise<boolean>;
+  pendingFedapayTxId: string | null;
+  ensureCredits: (amount: number, actionLabel?: string) => boolean;
   spendCredits: (amount: number, label: string) => boolean;
 
   // CV Studio
@@ -209,6 +213,15 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         )
       : INITIAL_APPLICATIONS
   );
+
+  const [pendingFedapayTxId, setPendingFedapayTxId] = useState<string | null>(() => {
+    try {
+      return sessionStorage.getItem('wmcv.pending_fedapay_tx');
+    } catch {
+      return null;
+    }
+  });
+  const fedapayCheckRanRef = useRef(false);
 
   const creditsBalance = transactions.reduce((sum, tx) => sum + tx.amount, 0);
 
@@ -536,30 +549,148 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     notify('Session fermée.', 'info');
   };
 
-  const purchaseCredits = (credits: number, priceFcfa: number, label: string) => {
-    const nextBalance = creditsBalance + credits;
-    const txLabel = `Pack ${label} (${priceFcfa.toLocaleString('fr-FR')} FCFA)`;
-    const tx: CreditTransaction = {
-      id: `tx_${Date.now().toString(36)}`,
-      type: 'credit.purchase',
-      amount: credits,
-      label: txLabel,
-      createdAt: new Date().toISOString(),
-      balanceAfter: nextBalance,
-    };
-    setTransactions((prev) => [tx, ...prev]);
-    notify(`+${credits} crédits ajoutés à votre solde.`, 'success');
-
-    if (sessionToken) {
-      void dbFetch('/api/db/credits/move', {
-        method: 'POST',
-        body: JSON.stringify({
-          type: 'credit.purchase',
-          amount: credits,
-          label: txLabel,
-        }),
-      }).catch(() => {});
+  const clearPendingFedapayTx = () => {
+    setPendingFedapayTxId(null);
+    try {
+      sessionStorage.removeItem('wmcv.pending_fedapay_tx');
+    } catch {
+      // ignore storage errors
     }
+  };
+
+  const verifyFedapayTransaction = async (transactionId: string): Promise<boolean> => {
+    const cleanId = transactionId.trim();
+    if (!/^\d+$/.test(cleanId)) {
+      notify('Identifiant de transaction FedaPay invalide.', 'error');
+      return false;
+    }
+    if (!sessionToken) {
+      notify('Connectez-vous pour finaliser la vérification du paiement.', 'info');
+      return false;
+    }
+    try {
+      const res = await dbFetch('/api/fedapay/verify', {
+        method: 'POST',
+        body: JSON.stringify({ transactionId: cleanId }),
+      });
+      if (!res) return false;
+      const data = await parseApiJson<{
+        credited: boolean;
+        alreadyCredited?: boolean;
+        status: string;
+        transaction?: CreditTransaction;
+        balanceAfter?: number;
+        pack?: { credits: number; label: string };
+      }>(res, 'Impossible de vérifier le paiement FedaPay.');
+
+      if (data.credited && data.transaction) {
+        setTransactions((prev) => {
+          if (prev.some((t) => t.id === data.transaction!.id)) return prev;
+          return [data.transaction!, ...prev];
+        });
+        clearPendingFedapayTx();
+        setDashboardTab('credits');
+        setRouteState('workspace');
+        notify(
+          data.alreadyCredited
+            ? `Paiement confirmé : votre pack ${data.pack?.label || ''} est déjà crédité.`
+            : `+${data.pack?.credits || data.transaction.amount} crédits ajoutés via FedaPay !`,
+          'success'
+        );
+        return true;
+      }
+
+      if (['declined', 'canceled', 'refunded'].includes(data.status)) {
+        clearPendingFedapayTx();
+        notify('Paiement annulé ou refusé par FedaPay.', 'error');
+        return false;
+      }
+
+      notify('Paiement en attente de confirmation Mobile Money / carte. Réessayez dans un instant.', 'info');
+      return false;
+    } catch (err: unknown) {
+      notify(
+        err instanceof Error ? err.message : 'Erreur lors de la vérification FedaPay.',
+        'error'
+      );
+      return false;
+    }
+  };
+
+  useEffect(() => {
+    if (!sessionToken || fedapayCheckRanRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const isReturn = params.get('fedapay') === 'return';
+    const urlTxId = (params.get('id') || params.get('transaction_id') || '').trim();
+    const targetTxId = /^\d+$/.test(urlTxId) ? urlTxId : (isReturn ? pendingFedapayTxId : null);
+    if (!targetTxId) return;
+
+    fedapayCheckRanRef.current = true;
+    const cleanUrl = `${window.location.pathname}${window.location.hash || ''}`;
+    window.history.replaceState({}, '', cleanUrl);
+    void verifyFedapayTransaction(targetTxId);
+  }, [sessionToken]);
+
+  const startFedapayCheckout = async (packId: string): Promise<void> => {
+    if (!sessionToken || !user) {
+      setRouteState('login');
+      notify('Connectez-vous pour acheter des crédits via FedaPay.', 'info');
+      return;
+    }
+    const res = await dbFetch('/api/fedapay/checkout', {
+      method: 'POST',
+      body: JSON.stringify({ packId }),
+    });
+    if (!res) {
+      throw new Error('Session utilisateur requise.');
+    }
+    const data = await parseApiJson<{
+      transactionId: string;
+      checkoutUrl: string;
+    }>(res, 'Impossible de démarrer le paiement FedaPay.');
+
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(data.checkoutUrl);
+    } catch {
+      throw new Error('Lien de paiement FedaPay invalide.');
+    }
+    if (
+      parsedUrl.protocol !== 'https:' ||
+      (parsedUrl.hostname !== 'fedapay.com' && !parsedUrl.hostname.endsWith('.fedapay.com'))
+    ) {
+      throw new Error('Domaine de paiement FedaPay non autorisé.');
+    }
+
+    setPendingFedapayTxId(data.transactionId);
+    try {
+      sessionStorage.setItem('wmcv.pending_fedapay_tx', data.transactionId);
+    } catch {
+      // ignore storage errors
+    }
+
+    window.location.assign(parsedUrl.toString());
+  };
+
+  const purchaseCredits = (_credits: number, _priceFcfa: number, _label: string) => {
+    setDashboardTab('credits');
+    notify('Sélectionnez un pack pour payer par Mobile Money ou carte via FedaPay.', 'info');
+  };
+
+  const ensureCredits = (amount: number, actionLabel?: string): boolean => {
+    if (amount <= 0) return true;
+    if (!user) {
+      notify('Connectez-vous pour utiliser vos crédits.', 'error');
+      return false;
+    }
+    if (creditsBalance < amount) {
+      notify(
+        `Solde insuffisant (${creditsBalance} cr. disponibles, ${amount} cr. requis${actionLabel ? ` pour ${actionLabel}` : ''}). Rechargez via FedaPay.`,
+        'error'
+      );
+      return false;
+    }
+    return true;
   };
 
   const spendCredits = (amount: number, label: string): boolean => {
@@ -591,7 +722,16 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
           amount: -amount,
           label,
         }),
-      }).catch(() => {});
+      })
+        .then(async (res) => {
+          if (!res) return;
+          if (!res.ok) {
+            const payload = await res.json().catch(() => ({} as { error?: string }));
+            setTransactions((prev) => prev.filter((item) => item.id !== tx.id));
+            if (payload?.error) notify(payload.error, 'error');
+          }
+        })
+        .catch(() => {});
     }
     return true;
   };
@@ -1064,6 +1204,10 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         updateUserProfile,
         logoutUser,
         purchaseCredits,
+        startFedapayCheckout,
+        verifyFedapayTransaction,
+        pendingFedapayTxId,
+        ensureCredits,
         spendCredits,
         cvList,
         activeCv,

@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useWemantche } from '../../context/WemantcheContext';
+import { CREDIT_COSTS } from '../../data/defaultData';
 import { CVDocument, ImportedStructuredCvPayload } from '../../types/wemantche';
 import { CV_TEMPLATES, DEFAULT_CV_TEMPLATE } from '../../data/cvTemplates';
 import { CVRenderer } from '../renderers/CVRenderer';
@@ -144,6 +145,8 @@ export function StudioAIView() {
     updateCvById,
     importStructuredCv,
     selectCv,
+    ensureCredits,
+    spendCredits,
     notify,
   } = useWemantche();
 
@@ -298,6 +301,19 @@ export function StudioAIView() {
       return;
     }
 
+    const creditCost = isRefinement
+      ? CREDIT_COSTS.ai_studio_refine
+      : CREDIT_COSTS.ai_studio_generate;
+    const creditLabel = isRefinement
+      ? 'Studio AI · Retouche ciblée du CV'
+      : selectedFile
+        ? `Studio AI · Import & refonte (${selectedFile.name})`
+        : 'Studio AI · Génération complète de CV';
+
+    if (!ensureCredits(creditCost, creditLabel)) {
+      return;
+    }
+
     resetProgress();
     setIsProcessing(true);
     let activeStep: 1 | 2 | 3 = 1;
@@ -442,6 +458,7 @@ export function StudioAIView() {
         setSelectedFile(null);
       }
 
+      spendCredits(creditCost, creditLabel);
       setResultSummary(summaryText);
       setResultChanges(changes);
       setStep3Status('done');

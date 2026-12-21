@@ -1,4 +1,5 @@
 import express from 'express';
+import crypto from 'crypto';
 import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -85,7 +86,14 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
-app.use(express.json({ limit: '2mb' }));
+app.use(
+  express.json({
+    limit: '2mb',
+    verify: (req: any, _res, buf) => {
+      req.rawBody = buf.toString('utf8');
+    },
+  })
+);
 
 const cvUpload = multer({
   storage: multer.memoryStorage(),
@@ -1286,8 +1294,13 @@ app.post('/api/db/credits/move', requireSession, async (req: AuthenticatedReques
     const amount = Number(req.body?.amount);
     const label = typeof req.body?.label === 'string' ? req.body.label.trim() : '';
 
+    if (type === 'credit.purchase') {
+      return res.status(403).json({
+        error: 'Les recharges de crédits doivent passer par le paiement sécurisé FedaPay.',
+      });
+    }
     if (
-      !['credit.purchase', 'credit.spend', 'credit.refund'].includes(type) ||
+      !['credit.spend', 'credit.refund'].includes(type) ||
       !Number.isInteger(amount) ||
       amount === 0 ||
       !label
@@ -1297,7 +1310,7 @@ app.post('/api/db/credits/move', requireSession, async (req: AuthenticatedReques
     if (type === 'credit.spend' && amount > 0) {
       return res.status(400).json({ error: 'Une dépense doit avoir un montant négatif.' });
     }
-    if ((type === 'credit.purchase' || type === 'credit.refund') && amount < 0) {
+    if (type === 'credit.refund' && amount < 0) {
       return res.status(400).json({ error: 'Un crédit doit avoir un montant positif.' });
     }
 
@@ -1458,6 +1471,315 @@ app.get('/api/db/health', async (_req, res) => {
   } catch (error) {
     console.error('Database health check failed:', error);
     return res.status(503).json({ configured: true, connected: false, smtp });
+  }
+});
+
+// ============================================================================
+// FedaPay Payments (checkout, server-verified credit grant, idempotent webhook)
+// ============================================================================
+const FEDAPAY_PACKS: Record<string, { id: string; credits: number; price: number; label: string }> = {
+  p50: { id: 'p50', credits: 50, price: 500, label: 'Découverte' },
+  p100: { id: 'p100', credits: 100, price: 1000, label: 'Essentiel' },
+  p200: { id: 'p200', credits: 200, price: 2000, label: 'Candidature' },
+  p500: { id: 'p500', credits: 500, price: 5000, label: 'Recherche' },
+  p1000: { id: 'p1000', credits: 1000, price: 10000, label: 'Intensif' },
+};
+
+function getFedapayEnv(): 'live' | 'sandbox' {
+  return (process.env.FEDAPAY_ENV || 'live').trim().toLowerCase() === 'sandbox'
+    ? 'sandbox'
+    : 'live';
+}
+
+function getFedapayBaseUrl(): string {
+  return getFedapayEnv() === 'sandbox'
+    ? 'https://sandbox-api.fedapay.com/v1'
+    : 'https://api.fedapay.com/v1';
+}
+
+function getFedapaySecretKey(): string {
+  return (process.env.FEDAPAY_SECRET_KEY || '').trim();
+}
+
+function unwrapFedapayTx(body: any): any {
+  if (body && typeof body === 'object') {
+    if (body['v1/transaction'] && typeof body['v1/transaction'] === 'object') {
+      return body['v1/transaction'];
+    }
+    if (body.transaction && typeof body.transaction === 'object') {
+      return body.transaction;
+    }
+  }
+  return body || {};
+}
+
+function isValidFedapayUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    return (
+      u.protocol === 'https:' &&
+      (u.hostname === 'fedapay.com' || u.hostname.endsWith('.fedapay.com'))
+    );
+  } catch {
+    return false;
+  }
+}
+
+function resolveFedapayCallbackUrl(req: express.Request): string {
+  const origin = typeof req.headers.origin === 'string'
+    ? req.headers.origin.trim().replace(/\/+$/, '')
+    : '';
+  if (origin && allowedOrigins.has(origin)) {
+    return `${origin}/?fedapay=return`;
+  }
+  const appUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
+  if (appUrl && /^https?:\/\//i.test(appUrl)) {
+    return `${appUrl}/?fedapay=return`;
+  }
+  return 'https://cv.wemantche.com/?fedapay=return';
+}
+
+function verifyFedapayWebhookSig(rawBody: string, header: string, secret: string): boolean {
+  if (!secret || /^https?:\/\//i.test(secret)) {
+    // Non-secret value (e.g. URL mistakenly set) — caller always re-fetches from FedaPay API.
+    return true;
+  }
+  if (!header) return false;
+  let timestamp = '';
+  const candidates: string[] = [];
+  for (const part of header.split(',')) {
+    const [k, v] = part.trim().split('=', 2);
+    if (k?.trim() === 't' && v) timestamp = v.trim();
+    if (k?.trim() === 's' && v) candidates.push(v.trim());
+  }
+  if (!timestamp || candidates.length === 0) return false;
+  const expected = crypto
+    .createHmac('sha256', secret)
+    .update(`${timestamp}.${rawBody}`)
+    .digest('hex');
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  return candidates.some((sig) => {
+    const candBuf = Buffer.from(sig, 'utf8');
+    return candBuf.length === expectedBuf.length && crypto.timingSafeEqual(expectedBuf, candBuf);
+  });
+}
+
+async function fedapayApiRequest(method: string, apiPath: string, payload?: unknown) {
+  const secretKey = getFedapaySecretKey();
+  if (!secretKey) {
+    throw new AiConfigError(
+      'Le paiement FedaPay n’est pas encore configuré sur le serveur (FEDAPAY_SECRET_KEY manquant).',
+      503
+    );
+  }
+  const res = await fetch(`${getFedapayBaseUrl()}${apiPath}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${secretKey}`,
+      Accept: 'application/json',
+      ...(payload !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: payload !== undefined ? JSON.stringify(payload) : undefined,
+  });
+  const body = await res.json().catch(() => ({} as any));
+  return { ok: res.ok, status: res.status, body };
+}
+
+async function creditVerifiedFedapayTx(
+  db: NonNullable<ReturnType<typeof getDb>>,
+  tx: any,
+  expectedUserId?: string
+) {
+  const txIdStr = String(tx?.id ?? '').trim();
+  if (!/^\d+$/.test(txIdStr)) {
+    return { credited: false, status: 'invalid', error: 'Identifiant de transaction FedaPay invalide.' };
+  }
+  const status = String(tx?.status ?? '').trim().toLowerCase();
+  if (status !== 'approved') {
+    return { credited: false, alreadyCredited: false, status: status || 'pending', transactionId: txIdStr };
+  }
+
+  const meta = tx?.custom_metadata && typeof tx.custom_metadata === 'object' ? tx.custom_metadata : {};
+  const userId = typeof meta.user_id === 'string' ? meta.user_id.trim() : '';
+  const packId = typeof meta.pack_id === 'string' ? meta.pack_id.trim() : '';
+  if (!userId || !packId) {
+    return { credited: false, status: 'invalid_metadata', error: 'Métadonnées FedaPay manquantes.' };
+  }
+  if (expectedUserId && expectedUserId !== userId) {
+    return { credited: false, status: 'forbidden', error: 'Cette transaction ne correspond pas à votre compte.' };
+  }
+  const pack = FEDAPAY_PACKS[packId];
+  if (!pack) {
+    return { credited: false, status: 'invalid_pack', error: 'Pack de crédits inconnu.' };
+  }
+  const paidAmount = Math.round(Number(tx?.amount ?? 0));
+  if (paidAmount !== pack.price) {
+    return { credited: false, status: 'amount_mismatch', error: 'Le montant payé ne correspond pas au pack.' };
+  }
+  const currencyIso = typeof tx?.currency?.iso === 'string' ? tx.currency.iso.trim().toUpperCase() : '';
+  if (currencyIso && currencyIso !== 'XOF') {
+    return { credited: false, status: 'currency_mismatch', error: 'Devise de paiement invalide.' };
+  }
+
+  const label = `Pack ${pack.label} FedaPay (#${txIdStr} · ${pack.price.toLocaleString('fr-FR')} FCFA)`;
+  const result = await recordCreditMovement(db, {
+    userId,
+    type: 'credit.purchase',
+    amount: pack.credits,
+    label,
+    customId: `fedapay_${txIdStr}`,
+  });
+
+  if (!result.alreadyCredited) {
+    void findUserById(db, userId)
+      .then((userRow) => {
+        if (!userRow) return;
+        return sendCreditPurchaseEmail({
+          to: userRow.email,
+          fullName: userRow.fullName,
+          creditsAdded: pack.credits,
+          label,
+          balanceAfter: result.balanceAfter,
+        });
+      })
+      .catch((mailErr) => console.error('FedaPay credit email error:', mailErr));
+  }
+
+  return {
+    credited: true,
+    alreadyCredited: Boolean(result.alreadyCredited),
+    status: 'approved',
+    transactionId: txIdStr,
+    pack,
+    transaction: result.transaction,
+    balanceAfter: result.balanceAfter,
+  };
+}
+
+app.get('/api/fedapay/status', (_req, res) => {
+  res.json({
+    configured: Boolean(getFedapaySecretKey()),
+    env: getFedapayEnv(),
+  });
+});
+
+app.post('/api/fedapay/checkout', requireSession, async (req: AuthenticatedRequest, res) => {
+  const db = getDb();
+  if (!db) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+
+  const packId = typeof req.body?.packId === 'string' ? req.body.packId.trim() : '';
+  const pack = FEDAPAY_PACKS[packId];
+  if (!pack) return res.status(400).json({ error: 'Pack de crédits invalide.' });
+
+  try {
+    const userRow = await findUserById(db, req.session!.uid);
+    if (!userRow) return res.status(404).json({ error: 'Compte utilisateur introuvable.' });
+
+    const nameParts = (userRow.fullName || 'Candidat Wemantche').trim().split(/\s+/);
+    const firstname = nameParts[0] || 'Candidat';
+    const lastname = nameParts.slice(1).join(' ') || 'Wemantche';
+
+    const createRes = await fedapayApiRequest('POST', '/transactions', {
+      description: `Recharge Wemantche CV Go — Pack ${pack.label} (${pack.credits} crédits)`,
+      amount: pack.price,
+      currency: { iso: 'XOF' },
+      callback_url: resolveFedapayCallbackUrl(req),
+      customer: {
+        firstname,
+        lastname,
+        email: userRow.email,
+      },
+      custom_metadata: {
+        user_id: req.session!.uid,
+        pack_id: pack.id,
+        credits: pack.credits,
+      },
+    });
+    if (!createRes.ok) {
+      return res.status(502).json({
+        error: createRes.body?.message || 'Impossible d’initialiser la transaction FedaPay.',
+      });
+    }
+
+    const tx = unwrapFedapayTx(createRes.body);
+    const txIdStr = String(tx?.id ?? '').trim();
+    if (!/^\d+$/.test(txIdStr)) {
+      return res.status(502).json({ error: 'Réponse FedaPay incomplète.' });
+    }
+
+    const tokenRes = await fedapayApiRequest('POST', `/transactions/${encodeURIComponent(txIdStr)}/token`, {});
+    const checkoutUrl = typeof tokenRes.body?.url === 'string' ? tokenRes.body.url.trim() : '';
+    if (!tokenRes.ok || !isValidFedapayUrl(checkoutUrl)) {
+      return res.status(502).json({ error: 'Impossible de générer le lien de paiement FedaPay.' });
+    }
+
+    return res.json({ transactionId: txIdStr, checkoutUrl, pack });
+  } catch (error: any) {
+    console.error('FedaPay checkout error:', error);
+    const status = error instanceof AiConfigError ? error.statusCode : 502;
+    return res.status(status).json({ error: error?.message || 'Erreur paiement FedaPay.' });
+  }
+});
+
+app.post('/api/fedapay/verify', requireSession, async (req: AuthenticatedRequest, res) => {
+  const db = getDb();
+  if (!db) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+
+  const txId = String(req.body?.transactionId ?? '').trim();
+  if (!/^\d+$/.test(txId)) {
+    return res.status(400).json({ error: 'Identifiant de transaction FedaPay invalide.' });
+  }
+
+  try {
+    const fetchRes = await fedapayApiRequest('GET', `/transactions/${encodeURIComponent(txId)}`);
+    if (!fetchRes.ok) {
+      return res.status(502).json({ error: 'Impossible de vérifier cette transaction auprès de FedaPay.' });
+    }
+    const tx = unwrapFedapayTx(fetchRes.body);
+    const outcome = await creditVerifiedFedapayTx(db, tx, req.session!.uid);
+    if (outcome.status === 'forbidden') {
+      return res.status(403).json({ error: outcome.error });
+    }
+    if ('error' in outcome && outcome.error) {
+      return res.status(400).json({ error: outcome.error, status: outcome.status });
+    }
+    return res.json(outcome);
+  } catch (error: any) {
+    console.error('FedaPay verify error:', error);
+    const status = error instanceof AiConfigError ? error.statusCode : 502;
+    return res.status(status).json({ error: error?.message || 'Erreur vérification FedaPay.' });
+  }
+});
+
+app.post('/api/fedapay/webhook', async (req: any, res) => {
+  const db = getDb();
+  if (!db) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+
+  const rawBody = typeof req.rawBody === 'string' ? req.rawBody : JSON.stringify(req.body ?? {});
+  const sigHeader = String(req.header('x-fedapay-signature') || '').trim();
+  const webhookSecret = (process.env.FEDAPAY_WEBHOOK_SECRET || '').trim();
+  if (!verifyFedapayWebhookSig(rawBody, sigHeader, webhookSecret)) {
+    return res.status(401).json({ error: 'Signature webhook FedaPay invalide.' });
+  }
+
+  const txId = String(
+    req.body?.entity?.id ?? req.body?.data?.id ?? req.body?.transaction?.id ?? ''
+  ).trim();
+  if (!/^\d+$/.test(txId)) {
+    return res.json({ ok: true, ignored: true });
+  }
+
+  try {
+    const fetchRes = await fedapayApiRequest('GET', `/transactions/${encodeURIComponent(txId)}`);
+    if (!fetchRes.ok) {
+      return res.status(502).json({ error: 'Vérification FedaPay impossible.' });
+    }
+    const tx = unwrapFedapayTx(fetchRes.body);
+    const outcome = await creditVerifiedFedapayTx(db, tx);
+    return res.json({ ok: true, result: outcome });
+  } catch (error) {
+    console.error('FedaPay webhook error:', error);
+    return res.status(500).json({ error: 'Erreur interne webhook FedaPay.' });
   }
 });
 

@@ -12,6 +12,7 @@ import {
   Target,
 } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
+import { CREDIT_COSTS } from '../../data/defaultData';
 import { AtsAnalysisResult, CoverLetterTone } from '../../types/wemantche';
 import { computeCvCompleteness } from '../../utils/cvJsonHelpers';
 import { apiUrl, parseApiJson, withUserGroqHeaders } from '../../utils/api';
@@ -41,6 +42,8 @@ export function ATSAnalyzerView() {
     selectLetter,
     createNewLetter,
     openStudioTab,
+    ensureCredits,
+    spendCredits,
     notify,
   } = useWemantche();
 
@@ -132,6 +135,10 @@ export function ATSAnalyzerView() {
       return;
     }
 
+    if (!ensureCredits(CREDIT_COSTS.ai_ats_analysis, 'Analyse ATS CV + Lettre')) {
+      return;
+    }
+
     setAnalyzing(true);
     try {
       const res = await fetch(apiUrl('/api/ai/ats-analysis'), {
@@ -149,8 +156,9 @@ export function ATSAnalyzerView() {
         res,
         'Erreur lors de l’analyse ATS'
       );
+      spendCredits(CREDIT_COSTS.ai_ats_analysis, 'Analyseur ATS · Audit CV + Lettre');
       setResult(data);
-      notify('Analyse conjointe CV + Lettre terminée.', 'success');
+      notify('Analyse conjointe CV + Lettre terminée (-5 cr.).', 'success');
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : 'Erreur lors de l’analyse ATS';
@@ -163,6 +171,10 @@ export function ATSAnalyzerView() {
   const handleTailorLetterWithAi = async () => {
     if (!jobDescription.trim() && !targetRole.trim() && !company.trim()) {
       notify('Renseignez l’offre d’emploi, le poste ou l’entreprise cible.', 'error');
+      return;
+    }
+
+    if (!ensureCredits(CREDIT_COSTS.ai_cover_letter, 'Rédaction lettre adaptée IA')) {
       return;
     }
 
@@ -200,6 +212,7 @@ export function ATSAnalyzerView() {
         closing?: string;
       }>(res, 'Erreur lors de la rédaction IA de la lettre');
 
+      spendCredits(CREDIT_COSTS.ai_cover_letter, 'Analyseur ATS · Rédaction lettre IA');
       updateLetterById(targetLetter.id, (prev) => ({
         ...prev,
         linkedCvId: selectedCv.id,

@@ -9,6 +9,66 @@ export const CREDIT_PACKS: CreditPack[] = [
   { id: 'p1000', credits: 1000, price: 10000, label: 'Intensif' },
 ];
 
+export const CREDIT_COSTS = {
+  ai_bullet_enhance: 2,
+  ai_studio_refine: 4,
+  ai_cv_import: 5,
+  ai_cover_letter: 5,
+  ai_ats_analysis: 5,
+  ai_interview_prep: 5,
+  ai_studio_generate: 10,
+} as const;
+
+export const CREDIT_COST_ITEMS: Array<{
+  id: keyof typeof CREDIT_COSTS;
+  label: string;
+  studio: string;
+  cost: number;
+}> = [
+  {
+    id: 'ai_bullet_enhance',
+    label: 'Reformulation IA (résumé ou expérience)',
+    studio: 'Studio simple',
+    cost: CREDIT_COSTS.ai_bullet_enhance,
+  },
+  {
+    id: 'ai_studio_refine',
+    label: 'Retouche ciblée du CV',
+    studio: 'Studio AI',
+    cost: CREDIT_COSTS.ai_studio_refine,
+  },
+  {
+    id: 'ai_cv_import',
+    label: 'Import & classement d’un ancien CV',
+    studio: 'Studio simple',
+    cost: CREDIT_COSTS.ai_cv_import,
+  },
+  {
+    id: 'ai_cover_letter',
+    label: 'Rédaction lettre de motivation IA',
+    studio: 'Studio Lettre',
+    cost: CREDIT_COSTS.ai_cover_letter,
+  },
+  {
+    id: 'ai_ats_analysis',
+    label: 'Analyse ATS CV + Lettre vs offre',
+    studio: 'Analyseur ATS',
+    cost: CREDIT_COSTS.ai_ats_analysis,
+  },
+  {
+    id: 'ai_interview_prep',
+    label: 'Préparation d’entretien (5 questions)',
+    studio: 'Studio simple',
+    cost: CREDIT_COSTS.ai_interview_prep,
+  },
+  {
+    id: 'ai_studio_generate',
+    label: 'Génération / refonte complète de CV',
+    studio: 'Studio AI',
+    cost: CREDIT_COSTS.ai_studio_generate,
+  },
+];
+
 export const INITIAL_APPLICATIONS: JobApplication[] = [];
 
 export const CV_SECTION_META: Record<string, { label: string; short: string }> = {

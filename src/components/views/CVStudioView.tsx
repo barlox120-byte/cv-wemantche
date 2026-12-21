@@ -23,6 +23,7 @@ import {
   User,
 } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
+import { CREDIT_COSTS } from '../../data/defaultData';
 import { CVRenderer } from '../renderers/CVRenderer';
 import {
   StudioWorkbenchTabs,
@@ -64,6 +65,8 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
     setStudioSubTab,
     openImportModal,
     openCoverLetterForCv,
+    ensureCredits,
+    spendCredits,
   } = useWemantche();
 
   const [activeTab, setActiveTab] = useState<ActivePanelTab>(
@@ -161,6 +164,9 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
       notify('Précisez l’intitulé du poste visé.', 'error');
       return;
     }
+    if (!ensureCredits(CREDIT_COSTS.ai_interview_prep, 'Préparation d’entretien IA')) {
+      return;
+    }
     setInterviewLoading(true);
     try {
       const res = await fetch(apiUrl('/api/ai/interview-prep'), {
@@ -175,8 +181,9 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
         res,
         'Erreur lors de la génération'
       );
+      spendCredits(CREDIT_COSTS.ai_interview_prep, 'Studio simple · Préparation d’entretien IA');
       setInterviewResult(data);
-      notify('Questions d’entretien générées.', 'success');
+      notify('Questions d’entretien générées (-5 cr.).', 'success');
     } catch (err: unknown) {
       notify(
         err instanceof Error ? err.message : 'Erreur simulateur',

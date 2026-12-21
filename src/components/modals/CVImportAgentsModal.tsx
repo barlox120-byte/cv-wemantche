@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useWemantche } from '../../context/WemantcheContext';
+import { CREDIT_COSTS } from '../../data/defaultData';
 import { ImportedStructuredCvPayload } from '../../types/wemantche';
 import { apiUrl, parseApiJson, withUserGroqHeaders } from '../../utils/api';
 
@@ -45,6 +46,8 @@ export function CVImportAgentsModal() {
     isImportModalOpen,
     closeImportModal,
     importStructuredCv,
+    ensureCredits,
+    spendCredits,
     notify,
   } = useWemantche();
 
@@ -138,6 +141,9 @@ export function CVImportAgentsModal() {
 
   const handleRunAgents = async () => {
     if (!selectedFile || isRunning) return;
+    if (!ensureCredits(CREDIT_COSTS.ai_cv_import, 'Import & classement CV IA')) {
+      return;
+    }
 
     abortRef.current?.abort();
     const controller = new AbortController();
@@ -189,6 +195,7 @@ export function CVImportAgentsModal() {
       activeStep = 3;
       setAgent3Status('running');
 
+      spendCredits(CREDIT_COSTS.ai_cv_import, `Import CV IA (${selectedFile.name})`);
       importStructuredCv(filled.structuredCv);
       setAgent3Status('done');
 

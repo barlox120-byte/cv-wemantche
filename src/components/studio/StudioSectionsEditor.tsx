@@ -7,8 +7,9 @@ import {
   Trash2,
 } from 'lucide-react';
 import { CVDocument, CVExperience, CVSectionKey } from '../../types/wemantche';
-import { CV_SECTION_META } from '../../data/defaultData';
+import { CREDIT_COSTS, CV_SECTION_META } from '../../data/defaultData';
 import { apiUrl, parseApiJson, withUserGroqHeaders } from '../../utils/api';
+import { useWemantche } from '../../context/WemantcheContext';
 
 interface StudioSectionsEditorProps {
   activeCv: CVDocument;
@@ -27,6 +28,7 @@ export function StudioSectionsEditor({
   onSelectSection,
   notify,
 }: StudioSectionsEditorProps) {
+  const { ensureCredits, spendCredits } = useWemantche();
   const [enhancingKey, setEnhancingKey] = useState<string | null>(null);
   const [newSkill, setNewSkill] = useState('');
   const [newAchievement, setNewAchievement] = useState('');
@@ -78,6 +80,9 @@ export function StudioSectionsEditor({
       notify('Saisissez une description avant de lancer l’amélioration.', 'error');
       return;
     }
+    if (!ensureCredits(CREDIT_COSTS.ai_bullet_enhance, 'Reformulation mission IA')) {
+      return;
+    }
     const token = `${listKey}:${item.id}`;
     setEnhancingKey(token);
     try {
@@ -88,13 +93,14 @@ export function StudioSectionsEditor({
       });
       const data = await parseApiJson<{ enhancedText?: string }>(res, 'Erreur serveur');
       if (data.enhancedText) {
+        spendCredits(CREDIT_COSTS.ai_bullet_enhance, 'Studio simple · Reformulation mission IA');
         setActiveCv((prev) => ({
           ...prev,
           [listKey]: prev[listKey].map((x) =>
             x.id === item.id ? { ...x, description: data.enhancedText } : x
           ),
         }));
-        notify('Mission reformulée avec verbes d’action.', 'success');
+        notify('Mission reformulée avec verbes d’action (-2 cr.).', 'success');
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Erreur IA';

@@ -8,6 +8,7 @@ require_once __DIR__ . '/_bootstrap.php';
 require_once __DIR__ . '/_db.php';
 require_once __DIR__ . '/_mailer.php';
 require_once __DIR__ . '/_ai.php';
+require_once __DIR__ . '/_fedapay.php';
 
 applyCorsHeaders();
 
@@ -132,6 +133,22 @@ try {
     }
     if ($method === 'POST' && $route === 'ai/fill-cv-json') {
         handleAiFillCvJson();
+    }
+
+    // -------------------------------------------------------------------------
+    // FedaPay Payment Endpoints (checkout, verify, webhook)
+    // -------------------------------------------------------------------------
+    if ($method === 'GET' && $route === 'fedapay/status') {
+        handleFedapayStatus();
+    }
+    if ($method === 'POST' && $route === 'fedapay/checkout') {
+        handleFedapayCheckout();
+    }
+    if ($method === 'POST' && $route === 'fedapay/verify') {
+        handleFedapayVerify();
+    }
+    if ($method === 'POST' && $route === 'fedapay/webhook') {
+        handleFedapayWebhook();
     }
 
     // -------------------------------------------------------------------------
@@ -488,8 +505,11 @@ try {
             ? (int) $rawAmount
             : 0;
 
+        if ($type === 'credit.purchase') {
+            sendJson(403, ['error' => 'Les recharges de crédits doivent passer par le paiement sécurisé FedaPay.']);
+        }
         if (
-            !in_array($type, ['credit.purchase', 'credit.spend', 'credit.refund'], true) ||
+            !in_array($type, ['credit.spend', 'credit.refund'], true) ||
             $amount === 0 ||
             $label === ''
         ) {
@@ -498,7 +518,7 @@ try {
         if ($type === 'credit.spend' && $amount > 0) {
             sendJson(400, ['error' => 'Une dépense doit avoir un montant négatif.']);
         }
-        if (($type === 'credit.purchase' || $type === 'credit.refund') && $amount < 0) {
+        if ($type === 'credit.refund' && $amount < 0) {
             sendJson(400, ['error' => 'Un crédit doit avoir un montant positif.']);
         }
 

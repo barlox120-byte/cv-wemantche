@@ -743,12 +743,41 @@ export async function recordCreditMovement(
     type: CreditTransaction['type'];
     amount: number;
     label: string;
+    customId?: string;
   }
-): Promise<{ transaction: CreditTransaction; balanceAfter: number }> {
+): Promise<{ transaction: CreditTransaction; balanceAfter: number; alreadyCredited?: boolean }> {
   try {
     return await db.transaction(async (tx) => {
       // Verrou pessimiste PostgreSQL pour sérialiser les écritures de solde concurrentes
       await tx.execute(sql`SELECT id FROM users WHERE id = ${input.userId}::uuid FOR UPDATE`);
+
+      if (input.customId) {
+        const [existing] = await tx
+          .select()
+          .from(creditTransactions)
+          .where(eq(creditTransactions.id, input.customId))
+          .limit(1);
+        if (existing) {
+          const [balRow] = await tx
+            .select({
+              total: sql<number>`coalesce(sum(${creditTransactions.amount}), 0)::int`,
+            })
+            .from(creditTransactions)
+            .where(eq(creditTransactions.userId, input.userId));
+          return {
+            transaction: {
+              id: existing.id,
+              type: existing.type,
+              amount: existing.amount,
+              label: existing.label,
+              createdAt: existing.createdAt.toISOString(),
+              balanceAfter: existing.balanceAfter,
+            },
+            balanceAfter: Number(balRow?.total ?? existing.balanceAfter),
+            alreadyCredited: true,
+          };
+        }
+      }
 
       const [sumRow] = await tx
         .select({
@@ -766,10 +795,14 @@ export async function recordCreditMovement(
         );
       }
 
+      const txId =
+        input.customId ||
+        `tx_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
+
       const [inserted] = await tx
         .insert(creditTransactions)
         .values({
-          id: `tx_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+          id: txId,
           userId: input.userId,
           type: input.type,
           amount: input.amount,
@@ -788,6 +821,7 @@ export async function recordCreditMovement(
           balanceAfter: inserted.balanceAfter,
         },
         balanceAfter: nextBalance,
+        alreadyCredited: false,
       };
     });
   } catch (error) {

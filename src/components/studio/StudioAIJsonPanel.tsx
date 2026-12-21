@@ -18,6 +18,8 @@ import {
   parseStructuredJsonString,
 } from '../../utils/cvJsonHelpers';
 import { apiUrl, parseApiJson, withUserGroqHeaders } from '../../utils/api';
+import { useWemantche } from '../../context/WemantcheContext';
+import { CREDIT_COSTS } from '../../data/defaultData';
 
 type AiJsonMode = 'create' | 'tailor' | 'enrich';
 
@@ -53,6 +55,7 @@ export function StudioAIJsonPanel({
   setActiveCv,
   notify,
 }: StudioAIJsonPanelProps) {
+  const { ensureCredits, spendCredits } = useWemantche();
   const [aiMode, setAiMode] = useState<AiJsonMode>('create');
   const [prompt, setPrompt] = useState('');
   const [jobDescription, setJobDescription] = useState('');
@@ -106,6 +109,9 @@ export function StudioAIJsonPanel({
       return;
     }
 
+    if (!ensureCredits(CREDIT_COSTS.ai_studio_generate, 'Génération JSON CV IA')) {
+      return;
+    }
     setGenerating(true);
     try {
       const currentPayload = validation.ok
@@ -135,6 +141,7 @@ export function StudioAIJsonPanel({
         return;
       }
 
+      spendCredits(CREDIT_COSTS.ai_studio_generate, 'Studio AI · Génération JSON CV IA');
       setPreviousSnapshot(activeCv);
       setActiveCv((prev) => applyStructuredJsonToCv(prev, parsedCheck.payload));
       setJsonText(formatted);
@@ -145,7 +152,7 @@ export function StudioAIJsonPanel({
           ? data.changesApplied
           : [],
       });
-      notify('CV rempli par l’IA et aperçu A4 mis à jour.', 'success');
+      notify('CV rempli par l’IA et aperçu A4 mis à jour (-10 cr.).', 'success');
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : 'Erreur lors de la génération IA';

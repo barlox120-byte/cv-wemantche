@@ -987,12 +987,42 @@ function searchUserCvs(PDO $pdo, string $userId, string $query, ?string $skillNa
     return array_map('mapRowToCvDocument', $stmt->fetchAll());
 }
 
-function recordCreditMovement(PDO $pdo, string $userId, string $type, int $amount, string $label): array
-{
+function recordCreditMovement(
+    PDO $pdo,
+    string $userId,
+    string $type,
+    int $amount,
+    string $label,
+    ?string $customId = null
+): array {
     $pdo->beginTransaction();
     try {
         $lock = $pdo->prepare('SELECT id FROM users WHERE id = :uid FOR UPDATE');
         $lock->execute([':uid' => $userId]);
+
+        if ($customId !== null && $customId !== '') {
+            $existingStmt = $pdo->prepare('SELECT * FROM credit_transactions WHERE id = :id LIMIT 1');
+            $existingStmt->execute([':id' => $customId]);
+            $existing = $existingStmt->fetch();
+            if ($existing) {
+                $balStmt = $pdo->prepare('SELECT coalesce(sum(amount), 0)::int AS total FROM credit_transactions WHERE user_id = :uid');
+                $balStmt->execute([':uid' => $userId]);
+                $currentTotal = (int) ($balStmt->fetch()['total'] ?? $existing['balance_after']);
+                $pdo->commit();
+                return [
+                    'transaction' => [
+                        'id' => (string) $existing['id'],
+                        'type' => (string) $existing['type'],
+                        'amount' => (int) $existing['amount'],
+                        'label' => (string) $existing['label'],
+                        'createdAt' => toIsoString($existing['created_at'] ?? null),
+                        'balanceAfter' => (int) $existing['balance_after'],
+                    ],
+                    'balanceAfter' => $currentTotal,
+                    'alreadyCredited' => true,
+                ];
+            }
+        }
 
         $sumStmt = $pdo->prepare('SELECT coalesce(sum(amount), 0)::int AS total FROM credit_transactions WHERE user_id = :uid');
         $sumStmt->execute([':uid' => $userId]);
@@ -1003,7 +1033,9 @@ function recordCreditMovement(PDO $pdo, string $userId, string $type, int $amoun
             throw new InsufficientCreditsException("Solde insuffisant ({$currentBalance} crédits disponibles).");
         }
 
-        $txId = 'tx_' . base_convert((string) time(), 10, 36) . '_' . bin2hex(random_bytes(2));
+        $txId = ($customId !== null && $customId !== '')
+            ? $customId
+            : 'tx_' . base_convert((string) time(), 10, 36) . '_' . bin2hex(random_bytes(2));
         $ins = $pdo->prepare(
             'INSERT INTO credit_transactions (id, user_id, type, amount, label, balance_after)
              VALUES (:id, :uid, :type, :amount, :label, :balance_after)
@@ -1030,6 +1062,7 @@ function recordCreditMovement(PDO $pdo, string $userId, string $type, int $amoun
                 'balanceAfter' => (int) $row['balance_after'],
             ],
             'balanceAfter' => $nextBalance,
+            'alreadyCredited' => false,
         ];
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {
