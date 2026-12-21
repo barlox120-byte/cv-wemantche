@@ -108,14 +108,14 @@ function LetterProseBody({
       {slice.paragraphs.map((p, idx) => (
         <p
           key={idx}
-          className={`text-justify whitespace-pre-line ${indent ? 'indent-5' : ''}`}
+          className={`text-left whitespace-pre-line ${indent ? 'indent-5' : ''}`}
         >
           {p}
         </p>
       ))}
 
       {slice.showClosingAndSignature && slice.closingText && (
-        <p className={`text-justify whitespace-pre-line ${indent ? 'indent-5' : ''}`}>
+        <p className={`text-left whitespace-pre-line ${indent ? 'indent-5' : ''}`}>
           {slice.closingText}
         </p>
       )}

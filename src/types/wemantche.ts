@@ -7,6 +7,7 @@ export type AppRoute =
 
 export type DashboardTab =
   | 'overview'
+  | 'ai-studio'
   | 'studio'
   | 'letter'
   | 'ats'

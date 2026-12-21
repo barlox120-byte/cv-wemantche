@@ -340,52 +340,76 @@ export function buildMultiPageCVPlan(input: PaginationInput): CVPagePlan[] {
 export function splitSummaryParagraphs(raw: string): string[] {
   const clean = (raw || '').trim();
   if (!clean) return [];
-  const paragraphs = clean
+  const rawParagraphs = clean
     .split(/\n+/)
     .map((p) => p.trim())
     .filter(Boolean);
-  if (paragraphs.length > 1) return paragraphs;
 
-  if (clean.length <= 240) return [clean];
-  const sentences = clean
-    .split(/(?<=[.!?])\s+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  if (sentences.length <= 2) return [clean];
-
-  const grouped: string[] = [];
-  for (let i = 0; i < sentences.length; i += 2) {
-    grouped.push(sentences.slice(i, i + 2).join(' '));
+  const result: string[] = [];
+  for (const para of rawParagraphs) {
+    if (para.length <= 145) {
+      result.push(para);
+      continue;
+    }
+    const sentences = para
+      .split(/(?<=[.!?])\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (sentences.length <= 1) {
+      result.push(para);
+      continue;
+    }
+    // Keep very short sentences attached to their neighbor to avoid orphan fragments
+    for (const sentence of sentences) {
+      if (result.length > 0 && sentence.length < 34) {
+        result[result.length - 1] = `${result[result.length - 1]} ${sentence}`;
+      } else {
+        result.push(sentence);
+      }
+    }
   }
-  return grouped;
+  return result.length > 0 ? result : [clean];
 }
 
 /**
- * Returns true if the overflow into Page 2 is trivial enough (<= 44px) that bumping
- * density from 0 to 1 is likely to keep a crisp single-page CV.
+ * Computes exact vertical overflow height on Page 2 (in canonical px).
+ * Returns Infinity if document has != 2 pages.
  */
-export function hasTinyPageTwoOverflow(
+export function getPageTwoOverflowHeight(
   plans: CVPagePlan[],
-  sectionsById: Map<string, MeasuredSectionBlock>,
-  thresholdPx = 44
-): boolean {
-  if (plans.length !== 2) return false;
+  sectionsById: Map<string, MeasuredSectionBlock>
+): number {
+  if (plans.length !== 2) return Number.POSITIVE_INFINITY;
   const p2 = plans[1];
   const computeSlicesH = (slices: ColumnSectionSlice[]) =>
-    slices.reduce((acc, s) => {
+    slices.reduce((acc, s, idx) => {
       const sec = sectionsById.get(s.id);
       if (!sec) return acc;
-      if (sec.items.length === 0) return acc + sec.totalHeight + sec.gapAfter;
+      const gap = idx < slices.length - 1 ? sec.gapAfter : 0;
+      if (sec.items.length === 0) return acc + sec.totalHeight + gap;
       const headH = s.isContinuation
         ? sec.continuationHeadingHeight
         : sec.headingHeight;
+      const tailH = Math.max(0, sec.tailHeight ?? 0);
       const startTop = sec.items[s.startIndex]?.top ?? 0;
       const endBottom = sec.items[s.endIndex - 1]?.bottom ?? startTop;
-      return acc + headH + Math.max(0, endBottom - startTop) + sec.gapAfter;
+      return acc + headH + Math.max(0, endBottom - startTop) + tailH + gap;
     }, 0);
 
   const asideH = computeSlicesH(p2.aside);
   const mainH = computeSlicesH(p2.main);
   const bottomH = computeSlicesH(p2.bottom);
-  return Math.max(asideH, mainH, bottomH) <= thresholdPx;
+  return Math.max(asideH, mainH, bottomH);
+}
+
+/**
+ * Returns true if the overflow into Page 2 is small enough that bumping density
+ * is likely to keep a crisp single-page CV without awkward empty gaps.
+ */
+export function hasTinyPageTwoOverflow(
+  plans: CVPagePlan[],
+  sectionsById: Map<string, MeasuredSectionBlock>,
+  thresholdPx = 56
+): boolean {
+  return getPageTwoOverflowHeight(plans, sectionsById) <= thresholdPx;
 }

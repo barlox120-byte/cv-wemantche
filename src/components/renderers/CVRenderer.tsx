@@ -17,7 +17,7 @@ import {
 import {
   buildMultiPageCVPlan,
   CVPagePlan,
-  hasTinyPageTwoOverflow,
+  getPageTwoOverflowHeight,
   MeasuredItemSpan,
   MeasuredSectionBlock,
 } from '../../utils/cvPagination';
@@ -73,7 +73,7 @@ function collectMeasuredSections(
     if (firstSecTop === null) firstSecTop = topRel;
     lastSecBottom = bottomRel;
 
-    let gapAfter = 8;
+    let gapAfter = 0;
     if (i + 1 < secEls.length) {
       const nextRect = secEls[i + 1].getBoundingClientRect();
       gapAfter = Math.max(0, nextRect.top - rect.bottom);
@@ -192,7 +192,7 @@ function measureDomIntoPagePlans(rootEl: HTMLElement): {
   const asideColPadB = measureChainBottomChrome('aside');
   const mainColPadB = measureChainBottomChrome('main');
   const bottomColPadB = measureChainBottomChrome('bottom');
-  const SUBPIXEL_CUSHION_PX = 4;
+  const SUBPIXEL_CUSHION_PX = 1.5;
 
   const asideFirstAvail =
     A4_CANONICAL_H -
@@ -272,7 +272,7 @@ function measureDomIntoPagePlans(rootEl: HTMLElement): {
     bottomContinuationHeaderH: nextBottomTopAttr,
     bottomFooterReserveH:
       bottomColPadB + repeatBottomH + SUBPIXEL_CUSHION_PX,
-    safetySlackPx: 0,
+    safetySlackPx: 2,
   });
 
   const sectionsById = new Map<string, MeasuredSectionBlock>();
@@ -412,15 +412,21 @@ export function CVRenderer({
 
       const { plans, sectionsById } = measureDomIntoPagePlans(rootEl);
 
-      // Gentle single-page fit: if density=0 barely overflows into Page 2 (< 38px), try density=1 once
-      if (
-        effectiveDensity === 0 &&
-        plans.length === 2 &&
-        hasTinyPageTwoOverflow(plans, sectionsById, 38)
-      ) {
+      // Progressive single-page auto-fit: eliminate awkward mostly-empty Page 2 tails
+      const overflowH = getPageTwoOverflowHeight(plans, sectionsById);
+      const nextDensity: CVDensityLevel | null =
+        effectiveDensity === 0 && overflowH <= 58
+          ? 1
+          : effectiveDensity === 1 && overflowH <= 86
+            ? 2
+            : effectiveDensity === 2 && overflowH <= 112
+              ? 3
+              : null;
+
+      if (nextDensity !== null) {
         setMeasureState({
           key: layoutKey,
-          density: 1,
+          density: nextDensity,
           pages: plans,
         });
         return;

@@ -19,6 +19,7 @@ import {
   Plus,
   Search,
   Settings,
+  Sparkles,
   Target,
   User,
   X,
@@ -33,6 +34,9 @@ import { DashboardSettingsTab } from '../dashboard/DashboardSettingsTab';
 import { SilentErrorBoundary, lazyWithRetry } from '../SilentErrorBoundary';
 import { LETTER_LAYOUT_CONFIGS } from '../../data/letterheads';
 
+const StudioAIView = lazyWithRetry(() =>
+  import('./StudioAIView').then((m) => ({ default: m.StudioAIView }))
+);
 const CVStudioView = lazyWithRetry(() =>
   import('./CVStudioView').then((m) => ({ default: m.CVStudioView }))
 );
@@ -83,7 +87,10 @@ export function DashboardView() {
   const searchContainerRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  const isEmbeddedStudio = dashboardTab === 'studio' || dashboardTab === 'letter';
+  const isEmbeddedStudio =
+    dashboardTab === 'ai-studio' ||
+    dashboardTab === 'studio' ||
+    dashboardTab === 'letter';
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -151,6 +158,16 @@ export function DashboardView() {
   ];
 
   const studioItems: SidebarNavItem[] = [
+    {
+      id: 'ai-studio',
+      label: 'Studio AI',
+      icon: Sparkles,
+      isActive: dashboardTab === 'ai-studio',
+      onSelect: () => {
+        setDashboardTab('ai-studio');
+        closeMobile();
+      },
+    },
     {
       id: 'studio-editor',
       label: 'Studio CV A4',
@@ -236,6 +253,10 @@ export function DashboardView() {
       overview: {
         title: "Vue d'ensemble",
         subtitle: 'Retrouvez vos CV, vos lettres, vos candidatures et vos raccourcis.',
+      },
+      'ai-studio': {
+        title: 'Studio AI',
+        subtitle: 'Créez un CV par IA en important un ancien fichier ou en décrivant votre parcours (Cerebras Qwen 3.8 27B).',
       },
       letter: {
         title: 'Studio Lettre',
@@ -808,6 +829,19 @@ export function DashboardView() {
             >
               {dashboardTab === 'overview' && (
                 <DashboardOverviewTab searchQuery={searchQuery} />
+              )}
+              {dashboardTab === 'ai-studio' && (
+                <SilentErrorBoundary>
+                  <Suspense
+                    fallback={
+                      <div className="min-h-[calc(100vh-56px)] bg-[#06080D] flex items-center justify-center">
+                        <div className="w-7 h-7 rounded-full border-2 border-white/15 border-t-[#199BE2] animate-spin" />
+                      </div>
+                    }
+                  >
+                    <StudioAIView />
+                  </Suspense>
+                </SilentErrorBoundary>
               )}
               {dashboardTab === 'studio' && (
                 <SilentErrorBoundary>

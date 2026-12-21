@@ -110,13 +110,80 @@
   transform-origin: top left;
 }
 
-.cv-sheet-root[data-density="2"] p,
-.cv-sheet-root[data-density="2"] li {
-  line-height: 1.32;
+.cv-sheet-root p,
+.cv-sheet-root li {
+  overflow-wrap: break-word;
+  text-wrap: pretty;
 }
 
+/* Balanced executive line-height for CV paragraphs (prevents airy gaps inside narrow columns) */
+.cv-sheet-root[data-density="0"] .leading-relaxed {
+  line-height: 1.44;
+}
+
+.cv-sheet-root[data-density="1"] .leading-relaxed {
+  line-height: 1.38;
+}
+
+.cv-sheet-root[data-density="1"] p,
+.cv-sheet-root[data-density="1"] li {
+  line-height: 1.36;
+}
+
+.cv-sheet-root[data-density="2"] .leading-relaxed,
+.cv-sheet-root[data-density="2"] p,
+.cv-sheet-root[data-density="2"] li {
+  line-height: 1.3;
+}
+
+.cv-sheet-root[data-density="2"] .space-y-3 > :not(:last-child) {
+  margin-block-end: 0.45rem;
+}
+
+.cv-sheet-root[data-density="2"] .space-y-2\.5 > :not(:last-child) {
+  margin-block-end: 0.35rem;
+}
+
+.cv-sheet-root[data-density="2"] .space-y-2 > :not(:last-child) {
+  margin-block-end: 0.3rem;
+}
+
+.cv-sheet-root[data-density="3"] .leading-relaxed,
 .cv-sheet-root[data-density="3"] p,
 .cv-sheet-root[data-density="3"] li {
   line-height: 1.24;
 }
 
+.cv-sheet-root[data-density="3"] .space-y-3 > :not(:last-child) {
+  margin-block-end: 0.32rem;
+}
+
+.cv-sheet-root[data-density="3"] .space-y-2\.5 > :not(:last-child) {
+  margin-block-end: 0.25rem;
+}
+
+.cv-sheet-root[data-density="3"] .space-y-2 > :not(:last-child) {
+  margin-block-end: 0.2rem;
+}
+
+.cv-sheet-root[data-density="3"] .space-y-1\.5 > :not(:last-child) {
+  margin-block-end: 0.16rem;
+}
+
+/* Studio AI iridescent orb subtle rotation (compositor-only) */
+@keyframes wm-orb-spin {
+  from {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.04);
+  }
+  to {
+    transform: rotate(360deg) scale(1);
+  }
+}
+
+.wm-ai-orb-swirl {
+  animation: wm-orb-spin 18s linear infinite;
+  will-change: transform;
+}

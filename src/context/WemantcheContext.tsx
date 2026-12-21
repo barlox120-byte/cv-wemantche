@@ -81,7 +81,8 @@ interface WemantcheContextValue {
   createNewCv: (templateId?: string) => void;
   importStructuredCv: (
     payload: ImportedStructuredCvPayload,
-    templateId?: string
+    templateId?: string,
+    opts?: { openStudio?: boolean }
   ) => CVDocument;
   isImportModalOpen: boolean;
   openImportModal: () => void;
@@ -664,7 +665,8 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
   // Agent 3: Effecteur — injecte le JSON strict dans un nouveau CV et ouvre le Studio A4
   const importStructuredCv = (
     payload: ImportedStructuredCvPayload,
-    templateId = activeCv.templateId || DEFAULT_TEMPLATE_ID
+    templateId = activeCv.templateId || DEFAULT_TEMPLATE_ID,
+    opts?: { openStudio?: boolean }
   ): CVDocument => {
     const uid = (prefix: string, idx: number) =>
       `${prefix}_${Date.now().toString(36)}_${idx}`;
@@ -754,11 +756,15 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
 
     setCvList((prev) => [importedDoc, ...prev]);
     setActiveCvId(importedDoc.id);
-    setStudioSubTab('editor');
-    setDashboardTab('studio');
-    setRoute('workspace');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    notify('CV importé et affiché dans le Studio A4.', 'success');
+    if (opts?.openStudio !== false) {
+      setStudioSubTab('editor');
+      setDashboardTab('studio');
+      setRoute('workspace');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      notify('CV importé et affiché dans le Studio A4.', 'success');
+    } else {
+      notify('CV généré avec succès dans le Studio AI.', 'success');
+    }
     if (sessionToken) {
       void dbFetch(`/api/db/cvs/${encodeURIComponent(importedDoc.id)}`, {
         method: 'PUT',
