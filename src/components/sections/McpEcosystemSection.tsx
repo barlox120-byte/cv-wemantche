@@ -6,9 +6,7 @@ import {
   History,
   Layers,
   Lock,
-  MessageSquare,
   Palette,
-  Search,
   Sparkles,
   Wand2,
 } from 'lucide-react';
@@ -16,7 +14,6 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useWemantche } from '../../context/WemantcheContext';
 
 const AVATAR_LEAD = '/src/assets/images/avatar_candidat_2_1797681449755.jpg';
-const AVATAR_USER = '/src/assets/images/avatar_candidat_1_1797681449391.jpg';
 const AVATAR_RESULT = '/src/assets/images/avatar_candidat_3_1797681450228.jpg';
 
 const PRO_EASE = [0.16, 1, 0.3, 1] as const;
@@ -31,8 +28,17 @@ interface AssistantNode {
   connectionNote: string;
   accent: string;
   glowRgba: string;
-  dotColor: string;
+  /** Exact coordinates inside viewBox="0 0 760 280" so SVG wires lock dead-center */
+  cx: number;
+  cy: number;
+  isHero?: boolean;
+  delay: number;
 }
+
+const ARCH_W = 760;
+const ARCH_H = 280;
+const HUB_X = 380;
+const HUB_Y = 232;
 
 const ASSISTANTS: AssistantNode[] = [
   {
@@ -40,47 +46,67 @@ const ASSISTANTS: AssistantNode[] = [
     name: 'Perplexity',
     roleLabel: 'Recherche & synthèse',
     connectionNote: 'Serveur MCP distant compatible OAuth 2.1',
-    accent: '#0F172A',
-    glowRgba: 'rgba(100, 116, 139, 0.35)',
-    dotColor: '#64748B',
+    accent: '#22B8CD',
+    glowRgba: 'rgba(34, 184, 205, 0.38)',
+    cx: 100,
+    cy: 162,
+    delay: 0,
   },
   {
     id: 'google',
     name: 'Google IA',
     roleLabel: 'Analyse & rédaction',
     connectionNote: 'Interopérabilité via jetons Bearer et API MCP',
-    accent: '#2563EB',
-    glowRgba: 'rgba(59, 130, 246, 0.42)',
-    dotColor: '#3B82F6',
+    accent: '#4285F4',
+    glowRgba: 'rgba(66, 133, 244, 0.38)',
+    cx: 222,
+    cy: 80,
+    delay: 0.3,
   },
   {
     id: 'chatgpt',
     name: 'ChatGPT',
     roleLabel: 'Connecteur natif OAuth',
     connectionNote: 'Découverte OAuth 2.1 + PKCE active, 26 outils MCP',
-    accent: '#0D9488',
-    glowRgba: 'rgba(16, 185, 129, 0.42)',
-    dotColor: '#10B981',
+    accent: '#10A37F',
+    glowRgba: 'rgba(16, 163, 127, 0.42)',
+    cx: 380,
+    cy: 46,
+    isHero: true,
+    delay: 0.6,
   },
   {
     id: 'gemini',
     name: 'Gemini',
     roleLabel: 'Structuration & contenu',
     connectionNote: 'Pilotage des sections, projets et styles via MCP',
-    accent: '#4F46E5',
-    glowRgba: 'rgba(99, 102, 241, 0.46)',
-    dotColor: '#6366F1',
+    accent: '#3186FF',
+    glowRgba: 'rgba(49, 134, 255, 0.42)',
+    cx: 538,
+    cy: 80,
+    delay: 0.9,
   },
   {
     id: 'claude',
     name: 'Claude',
     roleLabel: 'Édition & relecture',
     connectionNote: 'Connexion directe aux 26 outils de votre portfolio',
-    accent: '#D97745',
-    glowRgba: 'rgba(234, 88, 12, 0.38)',
-    dotColor: '#EA580C',
+    accent: '#D97757',
+    glowRgba: 'rgba(217, 119, 87, 0.42)',
+    cx: 660,
+    cy: 162,
+    delay: 1.2,
   },
 ];
+
+function buildArchWirePath(node: AssistantNode): string {
+  if (node.cx === HUB_X) {
+    return `M ${node.cx} ${node.cy} L ${HUB_X} ${HUB_Y}`;
+  }
+  const midX = (node.cx + HUB_X) / 2;
+  const ctrlY = node.cy < 110 ? node.cy + 44 : node.cy - 34;
+  return `M ${node.cx} ${node.cy} Q ${midX} ${ctrlY} ${HUB_X} ${HUB_Y}`;
+}
 
 interface PromptScenario {
   id: string;
@@ -88,8 +114,10 @@ interface PromptScenario {
   prompt: string;
   mcpAction: string;
   mcpBadge: string;
+  mcpToolDetail: string;
   resultTitle: string;
   resultDetail: string;
+  previewType: 'theme' | 'projects' | 'sections' | 'privacy';
   assistantId: AssistantId;
 }
 
@@ -100,8 +128,10 @@ const PROMPT_SCENARIOS: PromptScenario[] = [
     prompt: 'Passe mon CV en ligne en thème Designer Amber et affine le titre',
     mcpAction: 'Thème Designer Amber & en-tête appliqués',
     mcpBadge: 'Outil MCP · Design',
+    mcpToolDetail: 'Palette, typo & contraste synchronisés',
     resultTitle: 'Portfolio publié en direct',
     resultDetail: 'Restauration 1 clic sauvegardée',
+    previewType: 'theme',
     assistantId: 'chatgpt',
   },
   {
@@ -110,8 +140,10 @@ const PROMPT_SCENARIOS: PromptScenario[] = [
     prompt: 'Ajoute mes 3 derniers projets SaaS avec tags et liens démo',
     mcpAction: 'Section Projets mise à jour (3/6 publiés)',
     mcpBadge: 'Outil MCP · Projets',
+    mcpToolDetail: 'Images, tags & liens validés',
     resultTitle: 'Cartes projets en ligne',
     resultDetail: 'Visibles sur les 5 modèles',
+    previewType: 'projects',
     assistantId: 'claude',
   },
   {
@@ -120,8 +152,10 @@ const PROMPT_SCENARIOS: PromptScenario[] = [
     prompt: 'Ajoute une section FAQ, des témoignages et réordonne la page',
     mcpAction: 'Nouvelles sections & animations configurées',
     mcpBadge: 'Outil MCP · Sections',
+    mcpToolDetail: 'Ordre & visibilité enregistrés',
     resultTitle: 'Mise en page synchronisée',
-    resultDetail: 'Ordre sauvegardé dans le snapshot',
+    resultDetail: 'Snapshot sauvegardé en base',
+    previewType: 'sections',
     assistantId: 'gemini',
   },
   {
@@ -130,123 +164,276 @@ const PROMPT_SCENARIOS: PromptScenario[] = [
     prompt: 'Passe mon lien en privé le temps de relire ma version anglaise',
     mcpAction: 'Accès public suspendu et version traduite',
     mcpBadge: 'Outil MCP · Publication',
+    mcpToolDetail: 'Statut mis à jour sans perte de lien',
     resultTitle: 'Confidentialité appliquée',
     resultDetail: 'Prêt à republier à tout moment',
+    previewType: 'privacy',
     assistantId: 'perplexity',
   },
 ];
 
-const ARCH_WIRES: {
-  id: AssistantId;
-  d: string;
-  cx: number;
-  cy: number;
-}[] = [
-  { id: 'perplexity', d: 'M 135 162 Q 260 112 396 250', cx: 135, cy: 162 },
-  { id: 'google', d: 'M 252 96 Q 345 142 398 250', cx: 252, cy: 96 },
-  { id: 'chatgpt', d: 'M 400 78 L 400 246', cx: 400, cy: 78 },
-  { id: 'gemini', d: 'M 548 96 Q 455 142 402 250', cx: 548, cy: 96 },
-  { id: 'claude', d: 'M 665 162 Q 540 112 404 250', cx: 665, cy: 162 },
-];
+/** Official Model Context Protocol (MCP) mark */
+function McpBrandMark({ size = 24, className = '' }: { size?: number; className?: string }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      fillRule="evenodd"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M15.688 2.343a2.588 2.588 0 00-3.61 0l-9.626 9.44a.863.863 0 01-1.203 0 .823.823 0 010-1.18l9.626-9.44a4.313 4.313 0 016.016 0 4.116 4.116 0 011.204 3.54 4.3 4.3 0 013.609 1.18l.05.05a4.115 4.115 0 010 5.9l-8.706 8.537a.274.274 0 000 .393l1.788 1.754a.823.823 0 010 1.18.863.863 0 01-1.203 0l-1.788-1.753a1.92 1.92 0 010-2.754l8.706-8.538a2.47 2.47 0 000-3.54l-.05-.049a2.588 2.588 0 00-3.607-.003l-7.172 7.034-.002.002-.098.097a.863.863 0 01-1.204 0 .823.823 0 010-1.18l7.273-7.133a2.47 2.47 0 00-.003-3.537z" />
+      <path d="M14.485 4.703a.823.823 0 000-1.18.863.863 0 00-1.204 0l-7.119 6.982a4.115 4.115 0 000 5.9 4.314 4.314 0 006.016 0l7.12-6.982a.823.823 0 000-1.18.863.863 0 00-1.204 0l-7.119 6.982a2.588 2.588 0 01-3.61 0 2.47 2.47 0 010-3.54l7.12-6.982z" />
+    </svg>
+  );
+}
 
-function AssistantGlyph({ id, size = 28 }: { id: AssistantId; size?: number }) {
-  const reactId = useId();
-  const gradId = `wmGeminiStar-${reactId.replace(/:/g, '')}`;
+/** Authentic official brand vector logos sourced from @lobehub/icons-static-svg */
+function AssistantLogo({ id, size = 30 }: { id: AssistantId; size?: number }) {
+  const reactId = useId().replace(/:/g, '');
 
   switch (id) {
     case 'perplexity':
       return (
-        <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path
-            d="M16 4V28M16 11L9 5V14M16 11L23 5V14M7 14H25V23L16 16L7 23V14ZM16 16L10 26M16 16L22 26"
-            stroke="#0F172A"
-            strokeWidth="1.9"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+            d="M19.785 0v7.272H22.5V17.62h-2.935V24l-7.037-6.194v6.145h-1.091v-6.152L4.392 24v-6.465H1.5V7.188h2.884V0l7.053 6.494V.19h1.09v6.49L19.786 0zm-7.257 9.044v7.319l5.946 5.234V14.44l-5.946-5.397zm-1.099-.08l-5.946 5.398v7.235l5.946-5.234V8.965zm8.136 7.58h1.844V8.349H13.46l6.105 5.54v2.655zm-8.982-8.28H2.59v8.195h1.8v-2.576l6.192-5.62zM5.475 2.476v4.71h5.115l-5.115-4.71zm13.219 0l-5.115 4.71h5.115v-4.71z"
+            fill="#22B8CD"
+            fillRule="nonzero"
           />
         </svg>
       );
+
     case 'google':
       return (
-        <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path
-            d="M27.4 16.3c0-.8-.1-1.6-.2-2.4H16v4.6h6.4c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8Z"
+            d="M23 12.245c0-.905-.075-1.565-.236-2.25h-10.54v4.083h6.186c-.124 1.014-.797 2.542-2.294 3.569l-.021.136 3.332 2.53.23.022C21.779 18.417 23 15.593 23 12.245z"
             fill="#4285F4"
           />
           <path
-            d="M16 28c3.2 0 5.9-1.1 7.9-2.9l-3.9-3c-1.1.7-2.4 1.2-4 1.2-3.1 0-5.7-2.1-6.6-4.9H5.4v3.1C7.4 25.4 11.4 28 16 28Z"
+            d="M12.225 23c3.03 0 5.574-.978 7.433-2.665l-3.542-2.688c-.948.648-2.22 1.1-3.891 1.1a6.745 6.745 0 01-6.386-4.572l-.132.011-3.465 2.628-.045.124C4.043 20.531 7.835 23 12.225 23z"
             fill="#34A853"
           />
           <path
-            d="M9.4 18.4c-.2-.7-.4-1.5-.4-2.4 0-.8.1-1.6.4-2.4v-3.1H5.4C4.5 12.2 4 14 4 16s.5 3.8 1.4 5.5l4-3.1Z"
+            d="M5.84 14.175A6.65 6.65 0 015.463 12c0-.758.138-1.491.361-2.175l-.006-.147-3.508-2.67-.115.054A10.831 10.831 0 001 12c0 1.772.436 3.447 1.197 4.938l3.642-2.763z"
             fill="#FBBC05"
           />
           <path
-            d="M16 8.7c1.8 0 3.3.6 4.6 1.8l3.4-3.4C21.9 5.2 19.2 4 16 4 11.4 4 7.4 6.6 5.4 10.5l4 3.1c.9-2.8 3.5-4.9 6.6-4.9Z"
-            fill="#EA4335"
+            d="M12.225 5.253c2.108 0 3.529.892 4.34 1.638l3.167-3.031C17.787 2.088 15.255 1 12.225 1 7.834 1 4.043 3.469 2.197 7.062l3.63 2.763a6.77 6.77 0 016.398-4.572z"
+            fill="#EB4335"
           />
         </svg>
       );
+
     case 'chatgpt':
       return (
-        <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
-          <path
-            d="M25.2 13.7a6 6 0 0 0-.5-4.9 6.1 6.1 0 0 0-6.5-2.9A6 6 0 0 0 13.7 4a6.1 6.1 0 0 0-5.8 4.2 6 6 0 0 0-4 2.9 6.1 6.1 0 0 0 .8 7.1 6 6 0 0 0 .5 4.9 6.1 6.1 0 0 0 6.5 2.9 6 6 0 0 0 4.5 1.9 6.1 6.1 0 0 0 5.8-4.2 6 6 0 0 0 4-2.9 6.1 6.1 0 0 0-.8-7.1Z"
-            stroke="#10A37F"
-            strokeWidth="2.1"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M16 10.2l5 2.9v5.8L16 21.8l-5-2.9v-5.8l5-2.9Z"
-            stroke="#10A37F"
-            strokeWidth="1.9"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M16 10.2v-4M21 13.1l3.6-2M21 18.9l3.6 2M16 21.8v4M11 18.9l-3.6 2M11 13.1l-3.6-2"
-            stroke="#10A37F"
-            strokeWidth="1.9"
-            strokeLinecap="round"
-          />
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="#10A37F"
+          fillRule="evenodd"
+          aria-hidden="true"
+        >
+          <path d="M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z" />
         </svg>
       );
-    case 'gemini':
+
+    case 'gemini': {
+      const g0 = `gm0-${reactId}`;
+      const g1 = `gm1-${reactId}`;
+      const g2 = `gm2-${reactId}`;
+      const starPath =
+        'M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z';
       return (
-        <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <defs>
-            <linearGradient id={gradId} x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#60A5FA" />
-              <stop offset="55%" stopColor="#6366F1" />
-              <stop offset="100%" stopColor="#8B5CF6" />
+            <linearGradient gradientUnits="userSpaceOnUse" id={g0} x1="7" x2="11" y1="15.5" y2="12">
+              <stop stopColor="#08B962" />
+              <stop offset="1" stopColor="#08B962" stopOpacity="0" />
+            </linearGradient>
+            <linearGradient gradientUnits="userSpaceOnUse" id={g1} x1="8" x2="11.5" y1="5.5" y2="11">
+              <stop stopColor="#F94543" />
+              <stop offset="1" stopColor="#F94543" stopOpacity="0" />
+            </linearGradient>
+            <linearGradient gradientUnits="userSpaceOnUse" id={g2} x1="3.5" x2="17.5" y1="13.5" y2="12">
+              <stop stopColor="#FABC12" />
+              <stop offset=".46" stopColor="#FABC12" stopOpacity="0" />
             </linearGradient>
           </defs>
-          <path
-            d="M16 3C16.8 10.8 21.2 15.2 29 16C21.2 16.8 16.8 21.2 16 29C15.2 21.2 10.8 16.8 3 16C10.8 15.2 15.2 10.8 16 3Z"
-            fill={`url(#${gradId})`}
-          />
+          <path d={starPath} fill="#3186FF" />
+          <path d={starPath} fill={`url(#${g0})`} />
+          <path d={starPath} fill={`url(#${g1})`} />
+          <path d={starPath} fill={`url(#${g2})`} />
         </svg>
       );
+    }
+
     case 'claude':
       return (
-        <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
-          <g stroke="#D97745" strokeWidth="2.4" strokeLinecap="round">
-            <line x1="16" y1="5" x2="16" y2="27" />
-            <line x1="5" y1="16" x2="27" y2="16" />
-            <line x1="8.2" y1="8.2" x2="23.8" y2="23.8" />
-            <line x1="23.8" y1="8.2" x2="8.2" y2="23.8" />
-            <line x1="11.8" y1="5.8" x2="20.2" y2="26.2" />
-            <line x1="20.2" y1="5.8" x2="11.8" y2="26.2" />
-            <line x1="5.8" y1="11.8" x2="26.2" y2="20.2" />
-            <line x1="26.2" y1="11.8" x2="5.8" y2="20.2" />
-          </g>
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z"
+            fill="#D97757"
+            fillRule="nonzero"
+          />
         </svg>
       );
   }
 }
 
+/** Mini scenario preview inside the result card so the workflow ends in a tangible visual */
+function ResultPreviewStrip({ type }: { type: PromptScenario['previewType'] }) {
+  switch (type) {
+    case 'theme':
+      return (
+        <div className="flex items-center gap-1.5 pt-2">
+          <span className="h-2 w-8 rounded-full bg-[#F59E0B]" />
+          <span className="h-2 w-5 rounded-full bg-[#1E293B]" />
+          <span className="h-2 w-4 rounded-full bg-[#FEF3C7] border border-[#FDE68A]" />
+          <span className="ml-auto text-[10.5px] font-medium text-[#B45309]">Designer Amber</span>
+        </div>
+      );
+    case 'projects':
+      return (
+        <div className="grid grid-cols-3 gap-1.5 pt-2">
+          {['SaaS Analytics', 'App Mobile', 'API Facture'].map((title) => (
+            <div
+              key={title}
+              className="rounded-md bg-[#F8FAFC] border border-[#E2E8F0] px-1.5 py-1 text-[9.5px] font-semibold text-[#334155] truncate text-center"
+            >
+              {title}
+            </div>
+          ))}
+        </div>
+      );
+    case 'sections':
+      return (
+        <div className="flex items-center gap-1.5 pt-2">
+          {['Héros', 'Projets', 'FAQ', 'Avis'].map((s, idx) => (
+            <span
+              key={s}
+              className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${
+                idx >= 2
+                  ? 'bg-[#EEF2FF] text-[#4338CA] border border-[#C7D2FE]'
+                  : 'bg-[#F8FAFC] text-[#475569] border border-[#E2E8F0]'
+              }`}
+            >
+              {s}
+            </span>
+          ))}
+        </div>
+      );
+    case 'privacy':
+      return (
+        <div className="flex items-center justify-between gap-2 pt-2">
+          <div className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-[#0F172A]">
+            <Lock size={11} className="text-[#4F46E5]" />
+            <span>Lien privé</span>
+          </div>
+          <span className="text-[10.5px] text-[#64748B]">Version EN prête</span>
+        </div>
+      );
+  }
+}
+
+/** Pixel-locked horizontal connector between workflow stages (desktop) */
+function HorizontalFlowConnector({
+  fromColor,
+  toColor,
+  delay = 0,
+  reduced = false,
+}: {
+  fromColor: string;
+  toColor: string;
+  delay?: number;
+  reduced?: boolean;
+}) {
+  const uid = useId().replace(/:/g, '');
+  const gradId = `hflow-${uid}`;
+  const glowId = `hglow-${uid}`;
+  const pathD = 'M 6 32 C 26 32, 46 32, 66 32';
+
+  return (
+    <div className="hidden lg:flex items-center justify-center w-full" aria-hidden="true">
+      <svg width="72" height="64" viewBox="0 0 72 64" fill="none" className="overflow-visible">
+        <defs>
+          <linearGradient id={gradId} x1="0" y1="0" x2="72" y2="0" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor={fromColor} />
+            <stop offset="100%" stopColor={toColor} />
+          </linearGradient>
+          <filter id={glowId} x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="2.5" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+        <path
+          d={pathD}
+          stroke={`url(#${gradId})`}
+          strokeWidth="2.2"
+          strokeDasharray="4 4"
+          strokeOpacity="0.85"
+          filter={`url(#${glowId})`}
+        >
+          {!reduced && (
+            <animate attributeName="stroke-dashoffset" from="16" to="0" dur="1.2s" repeatCount="indefinite" />
+          )}
+        </path>
+        {!reduced && (
+          <circle r="4" fill="#FFFFFF" stroke={toColor} strokeWidth="2" filter={`url(#${glowId})`}>
+            <animateMotion dur="1.9s" begin={`${delay}s`} repeatCount="indefinite" path={pathD} />
+          </circle>
+        )}
+        <circle cx="6" cy="32" r="3.5" fill={fromColor} />
+        <circle cx="66" cy="32" r="3.5" fill={toColor} />
+      </svg>
+    </div>
+  );
+}
+
+/** Pixel-locked vertical connector between workflow stages (mobile/tablet) */
+function VerticalFlowConnector({
+  fromColor,
+  toColor,
+  reduced = false,
+}: {
+  fromColor: string;
+  toColor: string;
+  reduced?: boolean;
+}) {
+  const uid = useId().replace(/:/g, '');
+  const gradId = `vflow-${uid}`;
+
+  return (
+    <div className="flex lg:hidden items-center justify-center h-7" aria-hidden="true">
+      <svg width="24" height="28" viewBox="0 0 24 28" fill="none">
+        <defs>
+          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="28" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor={fromColor} />
+            <stop offset="100%" stopColor={toColor} />
+          </linearGradient>
+        </defs>
+        <path d="M 12 3 L 12 25" stroke={`url(#${gradId})`} strokeWidth="2" strokeDasharray="3 3">
+          {!reduced && (
+            <animate attributeName="stroke-dashoffset" from="12" to="0" dur="1.1s" repeatCount="indefinite" />
+          )}
+        </path>
+        <circle cx="12" cy="3" r="2.8" fill={fromColor} />
+        <circle cx="12" cy="25" r="2.8" fill={toColor} />
+      </svg>
+    </div>
+  );
+}
+
 export function McpEcosystemSection() {
   const { openDashboardTab } = useWemantche();
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = Boolean(useReducedMotion());
   const [activeAssistantId, setActiveAssistantId] = useState<AssistantId>('chatgpt');
   const [activeScenarioId, setActiveScenarioId] = useState<string>(PROMPT_SCENARIOS[0].id);
   const [promptValue, setPromptValue] = useState<string>(PROMPT_SCENARIOS[0].prompt);
@@ -288,29 +475,21 @@ export function McpEcosystemSection() {
     }
   };
 
-  const archPositions: { id: AssistantId; cls: string; sizeCls: string; delay: number }[] = [
-    { id: 'perplexity', cls: 'left-[4%] sm:left-[8%] lg:left-[12%] top-[44%]', sizeCls: 'w-14 h-14 sm:w-18 sm:h-18 lg:w-20 lg:h-20', delay: 0 },
-    { id: 'google', cls: 'left-[18%] sm:left-[24%] lg:left-[27%] top-[16%]', sizeCls: 'w-14 h-14 sm:w-18 sm:h-18 lg:w-20 lg:h-20', delay: 0.35 },
-    { id: 'chatgpt', cls: 'left-1/2 -translate-x-1/2 top-[2%]', sizeCls: 'w-16 h-16 sm:w-20 sm:h-20 lg:w-22 lg:h-22', delay: 0.7 },
-    { id: 'gemini', cls: 'right-[18%] sm:right-[24%] lg:right-[27%] top-[16%]', sizeCls: 'w-14 h-14 sm:w-18 sm:h-18 lg:w-20 lg:h-20', delay: 1.05 },
-    { id: 'claude', cls: 'right-[4%] sm:right-[8%] lg:right-[12%] top-[44%]', sizeCls: 'w-14 h-14 sm:w-18 sm:h-18 lg:w-20 lg:h-20', delay: 1.4 },
-  ];
-
   const ambientTiles = [
     {
       Icon: Palette,
       bg: 'bg-[#FEF3C7]/90 text-[#B45309]',
-      glow: 'shadow-[0_18px_40px_-10px_rgba(245,158,11,0.32)]',
-      cls: 'hidden lg:flex top-20 left-[4.5%]',
+      glow: 'shadow-[0_18px_40px_-10px_rgba(245,158,11,0.28)]',
+      cls: 'hidden xl:flex top-24 left-[5%]',
       rotate: -12,
       driftY: -10,
-      duration: 6.2,
+      duration: 6.4,
     },
     {
       Icon: Layers,
       bg: 'bg-[#E0F2FE]/90 text-[#0369A1]',
-      glow: 'shadow-[0_18px_40px_-10px_rgba(14,165,233,0.28)]',
-      cls: 'hidden lg:flex top-56 left-[2%]',
+      glow: 'shadow-[0_18px_40px_-10px_rgba(14,165,233,0.25)]',
+      cls: 'hidden xl:flex top-64 left-[2.8%]',
       rotate: 7,
       driftY: 12,
       duration: 7.4,
@@ -318,20 +497,20 @@ export function McpEcosystemSection() {
     {
       Icon: Lock,
       bg: 'bg-[#ECFDF5]/90 text-[#047857]',
-      glow: 'shadow-[0_18px_40px_-10px_rgba(16,185,129,0.28)]',
-      cls: 'hidden lg:flex top-24 right-[4.5%]',
+      glow: 'shadow-[0_18px_40px_-10px_rgba(16,185,129,0.26)]',
+      cls: 'hidden xl:flex top-28 right-[5%]',
       rotate: 11,
-      driftY: -12,
+      driftY: -11,
       duration: 6.8,
     },
     {
       Icon: History,
       bg: 'bg-[#EDE9FE]/90 text-[#6D28D9]',
-      glow: 'shadow-[0_18px_40px_-10px_rgba(124,58,237,0.3)]',
-      cls: 'hidden lg:flex top-60 right-[2.5%]',
+      glow: 'shadow-[0_18px_40px_-10px_rgba(124,58,237,0.28)]',
+      cls: 'hidden xl:flex top-64 right-[2.8%]',
       rotate: -7,
       driftY: 10,
-      duration: 7.9,
+      duration: 8,
     },
   ];
 
@@ -341,55 +520,29 @@ export function McpEcosystemSection() {
       className="relative overflow-hidden py-16 sm:py-24 scroll-mt-16 border-y border-[#DCE7F7]"
       style={{
         backgroundImage: [
-          'radial-gradient(60% 48% at 50% 24%, rgba(219, 234, 254, 0.58) 0%, rgba(238, 242, 255, 0.36) 48%, rgba(255, 255, 255, 0.96) 100%)',
-          'radial-gradient(38% 35% at 15% 15%, rgba(224, 231, 255, 0.5) 0%, transparent 72%)',
-          'radial-gradient(38% 35% at 85% 20%, rgba(219, 234, 254, 0.5) 0%, transparent 72%)',
+          'radial-gradient(64% 48% at 50% 24%, rgba(219, 234, 254, 0.62) 0%, rgba(238, 242, 255, 0.4) 46%, rgba(255, 255, 255, 0.96) 100%)',
+          'radial-gradient(40% 34% at 15% 18%, rgba(224, 231, 255, 0.5) 0%, transparent 72%)',
+          'radial-gradient(40% 34% at 85% 22%, rgba(219, 234, 254, 0.5) 0%, transparent 72%)',
           'linear-gradient(180deg, #F6F9FF 0%, #FFFFFF 52%, #F6F8FC 100%)',
         ].join(', '),
       }}
     >
-      {/* Ambient breathing aurora glow orbs */}
+      {/* Dynamic ambient aurora orbs synced to active assistant brand color */}
       <motion.div
         aria-hidden="true"
         animate={
           prefersReducedMotion
             ? undefined
-            : { x: [0, 34, -18, 0], y: [0, -18, 12, 0], scale: [1, 1.08, 0.96, 1] }
+            : { x: [0, 28, -16, 0], y: [0, -16, 10, 0], scale: [1, 1.08, 0.96, 1] }
         }
         transition={{ duration: 14, repeat: Infinity, ease: 'easeInOut' }}
-        className="pointer-events-none absolute -top-24 left-[18%] w-[440px] h-[440px] rounded-full blur-[96px] opacity-60"
+        className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[560px] h-[380px] rounded-full blur-[110px] opacity-50 transition-colors duration-700"
         style={{
-          background: `radial-gradient(circle, ${activeAssistant.glowRgba} 0%, rgba(99, 102, 241, 0.14) 55%, transparent 75%)`,
-        }}
-      />
-      <motion.div
-        aria-hidden="true"
-        animate={
-          prefersReducedMotion
-            ? undefined
-            : { x: [0, -28, 20, 0], y: [0, 22, -12, 0], scale: [1, 0.94, 1.07, 1] }
-        }
-        transition={{ duration: 17, repeat: Infinity, ease: 'easeInOut' }}
-        className="pointer-events-none absolute top-16 right-[14%] w-[400px] h-[400px] rounded-full blur-[100px] opacity-55"
-        style={{
-          background: 'radial-gradient(circle, rgba(96, 165, 250, 0.36) 0%, rgba(167, 139, 250, 0.18) 55%, transparent 78%)',
-        }}
-      />
-      <motion.div
-        aria-hidden="true"
-        animate={
-          prefersReducedMotion
-            ? undefined
-            : { opacity: [0.35, 0.58, 0.35], scale: [0.95, 1.06, 0.95] }
-        }
-        transition={{ duration: 9, repeat: Infinity, ease: 'easeInOut' }}
-        className="pointer-events-none absolute bottom-12 left-1/2 -translate-x-1/2 w-[620px] h-[280px] rounded-full blur-[110px]"
-        style={{
-          background: 'radial-gradient(ellipse, rgba(99, 102, 241, 0.16) 0%, rgba(16, 185, 129, 0.1) 50%, transparent 75%)',
+          background: `radial-gradient(ellipse, ${activeAssistant.glowRgba} 0%, rgba(99, 102, 241, 0.14) 55%, transparent 78%)`,
         }}
       />
 
-      {/* Levitating depth-of-field flank tiles */}
+      {/* Levitating ambient glass tiles flanking wide desktop viewports */}
       {ambientTiles.map(({ Icon, bg, glow, cls, rotate, driftY, duration }, i) => (
         <motion.div
           key={i}
@@ -401,254 +554,257 @@ export function McpEcosystemSection() {
               : { y: [0, driftY, 0], rotate: [rotate, rotate + (i % 2 === 0 ? 4 : -4), rotate] }
           }
           transition={{ duration, repeat: Infinity, ease: 'easeInOut', delay: i * 0.45 }}
-          className={`pointer-events-none select-none absolute w-13 h-13 rounded-2xl ${bg} ${glow} backdrop-blur-sm border border-white/85 items-center justify-center opacity-80 ${cls}`}
+          className={`pointer-events-none select-none absolute w-13 h-13 rounded-2xl ${bg} ${glow} backdrop-blur-sm border border-white/90 items-center justify-center opacity-75 ${cls}`}
         >
           <Icon size={22} strokeWidth={2} />
         </motion.div>
       ))}
 
-      <div className="relative z-10 max-w-[1160px] mx-auto px-4 sm:px-6 space-y-12 sm:space-y-14">
-        {/* Header Copy */}
+      <div className="relative z-10 max-w-[1140px] mx-auto px-4 sm:px-6 space-y-10 sm:space-y-12">
+        {/* Editorial Header */}
         <motion.div
-          initial={{ opacity: 0, y: 16 }}
+          initial={{ opacity: 0, y: 14 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={REVEAL_VIEWPORT}
           transition={{ duration: 0.45, ease: PRO_EASE }}
           className="max-w-2xl mx-auto text-center space-y-3"
         >
-          <div className="text-[12.5px] font-semibold text-[#0B56A4] tracking-[-0.005em]">
+          <div className="inline-flex items-center justify-center gap-2 text-[12.5px] font-semibold text-[#0B56A4] tracking-[-0.005em]">
+            <McpBrandMark size={14} className="text-[#050A38]" />
             <span>Connecteur MCP</span>
-            <span className="mx-2 text-[#94A3B8]" aria-hidden="true">·</span>
+            <span className="text-[#94A3B8]" aria-hidden="true">·</span>
             <span>OAuth 2.1 + PKCE</span>
-            <span className="mx-2 text-[#94A3B8]" aria-hidden="true">·</span>
+            <span className="text-[#94A3B8]" aria-hidden="true">·</span>
             <span>26 outils temps réel</span>
           </div>
 
-          <h2 className="font-display text-[1.95rem] sm:text-[2.8rem] lg:text-[3.15rem] font-extrabold tracking-[-0.035em] leading-[1.09] text-[#050A38] text-balance">
+          <h2 className="font-display text-[1.95rem] sm:text-[2.75rem] lg:text-[3.1rem] font-extrabold tracking-[-0.035em] leading-[1.09] text-[#050A38] text-balance">
             Pilotez Votre CV En Ligne Depuis Vos{' '}
             <span className="bg-gradient-to-r from-[#0B56A4] via-[#4F46E5] to-[#0EA5E9] bg-clip-text text-transparent">
               Assistants IA
             </span>
           </h2>
 
-          <p className="text-[14.5px] sm:text-[15.5px] text-[#475569] leading-[1.6] max-w-[600px] mx-auto">
-            Connectez ChatGPT et tout client compatible MCP pour modifier vos
-            textes, ajouter vos projets, changer de thème ou publier votre lien
-            sans jamais quitter la conversation.
+          <p className="text-[14.5px] sm:text-[15.5px] text-[#475569] leading-[1.6] max-w-[590px] mx-auto">
+            Connectez ChatGPT, Claude, Gemini ou tout client compatible MCP pour
+            modifier vos textes, ajouter vos projets et publier votre lien en
+            direct depuis la conversation.
           </p>
         </motion.div>
 
-        {/* PART A — Luminous Interactive Arch Hub + Glowing Prompt Bar */}
+        {/* PART 1: Pixel-Locked AI Logo Arch + Official MCP Hub + Prompt Bar */}
         <motion.div
           initial={{ opacity: 0, y: 18 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={REVEAL_VIEWPORT}
           transition={{ duration: 0.48, delay: 0.06, ease: PRO_EASE }}
-          className="max-w-[780px] mx-auto space-y-5"
+          className="max-w-[760px] mx-auto space-y-5"
         >
-          {/* Semi-circular logo arch + animated glowing dashed SVG connectors */}
-          <div className="relative h-[245px] sm:h-[290px] lg:h-[306px] w-full">
-            {/* Soft focal glow directly under active arch hub */}
+          {/* Exact coordinate space so every curved line hits dead-center at ALL screen sizes */}
+          <div
+            className="relative w-full mx-auto"
+            style={{ aspectRatio: `${ARCH_W} / ${ARCH_H}` }}
+          >
+            {/* Dynamic glow spotlight directly under central MCP hub */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-0 w-72 h-40 rounded-full blur-[54px] transition-colors duration-500"
-              style={{ background: activeAssistant.glowRgba, opacity: 0.42 }}
+              className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-0 w-[44%] h-[58%] rounded-full blur-[54px] transition-colors duration-500"
+              style={{ background: activeAssistant.glowRgba, opacity: 0.44 }}
             />
 
             <svg
               aria-hidden="true"
-              viewBox="0 0 800 300"
-              preserveAspectRatio="none"
+              viewBox={`0 0 ${ARCH_W} ${ARCH_H}`}
               className="pointer-events-none absolute inset-0 w-full h-full overflow-visible"
             >
               <defs>
-                <filter id="mcpWireGlow" x="-40%" y="-40%" width="180%" height="180%">
+                <filter id="mcpArchGlow" x="-40%" y="-40%" width="180%" height="180%">
                   <feGaussianBlur stdDeviation="3.5" result="blur" />
                   <feMerge>
                     <feMergeNode in="blur" />
                     <feMergeNode in="SourceGraphic" />
                   </feMerge>
                 </filter>
-                <linearGradient id="mcpWireActive" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stopColor="#6366F1" />
-                  <stop offset="55%" stopColor="#3B82F6" />
-                  <stop offset="100%" stopColor="#06B6D4" />
-                </linearGradient>
               </defs>
 
-              {ARCH_WIRES.map((wire) => {
-                const isSelected = activeAssistantId === wire.id;
+              {ASSISTANTS.map((node) => {
+                const isSelected = activeAssistantId === node.id;
+                const d = buildArchWirePath(node);
                 return (
-                  <g key={wire.id}>
-                    {/* Base subtle track */}
+                  <g key={node.id}>
                     <path
-                      d={wire.d}
+                      d={d}
                       fill="none"
-                      stroke={isSelected ? 'url(#mcpWireActive)' : '#A5B4FC'}
-                      strokeWidth={isSelected ? 2.4 : 1.35}
+                      stroke={isSelected ? node.accent : '#B4C3E0'}
+                      strokeWidth={isSelected ? 2.5 : 1.4}
                       strokeDasharray={isSelected ? '6 6' : '4 6'}
-                      strokeOpacity={isSelected ? 0.95 : 0.55}
-                      filter={isSelected ? 'url(#mcpWireGlow)' : undefined}
+                      strokeOpacity={isSelected ? 0.95 : 0.65}
+                      filter={isSelected ? 'url(#mcpArchGlow)' : undefined}
                     >
                       {isSelected && !prefersReducedMotion && (
                         <animate
                           attributeName="stroke-dashoffset"
                           from="24"
                           to="0"
-                          dur="1.15s"
+                          dur="1.05s"
                           repeatCount="indefinite"
                         />
                       )}
                     </path>
 
-                    {/* Luminous traveling energy bead along active wire */}
                     {isSelected && !prefersReducedMotion && (
                       <circle
-                        r="4.5"
+                        r="5"
                         fill="#FFFFFF"
-                        stroke="#4F46E5"
-                        strokeWidth="2"
-                        filter="url(#mcpWireGlow)"
+                        stroke={node.accent}
+                        strokeWidth="2.4"
+                        filter="url(#mcpArchGlow)"
                       >
                         <animateMotion
-                          dur="1.8s"
+                          dur="1.7s"
                           repeatCount="indefinite"
-                          path={wire.d}
-                          keyPoints="0;1"
-                          keyTimes="0;1"
+                          path={d}
                         />
                       </circle>
                     )}
-
-                    {/* Junction dot near logo */}
-                    <circle
-                      cx={wire.cx}
-                      cy={wire.cy}
-                      r={isSelected ? 5.2 : 3.5}
-                      fill={isSelected ? '#4F46E5' : '#93C5FD'}
-                      filter={isSelected ? 'url(#mcpWireGlow)' : undefined}
-                    />
                   </g>
                 );
               })}
             </svg>
 
-            {/* 5 Circular Assistant Buttons with breathing active glow halo */}
-            {archPositions.map((pos) => {
-              const node = ASSISTANTS.find((a) => a.id === pos.id)!;
+            {/* 5 Real AI Logo Badges locked to exact (cx, cy) percentages */}
+            {ASSISTANTS.map((node) => {
               const isSelected = activeAssistantId === node.id;
+              const leftPct = (node.cx / ARCH_W) * 100;
+              const topPct = (node.cy / ARCH_H) * 100;
+
               return (
-                <motion.button
+                <div
                   key={node.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveAssistantId(node.id);
-                    setPulseCount((c) => c + 1);
-                  }}
-                  aria-label={`Aperçu avec ${node.name}`}
-                  aria-pressed={isSelected}
-                  whileHover={prefersReducedMotion ? undefined : { y: -4, scale: 1.07 }}
-                  whileTap={prefersReducedMotion ? undefined : { scale: 0.95 }}
-                  animate={
-                    prefersReducedMotion || isSelected
-                      ? undefined
-                      : { y: [0, -5, 0] }
-                  }
-                  transition={
-                    isSelected
-                      ? { type: 'spring', stiffness: 360, damping: 24 }
-                      : { duration: 4.4, repeat: Infinity, ease: 'easeInOut', delay: pos.delay }
-                  }
-                  className={`group absolute ${pos.cls} ${pos.sizeCls} rounded-full bg-white flex items-center justify-center cursor-pointer transition-shadow duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B56A4] ${
-                    isSelected
-                      ? 'ring-2 ring-[#6366F1]/70'
-                      : 'shadow-[0_16px_38px_-12px_rgba(15,23,42,0.12)] ring-1 ring-black/[0.04]'
-                  }`}
-                  style={
-                    isSelected
-                      ? {
-                          boxShadow: `0 0 0 6px rgba(99, 102, 241, 0.12), 0 0 34px -2px ${node.glowRgba}, 0 20px 44px -10px rgba(79, 70, 229, 0.28)`,
-                        }
-                      : undefined
-                  }
+                  style={{ left: `${leftPct}%`, top: `${topPct}%` }}
+                  className="absolute -translate-x-1/2 -translate-y-1/2"
                 >
-                  {/* Soft pulsing aura ring around active node */}
-                  {isSelected && !prefersReducedMotion && (
-                    <motion.span
-                      aria-hidden="true"
-                      initial={{ scale: 0.95, opacity: 0.65 }}
-                      animate={{ scale: 1.42, opacity: 0 }}
-                      transition={{ duration: 2.1, repeat: Infinity, ease: 'easeOut' }}
-                      className="pointer-events-none absolute inset-0 rounded-full border-2 border-[#6366F1]/55"
-                    />
-                  )}
-                  <AssistantGlyph id={node.id} size={node.id === 'chatgpt' ? 32 : 28} />
-                </motion.button>
+                  <motion.button
+                    type="button"
+                    onClick={() => {
+                      setActiveAssistantId(node.id);
+                      setPulseCount((c) => c + 1);
+                    }}
+                    aria-label={`Sélectionner ${node.name}`}
+                    aria-pressed={isSelected}
+                    whileHover={prefersReducedMotion ? undefined : { scale: 1.09, y: -3 }}
+                    whileTap={prefersReducedMotion ? undefined : { scale: 0.94 }}
+                    transition={{ type: 'spring', stiffness: 380, damping: 24 }}
+                    className={`relative rounded-full bg-white flex items-center justify-center cursor-pointer transition-shadow duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B56A4] ${
+                      node.isHero
+                        ? 'w-14 h-14 sm:w-20 sm:h-20'
+                        : 'w-12 h-12 sm:w-[70px] sm:h-[70px]'
+                    } ${
+                      isSelected
+                        ? ''
+                        : 'shadow-[0_14px_34px_-12px_rgba(15,23,42,0.14)] ring-1 ring-black/[0.05] hover:shadow-[0_18px_40px_-10px_rgba(15,23,42,0.18)]'
+                    }`}
+                    style={
+                      isSelected
+                        ? {
+                            boxShadow: `0 0 0 2.5px ${node.accent}, 0 0 0 7px ${node.glowRgba.replace(/0\.\d+\)/, '0.14)')}, 0 0 36px -2px ${node.glowRgba}`,
+                          }
+                        : undefined
+                    }
+                  >
+                    {isSelected && !prefersReducedMotion && (
+                      <motion.span
+                        aria-hidden="true"
+                        initial={{ scale: 0.96, opacity: 0.65 }}
+                        animate={{ scale: 1.44, opacity: 0 }}
+                        transition={{ duration: 2, repeat: Infinity, ease: 'easeOut' }}
+                        className="pointer-events-none absolute inset-0 rounded-full border-2"
+                        style={{ borderColor: node.accent }}
+                      />
+                    )}
+                    <span className="scale-[0.76] sm:scale-100 inline-flex items-center justify-center">
+                      <AssistantLogo id={node.id} size={node.isHero ? 34 : 30} />
+                    </span>
+                  </motion.button>
+
+                  {/* Crisp micro name label beneath each AI logo on tablet/desktop */}
+                  <span
+                    className={`hidden sm:block absolute left-1/2 -translate-x-1/2 -bottom-6 text-[11px] whitespace-nowrap transition-colors ${
+                      isSelected ? 'font-bold text-[#050A38]' : 'font-medium text-[#64748B]'
+                    }`}
+                  >
+                    {node.name}
+                  </span>
+                </div>
               );
             })}
 
-            {/* Central Converging Sparkle Hub with luminous concentric pulse rings */}
-            <div className="absolute left-1/2 -translate-x-1/2 bottom-1 w-14 h-14 flex items-center justify-center">
+            {/* Central Glowing Official MCP Hub locked to exact (HUB_X, HUB_Y) */}
+            <div
+              style={{
+                left: `${(HUB_X / ARCH_W) * 100}%`,
+                top: `${(HUB_Y / ARCH_H) * 100}%`,
+              }}
+              className="absolute -translate-x-1/2 -translate-y-1/2 w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center"
+            >
               {!prefersReducedMotion && (
                 <>
                   <motion.span
                     aria-hidden="true"
-                    animate={{ scale: [1, 1.85], opacity: [0.55, 0] }}
-                    transition={{ duration: 2.4, repeat: Infinity, ease: 'easeOut' }}
-                    className="pointer-events-none absolute inset-0 rounded-2xl border border-[#6366F1]/60"
+                    animate={{ scale: [1, 1.85], opacity: [0.5, 0] }}
+                    transition={{ duration: 2.3, repeat: Infinity, ease: 'easeOut' }}
+                    className="pointer-events-none absolute inset-0 rounded-2xl border"
+                    style={{ borderColor: activeAssistant.accent }}
                   />
                   <motion.span
                     aria-hidden="true"
-                    animate={{ scale: [1, 1.55], opacity: [0.45, 0] }}
-                    transition={{ duration: 2.4, repeat: Infinity, ease: 'easeOut', delay: 1.2 }}
-                    className="pointer-events-none absolute inset-0 rounded-2xl border border-[#38BDF8]/65"
+                    animate={{ scale: [1, 1.55], opacity: [0.4, 0] }}
+                    transition={{ duration: 2.3, repeat: Infinity, ease: 'easeOut', delay: 1.15 }}
+                    className="pointer-events-none absolute inset-0 rounded-2xl border border-[#4F46E5]/55"
                   />
                 </>
               )}
               <motion.div
                 key={`hub-${pulseCount}`}
-                initial={{ scale: 0.9, rotate: -10 }}
-                animate={{ scale: [0.95, 1.12, 1], rotate: 0 }}
-                transition={{ duration: 0.42, ease: PRO_EASE }}
-                className="relative w-14 h-14 rounded-2xl bg-gradient-to-br from-[#60A5FA] via-[#4F46E5] to-[#0B56A4] text-white flex items-center justify-center shadow-[0_0_32px_rgba(79,70,229,0.52),0_16px_36px_-8px_rgba(79,70,229,0.45)]"
+                initial={{ scale: 0.9, rotate: -6 }}
+                animate={{ scale: [0.95, 1.1, 1], rotate: 0 }}
+                transition={{ duration: 0.36, ease: PRO_EASE }}
+                className="relative w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-[#050A38] via-[#1E3A8A] to-[#4F46E5] text-white flex items-center justify-center shadow-[0_0_32px_rgba(79,70,229,0.48),0_16px_32px_-10px_rgba(5,10,56,0.45)] border border-white/25"
+                title="Serveur MCP Wemantche"
                 aria-hidden="true"
               >
-                <motion.span
-                  animate={
-                    prefersReducedMotion ? undefined : { rotate: [0, 8, -8, 0], scale: [1, 1.08, 1] }
-                  }
-                  transition={{ duration: 3.6, repeat: Infinity, ease: 'easeInOut' }}
-                  className="inline-flex"
-                >
-                  <Sparkles size={23} strokeWidth={2.2} />
-                </motion.span>
+                <McpBrandMark size={24} />
               </motion.div>
             </div>
           </div>
 
-          {/* Interactive Glowing Prompt Command Bar */}
-          <div className="relative max-w-[560px] mx-auto group">
-            {/* Soft outer luminous glow halo */}
+          {/* Interactive Prompt Command Bar with live selected AI logo */}
+          <div className="relative max-w-[600px] mx-auto group pt-1">
             <motion.div
               aria-hidden="true"
               animate={
                 prefersReducedMotion
                   ? undefined
-                  : { opacity: [0.45, 0.78, 0.45], scale: [0.99, 1.015, 0.99] }
+                  : { opacity: [0.4, 0.72, 0.4] }
               }
-              transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut' }}
-              className="pointer-events-none absolute -inset-1 rounded-full blur-xl opacity-55 transition-opacity duration-300 group-hover:opacity-90 group-focus-within:opacity-100"
+              transition={{ duration: 4.2, repeat: Infinity, ease: 'easeInOut' }}
+              className="pointer-events-none absolute -inset-1 rounded-full blur-xl opacity-55 group-hover:opacity-90 group-focus-within:opacity-100 transition-opacity duration-300"
               style={{
-                background:
-                  'linear-gradient(90deg, rgba(96, 165, 250, 0.55) 0%, rgba(99, 102, 241, 0.6) 50%, rgba(56, 189, 248, 0.55) 100%)',
+                background: `linear-gradient(90deg, ${activeAssistant.glowRgba} 0%, rgba(99, 102, 241, 0.5) 55%, rgba(56, 189, 248, 0.45) 100%)`,
               }}
             />
 
             <form
               onSubmit={handlePromptSubmit}
-              className="relative bg-white/95 backdrop-blur-md rounded-full border border-[#D4E1F6] shadow-[0_22px_50px_-18px_rgba(59,130,246,0.28)] p-2 pl-5 flex items-center gap-3 focus-within:border-[#6366F1]/75 transition-all"
+              className="relative bg-white/95 backdrop-blur-md rounded-full border border-[#D4E1F6] shadow-[0_20px_48px_-18px_rgba(37,99,235,0.24)] p-2 pl-3.5 sm:pl-4 flex items-center gap-3 focus-within:border-[#4F46E5]/70 transition-all"
             >
-              <Search size={18} className="text-[#94A3B8] shrink-0" aria-hidden="true" />
+              <div
+                className="w-8 h-8 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center shrink-0"
+                title={activeAssistant.name}
+              >
+                <AssistantLogo id={activeAssistant.id} size={18} />
+              </div>
+
               <input
                 type="text"
                 value={promptValue}
@@ -657,24 +813,26 @@ export function McpEcosystemSection() {
                 placeholder="Demandez une modification à votre portfolio…"
                 className="flex-1 min-w-0 bg-transparent text-[13.5px] sm:text-[14px] text-[#050A38] placeholder:text-[#94A3B8] focus:outline-none truncate"
               />
+
               <motion.button
                 type="submit"
-                aria-label="Simuler l’exécution MCP"
-                whileHover={prefersReducedMotion ? undefined : { scale: 1.07 }}
+                aria-label="Exécuter la simulation MCP"
+                whileHover={prefersReducedMotion ? undefined : { scale: 1.06 }}
                 whileTap={prefersReducedMotion ? undefined : { scale: 0.94 }}
-                className="relative overflow-hidden w-10 h-10 rounded-full bg-gradient-to-br from-[#60A5FA] via-[#4F46E5] to-[#2563EB] text-white flex items-center justify-center shrink-0 shadow-[0_0_22px_rgba(79,70,229,0.52)] cursor-pointer"
+                className="relative overflow-hidden h-10 px-4 rounded-full bg-gradient-to-r from-[#050A38] via-[#1D4ED8] to-[#4F46E5] text-white text-[12.5px] font-semibold inline-flex items-center gap-1.5 shrink-0 shadow-[0_0_22px_rgba(79,70,229,0.45)] cursor-pointer"
               >
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-white/0 via-white/35 to-white/0 -translate-x-full group-hover:translate-x-full transition-transform duration-700"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-white/30 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700"
                 />
-                <Sparkles size={17} className="relative z-10" />
+                <Sparkles size={14} className="relative z-10" />
+                <span className="relative z-10 hidden sm:inline">Tester</span>
               </motion.button>
             </form>
           </div>
 
-          {/* Interactive Scenario Switcher with smooth sliding layoutId pill */}
-          <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
+          {/* Scenario Segmented Tabs with sliding active indicator */}
+          <div className="flex flex-wrap items-center justify-center gap-1.5">
             {PROMPT_SCENARIOS.map((sc) => {
               const active = sc.id === activeScenarioId;
               return (
@@ -685,14 +843,14 @@ export function McpEcosystemSection() {
                   className={`relative px-3.5 py-1.5 text-[12px] font-medium rounded-lg whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                     active
                       ? 'text-white'
-                      : 'bg-white/80 hover:bg-white text-[#475569] hover:text-[#050A38] border border-[#E1EAF8]'
+                      : 'bg-white/85 hover:bg-white text-[#475569] hover:text-[#050A38] border border-[#E1EAF8]'
                   }`}
                 >
                   {active && (
                     <motion.span
-                      layoutId="mcpScenarioActivePill"
+                      layoutId="mcpScenarioActiveTab"
                       transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                      className="absolute inset-0 rounded-lg bg-gradient-to-r from-[#050A38] to-[#1E3A8A] shadow-[0_8px_20px_-6px_rgba(30,58,138,0.55)]"
+                      className="absolute inset-0 rounded-lg bg-[#050A38] shadow-[0_8px_18px_-6px_rgba(5,10,56,0.48)]"
                       aria-hidden="true"
                     />
                   )}
@@ -701,319 +859,153 @@ export function McpEcosystemSection() {
               );
             })}
           </div>
-
-          {/* Unboxed active assistant readout */}
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeAssistant.id}
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.2, ease: PRO_EASE }}
-              className="text-center text-[12.5px] text-[#64748B]"
-            >
-              <span className="font-semibold text-[#050A38]">{activeAssistant.name}</span>
-              <span className="mx-2" aria-hidden="true">·</span>
-              <span>{activeAssistant.connectionNote}</span>
-            </motion.div>
-          </AnimatePresence>
         </motion.div>
 
-        {/* PART B — Luminous Dot-Grid Connected MCP Workflow Canvas */}
+        {/* PART 2: Balanced Horizontal 3-Stage Dot-Grid Workflow Board (Pixel-Locked Connectors) */}
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 18 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={REVEAL_VIEWPORT}
-          transition={{ duration: 0.5, delay: 0.1, ease: PRO_EASE }}
-          className="relative rounded-[28px] border border-[#D8E5F8] bg-[#FAFBFD] overflow-hidden shadow-[0_28px_70px_-28px_rgba(37,99,235,0.18)]"
+          transition={{ duration: 0.48, delay: 0.1, ease: PRO_EASE }}
+          className="relative rounded-[26px] border border-[#DCE7F7] bg-[#FAFBFD] overflow-hidden shadow-[0_24px_60px_-28px_rgba(37,99,235,0.16)]"
           style={{
             backgroundImage: 'radial-gradient(#CBD5E1 1.15px, transparent 1.15px)',
-            backgroundSize: '26px 26px',
+            backgroundSize: '24px 24px',
           }}
         >
-          {/* Ambient radial glow spotlight behind active workflow nodes */}
-          <motion.div
+          {/* Ambient radial glow under the pipeline */}
+          <div
             aria-hidden="true"
-            animate={
-              prefersReducedMotion
-                ? undefined
-                : { x: [-18, 22, -18], y: [-10, 12, -10] }
-            }
-            transition={{ duration: 12, repeat: Infinity, ease: 'easeInOut' }}
-            className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[520px] h-[280px] rounded-full blur-[90px] opacity-45"
+            className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[560px] h-[220px] rounded-full blur-[90px] opacity-40 transition-colors duration-700"
             style={{
-              background:
-                'radial-gradient(ellipse, rgba(99, 102, 241, 0.28) 0%, rgba(56, 189, 248, 0.16) 45%, rgba(16, 185, 129, 0.14) 72%, transparent 100%)',
+              background: `radial-gradient(ellipse, ${activeAssistant.glowRgba} 0%, rgba(99, 102, 241, 0.2) 50%, rgba(16, 185, 129, 0.14) 80%, transparent 100%)`,
             }}
           />
 
-          {/* Soft vignette so dot-grid fades subtly near edges */}
+          {/* Soft vignette */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0"
             style={{
               background:
-                'radial-gradient(ellipse 82% 78% at 50% 50%, transparent 44%, rgba(250, 251, 253, 0.9) 100%)',
+                'radial-gradient(ellipse 84% 80% at 50% 50%, transparent 45%, rgba(250, 251, 253, 0.9) 100%)',
             }}
           />
 
-          <div className="relative z-10 p-6 sm:p-10 lg:p-12">
-            {/* Curved connecting SVG lines with traveling luminous pulses (desktop layout) */}
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 1000 390"
-              preserveAspectRatio="none"
-              className="hidden lg:block pointer-events-none absolute inset-0 w-full h-full overflow-visible"
-            >
-              <defs>
-                <filter id="mcpCanvasGlow" x="-40%" y="-40%" width="180%" height="180%">
-                  <feGaussianBlur stdDeviation="3" result="blur" />
-                  <feMerge>
-                    <feMergeNode in="blur" />
-                    <feMergeNode in="SourceGraphic" />
-                  </feMerge>
-                </filter>
-                <linearGradient id="mcpFlowPink" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#F472B6" />
-                  <stop offset="55%" stopColor="#6366F1" />
-                  <stop offset="100%" stopColor="#2563EB" />
-                </linearGradient>
-                <linearGradient id="mcpFlowRose" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#6366F1" />
-                  <stop offset="50%" stopColor="#06B6D4" />
-                  <stop offset="100%" stopColor="#10B981" />
-                </linearGradient>
-              </defs>
-
-              {/* Node 1 -> Node 2 */}
-              <path
-                d="M 410 76 C 485 76, 485 110, 565 110"
-                fill="none"
-                stroke="url(#mcpFlowPink)"
-                strokeWidth="2.4"
-                filter="url(#mcpCanvasGlow)"
-              />
-              {!prefersReducedMotion && (
-                <circle r="4.5" fill="#FFFFFF" stroke="#EC4899" strokeWidth="2" filter="url(#mcpCanvasGlow)">
-                  <animateMotion
-                    dur="2.2s"
-                    repeatCount="indefinite"
-                    path="M 410 76 C 485 76, 485 110, 565 110"
-                  />
-                </circle>
-              )}
-              <circle cx="410" cy="76" r="4.5" fill="#050A38" />
-              <circle cx="565" cy="110" r="4.5" fill="#050A38" />
-
-              {/* Node 2 -> Node 3 */}
-              <path
-                d="M 620 156 L 620 202"
-                fill="none"
-                stroke="url(#mcpFlowPink)"
-                strokeWidth="2.4"
-                filter="url(#mcpCanvasGlow)"
-              />
-              {!prefersReducedMotion && (
-                <circle r="4" fill="#FFFFFF" stroke="#6366F1" strokeWidth="2" filter="url(#mcpCanvasGlow)">
-                  <animateMotion
-                    dur="1.6s"
-                    begin="0.5s"
-                    repeatCount="indefinite"
-                    path="M 620 156 L 620 202"
-                  />
-                </circle>
-              )}
-              <circle cx="620" cy="156" r="4.5" fill="#050A38" />
-              <circle cx="620" cy="202" r="4.5" fill="#050A38" />
-
-              {/* Side auth node -> Node 3 */}
-              <path
-                d="M 305 268 C 390 268, 390 238, 465 238"
-                fill="none"
-                stroke="#94A3B8"
-                strokeWidth="1.8"
-                strokeDasharray="4 4"
-              >
-                {!prefersReducedMotion && (
-                  <animate
-                    attributeName="stroke-dashoffset"
-                    from="16"
-                    to="0"
-                    dur="1.6s"
-                    repeatCount="indefinite"
-                  />
-                )}
-              </path>
-              <circle cx="305" cy="268" r="3.8" fill="#4F46E5" filter="url(#mcpCanvasGlow)" />
-              <circle cx="465" cy="238" r="3.8" fill="#050A38" />
-
-              {/* Node 3 -> Node 4 */}
-              <path
-                d="M 620 278 C 620 315, 675 315, 675 330"
-                fill="none"
-                stroke="url(#mcpFlowRose)"
-                strokeWidth="2.4"
-                filter="url(#mcpCanvasGlow)"
-              />
-              {!prefersReducedMotion && (
-                <circle r="4.5" fill="#FFFFFF" stroke="#10B981" strokeWidth="2" filter="url(#mcpCanvasGlow)">
-                  <animateMotion
-                    dur="2s"
-                    begin="0.9s"
-                    repeatCount="indefinite"
-                    path="M 620 278 C 620 315, 675 315, 675 330"
-                  />
-                </circle>
-              )}
-              <circle cx="620" cy="278" r="4.5" fill="#050A38" />
-              <circle cx="675" cy="330" r="4.5" fill="#10B981" filter="url(#mcpCanvasGlow)" />
-            </svg>
-
+          <div className="relative z-10 p-5 sm:p-8 lg:p-10">
             <AnimatePresence mode="wait">
               <motion.div
                 key={`${activeScenarioId}-${activeAssistantId}-${pulseCount}`}
                 initial={{ opacity: 0.72, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0.72, y: -4 }}
-                transition={{ duration: 0.24, ease: PRO_EASE }}
-                className="relative grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-y-7 items-center"
+                transition={{ duration: 0.22, ease: PRO_EASE }}
+                className="grid grid-cols-1 lg:grid-cols-[1fr_72px_1.08fr_72px_1fr] items-stretch lg:items-center gap-0"
               >
-                {/* NODE 1: User Prompt Card */}
-                <motion.div
-                  initial={{ opacity: 0, y: 8, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  transition={{ duration: 0.28, ease: PRO_EASE }}
-                  className="lg:col-span-5 lg:col-start-1"
-                >
-                  <div className="rounded-2xl bg-white/95 backdrop-blur-sm border border-[#E2E8F0] shadow-[0_14px_34px_-14px_rgba(15,23,42,0.12)] hover:-translate-y-1 hover:shadow-[0_20px_44px_-14px_rgba(79,70,229,0.22)] hover:border-[#C7D2FE] transition-all duration-300 px-5 py-4 flex items-start gap-3.5">
-                    <div className="w-9 h-9 rounded-xl bg-[#F1F5F9] text-[#050A38] flex items-center justify-center shrink-0 mt-0.5">
-                      <MessageSquare size={17} />
+                {/* STAGE 1: Assistant Prompt Card */}
+                <div className="rounded-2xl bg-white/95 backdrop-blur-sm border border-[#E2E8F0] shadow-[0_14px_34px_-16px_rgba(15,23,42,0.12)] hover:-translate-y-0.5 hover:border-[#CBD5E1] transition-all duration-300 p-4 sm:p-5 space-y-3 h-full flex flex-col justify-between">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="inline-flex items-center gap-2.5 min-w-0">
+                      <img
+                        src={AVATAR_LEAD}
+                        alt="Compte Wemantche"
+                        width={36}
+                        height={36}
+                        className="w-9 h-9 rounded-full object-cover ring-2 ring-white shadow-sm shrink-0"
+                        referrerPolicy="no-referrer"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-[12.5px] font-bold text-[#050A38] leading-tight truncate">
+                          {activeAssistant.name}
+                        </p>
+                        <p className="text-[11px] text-[#64748B] leading-tight truncate">
+                          {activeAssistant.roleLabel}
+                        </p>
+                      </div>
                     </div>
-                    <div className="min-w-0 space-y-1">
-                      <p className="text-[11px] font-medium text-[#64748B]">
-                        Votre demande dans {activeAssistant.name}
-                      </p>
-                      <p className="text-[14px] font-semibold text-[#050A38] leading-snug">
-                        « {promptValue.trim() || activeScenario.prompt} »
-                      </p>
-                    </div>
-                  </div>
-                </motion.div>
-
-                {/* NODE 2: Connected Candidate + AI Assistant Capsule */}
-                <motion.div
-                  initial={{ opacity: 0, y: 8, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  transition={{ duration: 0.28, delay: 0.06, ease: PRO_EASE }}
-                  className="lg:col-span-5 lg:col-start-7 flex lg:justify-start justify-center"
-                >
-                  <div
-                    className="inline-flex items-center gap-3 rounded-full bg-white/95 backdrop-blur-sm border border-[#E2E8F0] hover:-translate-y-1 transition-all duration-300 p-2 pr-5"
-                    style={{
-                      boxShadow: `0 16px 38px -16px ${activeAssistant.glowRgba}, 0 8px 20px -12px rgba(15, 23, 42, 0.12)`,
-                    }}
-                  >
-                    <img
-                      src={AVATAR_LEAD}
-                      alt="Compte Wemantche"
-                      width={48}
-                      height={48}
-                      className="w-12 h-12 rounded-full object-cover ring-2 ring-white shrink-0"
-                      referrerPolicy="no-referrer"
-                    />
-                    <div
-                      className="w-11 h-11 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center shrink-0"
-                      title={activeAssistant.name}
-                    >
-                      <AssistantGlyph id={activeAssistant.id} size={22} />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-[13px] font-bold text-[#050A38] leading-tight">
-                        {activeAssistant.name}
-                      </p>
-                      <p className="text-[11.5px] text-[#64748B] leading-tight">
-                        {activeAssistant.roleLabel}
-                      </p>
+                    <div className="w-9 h-9 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center shrink-0">
+                      <AssistantLogo id={activeAssistant.id} size={19} />
                     </div>
                   </div>
-                </motion.div>
 
-                {/* Side Auth Capsule: OAuth 2.1 + PKCE */}
-                <motion.div
-                  initial={{ opacity: 0, y: 8, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  transition={{ duration: 0.28, delay: 0.11, ease: PRO_EASE }}
-                  className="lg:col-span-4 lg:col-start-1 flex lg:justify-start justify-center"
-                >
-                  <div className="inline-flex items-center gap-3 rounded-full bg-white/95 backdrop-blur-sm border border-[#E2E8F0] shadow-[0_12px_28px_-14px_rgba(79,70,229,0.2)] hover:-translate-y-1 hover:border-[#C7D2FE] transition-all duration-300 p-2 pr-4">
-                    <img
-                      src={AVATAR_USER}
-                      alt="Session vérifiée"
-                      width={42}
-                      height={42}
-                      className="w-10.5 h-10.5 rounded-full object-cover ring-2 ring-white shrink-0"
-                      referrerPolicy="no-referrer"
-                    />
-                    <div className="w-9 h-9 rounded-full bg-[#EEF2FF] text-[#4F46E5] flex items-center justify-center shrink-0 shadow-[0_0_16px_rgba(99,102,241,0.28)]">
-                      <Lock size={15} />
-                    </div>
-                    <div className="text-left">
-                      <p className="text-[12px] font-bold text-[#050A38] leading-tight">
-                        OAuth 2.1
-                      </p>
-                      <p className="text-[11px] text-[#64748B] leading-tight">
-                        Accès révocable
-                      </p>
-                    </div>
-                  </div>
-                </motion.div>
+                  <p className="text-[13px] font-medium text-[#1E293B] leading-relaxed bg-[#F8FAFC] border border-[#E2E8F0]/80 rounded-xl px-3.5 py-2.5">
+                    « {promptValue.trim() || activeScenario.prompt} »
+                  </p>
+                </div>
 
-                {/* NODE 3: Executed MCP Tool Action (luminous focus card) */}
-                <motion.div
-                  initial={{ opacity: 0, y: 8, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  transition={{ duration: 0.28, delay: 0.16, ease: PRO_EASE }}
-                  className="lg:col-span-6 lg:col-start-5"
-                >
-                  <div className="relative rounded-2xl p-[1px] bg-gradient-to-r from-[#60A5FA]/70 via-[#6366F1]/75 to-[#34D399]/70 shadow-[0_20px_48px_-18px_rgba(79,70,229,0.34)] hover:-translate-y-1 transition-transform duration-300">
-                    <div className="rounded-[15px] bg-white px-5 py-4 flex items-center gap-3.5">
-                      <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#EEF2FF] to-[#DBEAFE] text-[#4F46E5] flex items-center justify-center shrink-0 shadow-[0_0_20px_rgba(99,102,241,0.28)]">
-                        <Wand2 size={20} />
+                {/* CONNECTOR 1 */}
+                <HorizontalFlowConnector
+                  fromColor={activeAssistant.accent}
+                  toColor="#4F46E5"
+                  delay={0}
+                  reduced={prefersReducedMotion}
+                />
+                <VerticalFlowConnector
+                  fromColor={activeAssistant.accent}
+                  toColor="#4F46E5"
+                  reduced={prefersReducedMotion}
+                />
+
+                {/* STAGE 2: Luminous MCP Orchestration Hub Card */}
+                <div className="rounded-2xl p-[1.5px] bg-gradient-to-br from-[#60A5FA]/80 via-[#4F46E5]/80 to-[#10B981]/75 shadow-[0_20px_48px_-18px_rgba(79,70,229,0.34)] hover:-translate-y-0.5 transition-transform duration-300 h-full">
+                  <div className="rounded-[14.5px] bg-white p-4 sm:p-5 space-y-3 h-full flex flex-col justify-between">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="inline-flex items-center gap-2 text-[11.5px] font-semibold text-[#4F46E5]">
+                        <Wand2 size={14} />
+                        <span>{activeScenario.mcpBadge}</span>
+                      </div>
+                      <div className="inline-flex items-center gap-1 text-[11px] font-medium text-[#64748B]">
+                        <Lock size={11} className="text-[#4F46E5]" />
+                        <span>OAuth 2.1</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-start gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#050A38] to-[#4F46E5] text-white flex items-center justify-center shrink-0 shadow-[0_0_20px_rgba(79,70,229,0.35)]">
+                        <McpBrandMark size={19} />
                       </div>
                       <div className="min-w-0 space-y-0.5">
-                        <p className="text-[11.5px] font-semibold text-[#059669]">
-                          {activeScenario.mcpBadge}
-                        </p>
-                        <p className="text-[14.5px] font-bold text-[#050A38] leading-snug">
+                        <p className="text-[14px] font-bold text-[#050A38] leading-snug">
                           {activeScenario.mcpAction}
+                        </p>
+                        <p className="text-[12px] text-[#64748B]">
+                          {activeScenario.mcpToolDetail}
                         </p>
                       </div>
                     </div>
                   </div>
-                </motion.div>
+                </div>
 
-                {/* NODE 4: Result & Rollback with emerald glow */}
-                <motion.div
-                  initial={{ opacity: 0, y: 8, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  transition={{ duration: 0.28, delay: 0.22, ease: PRO_EASE }}
-                  className="lg:col-span-6 lg:col-start-6"
-                >
-                  <div className="rounded-2xl bg-white/95 backdrop-blur-sm border border-[#D1FAE5] shadow-[0_18px_42px_-16px_rgba(16,185,129,0.26)] hover:-translate-y-1 hover:shadow-[0_22px_50px_-14px_rgba(16,185,129,0.34)] transition-all duration-300 px-5 py-3.5 flex items-center justify-between gap-4">
+                {/* CONNECTOR 2 */}
+                <HorizontalFlowConnector
+                  fromColor="#4F46E5"
+                  toColor="#10B981"
+                  delay={0.75}
+                  reduced={prefersReducedMotion}
+                />
+                <VerticalFlowConnector
+                  fromColor="#4F46E5"
+                  toColor="#10B981"
+                  reduced={prefersReducedMotion}
+                />
+
+                {/* STAGE 3: Live Portfolio Output Card */}
+                <div className="rounded-2xl bg-white/95 backdrop-blur-sm border border-[#D1FAE5] shadow-[0_16px_38px_-16px_rgba(16,185,129,0.24)] hover:-translate-y-0.5 hover:shadow-[0_20px_46px_-14px_rgba(16,185,129,0.32)] transition-all duration-300 p-4 sm:p-5 h-full flex flex-col justify-between">
+                  <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="relative w-9 h-9 rounded-xl bg-gradient-to-br from-[#34D399] to-[#059669] text-white flex items-center justify-center shrink-0 shadow-[0_0_22px_rgba(16,185,129,0.52)]">
+                      <div className="relative w-9 h-9 rounded-xl bg-gradient-to-br from-[#34D399] to-[#059669] text-white flex items-center justify-center shrink-0 shadow-[0_0_20px_rgba(16,185,129,0.45)]">
                         {!prefersReducedMotion && (
                           <motion.span
                             aria-hidden="true"
-                            animate={{ scale: [1, 1.55], opacity: [0.55, 0] }}
+                            animate={{ scale: [1, 1.5], opacity: [0.55, 0] }}
                             transition={{ duration: 2.2, repeat: Infinity, ease: 'easeOut' }}
                             className="pointer-events-none absolute inset-0 rounded-xl border border-[#10B981]/65"
                           />
                         )}
-                        <Check size={18} strokeWidth={2.8} className="relative z-10" />
+                        <Check size={17} strokeWidth={2.8} className="relative z-10" />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-[14px] font-bold text-[#050A38] truncate">
+                        <p className="text-[13.5px] font-bold text-[#050A38] truncate">
                           {activeScenario.resultTitle}
                         </p>
                         <p className="text-[11.5px] text-[#64748B] truncate">
@@ -1024,35 +1016,29 @@ export function McpEcosystemSection() {
                     <img
                       src={AVATAR_RESULT}
                       alt="Portfolio mis à jour"
-                      width={38}
-                      height={38}
-                      className="w-9.5 h-9.5 rounded-full object-cover ring-2 ring-[#ECFDF5] shrink-0"
+                      width={34}
+                      height={34}
+                      className="w-8.5 h-8.5 rounded-full object-cover ring-2 ring-[#ECFDF5] shrink-0"
                       referrerPolicy="no-referrer"
                     />
                   </div>
-                </motion.div>
+
+                  <ResultPreviewStrip type={activeScenario.previewType} />
+                </div>
               </motion.div>
             </AnimatePresence>
           </div>
         </motion.div>
 
-        {/* Clean Action Bar + Verified Specs */}
-        <div className="flex flex-col items-center gap-5">
-          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[13px] text-[#475569]">
-            <span>26 outils portfolio &amp; CV en ligne</span>
-            <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
-            <span>Connexion OAuth sans clé manuelle</span>
-            <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
-            <span>Historique &amp; restauration en 1 clic</span>
-          </div>
-
+        {/* Clean Action Row + Grounded Facts */}
+        <div className="flex flex-col items-center gap-4">
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 w-full sm:w-auto max-w-[340px] sm:max-w-none">
             <motion.button
               type="button"
               onClick={() => openDashboardTab('settings')}
               whileHover={prefersReducedMotion ? undefined : { y: -2 }}
               whileTap={prefersReducedMotion ? undefined : { scale: 0.98 }}
-              className="group relative overflow-hidden h-11 px-6 rounded-xl bg-gradient-to-r from-[#050A38] via-[#0B56A4] to-[#4F46E5] text-white text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 shadow-[0_14px_34px_-8px_rgba(79,70,229,0.46)] hover:shadow-[0_18px_40px_-8px_rgba(79,70,229,0.6)] transition-shadow cursor-pointer whitespace-nowrap"
+              className="group relative overflow-hidden h-11 px-6 rounded-xl bg-gradient-to-r from-[#050A38] via-[#0B56A4] to-[#4F46E5] text-white text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 shadow-[0_14px_34px_-8px_rgba(79,70,229,0.46)] hover:shadow-[0_18px_40px_-8px_rgba(79,70,229,0.58)] transition-shadow cursor-pointer whitespace-nowrap"
             >
               <span
                 aria-hidden="true"
@@ -1070,6 +1056,12 @@ export function McpEcosystemSection() {
               {copiedUrl ? <Check size={15} className="text-[#059669]" /> : <Copy size={15} className="text-[#64748B]" />}
               <span>{copiedUrl ? 'Adresse MCP copiée' : 'Copier l’adresse MCP'}</span>
             </button>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[12.5px] text-[#64748B] text-center">
+            <span>{activeAssistant.name} · {activeAssistant.connectionNote}</span>
+            <span className="hidden sm:inline text-[#CBD5E1]" aria-hidden="true">·</span>
+            <span>Restauration en 1 clic</span>
           </div>
         </div>
       </div>
