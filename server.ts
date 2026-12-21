@@ -61,6 +61,7 @@ import {
   createMcpAdminRouter,
   createMcpEndpointRouter,
 } from './src/server/mcpRouter.ts';
+import { createMcpOAuthRouter } from './src/server/mcpOAuthRouter.ts';
 
 dotenv.config();
 
@@ -107,7 +108,8 @@ app.use(
   })
 );
 
-// Real-time MCP server for ChatGPT & external AI clients (API-token authenticated)
+// Real-time MCP server for ChatGPT & external AI clients (OAuth 2.1 + API-token authenticated)
+app.use(createMcpOAuthRouter());
 app.use('/mcp', createMcpEndpointRouter(allowedOrigins));
 app.use('/api/mcp', createMcpAdminRouter());
 

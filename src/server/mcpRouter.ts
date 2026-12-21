@@ -204,6 +204,9 @@ export function createMcpEndpointRouter(allowedOrigins: Set<string>) {
     const ipKey = `ip:${String(req.headers['x-forwarded-for'] || req.ip || 'unknown').split(',')[0].trim()}`;
     const rawToken = extractMcpToken(req);
 
+    const publicBase = resolvePublicMcpEndpoint(req).replace(/\/mcp$/, '');
+    const metaUrl = `${publicBase}/.well-known/oauth-protected-resource`;
+
     if (!rawToken) {
       const rl = checkRateLimit(ipKey);
       if (!rl.allowed) {
@@ -211,7 +214,10 @@ export function createMcpEndpointRouter(allowedOrigins: Set<string>) {
         res.status(429).json(jsonRpcError(null, -32005, 'Trop de requêtes. Réessayez plus tard.'));
         return;
       }
-      res.setHeader('WWW-Authenticate', 'Bearer realm="Wemantche MCP"');
+      res.setHeader(
+        'WWW-Authenticate',
+        `Bearer realm="Wemantche MCP", resource_metadata="${metaUrl}"`
+      );
       res.status(401).json(
         jsonRpcError(
           null,
@@ -248,7 +254,10 @@ export function createMcpEndpointRouter(allowedOrigins: Set<string>) {
         res.status(429).json(jsonRpcError(null, -32005, 'Trop de requêtes. Réessayez plus tard.'));
         return;
       }
-      res.setHeader('WWW-Authenticate', 'Bearer realm="Wemantche MCP", error="invalid_token"');
+      res.setHeader(
+        'WWW-Authenticate',
+        `Bearer realm="Wemantche MCP", error="invalid_token", resource_metadata="${metaUrl}"`
+      );
       res.status(401).json(
         jsonRpcError(null, -32001, 'Clé d’accès MCP invalide, expirée ou révoquée.')
       );

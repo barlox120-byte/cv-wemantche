@@ -1883,13 +1883,14 @@ function handleMcpProtocolRequest(string $method): never
         ]);
     }
 
+    $metaUrl = resolvePublicBaseUrlPhp() . '/.well-known/oauth-protected-resource';
     $ip = trim(explode(',', (string) ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? $_SERVER['REMOTE_ADDR'] ?? 'unknown'))[0]);
     $rawToken = extractMcpTokenPhp();
     if ($rawToken === '') {
         if (!checkMcpRateLimitPhp('ip:' . $ip)) {
             sendJson(429, ['jsonrpc' => '2.0', 'id' => null, 'error' => ['code' => -32005, 'message' => 'Trop de requêtes.']]);
         }
-        header('WWW-Authenticate: Bearer realm="Wemantche MCP"');
+        header('WWW-Authenticate: Bearer realm="Wemantche MCP", resource_metadata="' . $metaUrl . '"');
         sendJson(401, [
             'jsonrpc' => '2.0',
             'id' => null,
@@ -1901,7 +1902,7 @@ function handleMcpProtocolRequest(string $method): never
         if (!checkMcpRateLimitPhp('ip:' . $ip)) {
             sendJson(429, ['jsonrpc' => '2.0', 'id' => null, 'error' => ['code' => -32005, 'message' => 'Trop de requêtes.']]);
         }
-        header('WWW-Authenticate: Bearer realm="Wemantche MCP", error="invalid_token"');
+        header('WWW-Authenticate: Bearer realm="Wemantche MCP", error="invalid_token", resource_metadata="' . $metaUrl . '"');
         sendJson(401, ['jsonrpc' => '2.0', 'id' => null, 'error' => ['code' => -32001, 'message' => 'Clé d’accès MCP invalide.']]);
     }
 
@@ -1927,12 +1928,12 @@ function handleMcpProtocolRequest(string $method): never
         if (!checkMcpRateLimitPhp('ip:' . $ip)) {
             sendJson(429, ['jsonrpc' => '2.0', 'id' => null, 'error' => ['code' => -32005, 'message' => 'Trop de requêtes.']]);
         }
-        header('WWW-Authenticate: Bearer realm="Wemantche MCP", error="invalid_token"');
+        header('WWW-Authenticate: Bearer realm="Wemantche MCP", error="invalid_token", resource_metadata="' . $metaUrl . '"');
         sendJson(401, ['jsonrpc' => '2.0', 'id' => null, 'error' => ['code' => -32001, 'message' => 'Clé d’accès MCP invalide, expirée ou révoquée.']]);
     }
 
     if (!empty($tokRow['expires_at']) && strtotime((string) $tokRow['expires_at']) <= time()) {
-        header('WWW-Authenticate: Bearer realm="Wemantche MCP", error="invalid_token"');
+        header('WWW-Authenticate: Bearer realm="Wemantche MCP", error="invalid_token", resource_metadata="' . $metaUrl . '"');
         sendJson(401, ['jsonrpc' => '2.0', 'id' => null, 'error' => ['code' => -32001, 'message' => 'Clé d’accès MCP expirée.']]);
     }
 

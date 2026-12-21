@@ -1,0 +1,678 @@
+import crypto from 'crypto';
+import express, { type Request, type Response } from 'express';
+import { eq, and, isNull } from 'drizzle-orm';
+import { getDb } from '../db/index.ts';
+import { mcpApiTokens } from '../db/schema.ts';
+import {
+  createMcpTokenDb,
+  ensureMcpTablesDb,
+  findUserByEmail,
+  formatMcpDbErrorMessage,
+  hashMcpToken,
+  isMissingMcpSchemaError,
+} from '../db/queries.ts';
+import { getSessionSecret, verifyPassword } from '../lib/auth.ts';
+import type { McpTokenScope } from '../types/wemantche.ts';
+
+const ALLOWED_REDIRECT_HOSTS = ['chatgpt.com', 'chat.openai.com', 'openai.com', 'claude.ai'];
+const consumedJtis = new Map<string, number>();
+
+function resolvePublicBaseUrl(req: Request): string {
+  const explicit = (process.env.MCP_PUBLIC_BASE_URL || '').trim().replace(/\/+$/, '');
+  if (explicit && /^https?:\/\//i.test(explicit)) return explicit;
+  const appUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
+  if (appUrl && /^https?:\/\//i.test(appUrl) && !/MY_APP_URL/i.test(appUrl)) return appUrl;
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  const proto = forwardedProto === 'https' || forwardedProto === 'http' ? forwardedProto : req.protocol;
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3000')
+    .split(',')[0]
+    .trim();
+  return `${proto}://${host}`;
+}
+
+function isRequestHttps(req: Request): boolean {
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  return forwardedProto === 'https' || req.secure;
+}
+
+function isAllowedRedirectUri(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 600) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return false;
+  }
+  if (parsed.hash) return false;
+  const host = parsed.hostname.toLowerCase();
+  if (host === 'localhost' || host === '127.0.0.1') {
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  }
+  if (parsed.protocol !== 'https:') return false;
+  return ALLOWED_REDIRECT_HOSTS.some(
+    (allowed) => host === allowed || host.endsWith(`.${allowed}`)
+  );
+}
+
+function deriveKey(purpose: string): Buffer {
+  return crypto.createHash('sha256').update(`${getSessionSecret()}:mcp-oauth:${purpose}`).digest();
+}
+
+function signClientId(clientName: string, redirectUris: string[]): string {
+  const payload = {
+    n: (clientName.trim() || 'ChatGPT').slice(0, 80),
+    r: redirectUris,
+    t: Math.floor(Date.now() / 1000),
+  };
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', deriveKey('client-id'))
+    .update(encoded)
+    .digest('base64url');
+  return `wmc_cid_${encoded}.${sig}`;
+}
+
+function verifyClientId(clientId: string): { clientName: string; redirectUris: string[] } | null {
+  if (!clientId.startsWith('wmc_cid_')) return null;
+  const rest = clientId.slice('wmc_cid_'.length);
+  const dotIdx = rest.indexOf('.');
+  if (dotIdx <= 0) return null;
+  const encoded = rest.slice(0, dotIdx);
+  const sig = rest.slice(dotIdx + 1);
+  const expected = crypto
+    .createHmac('sha256', deriveKey('client-id'))
+    .update(encoded)
+    .digest('base64url');
+  const a = Buffer.from(expected, 'utf8');
+  const b = Buffer.from(sig, 'utf8');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as {
+      n?: unknown;
+      r?: unknown;
+    };
+    if (!Array.isArray(parsed.r)) return null;
+    return {
+      clientName: typeof parsed.n === 'string' ? parsed.n : 'ChatGPT',
+      redirectUris: parsed.r.filter((x): x is string => typeof x === 'string'),
+    };
+  } catch {
+    return null;
+  }
+}
+
+interface OAuthCodePayload {
+  jti: string;
+  uid: string;
+  tid: string;
+  tok: string;
+  cid: string;
+  ruri: string;
+  chal: string;
+  scope: string;
+  exp: number;
+}
+
+function encryptCode(payload: OAuthCodePayload): string {
+  const key = deriveKey('auth-code');
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  cipher.setAAD(Buffer.from('wemantche-mcp-oauth-v1', 'utf8'));
+  const encrypted = Buffer.concat([
+    cipher.update(JSON.stringify(payload), 'utf8'),
+    cipher.final(),
+  ]);
+  const tag = cipher.getAuthTag();
+  return `wmc_code_${Buffer.concat([iv, tag, encrypted]).toString('base64url')}`;
+}
+
+function decryptCode(code: string): OAuthCodePayload | null {
+  if (!code.startsWith('wmc_code_')) return null;
+  try {
+    const raw = Buffer.from(code.slice('wmc_code_'.length), 'base64url');
+    if (raw.length <= 28) return null;
+    const iv = raw.subarray(0, 12);
+    const tag = raw.subarray(12, 28);
+    const encrypted = raw.subarray(28);
+    const decipher = crypto.createDecipheriv('aes-256-gcm', deriveKey('auth-code'), iv);
+    decipher.setAAD(Buffer.from('wemantche-mcp-oauth-v1', 'utf8'));
+    decipher.setAuthTag(tag);
+    const plain = Buffer.concat([decipher.update(encrypted), decipher.final()]).toString('utf8');
+    return JSON.parse(plain) as OAuthCodePayload;
+  } catch {
+    return null;
+  }
+}
+
+function consumeJtiOnce(jti: string, exp: number): boolean {
+  const now = Math.floor(Date.now() / 1000);
+  if (consumedJtis.size > 500) {
+    for (const [k, v] of consumedJtis.entries()) {
+      if (v < now) consumedJtis.delete(k);
+    }
+  }
+  if (!jti || consumedJtis.has(jti)) return false;
+  consumedJtis.set(jti, exp);
+  return true;
+}
+
+function escapeHtml(val: string): string {
+  return val
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function parseCookieHeader(headerValue?: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!headerValue) return out;
+  for (const part of headerValue.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    if (k) out[k] = decodeURIComponent(v);
+  }
+  return out;
+}
+
+function verifySameOriginPost(req: Request): boolean {
+  const expectedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  if (!expectedHost) return false;
+  const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+  if (origin) {
+    try {
+      const u = new URL(origin);
+      return u.host.toLowerCase() === expectedHost || u.hostname.toLowerCase() === expectedHost;
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
+function setCsrfCookie(res: Response, csrf: string, https: boolean): void {
+  if (https) {
+    res.setHeader(
+      'Set-Cookie',
+      `wmcv_oauth_csrf=${encodeURIComponent(csrf)}; Path=/oauth/authorize; Max-Age=900; HttpOnly; Secure; SameSite=None; Partitioned`
+    );
+  } else {
+    res.setHeader(
+      'Set-Cookie',
+      `wmcv_oauth_csrf=${encodeURIComponent(csrf)}; Path=/oauth/authorize; Max-Age=900; HttpOnly; SameSite=Lax`
+    );
+  }
+}
+
+function renderConsentHtml(
+  ctx: {
+    clientName: string;
+    client_id: string;
+    redirect_uri: string;
+    state: string;
+    code_challenge: string;
+    code_challenge_method: string;
+    scope: string;
+    resource: string;
+  },
+  csrf: string,
+  error = ''
+): string {
+  let redirectHost = 'chatgpt.com';
+  try {
+    redirectHost = new URL(ctx.redirect_uri).hostname;
+  } catch {
+    // ignore
+  }
+  const readWriteSelected = ctx.scope.includes('portfolio:write') ? 'selected' : '';
+  const readOnlySelected = readWriteSelected ? '' : 'selected';
+  const hidden = (
+    [
+      'client_id',
+      'redirect_uri',
+      'state',
+      'code_challenge',
+      'code_challenge_method',
+      'scope',
+      'resource',
+    ] as const
+  )
+    .filter((k) => Boolean(ctx[k]))
+    .map((k) => `<input type="hidden" name="${k}" value="${escapeHtml(ctx[k])}">`)
+    .join('\n');
+
+  const errorBlock = error
+    ? `<div style="background:#FEF2F2;border:1px solid #FECACA;color:#991B1B;padding:10px 12px;border-radius:10px;font-size:13px;margin-bottom:16px;" role="alert">${escapeHtml(error)}</div>`
+    : '';
+
+  return `<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Autoriser ${escapeHtml(ctx.clientName)} — Wemantche CV Go</title>
+</head>
+<body style="margin:0;min-height:100vh;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#F4F8FF;color:#050A38;display:flex;align-items:center;justify-content:center;padding:20px;">
+  <main style="width:100%;max-width:440px;background:#fff;border:1px solid #DCE7F0;border-radius:16px;padding:28px;box-shadow:0 12px 32px rgba(5,10,56,.08);">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:18px;">
+      <div style="width:34px;height:34px;border-radius:10px;background:#0B56A4;color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;">W</div>
+      <div style="font-weight:800;font-size:15px;">Wemantche CV Go</div>
+    </div>
+    <h1 style="font-size:20px;margin:0 0 8px;">Connecter ${escapeHtml(ctx.clientName)}</h1>
+    <p style="font-size:13px;color:#475569;margin:0 0 18px;line-height:1.5;">
+      Connectez-vous avec votre compte Wemantche CV Go pour autoriser <strong>${escapeHtml(ctx.clientName)}</strong> (${escapeHtml(redirectHost)}) à accéder à vos portfolios en ligne.
+    </p>
+    ${errorBlock}
+    <form method="post" action="/oauth/authorize" autocomplete="off">
+      ${hidden}
+      <input type="hidden" name="csrf_token" value="${escapeHtml(csrf)}">
+      <label for="oauth-email" style="display:block;font-size:12px;font-weight:600;margin:0 0 6px;">Adresse e-mail</label>
+      <input id="oauth-email" type="email" name="email" required style="width:100%;box-sizing:border-box;height:42px;border:1px solid #CBD5E1;border-radius:10px;padding:0 12px;font-size:14px;margin-bottom:14px;">
+      <label for="oauth-password" style="display:block;font-size:12px;font-weight:600;margin:0 0 6px;">Mot de passe</label>
+      <input id="oauth-password" type="password" name="password" required style="width:100%;box-sizing:border-box;height:42px;border:1px solid #CBD5E1;border-radius:10px;padding:0 12px;font-size:14px;margin-bottom:14px;">
+      <label for="oauth-mode" style="display:block;font-size:12px;font-weight:600;margin:0 0 6px;">Permissions accordées</label>
+      <select id="oauth-mode" name="mode" style="width:100%;box-sizing:border-box;height:42px;border:1px solid #CBD5E1;border-radius:10px;padding:0 12px;font-size:14px;margin-bottom:18px;background:#fff;">
+        <option value="read_write" ${readWriteSelected}>Lecture et modification des portfolios</option>
+        <option value="read" ${readOnlySelected}>Lecture seule</option>
+      </select>
+      <div style="display:flex;gap:10px;">
+        <button type="submit" name="decision" value="deny" formnovalidate style="flex:1;height:42px;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;background:#F8FAFC;color:#334155;border:1px solid #CBD5E1;">Annuler</button>
+        <button type="submit" name="decision" value="approve" style="flex:1;height:42px;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;background:#0B56A4;color:#fff;border:0;">Autoriser</button>
+      </div>
+    </form>
+  </main>
+</body>
+</html>`;
+}
+
+function appendQuery(url: string, params: Record<string, string>): string {
+  const u = new URL(url);
+  for (const [k, v] of Object.entries(params)) {
+    u.searchParams.set(k, v);
+  }
+  return u.toString();
+}
+
+export function createMcpOAuthRouter() {
+  const router = express.Router();
+  router.use(express.urlencoded({ extended: false }));
+
+  const setMetadataCors = (res: Response) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Cache-Control', 'no-store');
+  };
+
+  const protectedResourceHandler = (req: Request, res: Response) => {
+    setMetadataCors(res);
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    const base = resolvePublicBaseUrl(req);
+    res.json({
+      resource: `${base}/mcp`,
+      authorization_servers: [base],
+      scopes_supported: ['portfolio:read', 'portfolio:write'],
+      bearer_methods_supported: ['header'],
+      resource_documentation: base,
+    });
+  };
+
+  const authServerHandler = (req: Request, res: Response) => {
+    setMetadataCors(res);
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    const base = resolvePublicBaseUrl(req);
+    res.json({
+      issuer: base,
+      authorization_endpoint: `${base}/oauth/authorize`,
+      token_endpoint: `${base}/oauth/token`,
+      registration_endpoint: `${base}/oauth/register`,
+      revocation_endpoint: `${base}/oauth/revoke`,
+      response_types_supported: ['code'],
+      response_modes_supported: ['query'],
+      grant_types_supported: ['authorization_code'],
+      token_endpoint_auth_methods_supported: ['none', 'client_secret_post'],
+      code_challenge_methods_supported: ['S256'],
+      scopes_supported: ['portfolio:read', 'portfolio:write'],
+      service_documentation: base,
+    });
+  };
+
+  router.all('/.well-known/oauth-protected-resource', protectedResourceHandler);
+  router.all('/.well-known/oauth-protected-resource/mcp', protectedResourceHandler);
+  router.all('/.well-known/oauth-authorization-server', authServerHandler);
+  router.all('/.well-known/oauth-authorization-server/mcp', authServerHandler);
+  router.all('/.well-known/openid-configuration', authServerHandler);
+
+  router.options('/oauth/register', (_req, res) => {
+    setMetadataCors(res);
+    res.status(204).end();
+  });
+
+  router.post('/oauth/register', (req, res) => {
+    setMetadataCors(res);
+    const rawRedirects = req.body?.redirect_uris;
+    if (!Array.isArray(rawRedirects) || rawRedirects.length === 0 || rawRedirects.length > 10) {
+      res.status(400).json({ error: 'invalid_redirect_uri' });
+      return;
+    }
+    const validated: string[] = [];
+    for (const u of rawRedirects) {
+      if (typeof u !== 'string' || !isAllowedRedirectUri(u)) {
+        res.status(400).json({ error: 'invalid_redirect_uri' });
+        return;
+      }
+      validated.push(u.trim());
+    }
+    const clientName =
+      typeof req.body?.client_name === 'string' && req.body.client_name.trim()
+        ? req.body.client_name.trim().slice(0, 80)
+        : 'ChatGPT';
+    const clientId = signClientId(clientName, validated);
+    res.status(201).json({
+      client_id: clientId,
+      client_name: clientName,
+      client_id_issued_at: Math.floor(Date.now() / 1000),
+      redirect_uris: validated,
+      grant_types: ['authorization_code'],
+      response_types: ['code'],
+      token_endpoint_auth_method: 'none',
+      scope: 'portfolio:read portfolio:write',
+    });
+  });
+
+  router.get('/oauth/authorize', (req, res) => {
+    const responseType = String(req.query.response_type || '').trim();
+    const clientId = String(req.query.client_id || '').trim();
+    const redirectUri = String(req.query.redirect_uri || '').trim();
+    const state = String(req.query.state || '');
+    const codeChallenge = String(req.query.code_challenge || '').trim();
+    const codeChallengeMethod = String(req.query.code_challenge_method || 'S256').toUpperCase();
+    const scope = String(req.query.scope || 'portfolio:read portfolio:write').trim();
+    const resource = String(req.query.resource || '').trim();
+
+    if (responseType !== 'code' || !isAllowedRedirectUri(redirectUri) || !codeChallenge || codeChallengeMethod !== 'S256') {
+      res.status(400).type('html').send('<p>Requête OAuth invalide (code + redirect_uri autorisée + PKCE S256 requis).</p>');
+      return;
+    }
+
+    let clientName = 'ChatGPT';
+    if (clientId.startsWith('wmc_cid_')) {
+      const verified = verifyClientId(clientId);
+      if (!verified || !verified.redirectUris.includes(redirectUri)) {
+        res.status(400).type('html').send('<p>Client OAuth ou redirect_uri invalide.</p>');
+        return;
+      }
+      clientName = verified.clientName;
+    } else if (!clientId) {
+      res.status(400).type('html').send('<p>client_id requis.</p>');
+      return;
+    }
+
+    const csrf = crypto.randomBytes(24).toString('hex');
+    setCsrfCookie(res, csrf, isRequestHttps(req));
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'none'; style-src 'unsafe-inline'; script-src 'none'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'"
+    );
+    res.setHeader('Cache-Control', 'no-store');
+    res.type('html').send(
+      renderConsentHtml(
+        {
+          clientName,
+          client_id: clientId,
+          redirect_uri: redirectUri,
+          state,
+          code_challenge: codeChallenge,
+          code_challenge_method: 'S256',
+          scope,
+          resource,
+        },
+        csrf
+      )
+    );
+  });
+
+  router.post('/oauth/authorize', async (req, res) => {
+    const clientId = String(req.body?.client_id || '').trim();
+    const redirectUri = String(req.body?.redirect_uri || '').trim();
+    const state = String(req.body?.state || '');
+    const codeChallenge = String(req.body?.code_challenge || '').trim();
+    const codeChallengeMethod = String(req.body?.code_challenge_method || 'S256').toUpperCase();
+    const scope = String(req.body?.scope || 'portfolio:read portfolio:write').trim();
+    const resource = String(req.body?.resource || '').trim();
+    const decision = String(req.body?.decision || '');
+    const csrfField = String(req.body?.csrf_token || '').trim();
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const csrfCookie = (cookies.wmcv_oauth_csrf || '').trim();
+
+    if (!isAllowedRedirectUri(redirectUri) || !codeChallenge || codeChallengeMethod !== 'S256') {
+      res.status(400).type('html').send('<p>Requête OAuth invalide.</p>');
+      return;
+    }
+
+    let clientName = 'ChatGPT';
+    if (clientId.startsWith('wmc_cid_')) {
+      const verified = verifyClientId(clientId);
+      if (!verified || !verified.redirectUris.includes(redirectUri)) {
+        res.status(400).type('html').send('<p>Client OAuth invalide.</p>');
+        return;
+      }
+      clientName = verified.clientName;
+    } else if (!clientId) {
+      res.status(400).type('html').send('<p>client_id requis.</p>');
+      return;
+    }
+
+    const ctx = {
+      clientName,
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      state,
+      code_challenge: codeChallenge,
+      code_challenge_method: 'S256',
+      scope,
+      resource,
+    };
+
+    const csrfBufA = Buffer.from(csrfCookie, 'utf8');
+    const csrfBufB = Buffer.from(csrfField, 'utf8');
+    if (
+      !verifySameOriginPost(req) ||
+      !csrfCookie ||
+      !csrfField ||
+      csrfBufA.length !== csrfBufB.length ||
+      !crypto.timingSafeEqual(csrfBufA, csrfBufB)
+    ) {
+      const nextCsrf = crypto.randomBytes(24).toString('hex');
+      setCsrfCookie(res, nextCsrf, isRequestHttps(req));
+      res.status(403).type('html').send(renderConsentHtml(ctx, nextCsrf, 'Session expirée. Veuillez réessayer.'));
+      return;
+    }
+
+    if (decision === 'deny') {
+      const params: Record<string, string> = { error: 'access_denied' };
+      if (state) params.state = state;
+      res.redirect(302, appendQuery(redirectUri, params));
+      return;
+    }
+
+    const db = getDb();
+    if (!db) {
+      res.status(503).type('html').send(renderConsentHtml(ctx, csrfCookie, 'Base PostgreSQL non configurée.'));
+      return;
+    }
+
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+    const mode = req.body?.mode === 'read' ? 'read' : 'read_write';
+    const scopes: McpTokenScope[] =
+      mode === 'read' ? ['portfolio:read'] : ['portfolio:read', 'portfolio:write'];
+
+    if (!email || !password) {
+      res.status(400).type('html').send(renderConsentHtml(ctx, csrfCookie, 'E-mail et mot de passe requis.'));
+      return;
+    }
+
+    try {
+      const user = await findUserByEmail(db, email);
+      if (!user || !verifyPassword(password, user.passwordHash)) {
+        res.status(401).type('html').send(renderConsentHtml(ctx, csrfCookie, 'E-mail ou mot de passe incorrect.'));
+        return;
+      }
+
+      const createFn = () =>
+        createMcpTokenDb(db, {
+          userId: user.id,
+          name: `${clientName} (OAuth)`.slice(0, 80),
+          scopes,
+          expiresAt: new Date(Date.now() + 90 * 86_400_000),
+        });
+      let created: Awaited<ReturnType<typeof createFn>>;
+      try {
+        created = await createFn();
+      } catch (err) {
+        if (!isMissingMcpSchemaError(err)) throw err;
+        await ensureMcpTablesDb(db);
+        created = await createFn();
+      }
+
+      const code = encryptCode({
+        jti: crypto.randomBytes(16).toString('hex'),
+        uid: user.id,
+        tid: created.token.id,
+        tok: created.rawToken,
+        cid: clientId,
+        ruri: redirectUri,
+        chal: codeChallenge,
+        scope: scopes.join(' '),
+        exp: Math.floor(Date.now() / 1000) + 120,
+      });
+
+      if (isRequestHttps(req)) {
+        res.setHeader(
+          'Set-Cookie',
+          'wmcv_oauth_csrf=; Path=/oauth/authorize; Max-Age=0; HttpOnly; Secure; SameSite=None; Partitioned'
+        );
+      } else {
+        res.setHeader(
+          'Set-Cookie',
+          'wmcv_oauth_csrf=; Path=/oauth/authorize; Max-Age=0; HttpOnly; SameSite=Lax'
+        );
+      }
+      const params: Record<string, string> = { code };
+      if (state) params.state = state;
+      res.redirect(302, appendQuery(redirectUri, params));
+    } catch (err) {
+      res
+        .status(500)
+        .type('html')
+        .send(renderConsentHtml(ctx, csrfCookie, formatMcpDbErrorMessage(err, 'Erreur interne OAuth.')));
+    }
+  });
+
+  router.options('/oauth/token', (_req, res) => {
+    setMetadataCors(res);
+    res.status(204).end();
+  });
+
+  router.post('/oauth/token', async (req, res) => {
+    setMetadataCors(res);
+    if (String(req.body?.grant_type || '') !== 'authorization_code') {
+      res.status(400).json({ error: 'unsupported_grant_type' });
+      return;
+    }
+    const code = String(req.body?.code || '').trim();
+    const redirectUri = String(req.body?.redirect_uri || '').trim();
+    const codeVerifier = String(req.body?.code_verifier || '').trim();
+    const clientId = String(req.body?.client_id || '').trim();
+
+    if (!code || !codeVerifier) {
+      res.status(400).json({ error: 'invalid_request' });
+      return;
+    }
+
+    const payload = decryptCode(code);
+    if (!payload || payload.exp < Math.floor(Date.now() / 1000)) {
+      res.status(400).json({ error: 'invalid_grant' });
+      return;
+    }
+    if (redirectUri && payload.ruri !== redirectUri) {
+      res.status(400).json({ error: 'invalid_grant' });
+      return;
+    }
+    if (clientId && payload.cid !== clientId) {
+      res.status(400).json({ error: 'invalid_client' });
+      return;
+    }
+    const computedChallenge = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
+    const cA = Buffer.from(payload.chal, 'utf8');
+    const cB = Buffer.from(computedChallenge, 'utf8');
+    if (cA.length !== cB.length || !crypto.timingSafeEqual(cA, cB)) {
+      res.status(400).json({ error: 'invalid_grant' });
+      return;
+    }
+    if (!consumeJtiOnce(payload.jti, payload.exp)) {
+      res.status(400).json({ error: 'invalid_grant' });
+      return;
+    }
+
+    const db = getDb();
+    if (!db) {
+      res.status(503).json({ error: 'server_error' });
+      return;
+    }
+    try {
+      const [row] = await db
+        .select({ id: mcpApiTokens.id, revokedAt: mcpApiTokens.revokedAt })
+        .from(mcpApiTokens)
+        .where(eq(mcpApiTokens.id, payload.tid))
+        .limit(1);
+      if (!row || row.revokedAt) {
+        res.status(400).json({ error: 'invalid_grant' });
+        return;
+      }
+      res.json({
+        access_token: payload.tok,
+        token_type: 'Bearer',
+        expires_in: 90 * 86400,
+        scope: payload.scope,
+      });
+    } catch {
+      res.status(500).json({ error: 'server_error' });
+    }
+  });
+
+  router.post('/oauth/revoke', async (req, res) => {
+    setMetadataCors(res);
+    const rawToken = String(req.body?.token || '').trim();
+    if (rawToken.startsWith('wmc_mcp_')) {
+      const db = getDb();
+      if (db) {
+        try {
+          await db
+            .update(mcpApiTokens)
+            .set({ revokedAt: new Date() })
+            .where(and(eq(mcpApiTokens.tokenHash, hashMcpToken(rawToken)), isNull(mcpApiTokens.revokedAt)));
+        } catch {
+          // RFC 7009: always return 200
+        }
+      }
+    }
+    res.json({ ok: true });
+  });
+
+  return router;
+}

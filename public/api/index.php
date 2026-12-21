@@ -12,6 +12,7 @@ require_once __DIR__ . '/_fedapay.php';
 require_once __DIR__ . '/_online_cv.php';
 require_once __DIR__ . '/_uploads.php';
 require_once __DIR__ . '/_mcp.php';
+require_once __DIR__ . '/_mcp_oauth.php';
 
 applyCorsHeaders();
 
@@ -199,6 +200,41 @@ try {
     }
     if ($method === 'POST' && preg_match('#^mcp/revisions/([^/]+)/rollback$#', $route, $m)) {
         handleRollbackPortfolioRevision(rawurldecode($m[1]));
+    }
+
+    // -------------------------------------------------------------------------
+    // OAuth 2.1 + PKCE S256 for ChatGPT Custom MCP Server
+    // -------------------------------------------------------------------------
+    if (
+        $method === 'GET' &&
+        (
+            $route === '.well-known/oauth-protected-resource' ||
+            str_starts_with($route, '.well-known/oauth-protected-resource/')
+        )
+    ) {
+        handleOAuthProtectedResourceMetadataPhp();
+    }
+    if (
+        $method === 'GET' &&
+        (
+            $route === '.well-known/oauth-authorization-server' ||
+            str_starts_with($route, '.well-known/oauth-authorization-server/') ||
+            $route === '.well-known/openid-configuration'
+        )
+    ) {
+        handleOAuthAuthorizationServerMetadataPhp();
+    }
+    if ($method === 'POST' && $route === 'oauth/register') {
+        handleOAuthRegisterPhp();
+    }
+    if (($method === 'GET' || $method === 'POST') && $route === 'oauth/authorize') {
+        handleOAuthAuthorizePhp($method);
+    }
+    if ($method === 'POST' && $route === 'oauth/token') {
+        handleOAuthTokenPhp();
+    }
+    if ($method === 'POST' && $route === 'oauth/revoke') {
+        handleOAuthRevokePhp();
     }
 
     // -------------------------------------------------------------------------

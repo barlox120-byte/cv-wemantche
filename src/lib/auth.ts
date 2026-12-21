@@ -3,7 +3,7 @@ import type { NextFunction, Request, Response } from 'express';
 
 const EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
 
-function getSessionSecret(): string {
+export function getSessionSecret(): string {
   const envSecret = process.env.SESSION_SECRET?.trim();
   return envSecret && envSecret.length >= 16 ? envSecret : EPHEMERAL_SECRET;
 }
