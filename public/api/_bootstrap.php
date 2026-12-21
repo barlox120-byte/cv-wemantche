@@ -95,6 +95,10 @@ function getAppConfig(): array
         'FEDAPAY_WEBHOOK_SECRET',
         'APP_URL',
         'CORS_ORIGIN',
+        'GROQ_API_KEY',
+        'GROQ_API',
+        'GROQ_MODEL',
+        'GEMINI_API_KEY',
     ];
     foreach ($keys as $key) {
         $envVal = getenv($key);
@@ -163,7 +167,7 @@ function applyCorsHeaders(): void
         header('Access-Control-Allow-Origin: ' . $origin);
         header('Vary: Origin');
         header('Access-Control-Allow-Methods: GET,POST,PUT,PATCH,DELETE,OPTIONS');
-        header('Access-Control-Allow-Headers: Content-Type,Authorization');
+        header('Access-Control-Allow-Headers: Content-Type,Authorization,X-Groq-Api-Key');
     }
 }
 

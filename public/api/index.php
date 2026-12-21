@@ -7,6 +7,7 @@ error_reporting(E_ALL);
 require_once __DIR__ . '/_bootstrap.php';
 require_once __DIR__ . '/_db.php';
 require_once __DIR__ . '/_mailer.php';
+require_once __DIR__ . '/_ai.php';
 
 applyCorsHeaders();
 
@@ -106,6 +107,31 @@ try {
                 'diagnostics' => getDatabaseDiagnostics(),
             ]);
         }
+    }
+
+    // -------------------------------------------------------------------------
+    // AI Endpoints (Groq Qwen 3.8 27B + BYOK X-Groq-Api-Key + CV import)
+    // -------------------------------------------------------------------------
+    if ($method === 'POST' && $route === 'ai/enhance-bullet') {
+        handleAiEnhanceBullet();
+    }
+    if ($method === 'POST' && $route === 'ai/ats-analysis') {
+        handleAiAtsAnalysis();
+    }
+    if ($method === 'POST' && $route === 'ai/interview-prep') {
+        handleAiInterviewPrep();
+    }
+    if ($method === 'POST' && $route === 'ai/cover-letter') {
+        handleAiCoverLetter();
+    }
+    if ($method === 'POST' && $route === 'ai/cv-import/extract') {
+        handleAiCvImportExtract();
+    }
+    if ($method === 'POST' && $route === 'ai/cv-import/fill') {
+        handleAiCvImportFill();
+    }
+    if ($method === 'POST' && $route === 'ai/fill-cv-json') {
+        handleAiFillCvJson();
     }
 
     // -------------------------------------------------------------------------
