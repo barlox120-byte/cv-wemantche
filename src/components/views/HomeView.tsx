@@ -20,7 +20,6 @@ import { useWemantche } from '../../context/WemantcheContext';
 import { CV_TEMPLATES } from '../../data/cvTemplates';
 import { CREDIT_PACKS, INITIAL_CV_DOCUMENT } from '../../data/defaultData';
 import { CVRenderer } from '../renderers/CVRenderer';
-import { LandingCursor } from '../LandingCursor';
 import type { CVDocument, CVTemplate } from '../../types/wemantche';
 
 const AVATAR_1 = '/src/assets/images/avatar_candidat_1_1797681449391.jpg';
@@ -235,7 +234,6 @@ export function HomeView() {
 
   return (
     <div className="bg-white text-[#050A38] pt-[98px] sm:pt-[108px]">
-      <LandingCursor />
       {/* 1. FRAMED PASTEL GRADIENT HERO CARD */}
       <section
         id="accueil"
@@ -360,8 +358,6 @@ export function HomeView() {
                 onClick={() => openStudioTab('interview')}
                 role="button"
                 tabIndex={0}
-                data-cursor-theme="dark"
-                data-cursor="Coach IA"
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') openStudioTab('interview');
                 }}
@@ -484,8 +480,6 @@ export function HomeView() {
                       onClick={() => openDashboardTab('ats')}
                       role="button"
                       tabIndex={0}
-                      data-cursor-theme="dark"
-                      data-cursor="Analyse ATS"
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') openDashboardTab('ats');
                       }}
@@ -539,7 +533,6 @@ export function HomeView() {
                     onClick={() => openTemplateInStudio(mathewTemplate.id)}
                     role="button"
                     tabIndex={0}
-                    data-cursor="Ouvrir Studio"
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         openTemplateInStudio(mathewTemplate.id);
@@ -569,7 +562,6 @@ export function HomeView() {
                 onClick={() => openTemplateInStudio(jonathanTemplate.id)}
                 role="button"
                 tabIndex={0}
-                data-cursor="Aperçu A4"
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     openTemplateInStudio(jonathanTemplate.id);
@@ -603,10 +595,7 @@ export function HomeView() {
                 transition={{ duration: 0.45, delay: 0.28, ease: PRO_EASE }}
                 className="hidden lg:flex flex-col items-start gap-2 absolute top-11 -right-14 xl:-right-20 z-30"
               >
-                <div
-                  data-cursor-theme="dark"
-                  className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#0B56A4] to-[#1D4ED8] text-white text-[10.5px] font-semibold shadow-[0_14px_28px_-6px_rgba(11,86,164,0.36)] whitespace-nowrap flex items-center gap-1.5 border border-white/20"
-                >
+                <div className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#0B56A4] to-[#1D4ED8] text-white text-[10.5px] font-semibold shadow-[0_14px_28px_-6px_rgba(11,86,164,0.36)] whitespace-nowrap flex items-center gap-1.5 border border-white/20">
                   <Check size={12} strokeWidth={2.8} />
                   <span>Format A4 vectoriel</span>
                 </div>
@@ -680,8 +669,6 @@ export function HomeView() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={REVEAL_VIEWPORT}
               transition={{ duration: 0.46, delay: 0.08, ease: PRO_EASE }}
-              data-cursor-theme="dark"
-              data-cursor="Ouvrir Studio"
               onClick={() => openStudioTab('editor')}
               className="md:row-span-2 relative overflow-hidden rounded-[26px] bg-gradient-to-b from-[#2563EB] via-[#1D4ED8] to-[#0B56A4] p-6 pb-0 flex flex-col items-center justify-between text-center gap-4 shadow-[0_20px_50px_rgba(11,86,164,0.22)] cursor-pointer group min-h-[340px]"
             >
@@ -988,7 +975,6 @@ export function HomeView() {
                   <button
                     key={tpl.id}
                     type="button"
-                    data-cursor="Aperçu A4"
                     onClick={() => handleOpenTemplate(tpl)}
                     className="group w-full max-w-[260px] rounded-[22px] bg-white border border-[#E1EAF8] p-3 shadow-[0_10px_28px_rgba(17,17,20,0.05)] hover:shadow-[0_18px_42px_rgba(11,86,164,0.16)] hover:-translate-y-1 active:scale-[0.99] transition-all text-left cursor-pointer"
                   >
@@ -1125,7 +1111,6 @@ export function HomeView() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={REVEAL_VIEWPORT}
               transition={{ duration: 0.44, delay: 0.1, ease: PRO_EASE }}
-              data-cursor-theme="dark"
               className="rounded-[24px] bg-gradient-to-b from-[#0B56A4] via-[#1D4ED8] to-[#082A73] text-white p-7 flex flex-col justify-between gap-8 shadow-[0_24px_56px_rgba(11,86,164,0.28)] hover:-translate-y-1 transition-transform duration-200"
             >
               <div className="space-y-5">
@@ -1259,7 +1244,6 @@ export function HomeView() {
       <section className="py-8 sm:py-12 bg-white">
         <div className="max-w-[1160px] mx-auto px-4 sm:px-6">
           <div
-            data-cursor-theme="dark"
             className="relative overflow-hidden rounded-[26px] sm:rounded-[34px] px-6 py-16 sm:px-14 sm:py-22 text-center text-white shadow-[0_28px_68px_-18px_rgba(11,86,164,0.34)]"
             style={{
               backgroundImage: [

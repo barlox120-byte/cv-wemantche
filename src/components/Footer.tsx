@@ -48,7 +48,6 @@ export function Footer() {
       className="no-print bg-white px-3 sm:px-5 lg:px-8 pt-6 pb-8"
     >
       <div
-        data-cursor-theme="dark"
         className="relative max-w-[1360px] mx-auto rounded-[28px] sm:rounded-[34px] overflow-hidden text-white shadow-[0_28px_70px_rgba(8,42,115,0.24)]"
         style={{
           backgroundImage: [

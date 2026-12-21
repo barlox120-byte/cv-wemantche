@@ -769,11 +769,9 @@ export function DashboardView() {
         {/* Main Workspace Content */}
         <div
           className={`flex-1 min-w-0 ${
-            dashboardTab === 'studio'
+            isEmbeddedStudio
               ? 'p-0'
-              : isEmbeddedStudio
-                ? 'p-3 sm:p-4'
-                : 'max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6'
+              : 'max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6'
           }`}
         >
           {/* Quiet page header only for non-studio views so CV/Letter editors get full viewport height */}
