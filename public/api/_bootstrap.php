@@ -95,6 +95,7 @@ function getAppConfig(): array
         'FEDAPAY_WEBHOOK_SECRET',
         'APP_URL',
         'CORS_ORIGIN',
+        'MCP_PUBLIC_BASE_URL',
         'GROQ_API_KEY',
         'GROQ_API',
         'GROQ_MODEL',
@@ -167,7 +168,8 @@ function applyCorsHeaders(): void
         header('Access-Control-Allow-Origin: ' . $origin);
         header('Vary: Origin');
         header('Access-Control-Allow-Methods: GET,POST,PUT,PATCH,DELETE,OPTIONS');
-        header('Access-Control-Allow-Headers: Content-Type,Authorization,X-Groq-Api-Key');
+        header('Access-Control-Allow-Headers: Content-Type,Authorization,X-Groq-Api-Key,X-MCP-API-Key,Mcp-Session-Id,MCP-Protocol-Version,Accept');
+        header('Access-Control-Expose-Headers: Mcp-Session-Id,MCP-Protocol-Version');
     }
 }
 

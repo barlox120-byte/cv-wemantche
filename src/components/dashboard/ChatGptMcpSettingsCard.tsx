@@ -250,7 +250,7 @@ export function ChatGptMcpSettingsCard() {
               </button>
             </div>
             <p className="text-[11px] text-[#64748B]">
-              Votre site vitrine peut rester statique sur LWS : cette adresse pointe vers le serveur API connecté à la base de données.
+              Fonctionne directement sur LWS (via l’API PHP intégrée <span className="font-mono">/api</span>) comme sur le serveur Node.js — aucun hébergement séparé requis.
             </p>
           </div>
 

@@ -11,6 +11,7 @@ require_once __DIR__ . '/_ai.php';
 require_once __DIR__ . '/_fedapay.php';
 require_once __DIR__ . '/_online_cv.php';
 require_once __DIR__ . '/_uploads.php';
+require_once __DIR__ . '/_mcp.php';
 
 applyCorsHeaders();
 
@@ -173,6 +174,31 @@ try {
     }
     if ($method === 'POST' && $route === 'uploads/portfolio-image') {
         handleUploadPortfolioImage();
+    }
+
+    // -------------------------------------------------------------------------
+    // MCP Server (ChatGPT / real-time portfolio editing directly on LWS PHP)
+    // -------------------------------------------------------------------------
+    if ($route === 'mcp') {
+        handleMcpProtocolRequest($method);
+    }
+    if ($method === 'GET' && $route === 'mcp/info') {
+        handleMcpInfo();
+    }
+    if ($method === 'GET' && $route === 'mcp/tokens') {
+        handleListMcpTokens();
+    }
+    if ($method === 'POST' && $route === 'mcp/tokens') {
+        handleCreateMcpToken();
+    }
+    if ($method === 'DELETE' && preg_match('#^mcp/tokens/([^/]+)$#', $route, $m)) {
+        handleRevokeMcpToken(rawurldecode($m[1]));
+    }
+    if ($method === 'GET' && $route === 'mcp/revisions') {
+        handleListPortfolioRevisions();
+    }
+    if ($method === 'POST' && preg_match('#^mcp/revisions/([^/]+)/rollback$#', $route, $m)) {
+        handleRollbackPortfolioRevision(rawurldecode($m[1]));
     }
 
     // -------------------------------------------------------------------------
