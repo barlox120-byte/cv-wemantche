@@ -738,7 +738,7 @@ function CustomBlocksRenderer({
   );
 }
 
-function AnimatedPortfolioSection({
+export function AnimatedPortfolioSection({
   section,
   data,
   editMode,

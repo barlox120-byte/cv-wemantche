@@ -71,6 +71,9 @@ interface PortfolioContentEditorProps {
   externalTab?: PortfolioEditorTab | null;
   selectedSectionId?: string | null;
   onSelectSectionId?: (id: string | null) => void;
+  embedded?: boolean;
+  visibleTabs?: PortfolioEditorTab[];
+  hideHeroStrip?: boolean;
 }
 
 const FOCUS_RING =
@@ -104,6 +107,9 @@ export function PortfolioContentEditor({
   externalTab = null,
   selectedSectionId = null,
   onSelectSectionId,
+  embedded = false,
+  visibleTabs,
+  hideHeroStrip = false,
 }: PortfolioContentEditorProps) {
   const [activeTab, setActiveTab] = useState<PortfolioEditorTab>('theme');
   const [localSectionId, setLocalSectionId] = useState<string | null>(selectedSectionId);
@@ -295,16 +301,24 @@ export function PortfolioContentEditor({
   ];
 
   return (
-    <section className="bg-white rounded-xl border border-[#DCE7F0] p-5 space-y-5">
+    <section
+      className={
+        embedded
+          ? 'space-y-4'
+          : 'bg-white rounded-xl border border-[#DCE7F0] p-5 space-y-5'
+      }
+    >
       <div className="flex flex-col gap-3">
-        <div className="space-y-0.5">
-          <h2 className="text-sm font-bold text-[#0B1F33]">
-            Studio de personnalisation du portfolio
-          </h2>
-          <p className="text-xs text-[#5B7083]">
-            Importez votre photo de héro, changez le thème et ajoutez vos sections manuellement.
-          </p>
-        </div>
+        {!embedded && (
+          <div className="space-y-0.5">
+            <h2 className="text-sm font-bold text-[#0B1F33]">
+              Studio de personnalisation du portfolio
+            </h2>
+            <p className="text-xs text-[#5B7083]">
+              Importez votre photo de héro, changez le thème et ajoutez vos sections manuellement.
+            </p>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-2">
           {(onUndo || onRedo) && (
@@ -364,7 +378,8 @@ export function PortfolioContentEditor({
       </div>
 
       {/* Quick Hero Photo Import Strip */}
-      <div className="p-3 rounded-xl border border-[#DCE7F0] bg-[#F8FAFC] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {!hideHeroStrip && (
+      <div className={`p-3 rounded-xl border border-[#DCE7F0] bg-[#F8FAFC] flex flex-col gap-3 ${embedded ? '' : 'sm:flex-row sm:items-center justify-between'}`}>
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-12 h-12 rounded-lg overflow-hidden border border-[#DCE7F0] bg-white flex items-center justify-center shrink-0">
             {effectiveHeroSrc ? (
@@ -432,56 +447,62 @@ export function PortfolioContentEditor({
           )}
         </div>
       </div>
+      )}
 
-      {/* Tabs */}
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-[#E2E8F0] pb-3">
-        {tabs.map((tab) => {
-          const active = tab.id === activeTab;
-          return (
+      {/* Tabs (filtered or hidden when driven by parent Studio tab grid) */}
+      {(!visibleTabs || visibleTabs.length > 0) && (
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-[#E2E8F0] pb-3">
+          {(visibleTabs ? tabs.filter((t) => visibleTabs.includes(t.id)) : tabs).map((tab) => {
+            const active = tab.id === activeTab;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`h-8 px-2.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING} ${
+                  active
+                    ? 'bg-[#0057B8] text-white'
+                    : 'bg-[#F4F8FC] text-[#334155] hover:bg-[#E7EFF8]'
+                }`}
+              >
+                {tab.icon}
+                <span>{tab.label}</span>
+                {tab.badge && (
+                  <span
+                    className={`text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded-full ${
+                      active ? 'bg-white/20 text-white' : 'bg-white text-[#0057B8]'
+                    }`}
+                  >
+                    {tab.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+
+          {!visibleTabs && (
             <button
-              key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING} ${
-                active
-                  ? 'bg-[#0057B8] text-white'
-                  : 'bg-[#F4F8FC] text-[#334155] hover:bg-[#E7EFF8]'
-              }`}
+              onClick={() => {
+                setActiveTab('sections');
+                setOpenAddSectionSignal((n) => n + 1);
+              }}
+              aria-label="Ajouter une section"
+              className={`h-8 px-3 rounded-lg border border-dashed border-[#0057B8]/50 bg-[#EAF2F8] hover:bg-[#DCE7F0] text-[#0057B8] text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors sm:ml-auto ${FOCUS_RING}`}
             >
-              {tab.icon}
-              <span>{tab.label}</span>
-              {tab.badge && (
-                <span
-                  className={`text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded-full ${
-                    active ? 'bg-white/20 text-white' : 'bg-white text-[#0057B8]'
-                  }`}
-                >
-                  {tab.badge}
-                </span>
-              )}
+              <Plus size={14} />
+              <span>Section</span>
             </button>
-          );
-        })}
-
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('sections');
-            setOpenAddSectionSignal((n) => n + 1);
-          }}
-          aria-label="Ajouter une section"
-          className={`h-8 px-3 rounded-lg border border-dashed border-[#0057B8]/50 bg-[#EAF2F8] hover:bg-[#DCE7F0] text-[#0057B8] text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors sm:ml-auto ${FOCUS_RING}`}
-        >
-          <Plus size={14} />
-          <span>Section</span>
-        </button>
-      </div>
+          )}
+        </div>
+      )}
 
       {/* TAB: Theme & Style */}
       {activeTab === 'theme' && (
         <PortfolioThemePanel
           themeId={themeId}
           style={currentStyle}
+          embedded={embedded}
           onChangeStyle={(nextStyle) => onChange({ ...data, style: nextStyle })}
           onApplyPreset={(nextThemeId, nextStyle) => {
             onSelectTheme?.(nextThemeId);
@@ -496,6 +517,7 @@ export function PortfolioContentEditor({
         <PortfolioSectionsManager
           cv={cv}
           data={data}
+          embedded={embedded}
           selectedSectionId={currentSectionId}
           onSelectSection={handleSelectSection}
           onChangeData={(next) => {
@@ -569,7 +591,7 @@ export function PortfolioContentEditor({
           </button>
 
           {data.galleryImages.length > 0 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className={embedded ? 'grid grid-cols-1 gap-3' : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3'}>
               {data.galleryImages.map((img) => {
                 const src = safeImageSrc(img.url);
                 return (
@@ -656,7 +678,7 @@ export function PortfolioContentEditor({
 
       {/* TAB: Presentation */}
       {activeTab === 'presentation' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className={embedded ? 'grid grid-cols-1 gap-3.5' : 'grid grid-cols-1 md:grid-cols-2 gap-4'}>
           <label className="space-y-1">
             <span className="text-[11px] font-semibold text-[#334155]">Titre principal (Héro)</span>
             <input
@@ -675,7 +697,7 @@ export function PortfolioContentEditor({
               className={INPUT_CLS}
             />
           </label>
-          <label className="space-y-1 md:col-span-2">
+          <label className={`space-y-1 ${embedded ? '' : 'md:col-span-2'}`}>
             <span className="text-[11px] font-semibold text-[#334155]">Sous-titre / Présentation courte</span>
             <textarea
               rows={2}
@@ -703,7 +725,7 @@ export function PortfolioContentEditor({
               className={INPUT_CLS}
             />
           </label>
-          <label className="space-y-1 md:col-span-2">
+          <label className={`space-y-1 ${embedded ? '' : 'md:col-span-2'}`}>
             <span className="text-[11px] font-semibold text-[#334155]">Citation / Promesse clé</span>
             <input
               type="text"
@@ -730,7 +752,7 @@ export function PortfolioContentEditor({
               className={INPUT_CLS}
             />
           </label>
-          <label className="space-y-1 md:col-span-2">
+          <label className={`space-y-1 ${embedded ? '' : 'md:col-span-2'}`}>
             <span className="text-[11px] font-semibold text-[#334155]">
               Bandeau de valeurs / mots-clés (séparés par des virgules)
             </span>
@@ -931,7 +953,7 @@ export function PortfolioContentEditor({
       {/* TAB: Stats */}
       {activeTab === 'stats' && (
         <div className="space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className={embedded ? 'grid grid-cols-1 gap-3' : 'grid grid-cols-1 sm:grid-cols-2 gap-3'}>
             {data.stats.map((st, idx) => (
               <div
                 key={st.id}
@@ -1080,7 +1102,7 @@ export function PortfolioContentEditor({
 
       {/* TAB: Experts & Testimonials */}
       {activeTab === 'social-proof' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div className={embedded ? 'grid grid-cols-1 gap-5' : 'grid grid-cols-1 lg:grid-cols-2 gap-5'}>
           {/* Experts */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">

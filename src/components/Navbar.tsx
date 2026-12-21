@@ -127,7 +127,7 @@ export function Navbar() {
     <header className="no-print fixed top-3.5 sm:top-4.5 inset-x-0 z-50 px-3 sm:px-6 pointer-events-none">
       <div className="max-w-[1260px] mx-auto pointer-events-auto">
         <div
-          className={`h-[70px] sm:h-[74px] px-4 sm:px-5 rounded-2xl border backdrop-blur-xl flex items-center justify-between gap-5 transition-all duration-200 ${
+          className={`h-[62px] sm:h-[74px] px-3.5 sm:px-5 rounded-2xl border backdrop-blur-xl flex items-center justify-between gap-2.5 sm:gap-5 transition-all duration-200 ${
             scrolled
               ? 'bg-white/95 border-[#DCE9FD] shadow-[0_16px_42px_rgba(5,10,56,0.10)]'
               : 'bg-white/90 border-[#E1EAF8]/95 shadow-[0_10px_32px_rgba(5,10,56,0.06)]'

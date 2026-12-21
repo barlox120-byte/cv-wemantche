@@ -92,7 +92,8 @@ export function DashboardView() {
   const isEmbeddedStudio =
     dashboardTab === 'ai-studio' ||
     dashboardTab === 'studio' ||
-    dashboardTab === 'letter';
+    dashboardTab === 'letter' ||
+    dashboardTab === 'online-cv';
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

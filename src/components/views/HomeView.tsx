@@ -233,14 +233,14 @@ export function HomeView() {
   const currentTestimonials = TESTIMONIAL_PAGES[testimonialPage];
 
   return (
-    <div className="bg-white text-[#050A38] pt-[98px] sm:pt-[108px]">
+    <div className="bg-white text-[#050A38] pt-[84px] sm:pt-[108px]">
       {/* 1. FRAMED PASTEL GRADIENT HERO CARD */}
       <section
         id="accueil"
         className="max-w-[1360px] mx-auto px-3 sm:px-5 lg:px-8 pb-8 sm:pb-12"
       >
         <div
-          className="relative overflow-hidden rounded-[24px] sm:rounded-[32px] border border-[#DCE9FD] pt-10 sm:pt-14 lg:pt-16 px-4 sm:px-8 shadow-[0_24px_70px_-28px_rgba(11,86,164,0.14)]"
+          className="relative overflow-hidden rounded-[22px] sm:rounded-[32px] border border-[#DCE9FD] pt-8 pb-8 sm:pt-14 sm:pb-0 lg:pt-16 px-4 sm:px-8 shadow-[0_24px_70px_-28px_rgba(11,86,164,0.14)]"
           style={{
             backgroundImage: [
               'radial-gradient(60% 80% at 12% 24%, rgba(147, 197, 253, 0.55) 0%, rgba(219, 234, 254, 0.32) 48%, transparent 78%)',
@@ -289,22 +289,22 @@ export function HomeView() {
               </span>
             </div>
 
-            <h1 className="font-display text-[2.1rem] sm:text-[3.05rem] lg:text-[3.8rem] font-extrabold tracking-[-0.038em] leading-[1.07] text-[#050A38] text-balance">
+            <h1 className="font-display text-[1.85rem] sm:text-[3.05rem] lg:text-[3.8rem] font-extrabold tracking-[-0.038em] leading-[1.09] sm:leading-[1.07] text-[#050A38] text-balance">
               Créez Votre CV Parfait,
               <br className="hidden sm:inline" /> À Tout Moment.
             </h1>
 
-            <p className="text-[14.5px] sm:text-[15.5px] lg:text-[16px] text-[#475569] leading-[1.6] max-w-[560px] mx-auto">
+            <p className="text-[14px] sm:text-[15.5px] lg:text-[16px] text-[#475569] leading-[1.6] max-w-[560px] mx-auto">
               Concevez des CV A4 compatibles ATS, importez votre ancien PDF ou
               Word, adaptez vos expériences par IA et exportez en PDF fidèle.
             </p>
 
             {/* Refined Dual CTAs matching floating navbar aesthetic */}
-            <div className="pt-1 flex flex-wrap items-center justify-center gap-3">
+            <div className="pt-1 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 sm:gap-3 max-w-[340px] sm:max-w-none mx-auto">
               <button
                 type="button"
                 onClick={() => openStudioTab('editor')}
-                className="group h-[50px] px-5 rounded-xl bg-[#050A38] hover:bg-[#0B56A4] border border-white/10 text-white inline-flex items-center gap-3 transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98] shadow-[0_14px_30px_-6px_rgba(5,10,56,0.34)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B56A4]"
+                className="group h-[50px] px-5 rounded-xl bg-[#050A38] hover:bg-[#0B56A4] border border-white/10 text-white w-full sm:w-auto inline-flex items-center justify-center gap-3 transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98] shadow-[0_14px_30px_-6px_rgba(5,10,56,0.34)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B56A4]"
               >
                 <span className="w-7 h-7 rounded-lg bg-white/12 flex items-center justify-center shrink-0">
                   <FileText size={16} className="text-white" />
@@ -322,7 +322,7 @@ export function HomeView() {
               <button
                 type="button"
                 onClick={openImportModal}
-                className="group h-[50px] px-5 rounded-xl bg-white/92 hover:bg-white border border-[#CFE1FD] text-[#050A38] inline-flex items-center gap-3 transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98] shadow-[0_10px_26px_-8px_rgba(11,86,164,0.12)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B56A4]"
+                className="group h-[50px] px-5 rounded-xl bg-white/92 hover:bg-white border border-[#CFE1FD] text-[#050A38] w-full sm:w-auto inline-flex items-center justify-center gap-3 transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98] shadow-[0_10px_26px_-8px_rgba(11,86,164,0.12)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B56A4]"
               >
                 <span className="w-7 h-7 rounded-lg bg-[#E7F0FF] text-[#0B56A4] flex items-center justify-center shrink-0">
                   <Upload size={15} strokeWidth={2.2} />
@@ -340,7 +340,7 @@ export function HomeView() {
           </motion.div>
 
           {/* Overlapping 3-Panel Studio A4 Showcase Tray — sleek SaaS windows, zero clunky phone bezels */}
-          <div className="relative z-10 mt-10 sm:mt-12 max-w-[1000px] mx-auto h-[278px] sm:h-[322px] lg:h-[354px] flex items-end justify-center">
+          <div className="hidden sm:flex relative z-10 mt-10 sm:mt-12 max-w-[1000px] mx-auto h-[322px] lg:h-[354px] items-end justify-center">
             {/* Soft luminous halo behind center showcase */}
             <div
               aria-hidden="true"
@@ -612,9 +612,9 @@ export function HomeView() {
       {/* 2. BENTO GRID: "Tout ce qu'il vous faut. Rien de superflu." */}
       <section
         id="fonctionnalites"
-        className="py-16 sm:py-24 bg-white scroll-mt-16"
+        className="py-12 sm:py-24 bg-white scroll-mt-16"
       >
-        <div className="max-w-[1160px] mx-auto px-4 sm:px-6 space-y-12">
+        <div className="max-w-[1160px] mx-auto px-4 sm:px-6 space-y-9 sm:space-y-12">
           <motion.div
             initial={{ opacity: 0, y: 14 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -622,7 +622,7 @@ export function HomeView() {
             transition={{ duration: 0.42, ease: PRO_EASE }}
             className="max-w-xl mx-auto text-center space-y-3"
           >
-            <h2 className="font-display text-[1.95rem] sm:text-[2.6rem] font-extrabold tracking-[-0.03em] leading-[1.12] text-[#050A38] text-balance">
+            <h2 className="font-display text-[1.75rem] sm:text-[2.6rem] font-extrabold tracking-[-0.03em] leading-[1.12] text-[#050A38] text-balance">
               Tout Ce Qu&apos;il Vous Faut.
               <br />
               Rien De Superflu.
@@ -681,7 +681,7 @@ export function HomeView() {
                 </h3>
               </div>
 
-              <div className="relative w-[228px] rounded-t-[28px] border-[7px] border-b-0 border-[#121318] bg-white shadow-[0_18px_40px_rgba(17,17,20,0.28)] overflow-hidden transition-transform duration-300 group-hover:-translate-y-1.5">
+              <div className="relative w-[228px] max-w-full rounded-t-[28px] border-[7px] border-b-0 border-[#121318] bg-white shadow-[0_18px_40px_rgba(17,17,20,0.28)] overflow-hidden transition-transform duration-300 group-hover:-translate-y-1.5 flex justify-center">
                 <MiniA4Preview
                   doc={demoDoc}
                   template={cobaltTemplate}
@@ -792,7 +792,7 @@ export function HomeView() {
                 setRoute('templates');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="h-11 pl-6 pr-2 rounded-full bg-gradient-to-r from-[#0B56A4] to-[#1D4ED8] hover:from-[#1D4ED8] hover:to-[#082A73] text-white text-[13.5px] font-semibold inline-flex items-center gap-3 shadow-[0_12px_28px_rgba(11,86,164,0.28)] hover:-translate-y-0.5 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+              className="h-11 pl-5 sm:pl-6 pr-2 rounded-full bg-gradient-to-r from-[#0B56A4] to-[#1D4ED8] hover:from-[#1D4ED8] hover:to-[#082A73] text-white text-[13px] sm:text-[13.5px] font-semibold inline-flex items-center gap-2.5 sm:gap-3 max-w-full shadow-[0_12px_28px_rgba(11,86,164,0.28)] hover:-translate-y-0.5 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
             >
               <span>Explorer les 20 modèles</span>
               <span className="w-7.5 h-7.5 rounded-full bg-white text-[#0B56A4] flex items-center justify-center shrink-0">
@@ -804,8 +804,8 @@ export function HomeView() {
       </section>
 
       {/* 3. SOFT LAVENDER BAND: "Pourquoi les candidats choisissent Wemantche" */}
-      <section className="py-16 sm:py-24 bg-[#F4F8FF] border-y border-[#DCE9FD]">
-        <div className="max-w-[1160px] mx-auto px-4 sm:px-6 space-y-12">
+      <section className="py-12 sm:py-24 bg-[#F4F8FF] border-y border-[#DCE9FD]">
+        <div className="max-w-[1160px] mx-auto px-4 sm:px-6 space-y-9 sm:space-y-12">
           <motion.div
             initial={{ opacity: 0, y: 14 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -813,7 +813,7 @@ export function HomeView() {
             transition={{ duration: 0.42, ease: PRO_EASE }}
             className="max-w-xl mx-auto text-center space-y-3"
           >
-            <h2 className="font-display text-[1.95rem] sm:text-[2.6rem] font-extrabold tracking-[-0.03em] leading-[1.12] text-[#050A38] text-balance">
+            <h2 className="font-display text-[1.75rem] sm:text-[2.6rem] font-extrabold tracking-[-0.03em] leading-[1.12] text-[#050A38] text-balance">
               Pourquoi Les Candidats
               <br />
               Choisissent Wemantche
@@ -918,20 +918,22 @@ export function HomeView() {
                   immédiatement un PDF A4 prêt à envoyer.
                 </p>
               </div>
-              <div className="flex items-end justify-center gap-3 pt-1">
-                <div className="rounded-t-xl border border-b-0 border-[#E1EAF8] overflow-hidden shadow-sm">
-                  <MiniA4Preview
-                    doc={demoDoc}
-                    template={mathewTemplate}
-                    widthPx={116}
-                  />
-                </div>
-                <div className="rounded-t-xl border border-b-0 border-[#E1EAF8] overflow-hidden shadow-sm">
-                  <MiniA4Preview
-                    doc={demoDoc}
-                    template={jonathanTemplate}
-                    widthPx={116}
-                  />
+              <div className="flex items-end justify-center gap-2 sm:gap-3 pt-1 max-w-full overflow-hidden">
+                <div className="flex items-end justify-center gap-2 sm:gap-3 scale-[0.88] origin-bottom sm:scale-100">
+                  <div className="rounded-t-xl border border-b-0 border-[#E1EAF8] overflow-hidden shadow-sm shrink-0">
+                    <MiniA4Preview
+                      doc={demoDoc}
+                      template={mathewTemplate}
+                      widthPx={116}
+                    />
+                  </div>
+                  <div className="rounded-t-xl border border-b-0 border-[#E1EAF8] overflow-hidden shadow-sm shrink-0">
+                    <MiniA4Preview
+                      doc={demoDoc}
+                      template={jonathanTemplate}
+                      widthPx={116}
+                    />
+                  </div>
                 </div>
               </div>
             </motion.article>
@@ -942,9 +944,9 @@ export function HomeView() {
       {/* 4. REAL A4 TEMPLATES SHOWCASE CAROUSEL */}
       <section
         id="modeles"
-        className="py-16 sm:py-20 bg-gradient-to-b from-white via-[#F4F8FF] to-white scroll-mt-16"
+        className="py-12 sm:py-20 bg-gradient-to-b from-white via-[#F4F8FF] to-white scroll-mt-16"
       >
-        <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-10">
+        <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-8 sm:space-y-10">
           <motion.div
             initial={{ opacity: 0, y: 14 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -952,7 +954,7 @@ export function HomeView() {
             transition={{ duration: 0.42, ease: PRO_EASE }}
             className="max-w-xl mx-auto text-center space-y-2.5"
           >
-            <h2 className="font-display text-[1.9rem] sm:text-[2.45rem] font-extrabold tracking-[-0.03em] text-[#050A38] text-balance">
+            <h2 className="font-display text-[1.75rem] sm:text-[2.45rem] font-extrabold tracking-[-0.03em] text-[#050A38] text-balance">
               20 Modèles A4 Fidèles et Gratuits
             </h2>
             <p className="text-[14px] text-[#64748B]">
@@ -967,7 +969,7 @@ export function HomeView() {
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: carouselDir * -20 }}
               transition={{ duration: 0.24, ease: PRO_EASE }}
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 justify-items-center"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 justify-items-center"
             >
               {showcaseTemplates
                 .slice(carouselOffset, carouselOffset + visibleCount)
@@ -1013,7 +1015,7 @@ export function HomeView() {
               }}
               disabled={carouselOffset === 0}
               aria-label="Modèles précédents"
-              className="w-9 h-9 rounded-full border border-[#DCE9FD] bg-white text-[#050A38] hover:bg-[#F4F8FF] active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center transition-[transform,background-color] cursor-pointer"
+              className="w-10 h-10 sm:w-9 sm:h-9 rounded-full border border-[#DCE9FD] bg-white text-[#050A38] hover:bg-[#F4F8FF] active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center transition-[transform,background-color] cursor-pointer"
             >
               <ChevronLeft size={16} />
             </button>
@@ -1025,7 +1027,7 @@ export function HomeView() {
               }}
               disabled={carouselOffset >= maxOffset}
               aria-label="Modèles suivants"
-              className="w-9 h-9 rounded-full border border-[#DCE9FD] bg-white text-[#050A38] hover:bg-[#F4F8FF] active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center transition-[transform,background-color] cursor-pointer"
+              className="w-10 h-10 sm:w-9 sm:h-9 rounded-full border border-[#DCE9FD] bg-white text-[#050A38] hover:bg-[#F4F8FF] active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center transition-[transform,background-color] cursor-pointer"
             >
               <ChevronRight size={16} />
             </button>
@@ -1034,8 +1036,8 @@ export function HomeView() {
       </section>
 
       {/* 5. PRICING / CREDITS PLANS */}
-      <section id="tarifs" className="py-16 sm:py-24 bg-white scroll-mt-16">
-        <div className="max-w-[1080px] mx-auto px-4 sm:px-6 space-y-12">
+      <section id="tarifs" className="py-12 sm:py-24 bg-white scroll-mt-16">
+        <div className="max-w-[1080px] mx-auto px-4 sm:px-6 space-y-9 sm:space-y-12">
           <motion.div
             initial={{ opacity: 0, y: 14 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -1043,7 +1045,7 @@ export function HomeView() {
             transition={{ duration: 0.42, ease: PRO_EASE }}
             className="max-w-lg mx-auto text-center space-y-2.5"
           >
-            <h2 className="font-display text-[1.95rem] sm:text-[2.6rem] font-extrabold tracking-[-0.03em] leading-[1.12] text-[#050A38] text-balance">
+            <h2 className="font-display text-[1.75rem] sm:text-[2.6rem] font-extrabold tracking-[-0.03em] leading-[1.12] text-[#050A38] text-balance">
               Des Formules Flexibles Pour Chaque Candidat
             </h2>
             <p className="text-[14px] text-[#64748B]">
@@ -1052,14 +1054,14 @@ export function HomeView() {
             </p>
           </motion.div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6 items-stretch">
             {/* Plan 1: Gratuit */}
             <motion.article
               initial={{ opacity: 0, y: 18 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={REVEAL_VIEWPORT}
               transition={{ duration: 0.44, delay: 0.04, ease: PRO_EASE }}
-              className="rounded-[24px] bg-[#F4F8FF] border border-[#E1EAF8] p-7 flex flex-col justify-between gap-8 hover:-translate-y-1 transition-transform duration-200"
+              className="rounded-[24px] bg-[#F4F8FF] border border-[#E1EAF8] p-5 sm:p-7 flex flex-col justify-between gap-7 sm:gap-8 hover:-translate-y-1 transition-transform duration-200"
             >
               <div className="space-y-5">
                 <div className="flex items-center gap-2.5">
@@ -1070,8 +1072,8 @@ export function HomeView() {
                     Gratuit
                   </h3>
                 </div>
-                <div className="flex items-baseline gap-1.5">
-                  <span className="font-display text-[2.2rem] font-extrabold tracking-tight tabular-nums text-[#050A38]">
+                <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                  <span className="font-display text-[1.85rem] sm:text-[2.2rem] font-extrabold tracking-tight tabular-nums text-[#050A38]">
                     0 FCFA
                   </span>
                   <span className="text-xs text-[#64748B]">à vie</span>
@@ -1111,7 +1113,7 @@ export function HomeView() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={REVEAL_VIEWPORT}
               transition={{ duration: 0.44, delay: 0.1, ease: PRO_EASE }}
-              className="rounded-[24px] bg-gradient-to-b from-[#0B56A4] via-[#1D4ED8] to-[#082A73] text-white p-7 flex flex-col justify-between gap-8 shadow-[0_24px_56px_rgba(11,86,164,0.28)] hover:-translate-y-1 transition-transform duration-200"
+              className="rounded-[24px] bg-gradient-to-b from-[#0B56A4] via-[#1D4ED8] to-[#082A73] text-white p-5 sm:p-7 flex flex-col justify-between gap-7 sm:gap-8 shadow-[0_24px_56px_rgba(11,86,164,0.28)] hover:-translate-y-1 transition-transform duration-200"
             >
               <div className="space-y-5">
                 <div className="flex items-center justify-between gap-2">
@@ -1127,8 +1129,8 @@ export function HomeView() {
                     Populaire
                   </span>
                 </div>
-                <div className="flex items-baseline gap-1.5">
-                  <span className="font-display text-[2.2rem] font-extrabold tracking-tight tabular-nums text-white">
+                <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                  <span className="font-display text-[1.85rem] sm:text-[2.2rem] font-extrabold tracking-tight tabular-nums text-white">
                     {popularPack.price.toLocaleString('fr-FR')} FCFA
                   </span>
                   <span className="text-xs text-white/80">
@@ -1170,7 +1172,7 @@ export function HomeView() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={REVEAL_VIEWPORT}
               transition={{ duration: 0.44, delay: 0.16, ease: PRO_EASE }}
-              className="rounded-[24px] bg-[#F4F8FF] border border-[#E1EAF8] p-7 flex flex-col justify-between gap-8 hover:-translate-y-1 transition-transform duration-200"
+              className="rounded-[24px] bg-[#F4F8FF] border border-[#E1EAF8] p-5 sm:p-7 flex flex-col justify-between gap-7 sm:gap-8 hover:-translate-y-1 transition-transform duration-200"
             >
               <div className="space-y-5">
                 <div className="flex items-center gap-2.5">
@@ -1181,8 +1183,8 @@ export function HomeView() {
                     {intensivePack.label}
                   </h3>
                 </div>
-                <div className="flex items-baseline gap-1.5">
-                  <span className="font-display text-[2.2rem] font-extrabold tracking-tight tabular-nums text-[#050A38]">
+                <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                  <span className="font-display text-[1.85rem] sm:text-[2.2rem] font-extrabold tracking-tight tabular-nums text-[#050A38]">
                     {intensivePack.price.toLocaleString('fr-FR')} FCFA
                   </span>
                   <span className="text-xs text-[#64748B]">
@@ -1244,7 +1246,7 @@ export function HomeView() {
       <section className="py-8 sm:py-12 bg-white">
         <div className="max-w-[1160px] mx-auto px-4 sm:px-6">
           <div
-            className="relative overflow-hidden rounded-[26px] sm:rounded-[34px] px-6 py-16 sm:px-14 sm:py-22 text-center text-white shadow-[0_28px_68px_-18px_rgba(11,86,164,0.34)]"
+            className="relative overflow-hidden rounded-[24px] sm:rounded-[34px] px-5 py-12 sm:px-14 sm:py-22 text-center text-white shadow-[0_28px_68px_-18px_rgba(11,86,164,0.34)]"
             style={{
               backgroundImage: [
                 'radial-gradient(56% 72% at 50% 108%, rgba(96, 165, 250, 0.45) 0%, transparent 72%)',
@@ -1430,7 +1432,7 @@ export function HomeView() {
               transition={{ duration: 0.45, ease: PRO_EASE }}
               className="relative z-10 max-w-2xl mx-auto space-y-5"
             >
-              <h2 className="font-display text-[2.35rem] sm:text-[3.4rem] lg:text-[4.1rem] font-extrabold tracking-[-0.04em] leading-[0.98] text-white text-balance drop-shadow-[0_2px_12px_rgba(24,84,186,0.22)]">
+              <h2 className="font-display text-[1.95rem] sm:text-[3.4rem] lg:text-[4.1rem] font-extrabold tracking-[-0.04em] leading-[1.04] sm:leading-[0.98] text-white text-balance drop-shadow-[0_2px_12px_rgba(24,84,186,0.22)]">
                 Créez. Optimisez.
                 <br />
                 Exportez. Et
@@ -1438,16 +1440,16 @@ export function HomeView() {
                 Décrochez.
               </h2>
 
-              <p className="text-[14px] sm:text-[15.5px] font-medium text-white/92 leading-relaxed max-w-lg mx-auto">
+              <p className="text-[13.5px] sm:text-[15.5px] font-medium text-white/92 leading-relaxed max-w-lg mx-auto">
                 La plateforme tout-en-un pour rédiger un CV A4 compatible ATS,
                 l&apos;adapter à chaque offre et décrocher vos prochains entretiens.
               </p>
 
-              <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+              <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 sm:gap-3 max-w-[300px] sm:max-w-none mx-auto">
                 <button
                   type="button"
                   onClick={() => openStudioTab('editor')}
-                  className="h-11 px-6 rounded-xl bg-white hover:bg-[#F4F8FF] text-[#0B56A4] text-[13.5px] font-bold inline-flex items-center gap-2 shadow-[0_12px_28px_-6px_rgba(16,58,138,0.28)] transition-all hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer"
+                  className="h-11 px-6 rounded-xl bg-white hover:bg-[#F4F8FF] text-[#0B56A4] text-[13.5px] font-bold w-full sm:w-auto inline-flex items-center justify-center gap-2 shadow-[0_12px_28px_-6px_rgba(16,58,138,0.28)] transition-all hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer"
                 >
                   <FileText size={16} />
                   <span>Créer mon CV</span>
@@ -1458,7 +1460,7 @@ export function HomeView() {
                     setRoute('templates');
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
-                  className="h-11 px-6 rounded-xl bg-white/18 hover:bg-white/28 border border-white/35 backdrop-blur-xs text-white text-[13.5px] font-semibold inline-flex items-center gap-2 transition-all hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer"
+                  className="h-11 px-6 rounded-xl bg-white/18 hover:bg-white/28 border border-white/35 backdrop-blur-xs text-white text-[13.5px] font-semibold w-full sm:w-auto inline-flex items-center justify-center gap-2 transition-all hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer"
                 >
                   <span>Voir les modèles</span>
                   <ArrowRight size={15} />
@@ -1470,8 +1472,8 @@ export function HomeView() {
       </section>
 
       {/* 7. FAQ ACCORDÉON */}
-      <section id="faq" className="py-16 sm:py-20 bg-white scroll-mt-16">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 space-y-10">
+      <section id="faq" className="py-12 sm:py-20 bg-white scroll-mt-16">
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 space-y-8 sm:space-y-10">
           <motion.div
             initial={{ opacity: 0, y: 14 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -1479,7 +1481,7 @@ export function HomeView() {
             transition={{ duration: 0.42, ease: PRO_EASE }}
             className="text-center space-y-2.5"
           >
-            <h2 className="font-display text-[1.9rem] sm:text-[2.45rem] font-extrabold tracking-[-0.03em] text-[#050A38] text-balance">
+            <h2 className="font-display text-[1.75rem] sm:text-[2.45rem] font-extrabold tracking-[-0.03em] text-[#050A38] text-balance">
               Questions Fréquentes
             </h2>
             <p className="text-[14px] text-[#64748B]">
@@ -1506,7 +1508,7 @@ export function HomeView() {
                       aria-expanded={isOpen}
                       aria-controls={panelId}
                       onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
-                      className="w-full px-5 sm:px-6 py-4 flex items-center justify-between gap-4 text-left cursor-pointer hover:bg-[#EDF5FF] transition-colors"
+                      className="w-full px-4 sm:px-6 py-4 flex items-center justify-between gap-3 sm:gap-4 text-left cursor-pointer hover:bg-[#EDF5FF] transition-colors"
                     >
                       <span className="text-[14px] sm:text-[15px] font-bold text-[#050A38] leading-snug">
                         {item.question}
@@ -1532,7 +1534,7 @@ export function HomeView() {
                         transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
                         className="overflow-hidden"
                       >
-                        <div className="px-5 sm:px-6 pb-5 pt-1 text-[13.5px] text-[#475569] leading-relaxed border-t border-[#DCE9FD]/70">
+                        <div className="px-4 sm:px-6 pb-5 pt-1 text-[13.5px] text-[#475569] leading-relaxed border-t border-[#DCE9FD]/70">
                           {item.answer}
                         </div>
                       </motion.div>
@@ -1546,8 +1548,8 @@ export function HomeView() {
       </section>
 
       {/* 8. TESTIMONIALS 2x2 GRID: "De vrais parcours. De vrais résultats." */}
-      <section className="pt-8 pb-20 sm:pb-24 bg-white">
-        <div className="max-w-[980px] mx-auto px-4 sm:px-6 space-y-10">
+      <section className="pt-8 pb-14 sm:pb-24 bg-white">
+        <div className="max-w-[980px] mx-auto px-4 sm:px-6 space-y-8 sm:space-y-10">
           <motion.div
             initial={{ opacity: 0, y: 14 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -1555,7 +1557,7 @@ export function HomeView() {
             transition={{ duration: 0.42, ease: PRO_EASE }}
             className="text-center space-y-2"
           >
-            <h2 className="font-display text-[1.95rem] sm:text-[2.5rem] font-extrabold tracking-[-0.03em] text-[#050A38] text-balance">
+            <h2 className="font-display text-[1.75rem] sm:text-[2.5rem] font-extrabold tracking-[-0.03em] text-[#050A38] text-balance">
               De Vrais Parcours. De Vrais Résultats.
             </h2>
             <p className="text-[14px] text-[#64748B]">
@@ -1571,12 +1573,12 @@ export function HomeView() {
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: testimonialDir * -16 }}
               transition={{ duration: 0.24, ease: PRO_EASE }}
-              className="grid grid-cols-1 md:grid-cols-2 gap-5"
+              className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5"
             >
               {currentTestimonials.map((t) => (
                 <article
                   key={t.name}
-                  className="rounded-[20px] bg-[#F4F8FF] border border-[#E1EAF8] p-6 space-y-4 flex flex-col justify-between"
+                  className="rounded-[20px] bg-[#F4F8FF] border border-[#E1EAF8] p-5 sm:p-6 space-y-4 flex flex-col justify-between"
                 >
                   <div className="space-y-3.5">
                     <div className="flex items-center gap-3">
@@ -1627,7 +1629,7 @@ export function HomeView() {
                 );
               }}
               aria-label="Avis précédents"
-              className="w-9 h-9 rounded-full border border-[#DCE9FD] bg-white text-[#050A38] hover:bg-[#F4F8FF] active:scale-95 flex items-center justify-center transition-[transform,background-color] cursor-pointer"
+              className="w-10 h-10 sm:w-9 sm:h-9 rounded-full border border-[#DCE9FD] bg-white text-[#050A38] hover:bg-[#F4F8FF] active:scale-95 flex items-center justify-center transition-[transform,background-color] cursor-pointer"
             >
               <ChevronLeft size={16} />
             </button>
@@ -1638,7 +1640,7 @@ export function HomeView() {
                 setTestimonialPage((p) => (p + 1) % TESTIMONIAL_PAGES.length);
               }}
               aria-label="Avis suivants"
-              className="w-9 h-9 rounded-full border border-[#DCE9FD] bg-white text-[#050A38] hover:bg-[#F4F8FF] active:scale-95 flex items-center justify-center transition-[transform,background-color] cursor-pointer"
+              className="w-10 h-10 sm:w-9 sm:h-9 rounded-full border border-[#DCE9FD] bg-white text-[#050A38] hover:bg-[#F4F8FF] active:scale-95 flex items-center justify-center transition-[transform,background-color] cursor-pointer"
             >
               <ChevronRight size={16} />
             </button>

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { CVDocument } from '../types/wemantche';
 import {
+  MCP_SERVER_INSTRUCTIONS,
   MCP_TOOL_DEFINITIONS,
   McpToolError,
   executeMcpTool,
@@ -16,6 +17,7 @@ import {
 function makeFixtureStore(): {
   store: McpToolStore;
   rows: McpPortfolioRow[];
+  cvs: CVDocument[];
   revisions: Array<McpRevisionSummary & { previousSnapshot: CVDocument; previousSlug: string }>;
 } {
   const sampleCv: CVDocument = {
@@ -63,6 +65,19 @@ function makeFixtureStore(): {
     },
   ];
 
+  const unpublishedCv: CVDocument = {
+    ...structuredClone(sampleCv),
+    id: 'cv-2',
+    docTitle: 'CV Product Designer',
+    personal: {
+      ...sampleCv.personal,
+      fullName: 'Awa Diallo',
+      title: 'Product Designer',
+    },
+  };
+
+  const cvs: CVDocument[] = [sampleCv, unpublishedCv];
+
   const revisions: Array<McpRevisionSummary & { previousSnapshot: CVDocument; previousSlug: string }> = [];
 
   const store: McpToolStore = {
@@ -72,6 +87,34 @@ function makeFixtureStore(): {
     },
     async getPortfolio(identifier) {
       return rows.find((r) => r.id === identifier || r.slug === identifier || r.cvId === identifier) ?? null;
+    },
+    async listCvs() {
+      return cvs;
+    },
+    async getCv(cvId) {
+      return cvs.find((c) => c.id === cvId) ?? null;
+    },
+    async createOnlineCvFromCv(input) {
+      if (rows.some((r) => r.cvId === input.cvId)) {
+        throw new Error('cv already has online cv');
+      }
+      if (rows.some((r) => r.slug === input.slug)) {
+        throw new Error('slug already exists');
+      }
+      const created: McpPortfolioRow = {
+        id: `pf-uuid-${rows.length + 1}`,
+        cvId: input.cvId,
+        slug: input.slug,
+        title: input.title,
+        isPublic: input.isPublic,
+        showContact: input.showContact,
+        allowPdfDownload: input.allowPdfDownload,
+        viewsCount: 0,
+        updatedAt: new Date(),
+        snapshot: structuredClone(input.snapshot),
+      };
+      rows.push(created);
+      return created;
     },
     async createPortfolio(input) {
       if (rows.some((r) => r.slug === input.slug)) {
@@ -146,7 +189,7 @@ function makeFixtureStore(): {
     },
   };
 
-  return { store, rows, revisions };
+  return { store, rows, cvs, revisions };
 }
 
 const rwAuth: McpAuthContext = {
@@ -161,10 +204,12 @@ const roAuth: McpAuthContext = {
   scopes: ['portfolio:read'],
 };
 
-test('exposes all 26 MCP portfolio tools with valid schemas', () => {
-  assert.equal(MCP_TOOL_DEFINITIONS.length, 26);
+test('exposes all 28 MCP portfolio tools with valid schemas', () => {
+  assert.equal(MCP_TOOL_DEFINITIONS.length, 28);
   const names = MCP_TOOL_DEFINITIONS.map((t) => t.name);
   for (const required of [
+    'list_mcp_targets',
+    'create_online_cv_from_cv',
     'list_portfolios',
     'get_portfolio',
     'list_portfolio_catalog',
@@ -597,4 +642,82 @@ test('no-code catalog, global motion preset, and animated custom section bluepri
       ),
     McpToolError
   );
+});
+
+test('MCP_SERVER_INSTRUCTIONS mandates target selection before discussion or modification', () => {
+  assert.match(MCP_SERVER_INSTRUCTIONS, /list_mcp_targets/);
+  assert.match(MCP_SERVER_INSTRUCTIONS, /1 CV = 1 CV en ligne/);
+  assert.match(MCP_SERVER_INSTRUCTIONS, /create_online_cv_from_cv/);
+  assert.match(MCP_SERVER_INSTRUCTIONS, /Avant de commencer toute discussion/i);
+});
+
+test('list_mcp_targets returns unpublished availableCvs and existing onlineCvs with selectionRequired', async () => {
+  const { store } = makeFixtureStore();
+  const res = await executeMcpTool('list_mcp_targets', {}, roAuth, store);
+  assert.equal(res.selectionRequired, true);
+  assert.equal(res.rule, '1 CV = 1 CV en ligne');
+  assert.equal(res.availableCvsCount, 1);
+  assert.equal(res.onlineCvsCount, 1);
+  const avail = res.availableCvs as Array<{ cvId: string; hasOnlineCv: boolean }>;
+  assert.equal(avail[0].cvId, 'cv-2');
+  assert.equal(avail[0].hasOnlineCv, false);
+  const online = res.onlineCvs as Array<{ cvId: string; slug: string }>;
+  assert.equal(online[0].cvId, 'cv-1');
+  assert.equal(online[0].slug, 'jean-benoise');
+});
+
+test('create_online_cv_from_cv enforces 1 CV = 1 CV en ligne, ownership, and write scope', async () => {
+  const { store, rows } = makeFixtureStore();
+
+  // Read-only scope blocked
+  await assert.rejects(
+    () => executeMcpTool('create_online_cv_from_cv', { cvId: 'cv-2' }, roAuth, store),
+    (err: unknown) => err instanceof McpToolError && err.code === -32003
+  );
+
+  // Missing cvId guides back to list_mcp_targets
+  await assert.rejects(
+    () => executeMcpTool('create_online_cv_from_cv', {}, rwAuth, store),
+    (err: unknown) => err instanceof McpToolError && /list_mcp_targets/.test(err.message)
+  );
+
+  // Foreign/missing CV rejected
+  await assert.rejects(
+    () => executeMcpTool('create_online_cv_from_cv', { cvId: 'cv-other-user' }, rwAuth, store),
+    (err: unknown) => err instanceof McpToolError && err.code === -32004
+  );
+
+  // Existing CV that already has an online CV rejected (strict 1:1)
+  await assert.rejects(
+    () => executeMcpTool('create_online_cv_from_cv', { cvId: 'cv-1' }, rwAuth, store),
+    (err: unknown) => err instanceof McpToolError && err.code === -32009 && /1 CV = 1 CV en ligne/.test(err.message)
+  );
+
+  // Unpublished CV creates linked online CV once
+  const created = await executeMcpTool(
+    'create_online_cv_from_cv',
+    { cvId: 'cv-2', themeId: 'dev-minimal', slug: 'awa-diallo' },
+    rwAuth,
+    store
+  );
+  assert.equal(created.created, true);
+  assert.equal(created.rule, '1 CV = 1 CV en ligne');
+  assert.equal(rows.length, 2);
+  assert.equal(rows[1].cvId, 'cv-2');
+  assert.equal(rows[1].slug, 'awa-diallo');
+
+  // After creation, list_mcp_targets reports 0 available CVs and 2 online CVs
+  const targetsAfter = await executeMcpTool('list_mcp_targets', {}, roAuth, store);
+  assert.equal(targetsAfter.availableCvsCount, 0);
+  assert.equal(targetsAfter.onlineCvsCount, 2);
+});
+
+test('missing portfolioId on read/write tools instructs assistant to call list_mcp_targets first', async () => {
+  const { store } = makeFixtureStore();
+  for (const toolName of ['get_portfolio', 'update_portfolio_theme', 'update_portfolio_hero']) {
+    await assert.rejects(
+      () => executeMcpTool(toolName, {}, rwAuth, store),
+      (err: unknown) => err instanceof McpToolError && /list_mcp_targets/.test(err.message)
+    );
+  }
 });

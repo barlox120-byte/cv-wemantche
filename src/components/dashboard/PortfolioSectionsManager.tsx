@@ -41,6 +41,7 @@ interface PortfolioSectionsManagerProps {
   onNotify: (msg: string, type?: 'success' | 'error' | 'info') => void;
   autoOpenAddSignal?: number;
   onJumpToCoreTab?: (type: 'presentation' | 'services' | 'stats' | 'projects' | 'social-proof') => void;
+  embedded?: boolean;
 }
 
 const FOCUS_RING =
@@ -98,6 +99,7 @@ export function PortfolioSectionsManager({
   onNotify,
   autoOpenAddSignal = 0,
   onJumpToCoreTab,
+  embedded = false,
 }: PortfolioSectionsManagerProps) {
   const sections = data.sections || [];
   const activeSection =
@@ -379,7 +381,7 @@ export function PortfolioSectionsManager({
               </div>
             </form>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            <div className={embedded ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2'}>
               {ADDABLE_TYPES.map((type) => {
                 const meta = PORTFOLIO_SECTION_CATALOG[type];
                 return (
@@ -405,8 +407,8 @@ export function PortfolioSectionsManager({
       )}
 
       {/* Split Sections List + Visual Form Editor */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <div className="lg:col-span-5 space-y-1.5">
+      <div className={embedded ? 'grid grid-cols-1 gap-4 items-start' : 'grid grid-cols-1 lg:grid-cols-12 gap-4 items-start'}>
+        <div className={embedded ? 'space-y-1.5' : 'lg:col-span-5 space-y-1.5'}>
           {sections.map((sec, idx) => {
             const isSelected = activeSection?.id === sec.id;
             const meta = PORTFOLIO_SECTION_CATALOG[sec.type];
@@ -513,7 +515,7 @@ export function PortfolioSectionsManager({
         </div>
 
         {/* Right: Friendly Visual Editor for the selected section */}
-        <div className="lg:col-span-7 p-4 rounded-xl border border-[#DCE7F0] bg-[#FAFCFF] space-y-4">
+        <div className={embedded ? 'p-3.5 rounded-xl border border-[#DCE7F0] bg-[#FAFCFF] space-y-4' : 'lg:col-span-7 p-4 rounded-xl border border-[#DCE7F0] bg-[#FAFCFF] space-y-4'}>
           {!activeSection ? (
             <div className="py-8 text-center space-y-2">
               <p className="text-xs text-[#64748B]">

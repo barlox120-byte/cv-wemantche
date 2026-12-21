@@ -334,9 +334,9 @@ export function LoginView() {
         transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
         className="w-full min-h-screen bg-white p-2.5 sm:p-3.5 lg:p-4 grid grid-cols-1 lg:grid-cols-12"
       >
-        {/* LEFT PANEL: Luminous Blue Gradient Onboarding Card */}
+        {/* LEFT PANEL: Luminous Blue Gradient Onboarding Card (desktop/tablet lg+ only) */}
         <div
-          className="lg:col-span-6 relative overflow-hidden rounded-[20px] sm:rounded-[24px] min-h-[420px] lg:min-h-[calc(100vh-2rem)] px-6 py-7 sm:px-9 sm:py-9 lg:px-11 lg:py-11 flex flex-col justify-between gap-10 text-white"
+          className="hidden lg:flex lg:col-span-6 relative overflow-hidden rounded-[20px] sm:rounded-[24px] lg:min-h-[calc(100vh-2rem)] px-6 py-7 sm:px-9 sm:py-9 lg:px-11 lg:py-11 flex-col justify-between gap-10 text-white"
           style={{
             backgroundColor: '#1447E6',
             backgroundImage: [
@@ -439,8 +439,48 @@ export function LoginView() {
         </div>
 
         {/* RIGHT PANEL: Clean Pure White Auth Form */}
-        <div className="lg:col-span-6 px-4 py-8 sm:px-10 lg:px-12 lg:py-10 flex flex-col justify-center">
-          <div className="w-full max-w-[400px] mx-auto space-y-5">
+        <div className="lg:col-span-6 min-h-[calc(100vh-1.25rem)] lg:min-h-0 px-4 py-6 sm:px-10 sm:py-8 lg:px-12 lg:py-10 flex flex-col justify-start lg:justify-center">
+          {/* Compact Mobile Header (shown when left blue panel is hidden) */}
+          <div className="flex lg:hidden items-center justify-between gap-3 w-full max-w-[400px] mx-auto mb-7">
+            <button
+              type="button"
+              onClick={() => {
+                setRoute('home');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="inline-flex items-center gap-2.5 cursor-pointer rounded-xl whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1447E6]"
+            >
+              <span className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#0B56A4] via-[#1D4ED8] to-[#082A73] p-0.5 flex items-center justify-center shrink-0">
+                <img
+                  src="/images/wemantche-logo.jpg"
+                  alt="Wemantche CV Go"
+                  width={28}
+                  height={28}
+                  loading="eager"
+                  decoding="async"
+                  className="w-full h-full rounded-[6px] object-cover"
+                  referrerPolicy="no-referrer"
+                />
+              </span>
+              <span className="font-display font-bold text-[17px] tracking-tight text-[#0B1F33]">
+                Wemantche
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setRoute('home');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-[#5B7083] hover:text-[#0B1F33] hover:bg-[#F4F6F9] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <ArrowLeft size={14} />
+              <span>Accueil</span>
+            </button>
+          </div>
+
+          <div className="w-full max-w-[400px] mx-auto my-auto lg:my-0 space-y-5">
             {forgotOpen ? (
               <form onSubmit={handleResetSubmit} className="space-y-4" noValidate>
                 <div className="space-y-2">

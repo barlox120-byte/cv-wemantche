@@ -265,12 +265,7 @@ export function buildDefaultPortfolioDataFromCv(
     };
   });
 
-  const headline =
-    resolvedTheme === 'dev-minimal'
-      ? `Bonjour, je suis ${splitFullName(fullName).first}. Je conçois des solutions fiables.`
-      : resolvedTheme === 'agency-yellow'
-        ? `Propulsez vos projets grâce à ${roleTitle}`
-        : roleTitle;
+  const headline = roleTitle;
 
   const subheadline =
     cv.personal?.summary?.trim() ||
@@ -291,16 +286,8 @@ export function buildDefaultPortfolioDataFromCv(
     badgeLabel: `${roleTitle}${cv.personal?.location ? ` · ${cv.personal.location}` : ''}`,
     quoteText:
       'Transformer chaque besoin en expérience claire, mesurable et mémorable.',
-    ctaPrimaryLabel:
-      resolvedTheme === 'dev-minimal'
-        ? 'Voir les projets'
-        : resolvedTheme === 'uiux-sunny'
-          ? 'Me recruter'
-          : 'Voir mon portfolio',
-    ctaSecondaryLabel:
-      resolvedTheme === 'dev-minimal' || resolvedTheme === 'agency-yellow'
-        ? 'Me contacter'
-        : 'Télécharger CV',
+    ctaPrimaryLabel: 'Voir mes projets',
+    ctaSecondaryLabel: 'Me contacter',
     signatureName: fullName,
     valuesTicker,
     stats,
@@ -366,7 +353,10 @@ export function normalizePortfolioData(
     });
   }
 
-  const resolvedThemeId = resolvePortfolioTheme(existing.themeId || theme);
+  const resolvedThemeId = resolvePortfolioTheme(fallbackTheme || existing.themeId || theme);
+  const switchedTheme = Boolean(
+    fallbackTheme && existing.themeId && resolvePortfolioTheme(existing.themeId) !== resolvedThemeId
+  );
   const baseMerged: PortfolioData = {
     schemaVersion: PORTFOLIO_SCHEMA_VERSION,
     themeId: resolvedThemeId,
@@ -400,7 +390,9 @@ export function normalizePortfolioData(
       ...defaults.socialLinks,
       ...(existing.socialLinks || {}),
     },
-    style: normalizeStyleConfig(resolvedThemeId, existing.style),
+    style: switchedTheme
+      ? getDefaultStyleForTheme(resolvedThemeId)
+      : normalizeStyleConfig(resolvedThemeId, existing.style),
   };
   baseMerged.sections = normalizeSections(existing.sections, cv, baseMerged);
   return baseMerged;

@@ -58,12 +58,12 @@ export function Footer() {
         }}
       >
         {/* TOP HEADER BAR */}
-        <div className="px-6 sm:px-10 lg:px-12 py-5 border-b border-white/15 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5 shrink-0">
+        <div className="px-4 sm:px-10 lg:px-12 py-4 sm:py-5 border-b border-white/15 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             <span className="px-2.5 py-0.5 rounded-full bg-[#059669] text-white text-[10px] font-extrabold tracking-wide uppercase">
               3 PÔLES
             </span>
-            <span className="text-[13.5px] font-bold text-white whitespace-nowrap">
+            <span className="text-[12px] sm:text-[13.5px] font-bold text-white whitespace-nowrap">
               Nos pôles
             </span>
           </div>
@@ -105,7 +105,7 @@ export function Footer() {
         </div>
 
         {/* MIDDLE 3-COLUMN CONTENT */}
-        <div className="px-6 sm:px-10 lg:px-12 pt-10 pb-8 sm:pt-12 sm:pb-10 grid grid-cols-1 md:grid-cols-3 gap-10 lg:gap-12">
+        <div className="px-5 sm:px-10 lg:px-12 pt-8 pb-6 sm:pt-12 sm:pb-10 grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-10 lg:gap-12">
           {/* Column 1: Nos 3 pôles */}
           <div className="space-y-4">
             <span className="inline-block px-3.5 py-1 rounded-full bg-white text-[#0B56A4] text-[11px] font-bold">
@@ -245,7 +245,7 @@ export function Footer() {
         </div>
 
         {/* GIANT "wemantche" WORDMARK + FLOATING BADGES */}
-        <div className="relative px-4 sm:px-8 pt-6 sm:pt-10 pb-14 sm:pb-16 flex flex-col items-center justify-end overflow-hidden select-none">
+        <div className="relative px-4 sm:px-8 pt-4 sm:pt-10 pb-7 sm:pb-16 flex flex-col items-center justify-end overflow-hidden select-none">
           {/* Top-left floating sky-blue 24-48h circle */}
           <div
             aria-hidden="true"
@@ -309,16 +309,16 @@ export function Footer() {
         </div>
 
         {/* BOTTOM CORNERS BAR */}
-        <div className="relative z-20 px-4 sm:px-7 pb-5 flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div className="relative z-20 px-4 sm:px-7 pb-5 flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-3">
           <button
             type="button"
             onClick={scrollToFaq}
-            className="px-4 py-1.5 rounded-full bg-white/15 hover:bg-white/24 border border-white/15 text-white text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+            className="px-4 py-1.5 rounded-full bg-white/15 hover:bg-white/24 border border-white/15 text-white text-[11px] font-semibold transition-colors cursor-pointer text-center max-w-full sm:whitespace-nowrap"
           >
             FAQ · Charte qualité WEMANTCHE
           </button>
 
-          <div className="px-4 py-1.5 rounded-full bg-[#050A38] text-white text-[11px] font-semibold whitespace-nowrap">
+          <div className="px-4 py-1.5 rounded-full bg-[#050A38] text-white text-[11px] font-semibold text-center max-w-full sm:whitespace-nowrap">
             © {new Date().getFullYear()} Agence WEMANTCHE. Tous droits réservés.
           </div>
         </div>

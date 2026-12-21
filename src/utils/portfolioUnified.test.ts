@@ -1,0 +1,207 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { CVDocument, PortfolioThemeId } from '../types/wemantche';
+import {
+  buildDefaultPortfolioDataFromCv,
+  normalizePortfolioData,
+} from './portfolioHelpers';
+import { addSectionToList, moveSectionInList, getDefaultStyleForTheme } from './portfolioSchema';
+import {
+  applyThemeSwitchToPortfolioData,
+  dedupeOnlineCvsByCvId,
+  getOrderedRenderableSections,
+  getUnifiedContactInfo,
+  getUnifiedHeroContent,
+  getUnifiedNavItems,
+  mapOnlineCvsByCvId,
+} from './portfolioUnified';
+
+const THEMES: PortfolioThemeId[] = [
+  'agency-yellow',
+  'designer-amber',
+  'dev-minimal',
+  'uiux-sunny',
+];
+
+const SAMPLE_CV: CVDocument = {
+  id: 'cv-unified-1',
+  docTitle: 'CV Complet',
+  templateId: 'swiss-pro',
+  updatedAt: '2026-12-21T10:00:00Z',
+  personal: {
+    fullName: 'Nadia Benali',
+    title: 'Directrice Produit & Design',
+    email: 'nadia@example.com',
+    phone: '+33 6 12 34 56 78',
+    location: 'Lyon',
+    linkedin: 'https://linkedin.com/in/nadia-benali',
+    website: 'https://github.com/nadia-benali',
+    summary: 'Je conçois des produits digitaux clairs, utiles et mesurables.',
+  },
+  experiences: [
+    {
+      id: 'exp-1',
+      role: 'Head of Product',
+      company: 'Atlas Labs',
+      period: '2022 - 2026',
+      description: 'Pilotage roadmap produit et design system.',
+    },
+  ],
+  education: [
+    { id: 'edu-1', degree: 'Master Innovation', school: 'EM Lyon', year: '2020' },
+  ],
+  skills: [
+    { id: 'sk-1', name: 'Stratégie produit', level: 5 },
+    { id: 'sk-2', name: 'Figma', level: 5 },
+    { id: 'sk-3', name: 'React', level: 4 },
+  ],
+  languages: [
+    { id: 'lg-1', name: 'Français', level: 'Natif' },
+    { id: 'lg-2', name: 'Anglais', level: 'Bilingue' },
+  ],
+  certifications: [],
+  projects: [
+    {
+      id: 'pr-1',
+      title: 'Plateforme Santé',
+      role: 'Product Lead',
+      period: '2025',
+      description: 'Parcours patient simplifié.',
+    },
+  ],
+  internships: [],
+  volunteering: [],
+  publications: [],
+  achievements: ['Croissance de +45% de rétention'],
+  interests: [],
+  references: '',
+  sectionOrder: ['profile', 'experiences', 'education', 'skills', 'projects'],
+  hiddenSections: [],
+};
+
+test('buildDefaultPortfolioDataFromCv produces identical base copy and section order across all 4 portfolio themes', () => {
+  const built = THEMES.map((theme) => buildDefaultPortfolioDataFromCv(SAMPLE_CV, theme));
+  const baseline = built[0];
+
+  for (let i = 1; i < built.length; i++) {
+    const current = built[i];
+    assert.equal(current.headline, baseline.headline);
+    assert.equal(current.subheadline, baseline.subheadline);
+    assert.equal(current.badgeLabel, baseline.badgeLabel);
+    assert.equal(current.availabilityText, baseline.availabilityText);
+    assert.equal(current.quoteText, baseline.quoteText);
+    assert.equal(current.ctaPrimaryLabel, baseline.ctaPrimaryLabel);
+    assert.equal(current.ctaSecondaryLabel, baseline.ctaSecondaryLabel);
+    assert.deepEqual(current.valuesTicker, baseline.valuesTicker);
+    assert.deepEqual(current.stats, baseline.stats);
+    assert.deepEqual(
+      (current.services || []).map((s) => s.title),
+      (baseline.services || []).map((s) => s.title)
+    );
+    assert.deepEqual(
+      (current.sections || []).map((s) => ({ type: s.type, enabled: s.enabled, order: s.order })),
+      (baseline.sections || []).map((s) => ({ type: s.type, enabled: s.enabled, order: s.order }))
+    );
+  }
+});
+
+test('getOrderedRenderableSections preserves custom interleaved order, respects enabled flag, and keeps identical nav items', () => {
+  const data = buildDefaultPortfolioDataFromCv(SAMPLE_CV, 'agency-yellow');
+  const { next: withFaq, added: faq } = addSectionToList(data.sections || [], 'faq', data, SAMPLE_CV);
+  let reordered = moveSectionInList(withFaq, faq.id, 'up');
+  reordered = moveSectionInList(reordered, faq.id, 'up');
+  reordered = moveSectionInList(reordered, faq.id, 'up');
+  reordered = moveSectionInList(reordered, faq.id, 'up');
+  // Disable stats
+  reordered = reordered.map((s) => (s.type === 'stats' ? { ...s, enabled: false } : s));
+
+  const docWithData: CVDocument = {
+    ...SAMPLE_CV,
+    portfolioData: { ...data, sections: reordered },
+  };
+
+  const renderedPerTheme = THEMES.map((theme) => {
+    const normalized = normalizePortfolioData(docWithData, theme);
+    return {
+      theme,
+      sections: getOrderedRenderableSections(normalized).map((s) => ({
+        id: s.id,
+        type: s.type,
+        title: s.title,
+      })),
+      nav: getUnifiedNavItems(getOrderedRenderableSections(normalized)),
+      hero: getUnifiedHeroContent(docWithData, normalized),
+    };
+  });
+
+  const base = renderedPerTheme[0];
+  assert.equal(base.sections.some((s) => s.type === 'stats'), false);
+  assert.equal(base.sections.some((s) => s.id === faq.id), true);
+  // FAQ must not be pushed to the very end
+  const faqIndex = base.sections.findIndex((s) => s.id === faq.id);
+  assert.ok(faqIndex < base.sections.length - 1);
+
+  for (let i = 1; i < renderedPerTheme.length; i++) {
+    assert.deepEqual(renderedPerTheme[i].sections, base.sections);
+    assert.deepEqual(renderedPerTheme[i].nav, base.nav);
+    assert.equal(renderedPerTheme[i].hero.headline, base.hero.headline);
+    assert.equal(renderedPerTheme[i].hero.ctaPrimaryLabel, base.hero.ctaPrimaryLabel);
+    assert.equal(renderedPerTheme[i].hero.ctaSecondaryLabel, base.hero.ctaSecondaryLabel);
+  }
+});
+
+test('getUnifiedContactInfo keeps all social links including website even when github is set and gates email/phone by showContact', () => {
+  const data = buildDefaultPortfolioDataFromCv(SAMPLE_CV, 'dev-minimal');
+  data.socialLinks = {
+    linkedin: 'https://linkedin.com/in/nadia-benali',
+    github: 'https://github.com/nadia-benali',
+    behance: 'https://behance.net/nadia-benali',
+    website: 'https://nadiabenali.fr',
+  };
+
+  const visible = getUnifiedContactInfo(SAMPLE_CV, data, true);
+  assert.equal(visible.email, 'nadia@example.com');
+  assert.equal(visible.phone, '+33 6 12 34 56 78');
+  assert.equal(visible.location, 'Lyon');
+  assert.equal(visible.linkedinUrl, 'https://linkedin.com/in/nadia-benali');
+  assert.equal(visible.githubUrl, 'https://github.com/nadia-benali');
+  assert.equal(visible.behanceUrl, 'https://behance.net/nadia-benali');
+  assert.equal(visible.websiteUrl, 'https://nadiabenali.fr/');
+
+  const hidden = getUnifiedContactInfo(SAMPLE_CV, data, false);
+  assert.equal(hidden.email, '');
+  assert.equal(hidden.phone, '');
+  assert.equal(hidden.websiteUrl, 'https://nadiabenali.fr/');
+});
+
+test('switching themes changes only themeId and default style while preserving all content and sections', () => {
+  const original = buildDefaultPortfolioDataFromCv(SAMPLE_CV, 'agency-yellow');
+  original.headline = 'Mon titre personnalisé';
+  original.quoteText = 'Ma citation unique.';
+  const switched = applyThemeSwitchToPortfolioData(original, 'designer-amber');
+
+  assert.equal(switched.themeId, 'designer-amber');
+  assert.deepEqual(switched.style, getDefaultStyleForTheme('designer-amber'));
+  assert.equal(switched.headline, 'Mon titre personnalisé');
+  assert.equal(switched.quoteText, 'Ma citation unique.');
+  assert.deepEqual(switched.sections, original.sections);
+  assert.deepEqual(switched.socialLinks, original.socialLinks);
+  assert.deepEqual(switched.galleryImages, original.galleryImages);
+});
+
+test('dedupeOnlineCvsByCvId enforces strict 1 CV = 1 online CV keeping the newest record', () => {
+  const rows = [
+    { id: 'old-a', cvId: 'cv-1', slug: 'old-slug', updatedAt: '2026-12-01T10:00:00Z' },
+    { id: 'new-a', cvId: 'cv-1', slug: 'new-slug', updatedAt: '2026-12-20T10:00:00Z' },
+    { id: 'only-b', cvId: 'cv-2', slug: 'cv-2-slug', updatedAt: '2026-12-10T10:00:00Z' },
+  ];
+
+  const deduped = dedupeOnlineCvsByCvId(rows);
+  assert.equal(deduped.length, 2);
+  assert.equal(deduped[0].id, 'new-a');
+  assert.equal(deduped[1].id, 'only-b');
+
+  const mapped = mapOnlineCvsByCvId(rows);
+  assert.equal(mapped.get('cv-1')?.slug, 'new-slug');
+  assert.equal(mapped.get('cv-2')?.slug, 'cv-2-slug');
+});

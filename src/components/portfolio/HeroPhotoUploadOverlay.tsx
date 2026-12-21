@@ -43,9 +43,7 @@ export function HeroPhotoUploadOverlay({
         className={`absolute z-20 inline-flex items-center justify-center gap-1.5 font-semibold shadow-md transition-all cursor-pointer hover:opacity-95 disabled:opacity-70 ${
           compact
             ? 'bottom-2 inset-x-2 h-8 px-2 text-[11px] rounded-md'
-            : hasPhoto
-              ? 'top-3 right-3 h-9 px-3.5 text-xs rounded-lg'
-              : 'bottom-4 left-1/2 -translate-x-1/2 h-9 px-4 text-xs rounded-lg whitespace-nowrap'
+            : 'top-3 right-3 h-8 px-3 text-xs rounded-lg whitespace-nowrap'
         }`}
         style={{
           backgroundColor: 'var(--pf-accent)',

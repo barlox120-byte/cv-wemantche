@@ -21,6 +21,7 @@ interface PortfolioThemePanelProps {
   style: PortfolioStyleConfig;
   onChangeStyle: (next: PortfolioStyleConfig) => void;
   onApplyPreset: (themeId: PortfolioThemeId, style: PortfolioStyleConfig) => void;
+  embedded?: boolean;
 }
 
 const FOCUS_RING =
@@ -31,6 +32,7 @@ export function PortfolioThemePanel({
   style,
   onChangeStyle,
   onApplyPreset,
+  embedded = false,
 }: PortfolioThemePanelProps) {
   const update = <K extends keyof PortfolioStyleConfig>(key: K, value: PortfolioStyleConfig[K]) => {
     onChangeStyle({ ...style, [key]: value });
@@ -59,7 +61,7 @@ export function PortfolioThemePanel({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div className={embedded ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5'}>
           {PORTFOLIO_DESIGN_PRESETS.map((preset) => {
             const pal = PORTFOLIO_PALETTES.find((p) => p.id === preset.style.paletteId);
             const isSelected =
@@ -105,13 +107,13 @@ export function PortfolioThemePanel({
       </div>
 
       {/* Palettes & Custom Accent */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-8 space-y-2.5">
+      <div className={embedded ? 'grid grid-cols-1 gap-4' : 'grid grid-cols-1 lg:grid-cols-12 gap-5'}>
+        <div className={embedded ? 'space-y-2.5' : 'lg:col-span-8 space-y-2.5'}>
           <div className="flex items-center gap-1.5 text-xs font-bold text-[#0B1F33]">
             <Palette size={14} className="text-[#0057B8]" />
             <span>Palette de couleurs</span>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          <div className={embedded ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-2 sm:grid-cols-3 gap-2'}>
             {PORTFOLIO_PALETTES.map((pal) => {
               const active = style.paletteId === pal.id;
               return (
@@ -139,7 +141,7 @@ export function PortfolioThemePanel({
           </div>
         </div>
 
-        <div className="lg:col-span-4 space-y-4">
+        <div className={embedded ? 'space-y-4' : 'lg:col-span-4 space-y-4'}>
           {/* Light / Dark / Auto */}
           <div className="space-y-2">
             <span className="block text-xs font-bold text-[#0B1F33]">Ambiance</span>
@@ -208,7 +210,7 @@ export function PortfolioThemePanel({
       </div>
 
       {/* Typography, Radius, Density, Layout */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-3 border-t border-[#E2E8F0]">
+      <div className={embedded ? 'grid grid-cols-1 gap-3.5 pt-3 border-t border-[#E2E8F0]' : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-3 border-t border-[#E2E8F0]'}>
         <div className="space-y-1.5">
           <label htmlFor="pf-font-select" className="block text-xs font-bold text-[#0B1F33]">
             Typographie

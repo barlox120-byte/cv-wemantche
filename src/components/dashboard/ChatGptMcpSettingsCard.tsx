@@ -580,7 +580,7 @@ export function ChatGptMcpSettingsCard() {
                 Collez l’adresse, sélectionnez <strong>OAuth</strong> (laissez ID client / Secret vides), puis connectez-vous à votre compte Wemantche dans la fenêtre de confirmation.
               </li>
               <li>
-                Demandez simplement par exemple : « Passe mon portfolio en thème Minimal Papier et ajoute une section FAQ ».
+                Dès le début de la conversation, ChatGPT vous demandera de sélectionner le CV avec lequel créer votre CV en ligne (<strong>1 CV = 1 CV en ligne</strong>) ou le CV en ligne existant à modifier avant de démarrer toute discussion ou modification.
               </li>
             </ol>
           </div>

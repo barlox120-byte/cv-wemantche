@@ -2,15 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { CVDocument, PortfolioThemeId } from '../../types/wemantche';
 import { resolvePortfolioTheme } from '../../data/portfolioTemplates';
 import { normalizePortfolioData } from '../../utils/portfolioHelpers';
-import {
-  getCustomSections,
-  resolveThemeTokens,
-} from '../../utils/portfolioSchema';
+import { resolveThemeTokens } from '../../utils/portfolioSchema';
 import { AgencyYellowPortfolio } from './AgencyYellowPortfolio';
 import { DesignerAmberPortfolio } from './DesignerAmberPortfolio';
 import { DevMinimalPortfolio } from './DevMinimalPortfolio';
 import { UiUxSunnyPortfolio } from './UiUxSunnyPortfolio';
-import { DynamicSectionsBlock, PortfolioAmbientLayer } from './DynamicSectionsBlock';
+import { PortfolioAmbientLayer } from './DynamicSectionsBlock';
 
 interface PortfolioRendererProps {
   doc: CVDocument;
@@ -63,85 +60,28 @@ export function PortfolioRenderer({
     [resolvedTheme, data.style]
   );
 
-  const extraSections = useMemo(
-    () => getCustomSections(data.sections || []),
-    [data.sections]
-  );
-
-  const extraSectionsNode =
-    extraSections.length > 0 ? (
-      <DynamicSectionsBlock
-        sections={extraSections}
-        data={data}
-        editMode={editMode}
-        onSelectSection={onSelectSection}
-        containerClassName={
-          resolvedTheme === 'dev-minimal'
-            ? 'max-w-5xl mx-auto px-5 sm:px-8'
-            : 'max-w-6xl mx-auto px-5 sm:px-8'
-        }
-      />
-    ) : null;
+  const sharedProps = {
+    doc,
+    data,
+    showContact,
+    tokens,
+    editMode,
+    onSelectSection,
+    onUploadHeroFile,
+    heroUploading,
+  };
 
   const content = (() => {
     switch (resolvedTheme) {
       case 'designer-amber':
-        return (
-          <DesignerAmberPortfolio
-            doc={doc}
-            data={data}
-            showContact={showContact}
-            tokens={tokens}
-            editMode={editMode}
-            onSelectSection={onSelectSection}
-            onUploadHeroFile={onUploadHeroFile}
-            heroUploading={heroUploading}
-            extraSectionsSlot={extraSectionsNode}
-          />
-        );
+        return <DesignerAmberPortfolio {...sharedProps} />;
       case 'dev-minimal':
-        return (
-          <DevMinimalPortfolio
-            doc={doc}
-            data={data}
-            showContact={showContact}
-            tokens={tokens}
-            editMode={editMode}
-            onSelectSection={onSelectSection}
-            onUploadHeroFile={onUploadHeroFile}
-            heroUploading={heroUploading}
-            extraSectionsSlot={extraSectionsNode}
-          />
-        );
+        return <DevMinimalPortfolio {...sharedProps} />;
       case 'uiux-sunny':
-        return (
-          <UiUxSunnyPortfolio
-            doc={doc}
-            data={data}
-            showContact={showContact}
-            tokens={tokens}
-            editMode={editMode}
-            onSelectSection={onSelectSection}
-            onUploadHeroFile={onUploadHeroFile}
-            heroUploading={heroUploading}
-            extraSectionsSlot={extraSectionsNode}
-          />
-        );
+        return <UiUxSunnyPortfolio {...sharedProps} />;
       case 'agency-yellow':
       default:
-        return (
-          <AgencyYellowPortfolio
-            doc={doc}
-            data={data}
-            showContact={showContact}
-            tokens={tokens}
-            editMode={editMode}
-            onSelectSection={onSelectSection}
-            onUploadHeroFile={onUploadHeroFile}
-            heroUploading={heroUploading}
-            extraSectionsSlot={extraSectionsNode}
-          />
-        );
+        return <AgencyYellowPortfolio {...sharedProps} />;
     }
   })();
 

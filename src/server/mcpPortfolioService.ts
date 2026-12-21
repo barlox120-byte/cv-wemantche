@@ -81,6 +81,17 @@ export interface McpToolStore {
   publicBaseUrl?: string;
   listPortfolios: () => Promise<McpPortfolioRow[]>;
   getPortfolio: (identifier: string) => Promise<McpPortfolioRow | null>;
+  listCvs?: () => Promise<CVDocument[]>;
+  getCv?: (cvId: string) => Promise<CVDocument | null>;
+  createOnlineCvFromCv?: (input: {
+    cvId: string;
+    slug: string;
+    title: string;
+    isPublic: boolean;
+    showContact: boolean;
+    allowPdfDownload: boolean;
+    snapshot: CVDocument;
+  }) => Promise<McpPortfolioRow>;
   createPortfolio?: (input: {
     slug: string;
     title: string;
@@ -108,6 +119,16 @@ export interface McpToolStore {
     revisionId: string
   ) => Promise<{ onlineCv: McpPortfolioRow; newRevisionId: string } | null>;
 }
+
+export const MCP_SERVER_INSTRUCTIONS = [
+  'Avant de commencer toute discussion, analyse, proposition ou modification sur un CV en ligne ou portfolio :',
+  '1. Appelle obligatoirement `list_mcp_targets` pour obtenir les deux listes : (a) les CV disponibles sans CV en ligne (`availableCvs`) et (b) les CV en ligne déjà existants (`onlineCvs`).',
+  '2. Présente ces deux listes à l’utilisateur et demande-lui de sélectionner explicitement soit le CV avec lequel il veut créer son CV en ligne (règle stricte : 1 CV = 1 CV en ligne, via `create_online_cv_from_cv`), soit le CV en ligne existant qu’il veut modifier.',
+  '3. Ne devine jamais la cible, ne modifie rien et n’entame aucune discussion détaillée sur un CV ou un portfolio tant que l’utilisateur n’a pas fait son choix.',
+].join(' ');
+
+export const MCP_SELECTION_REQUIRED_MESSAGE =
+  'Avant toute discussion ou modification, appelez `list_mcp_targets` et demandez à l’utilisateur de sélectionner soit le CV à utiliser pour créer son CV en ligne (1 CV = 1 CV en ligne), soit le CV en ligne existant qu’il souhaite modifier.';
 
 export interface McpAuthContext {
   userId: string;
@@ -176,9 +197,52 @@ type ItemCollectionName = (typeof VALID_ITEM_COLLECTIONS)[number];
 
 export const MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
   {
+    name: 'list_mcp_targets',
+    description:
+      'ÉTAPE 1 OBLIGATOIRE avant toute discussion ou modification : liste à la fois les CV disponibles sans CV en ligne (pour en créer un sous la règle 1 CV = 1 CV en ligne) et les CV en ligne existants (pour en modifier un). Demandez toujours à l’utilisateur de choisir explicitement sa cible.',
+    requiredScope: 'portfolio:read',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'create_online_cv_from_cv',
+    description:
+      'Crée un CV en ligne à partir d’un CV existant sélectionné par l’utilisateur (cvId). Applique strictement la règle 1 CV = 1 CV en ligne : si ce CV possède déjà un CV en ligne, aucun doublon n’est créé.',
+    requiredScope: 'portfolio:write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        cvId: {
+          type: 'string',
+          description: 'Identifiant exact du CV sélectionné par l’utilisateur dans availableCvs.',
+        },
+        slug: {
+          type: 'string',
+          minLength: 3,
+          maxLength: 60,
+          description: 'Slug personnalisé optionnel (généré depuis le nom ou titre du CV sinon).',
+        },
+        title: {
+          type: 'string',
+          maxLength: 140,
+          description: 'Titre optionnel du CV en ligne.',
+        },
+        themeId: { type: 'string', enum: VALID_THEMES },
+        isPublic: { type: 'boolean' },
+        showContact: { type: 'boolean' },
+        allowPdfDownload: { type: 'boolean' },
+      },
+      required: ['cvId'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'list_portfolios',
     description:
-      'Liste tous les portfolios en ligne de l’utilisateur connecté avec leur thème, slug, visibilité, nombre de sections et date de mise à jour.',
+      'Liste tous les portfolios en ligne de l’utilisateur connecté (avec indication des CV disponibles si présents). Avant toute discussion ou modification, privilégiez `list_mcp_targets` et demandez à l’utilisateur de sélectionner le CV ou le CV en ligne cible.',
     requiredScope: 'portfolio:read',
     inputSchema: {
       type: 'object',
@@ -189,7 +253,7 @@ export const MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
   {
     name: 'get_portfolio',
     description:
-      'Lit la structure complète d’un portfolio (thème, style, héros, sections, visibilité) à partir de son id ou de son slug.',
+      'Lit la structure complète d’un portfolio (thème, style, héros, sections, visibilité) à partir de son id ou de son slug, après sélection explicite par l’utilisateur.',
     requiredScope: 'portfolio:read',
     inputSchema: {
       type: 'object',
@@ -452,7 +516,7 @@ export const MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
   {
     name: 'create_portfolio',
     description:
-      'Crée un nouveau portfolio en ligne complet (slug, titre, modèle, style, profil, héro, collections, sections et visibilité).',
+      'Crée un nouveau portfolio en ligne autonome à partir de zéro (slug, titre, modèle, style, profil, héro, collections, sections et visibilité). Si l’utilisateur veut créer un CV en ligne depuis un CV existant, utilisez plutôt `list_mcp_targets` puis `create_online_cv_from_cv` (1 CV = 1 CV en ligne).',
     requiredScope: 'portfolio:write',
     inputSchema: {
       type: 'object',
@@ -1346,6 +1410,37 @@ function ensureScope(scopes: McpTokenScope[], required: McpTokenScope): void {
   }
 }
 
+function requirePortfolioId(args: Record<string, unknown>): string {
+  const id = clampString(args.portfolioId, 120);
+  if (!id) {
+    throw new McpToolError(`Le paramètre portfolioId est requis. ${MCP_SELECTION_REQUIRED_MESSAGE}`);
+  }
+  return id;
+}
+
+function dedupeRowsByCvId(rows: McpPortfolioRow[]): McpPortfolioRow[] {
+  const seen = new Set<string>();
+  const unique: McpPortfolioRow[] = [];
+  for (const row of rows) {
+    if (seen.has(row.cvId)) continue;
+    seen.add(row.cvId);
+    unique.push(row);
+  }
+  return unique;
+}
+
+function formatAvailableCvSummary(cv: CVDocument) {
+  return {
+    cvId: cv.id,
+    title: cv.docTitle || cv.personal?.fullName || 'CV sans titre',
+    fullName: cv.personal?.fullName || '',
+    jobTitle: cv.personal?.title || '',
+    templateId: cv.templateId,
+    updatedAt: cv.updatedAt,
+    hasOnlineCv: false,
+  };
+}
+
 export async function executeMcpTool(
   toolName: string,
   rawArgs: unknown,
@@ -1364,25 +1459,136 @@ export async function executeMcpTool(
       : {};
 
   switch (toolName) {
-    case 'list_portfolios': {
-      const rows = await store.listPortfolios();
+    case 'list_mcp_targets': {
+      const [rawPortfolios, allCvs] = await Promise.all([
+        store.listPortfolios(),
+        store.listCvs ? store.listCvs() : Promise.resolve<CVDocument[]>([]),
+      ]);
+      const uniquePortfolios = dedupeRowsByCvId(rawPortfolios);
+      const linkedCvIds = new Set(uniquePortfolios.map((row) => row.cvId));
+      const availableCvs = allCvs
+        .filter((cv) => !linkedCvIds.has(cv.id))
+        .map(formatAvailableCvSummary);
+      const onlineCvs = uniquePortfolios.map((row) => formatPortfolioSummary(row, store.publicBaseUrl));
+
       return {
-        count: rows.length,
-        portfolios: rows.map((row) => formatPortfolioSummary(row, store.publicBaseUrl)),
+        rule: '1 CV = 1 CV en ligne',
+        selectionRequired: true,
+        selectionPrompt:
+          availableCvs.length > 0 || onlineCvs.length > 0
+            ? 'Avant toute discussion ou modification, demandez à l’utilisateur de choisir : soit un CV dans `availableCvs` pour créer son CV en ligne (`create_online_cv_from_cv`), soit un CV en ligne existant dans `onlineCvs` pour le modifier.'
+            : 'Aucun CV ni CV en ligne trouvé dans votre espace. Demandez à l’utilisateur s’il souhaite créer un CV en ligne ou en ajouter un d’abord dans son espace.',
+        availableCvsCount: availableCvs.length,
+        availableCvs,
+        onlineCvsCount: onlineCvs.length,
+        onlineCvs,
+      };
+    }
+
+    case 'create_online_cv_from_cv': {
+      if (!store.getCv || !store.createOnlineCvFromCv) {
+        throw new McpToolError(
+          'La création de CV en ligne depuis un CV existant n’est pas disponible sur ce stockage.',
+          -32000
+        );
+      }
+      const cvId = clampString(args.cvId, 120);
+      if (!cvId) {
+        throw new McpToolError(
+          `Le paramètre cvId est requis. ${MCP_SELECTION_REQUIRED_MESSAGE}`
+        );
+      }
+      const cvDoc = await store.getCv(cvId);
+      if (!cvDoc) {
+        throw new McpToolError('CV introuvable dans votre espace.', -32004);
+      }
+      const existingRows = await store.listPortfolios();
+      const existing = existingRows.find((r) => r.cvId === cvId);
+      if (existing) {
+        const summary = formatPortfolioSummary(existing, store.publicBaseUrl);
+        throw new McpToolError(
+          `Ce CV possède déjà un CV en ligne (« ${summary.title} », slug : ${summary.slug}, id : ${summary.id}, url : ${summary.publicUrl}). Règle : 1 CV = 1 CV en ligne. Modifiez ce CV en ligne existant au lieu d’en créer un doublon.`,
+          -32009
+        );
+      }
+
+      const title =
+        clampString(args.title, 140) ||
+        cvDoc.docTitle ||
+        cvDoc.personal?.fullName ||
+        'Mon CV en ligne';
+      const rawSlug =
+        typeof args.slug === 'string' && args.slug.trim()
+          ? args.slug
+          : cvDoc.personal?.fullName || title;
+      let slug = sanitizePortfolioSlug(rawSlug);
+      if (!/^[a-z0-9][a-z0-9-]{2,59}$/.test(slug)) {
+        slug = `${slug || 'portfolio'}-${Math.random().toString(36).slice(2, 6)}`.slice(0, 60);
+      }
+      const themeId: PortfolioThemeId =
+        typeof args.themeId === 'string' && VALID_THEMES.includes(args.themeId as PortfolioThemeId)
+          ? (args.themeId as PortfolioThemeId)
+          : cvDoc.portfolioTheme && VALID_THEMES.includes(cvDoc.portfolioTheme)
+            ? cvDoc.portfolioTheme
+            : 'agency-yellow';
+
+      const portfolio = normalizePortfolioData(cvDoc, themeId);
+      const snapshot: CVDocument = {
+        ...structuredClone(cvDoc),
+        docTitle: title,
+        portfolioTheme: themeId,
+        portfolioData: portfolio,
+        updatedAt: new Date().toISOString(),
+      };
+
+      const created = await store.createOnlineCvFromCv({
+        cvId,
+        slug,
+        title,
+        isPublic: typeof args.isPublic === 'boolean' ? args.isPublic : true,
+        showContact: typeof args.showContact === 'boolean' ? args.showContact : true,
+        allowPdfDownload: typeof args.allowPdfDownload === 'boolean' ? args.allowPdfDownload : true,
+        snapshot,
+      });
+
+      return {
+        created: true,
+        rule: '1 CV = 1 CV en ligne',
+        portfolio: formatPortfolioDetail(created, store.publicBaseUrl),
+      };
+    }
+
+    case 'list_portfolios': {
+      const [rows, allCvs] = await Promise.all([
+        store.listPortfolios(),
+        store.listCvs ? store.listCvs() : Promise.resolve<CVDocument[]>([]),
+      ]);
+      const uniqueRows = dedupeRowsByCvId(rows);
+      const linkedCvIds = new Set(uniqueRows.map((row) => row.cvId));
+      const availableCvs = allCvs
+        .filter((cv) => !linkedCvIds.has(cv.id))
+        .map(formatAvailableCvSummary);
+      return {
+        count: uniqueRows.length,
+        portfolios: uniqueRows.map((row) => formatPortfolioSummary(row, store.publicBaseUrl)),
+        ...(store.listCvs
+          ? { availableCvsCount: availableCvs.length, availableCvs }
+          : {}),
+        rule: '1 CV = 1 CV en ligne',
+        selectionRequired: true,
+        nextStep: MCP_SELECTION_REQUIRED_MESSAGE,
       };
     }
 
     case 'get_portfolio': {
-      const id = clampString(args.portfolioId, 120);
-      if (!id) throw new McpToolError('Le paramètre portfolioId est requis.');
+      const id = requirePortfolioId(args);
       const row = await store.getPortfolio(id);
       if (!row) throw new McpToolError('Portfolio introuvable dans votre espace.', -32004);
       return { portfolio: formatPortfolioDetail(row, store.publicBaseUrl) };
     }
 
     case 'update_portfolio_theme': {
-      const id = clampString(args.portfolioId, 120);
-      if (!id) throw new McpToolError('Le paramètre portfolioId est requis.');
+      const id = requirePortfolioId(args);
       const row = await store.getPortfolio(id);
       if (!row) throw new McpToolError('Portfolio introuvable dans votre espace.', -32004);
 
@@ -1476,8 +1682,7 @@ export async function executeMcpTool(
     }
 
     case 'update_portfolio_hero': {
-      const id = clampString(args.portfolioId, 120);
-      if (!id) throw new McpToolError('Le paramètre portfolioId est requis.');
+      const id = requirePortfolioId(args);
       const row = await store.getPortfolio(id);
       if (!row) throw new McpToolError('Portfolio introuvable dans votre espace.', -32004);
 
@@ -1539,9 +1744,8 @@ export async function executeMcpTool(
     }
 
     case 'add_portfolio_section': {
-      const id = clampString(args.portfolioId, 120);
+      const id = requirePortfolioId(args);
       const type = args.type as PortfolioSectionType;
-      if (!id) throw new McpToolError('Le paramètre portfolioId est requis.');
       if (!VALID_SECTION_TYPES.includes(type)) {
         throw new McpToolError(`Type de section invalide. Valeurs acceptées : ${VALID_SECTION_TYPES.join(', ')}.`);
       }
@@ -1606,10 +1810,10 @@ export async function executeMcpTool(
     }
 
     case 'update_portfolio_section': {
-      const id = clampString(args.portfolioId, 120);
+      const id = requirePortfolioId(args);
       const sectionId = clampString(args.sectionId, 120);
-      if (!id || !sectionId) {
-        throw new McpToolError('Les paramètres portfolioId et sectionId sont requis.');
+      if (!sectionId) {
+        throw new McpToolError('Le paramètre sectionId est requis.');
       }
       const row = await store.getPortfolio(id);
       if (!row) throw new McpToolError('Portfolio introuvable dans votre espace.', -32004);
@@ -1672,8 +1876,7 @@ export async function executeMcpTool(
     }
 
     case 'reorder_portfolio_sections': {
-      const id = clampString(args.portfolioId, 120);
-      if (!id) throw new McpToolError('Le paramètre portfolioId est requis.');
+      const id = requirePortfolioId(args);
       const row = await store.getPortfolio(id);
       if (!row) throw new McpToolError('Portfolio introuvable dans votre espace.', -32004);
       const ctx = getPortfolioContextFromRow(row);
@@ -1731,10 +1934,10 @@ export async function executeMcpTool(
     }
 
     case 'toggle_portfolio_section': {
-      const id = clampString(args.portfolioId, 120);
+      const id = requirePortfolioId(args);
       const sectionId = clampString(args.sectionId, 120);
-      if (!id || !sectionId) {
-        throw new McpToolError('Les paramètres portfolioId et sectionId sont requis.');
+      if (!sectionId) {
+        throw new McpToolError('Le paramètre sectionId est requis.');
       }
       const row = await store.getPortfolio(id);
       if (!row) throw new McpToolError('Portfolio introuvable dans votre espace.', -32004);
@@ -1766,10 +1969,10 @@ export async function executeMcpTool(
     }
 
     case 'duplicate_portfolio_section': {
-      const id = clampString(args.portfolioId, 120);
+      const id = requirePortfolioId(args);
       const sectionId = clampString(args.sectionId, 120);
-      if (!id || !sectionId) {
-        throw new McpToolError('Les paramètres portfolioId et sectionId sont requis.');
+      if (!sectionId) {
+        throw new McpToolError('Le paramètre sectionId est requis.');
       }
       const row = await store.getPortfolio(id);
       if (!row) throw new McpToolError('Portfolio introuvable dans votre espace.', -32004);
@@ -1798,10 +2001,10 @@ export async function executeMcpTool(
     }
 
     case 'delete_portfolio_section': {
-      const id = clampString(args.portfolioId, 120);
+      const id = requirePortfolioId(args);
       const sectionId = clampString(args.sectionId, 120);
-      if (!id || !sectionId) {
-        throw new McpToolError('Les paramètres portfolioId et sectionId sont requis.');
+      if (!sectionId) {
+        throw new McpToolError('Le paramètre sectionId est requis.');
       }
       if (args.confirmDelete !== true) {
         throw new McpToolError(
@@ -1834,8 +2037,7 @@ export async function executeMcpTool(
     }
 
     case 'update_portfolio_visibility': {
-      const id = clampString(args.portfolioId, 120);
-      if (!id) throw new McpToolError('Le paramètre portfolioId est requis.');
+      const id = requirePortfolioId(args);
       const row = await store.getPortfolio(id);
       if (!row) throw new McpToolError('Portfolio introuvable dans votre espace.', -32004);
 
@@ -1969,8 +2171,7 @@ export async function executeMcpTool(
     }
 
     case 'get_portfolio_public_url': {
-      const id = clampString(args.portfolioId, 120);
-      if (!id) throw new McpToolError('Le paramètre portfolioId est requis.');
+      const id = requirePortfolioId(args);
       const row = await store.getPortfolio(id);
       if (!row) throw new McpToolError('Portfolio introuvable dans votre espace.', -32004);
       const summary = formatPortfolioSummary(row, store.publicBaseUrl);
@@ -2112,8 +2313,7 @@ export async function executeMcpTool(
       if (!store.createPortfolio) {
         throw new McpToolError('La duplication de portfolio n’est pas disponible sur ce stockage.', -32000);
       }
-      const id = clampString(args.portfolioId, 120);
-      if (!id) throw new McpToolError('Le paramètre portfolioId est requis.');
+      const id = requirePortfolioId(args);
       const row = await store.getPortfolio(id);
       if (!row) throw new McpToolError('Portfolio introuvable dans votre espace.', -32004);
       const nextTitle = clampString(args.title, 140) || `${row.title} (Copie)`.slice(0, 140);
@@ -2149,8 +2349,7 @@ export async function executeMcpTool(
       if (!store.deletePortfolio) {
         throw new McpToolError('La suppression de portfolio n’est pas disponible sur ce stockage.', -32000);
       }
-      const id = clampString(args.portfolioId, 120);
-      if (!id) throw new McpToolError('Le paramètre portfolioId est requis.');
+      const id = requirePortfolioId(args);
       if (args.confirmDelete !== true) {
         throw new McpToolError('Suppression refusée : confirmez explicitement avec confirmDelete: true.');
       }
@@ -2162,8 +2361,7 @@ export async function executeMcpTool(
     }
 
     case 'update_portfolio_identity': {
-      const id = clampString(args.portfolioId, 120);
-      if (!id) throw new McpToolError('Le paramètre portfolioId est requis.');
+      const id = requirePortfolioId(args);
       const row = await store.getPortfolio(id);
       if (!row) throw new McpToolError('Portfolio introuvable dans votre espace.', -32004);
       const ctx = getPortfolioContextFromRow(row);
@@ -2184,8 +2382,7 @@ export async function executeMcpTool(
     }
 
     case 'update_portfolio_collections': {
-      const id = clampString(args.portfolioId, 120);
-      if (!id) throw new McpToolError('Le paramètre portfolioId est requis.');
+      const id = requirePortfolioId(args);
       const row = await store.getPortfolio(id);
       if (!row) throw new McpToolError('Portfolio introuvable dans votre espace.', -32004);
       const ctx = getPortfolioContextFromRow(row);
@@ -2225,10 +2422,10 @@ export async function executeMcpTool(
     }
 
     case 'upsert_portfolio_item': {
-      const id = clampString(args.portfolioId, 120);
+      const id = requirePortfolioId(args);
       const collection = String(args.collection || '') as ItemCollectionName;
-      if (!id || !VALID_ITEM_COLLECTIONS.includes(collection)) {
-        throw new McpToolError(`portfolioId et collection valide requis (${VALID_ITEM_COLLECTIONS.join(', ')}).`);
+      if (!VALID_ITEM_COLLECTIONS.includes(collection)) {
+        throw new McpToolError(`Collection valide requise (${VALID_ITEM_COLLECTIONS.join(', ')}).`);
       }
       if (!args.item || typeof args.item !== 'object' || Array.isArray(args.item)) {
         throw new McpToolError('Le champ item doit être un objet.');
@@ -2365,11 +2562,11 @@ export async function executeMcpTool(
     }
 
     case 'delete_portfolio_item': {
-      const id = clampString(args.portfolioId, 120);
+      const id = requirePortfolioId(args);
       const collection = String(args.collection || '') as ItemCollectionName;
       const itemId = clampString(args.itemId, 80);
-      if (!id || !itemId || !VALID_ITEM_COLLECTIONS.includes(collection)) {
-        throw new McpToolError('portfolioId, itemId et collection valide sont requis.');
+      if (!itemId || !VALID_ITEM_COLLECTIONS.includes(collection)) {
+        throw new McpToolError('itemId et collection valide sont requis.');
       }
       if (args.confirmDelete !== true) {
         throw new McpToolError('Suppression refusée : confirmez explicitement avec confirmDelete: true.');
@@ -2426,10 +2623,10 @@ export async function executeMcpTool(
     }
 
     case 'manage_portfolio_media': {
-      const id = clampString(args.portfolioId, 120);
+      const id = requirePortfolioId(args);
       const action = String(args.action || '');
-      if (!id || !['add', 'assign', 'delete', 'set_profile_photo'].includes(action)) {
-        throw new McpToolError('portfolioId et action valide (add, assign, delete, set_profile_photo) requis.');
+      if (!['add', 'assign', 'delete', 'set_profile_photo'].includes(action)) {
+        throw new McpToolError('Action valide (add, assign, delete, set_profile_photo) requise.');
       }
       const row = await store.getPortfolio(id);
       if (!row) throw new McpToolError('Portfolio introuvable dans votre espace.', -32004);
@@ -2520,8 +2717,7 @@ export async function executeMcpTool(
     }
 
     case 'update_portfolio_full': {
-      const id = clampString(args.portfolioId, 120);
-      if (!id) throw new McpToolError('Le paramètre portfolioId est requis.');
+      const id = requirePortfolioId(args);
       const row = await store.getPortfolio(id);
       if (!row) throw new McpToolError('Portfolio introuvable dans votre espace.', -32004);
       const ctx = getPortfolioContextFromRow(row);
@@ -2642,8 +2838,7 @@ export async function executeMcpTool(
     }
 
     case 'update_portfolio_motion': {
-      const id = clampString(args.portfolioId, 120);
-      if (!id) throw new McpToolError('Le paramètre portfolioId est requis.');
+      const id = requirePortfolioId(args);
       const row = await store.getPortfolio(id);
       if (!row) throw new McpToolError('Portfolio introuvable dans votre espace.', -32004);
       const ctx = getPortfolioContextFromRow(row);
@@ -2682,10 +2877,10 @@ export async function executeMcpTool(
     }
 
     case 'create_custom_section_blueprint': {
-      const id = clampString(args.portfolioId, 120);
+      const id = requirePortfolioId(args);
       const title = clampString(args.title, 120);
-      if (!id || !title) {
-        throw new McpToolError('Les paramètres portfolioId et title sont requis.');
+      if (!title) {
+        throw new McpToolError('Le paramètre title est requis.');
       }
       const row = await store.getPortfolio(id);
       if (!row) throw new McpToolError('Portfolio introuvable dans votre espace.', -32004);

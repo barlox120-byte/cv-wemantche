@@ -5,15 +5,18 @@ import {
   ConflictError,
   applyPortfolioMutationWithRevisionDb,
   createMcpTokenDb,
+  createOnlineCvFromExistingCvDb,
   createOnlineCvWithDocumentDb,
   deleteUserOnlineCvByIdDb,
   ensureMcpTablesDb,
+  findUserCvDocumentByIdDb,
   findUserOnlineCvByIdOrSlugDb,
   formatMcpDbErrorMessage,
   getPgErrorCode,
   isMissingMcpSchemaError,
   listMcpTokensDb,
   listPortfolioRevisionsDb,
+  listUserCvDocumentsForMcpDb,
   listUserOnlineCvRowsDb,
   revokeMcpTokenDb,
   rollbackPortfolioRevisionDb,
@@ -22,6 +25,7 @@ import {
 import { requireSession, type AuthenticatedRequest } from '../lib/auth.ts';
 import type { McpTokenScope } from '../types/wemantche.ts';
 import {
+  MCP_SERVER_INSTRUCTIONS,
   MCP_TOOL_DEFINITIONS,
   McpToolError,
   executeMcpTool,
@@ -140,6 +144,30 @@ function createDbToolStore(userId: string, tokenId: string, publicBaseUrl?: stri
       const db = getDb();
       if (!db) throw new McpToolError('Base PostgreSQL non configurée.', -32000);
       return findUserOnlineCvByIdOrSlugDb(db, userId, identifier);
+    },
+    async listCvs() {
+      const db = getDb();
+      if (!db) throw new McpToolError('Base PostgreSQL non configurée.', -32000);
+      return listUserCvDocumentsForMcpDb(db, userId);
+    },
+    async getCv(cvId) {
+      const db = getDb();
+      if (!db) throw new McpToolError('Base PostgreSQL non configurée.', -32000);
+      return findUserCvDocumentByIdDb(db, userId, cvId);
+    },
+    async createOnlineCvFromCv(input) {
+      const db = getDb();
+      if (!db) throw new McpToolError('Base PostgreSQL non configurée.', -32000);
+      return createOnlineCvFromExistingCvDb(db, {
+        userId,
+        cvId: input.cvId,
+        slug: input.slug,
+        title: input.title,
+        isPublic: input.isPublic,
+        showContact: input.showContact,
+        allowPdfDownload: input.allowPdfDownload,
+        snapshot: input.snapshot,
+      });
     },
     async createPortfolio(input) {
       const db = getDb();
@@ -345,6 +373,7 @@ export function createMcpEndpointRouter(allowedOrigins: Set<string>) {
               name: 'wemantche-portfolio-mcp',
               version: '1.0.0',
             },
+            instructions: MCP_SERVER_INSTRUCTIONS,
           })
         );
         return;

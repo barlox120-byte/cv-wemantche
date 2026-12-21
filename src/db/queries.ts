@@ -1178,7 +1178,14 @@ export async function listOnlineCvsDb(
     .from(onlineCvs)
     .where(eq(onlineCvs.userId, userId))
     .orderBy(desc(onlineCvs.updatedAt));
-  return rows.map(mapRowToOnlineCv);
+  const seen = new Set<string>();
+  const unique: OnlineCVRecord[] = [];
+  for (const row of rows) {
+    if (seen.has(row.cvId)) continue;
+    seen.add(row.cvId);
+    unique.push(mapRowToOnlineCv(row));
+  }
+  return unique;
 }
 
 export async function upsertOnlineCvDb(
@@ -1699,6 +1706,105 @@ export async function findUserOnlineCvByIdOrSlugDb(
 
   const [row] = await db.select().from(onlineCvs).where(condition).limit(1);
   return row ?? null;
+}
+
+export async function listUserCvDocumentsForMcpDb(
+  db: WemantcheDatabase,
+  userId: string
+): Promise<CVDocument[]> {
+  const rows = await db
+    .select()
+    .from(cvDocuments)
+    .where(eq(cvDocuments.userId, userId))
+    .orderBy(desc(cvDocuments.updatedAt));
+  return rows.map(mapRowToCvDocument);
+}
+
+export async function findUserCvDocumentByIdDb(
+  db: WemantcheDatabase,
+  userId: string,
+  cvId: string
+): Promise<CVDocument | null> {
+  const clean = cvId.trim();
+  if (!clean) return null;
+  const [row] = await db
+    .select()
+    .from(cvDocuments)
+    .where(and(eq(cvDocuments.id, clean), eq(cvDocuments.userId, userId)))
+    .limit(1);
+  return row ? mapRowToCvDocument(row) : null;
+}
+
+export async function createOnlineCvFromExistingCvDb(
+  db: WemantcheDatabase,
+  input: {
+    userId: string;
+    cvId: string;
+    slug: string;
+    title: string;
+    isPublic: boolean;
+    showContact: boolean;
+    allowPdfDownload: boolean;
+    snapshot: CVDocument;
+  }
+): Promise<OnlineCvRow> {
+  const now = new Date();
+  return db.transaction(async (tx) => {
+    const [cvRow] = await tx
+      .select({ id: cvDocuments.id, userId: cvDocuments.userId })
+      .from(cvDocuments)
+      .where(and(eq(cvDocuments.id, input.cvId), eq(cvDocuments.userId, input.userId)))
+      .limit(1);
+    if (!cvRow) {
+      throw new ConflictError('CV introuvable ou non autorisé dans votre espace.');
+    }
+
+    const [existingForCv] = await tx
+      .select({ id: onlineCvs.id, slug: onlineCvs.slug, title: onlineCvs.title })
+      .from(onlineCvs)
+      .where(eq(onlineCvs.cvId, input.cvId))
+      .limit(1);
+    if (existingForCv) {
+      throw new ConflictError(
+        `Ce CV possède déjà un CV en ligne (« ${existingForCv.title} », slug : ${existingForCv.slug}, id : ${existingForCv.id}). Règle : 1 CV = 1 CV en ligne. Modifiez ce CV en ligne existant plutôt que d’en créer un nouveau.`
+      );
+    }
+
+    const [slugTaken] = await tx
+      .select({ id: onlineCvs.id })
+      .from(onlineCvs)
+      .where(eq(onlineCvs.slug, input.slug))
+      .limit(1);
+    if (slugTaken) {
+      throw new ConflictError('Ce lien personnalisé (slug) est déjà utilisé par un autre portfolio.');
+    }
+
+    const normalizedSnapshot: CVDocument = {
+      ...input.snapshot,
+      id: input.cvId,
+      docTitle: input.title,
+      updatedAt: now.toISOString(),
+    };
+
+    const [created] = await tx
+      .insert(onlineCvs)
+      .values({
+        id: crypto.randomUUID(),
+        userId: input.userId,
+        cvId: input.cvId,
+        slug: input.slug,
+        title: input.title,
+        isPublic: input.isPublic,
+        showContact: input.showContact,
+        allowPdfDownload: input.allowPdfDownload,
+        snapshot: normalizedSnapshot,
+        publishedAt: now,
+        updatedAt: now,
+      })
+      .returning();
+
+    return created;
+  });
 }
 
 export async function createOnlineCvWithDocumentDb(

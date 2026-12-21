@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 const MCP_SUPPORTED_PROTOCOLS = ['2025-03-26', '2024-11-05'];
 const MCP_DEFAULT_PROTOCOL = '2025-03-26';
+const MCP_SERVER_INSTRUCTIONS = 'Avant de commencer toute discussion, analyse, proposition ou modification sur un CV en ligne ou portfolio : 1. Appelle obligatoirement `list_mcp_targets` pour obtenir les deux listes : (a) les CV disponibles sans CV en ligne (`availableCvs`) et (b) les CV en ligne déjà existants (`onlineCvs`). 2. Présente ces deux listes à l’utilisateur et demande-lui de sélectionner explicitement soit le CV avec lequel il veut créer son CV en ligne (règle stricte : 1 CV = 1 CV en ligne, via `create_online_cv_from_cv`), soit le CV en ligne existant qu’il veut modifier. 3. Ne devine jamais la cible, ne modifie rien et n’entame aucune discussion détaillée sur un CV ou un portfolio tant que l’utilisateur n’a pas fait son choix.';
+const MCP_SELECTION_REQUIRED_MESSAGE = 'Avant toute discussion ou modification, appelez `list_mcp_targets` et demandez à l’utilisateur de sélectionner soit le CV à utiliser pour créer son CV en ligne (1 CV = 1 CV en ligne), soit le CV en ligne existant qu’il souhaite modifier.';
 
 const MCP_VALID_THEMES = [
     'agency-yellow',
@@ -89,14 +91,39 @@ function getMcpToolDefinitionsPhp(): array
     $sectionTypes = array_keys(MCP_SECTION_DEFAULTS);
     return [
         [
+            'name' => 'list_mcp_targets',
+            'description' => 'ÉTAPE 1 OBLIGATOIRE avant toute discussion ou modification : liste à la fois les CV disponibles sans CV en ligne (pour en créer un sous la règle 1 CV = 1 CV en ligne) et les CV en ligne existants (pour en modifier un). Demandez toujours à l’utilisateur de choisir explicitement sa cible.',
+            'requiredScope' => 'portfolio:read',
+            'inputSchema' => ['type' => 'object', 'properties' => new stdClass(), 'additionalProperties' => false],
+        ],
+        [
+            'name' => 'create_online_cv_from_cv',
+            'description' => 'Crée un CV en ligne à partir d’un CV existant sélectionné par l’utilisateur (cvId). Applique strictement la règle 1 CV = 1 CV en ligne : si ce CV possède déjà un CV en ligne, aucun doublon n’est créé.',
+            'requiredScope' => 'portfolio:write',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'cvId' => ['type' => 'string', 'description' => 'Identifiant exact du CV sélectionné par l’utilisateur dans availableCvs.'],
+                    'slug' => ['type' => 'string', 'minLength' => 3, 'maxLength' => 60, 'description' => 'Slug personnalisé optionnel.'],
+                    'title' => ['type' => 'string', 'maxLength' => 140, 'description' => 'Titre optionnel du CV en ligne.'],
+                    'themeId' => ['type' => 'string', 'enum' => MCP_VALID_THEMES],
+                    'isPublic' => ['type' => 'boolean'],
+                    'showContact' => ['type' => 'boolean'],
+                    'allowPdfDownload' => ['type' => 'boolean'],
+                ],
+                'required' => ['cvId'],
+                'additionalProperties' => false,
+            ],
+        ],
+        [
             'name' => 'list_portfolios',
-            'description' => 'Liste tous les portfolios en ligne de l’utilisateur connecté avec leur thème, slug, visibilité, nombre de sections et date de mise à jour.',
+            'description' => 'Liste tous les portfolios en ligne de l’utilisateur connecté (avec indication des CV disponibles si présents). Avant toute discussion ou modification, privilégiez `list_mcp_targets` et demandez à l’utilisateur de sélectionner le CV ou le CV en ligne cible.',
             'requiredScope' => 'portfolio:read',
             'inputSchema' => ['type' => 'object', 'properties' => new stdClass(), 'additionalProperties' => false],
         ],
         [
             'name' => 'get_portfolio',
-            'description' => 'Lit la structure complète d’un portfolio (thème, style, héros, sections, visibilité) à partir de son id ou de son slug.',
+            'description' => 'Lit la structure complète d’un portfolio (thème, style, héros, sections, visibilité) à partir de son id ou de son slug, après sélection explicite par l’utilisateur.',
             'requiredScope' => 'portfolio:read',
             'inputSchema' => [
                 'type' => 'object',
@@ -328,7 +355,7 @@ function getMcpToolDefinitionsPhp(): array
         ],
         [
             'name' => 'create_portfolio',
-            'description' => 'Crée un nouveau portfolio en ligne complet (slug, titre, modèle, style, profil, héro, collections, sections et visibilité).',
+            'description' => 'Crée un nouveau portfolio en ligne autonome à partir de zéro. Si l’utilisateur veut créer un CV en ligne depuis un CV existant, utilisez plutôt `list_mcp_targets` puis `create_online_cv_from_cv` (1 CV = 1 CV en ligne).',
             'requiredScope' => 'portfolio:write',
             'inputSchema' => [
                 'type' => 'object',
@@ -2003,20 +2030,236 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
     $tokenId = (string) $auth['tokenId'];
 
     switch ($toolName) {
+        case 'list_mcp_targets': {
+            $stmt = $pdo->prepare('SELECT * FROM online_cvs WHERE CAST(user_id AS TEXT) = :uid ORDER BY updated_at DESC');
+            $stmt->execute([':uid' => $userId]);
+            $rawRows = $stmt->fetchAll();
+            $seenCv = [];
+            $uniqueRows = [];
+            foreach ($rawRows as $r) {
+                $cid = (string) ($r['cv_id'] ?? '');
+                if ($cid !== '' && isset($seenCv[$cid])) {
+                    continue;
+                }
+                if ($cid !== '') {
+                    $seenCv[$cid] = true;
+                }
+                $uniqueRows[] = $r;
+            }
+            $cvStmt = $pdo->prepare('SELECT id, doc_title, template_id, personal, updated_at FROM cv_documents WHERE CAST(user_id AS TEXT) = :uid ORDER BY updated_at DESC');
+            $cvStmt->execute([':uid' => $userId]);
+            $cvRows = $cvStmt->fetchAll();
+            $availableCvs = [];
+            foreach ($cvRows as $cvRow) {
+                $cid = (string) ($cvRow['id'] ?? '');
+                if ($cid === '' || isset($seenCv[$cid])) {
+                    continue;
+                }
+                $pers = is_string($cvRow['personal'] ?? null)
+                    ? (json_decode($cvRow['personal'], true) ?: [])
+                    : (is_array($cvRow['personal'] ?? null) ? $cvRow['personal'] : []);
+                $availableCvs[] = [
+                    'cvId' => $cid,
+                    'title' => (string) ($cvRow['doc_title'] ?: ($pers['fullName'] ?? 'CV sans titre')),
+                    'fullName' => (string) ($pers['fullName'] ?? ''),
+                    'jobTitle' => (string) ($pers['title'] ?? ''),
+                    'templateId' => (string) ($cvRow['template_id'] ?? ''),
+                    'updatedAt' => isset($cvRow['updated_at']) ? (string) $cvRow['updated_at'] : '',
+                    'hasOnlineCv' => false,
+                ];
+            }
+            $onlineCvs = array_map('formatPortfolioSummaryPhp', $uniqueRows);
+            return [
+                'rule' => '1 CV = 1 CV en ligne',
+                'selectionRequired' => true,
+                'selectionPrompt' => (count($availableCvs) > 0 || count($onlineCvs) > 0)
+                    ? 'Avant toute discussion ou modification, demandez à l’utilisateur de choisir : soit un CV dans `availableCvs` pour créer son CV en ligne (`create_online_cv_from_cv`), soit un CV en ligne existant dans `onlineCvs` pour le modifier.'
+                    : 'Aucun CV ni CV en ligne trouvé dans votre espace. Demandez à l’utilisateur s’il souhaite créer un CV en ligne ou en ajouter un d’abord dans son espace.',
+                'availableCvsCount' => count($availableCvs),
+                'availableCvs' => $availableCvs,
+                'onlineCvsCount' => count($onlineCvs),
+                'onlineCvs' => $onlineCvs,
+            ];
+        }
+
+        case 'create_online_cv_from_cv': {
+            $cvId = clampStringPhp($args['cvId'] ?? null, 120);
+            if ($cvId === null || $cvId === '') {
+                throw new McpPhpToolError('Le paramètre cvId est requis. ' . MCP_SELECTION_REQUIRED_MESSAGE);
+            }
+            $cvStmt = $pdo->prepare('SELECT * FROM cv_documents WHERE id = :id AND CAST(user_id AS TEXT) = :uid LIMIT 1');
+            $cvStmt->execute([':id' => $cvId, ':uid' => $userId]);
+            $cvRow = $cvStmt->fetch();
+            if (!$cvRow) {
+                throw new McpPhpToolError('CV introuvable dans votre espace.', -32004);
+            }
+            $exStmt = $pdo->prepare('SELECT * FROM online_cvs WHERE cv_id = :cv_id AND CAST(user_id AS TEXT) = :uid LIMIT 1');
+            $exStmt->execute([':cv_id' => $cvId, ':uid' => $userId]);
+            $existing = $exStmt->fetch();
+            if ($existing) {
+                $summary = formatPortfolioSummaryPhp($existing);
+                throw new McpPhpToolError(
+                    sprintf(
+                        'Ce CV possède déjà un CV en ligne (« %s », slug : %s, id : %s, url : %s). Règle : 1 CV = 1 CV en ligne. Modifiez ce CV en ligne existant au lieu d’en créer un doublon.',
+                        $summary['title'],
+                        $summary['slug'],
+                        $summary['id'],
+                        $summary['publicUrl']
+                    ),
+                    -32009
+                );
+            }
+            $doc = function_exists('mapRowToCvDocument')
+                ? mapRowToCvDocument($cvRow)
+                : [
+                    'id' => (string) $cvRow['id'],
+                    'docTitle' => (string) ($cvRow['doc_title'] ?? 'Mon CV en ligne'),
+                    'templateId' => (string) ($cvRow['template_id'] ?? 'mathew-gold'),
+                    'personal' => is_string($cvRow['personal'] ?? null) ? (json_decode($cvRow['personal'], true) ?: []) : [],
+                    'experiences' => is_string($cvRow['experiences'] ?? null) ? (json_decode($cvRow['experiences'], true) ?: []) : [],
+                    'education' => is_string($cvRow['education'] ?? null) ? (json_decode($cvRow['education'], true) ?: []) : [],
+                    'skills' => is_string($cvRow['skills'] ?? null) ? (json_decode($cvRow['skills'], true) ?: []) : [],
+                    'languages' => is_string($cvRow['languages'] ?? null) ? (json_decode($cvRow['languages'], true) ?: []) : [],
+                    'certifications' => is_string($cvRow['certifications'] ?? null) ? (json_decode($cvRow['certifications'], true) ?: []) : [],
+                    'projects' => is_string($cvRow['projects'] ?? null) ? (json_decode($cvRow['projects'], true) ?: []) : [],
+                ];
+            $title = clampStringPhp($args['title'] ?? null, 140)
+                ?? (trim((string) ($doc['docTitle'] ?? '')) !== '' ? (string) $doc['docTitle'] : (string) (($doc['personal']['fullName'] ?? '') ?: 'Mon CV en ligne'));
+            $rawSlug = isset($args['slug']) && is_string($args['slug']) && trim($args['slug']) !== ''
+                ? $args['slug']
+                : ((string) (($doc['personal']['fullName'] ?? '') ?: $title));
+            $slug = sanitizeOnlineCvSlug($rawSlug);
+            if (!preg_match('/^[a-z0-9][a-z0-9-]{2,59}$/', $slug)) {
+                $slug = substr(($slug !== '' ? $slug : 'portfolio') . '-' . substr(bin2hex(random_bytes(2)), 0, 4), 0, 60);
+            }
+            $themeId = isset($args['themeId']) && is_string($args['themeId']) && in_array($args['themeId'], MCP_VALID_THEMES, true)
+                ? $args['themeId']
+                : 'agency-yellow';
+            $isPublic = array_key_exists('isPublic', $args) ? (bool) $args['isPublic'] : true;
+            $showContact = array_key_exists('showContact', $args) ? (bool) $args['showContact'] : true;
+            $allowPdf = array_key_exists('allowPdfDownload', $args) ? (bool) $args['allowPdfDownload'] : true;
+
+            $fullName = (string) ($doc['personal']['fullName'] ?? $title);
+            $jobTitle = (string) ($doc['personal']['title'] ?? '');
+            $doc['docTitle'] = $title;
+            $doc['portfolioTheme'] = $themeId;
+            $doc['updatedAt'] = gmdate('Y-m-d\TH:i:s\Z');
+            $doc['portfolioData'] = [
+                'schemaVersion' => 2,
+                'themeId' => $themeId,
+                'style' => getDefaultStyleForThemePhp($themeId),
+                'headline' => $fullName !== '' ? $fullName : $title,
+                'subheadline' => $jobTitle,
+                'badgeLabel' => '',
+                'availabilityText' => 'Disponible',
+                'ctaPrimaryLabel' => 'Me contacter',
+                'ctaSecondaryLabel' => 'Voir mes projets',
+                'quoteText' => '',
+                'signatureName' => $fullName !== '' ? $fullName : $title,
+                'valuesTicker' => [],
+                'stats' => [],
+                'services' => [],
+                'experts' => [],
+                'testimonials' => [],
+                'projectMeta' => [],
+                'galleryImages' => [],
+                'socialLinks' => [],
+                'sections' => [],
+            ];
+
+            $pdo->beginTransaction();
+            try {
+                $slugCheck = $pdo->prepare('SELECT id FROM online_cvs WHERE slug = :slug LIMIT 1');
+                $slugCheck->execute([':slug' => $slug]);
+                if ($slugCheck->fetch()) {
+                    throw new ConflictException('Ce lien personnalisé (slug) est déjà utilisé par un autre portfolio.');
+                }
+                $newId = generateUuidV4Php();
+                $snapJson = json_encode($doc, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}';
+                $ocStmt = $pdo->prepare(
+                    'INSERT INTO online_cvs (
+                        id, user_id, cv_id, slug, title, is_public, show_contact, allow_pdf_download, snapshot, published_at, updated_at
+                    ) VALUES (
+                        :id, :uid, :cv_id, :slug, :title, :is_public, :show_contact, :allow_pdf, CAST(:snapshot AS jsonb), now(), now()
+                    ) RETURNING *'
+                );
+                $ocStmt->bindValue(':id', $newId, PDO::PARAM_STR);
+                $ocStmt->bindValue(':uid', $userId, PDO::PARAM_STR);
+                $ocStmt->bindValue(':cv_id', $cvId, PDO::PARAM_STR);
+                $ocStmt->bindValue(':slug', $slug, PDO::PARAM_STR);
+                $ocStmt->bindValue(':title', $title, PDO::PARAM_STR);
+                $ocStmt->bindValue(':is_public', $isPublic, PDO::PARAM_BOOL);
+                $ocStmt->bindValue(':show_contact', $showContact, PDO::PARAM_BOOL);
+                $ocStmt->bindValue(':allow_pdf', $allowPdf, PDO::PARAM_BOOL);
+                $ocStmt->bindValue(':snapshot', $snapJson, PDO::PARAM_STR);
+                $ocStmt->execute();
+                $created = $ocStmt->fetch();
+                $pdo->commit();
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                throw $e;
+            }
+            return [
+                'created' => true,
+                'rule' => '1 CV = 1 CV en ligne',
+                'portfolio' => formatPortfolioDetailPhp(is_array($created) ? $created : []),
+            ];
+        }
+
         case 'list_portfolios': {
             $stmt = $pdo->prepare('SELECT * FROM online_cvs WHERE CAST(user_id AS TEXT) = :uid ORDER BY updated_at DESC');
             $stmt->execute([':uid' => $userId]);
-            $rows = $stmt->fetchAll();
+            $rawRows = $stmt->fetchAll();
+            $seenCv = [];
+            $rows = [];
+            foreach ($rawRows as $r) {
+                $cid = (string) ($r['cv_id'] ?? '');
+                if ($cid !== '' && isset($seenCv[$cid])) {
+                    continue;
+                }
+                if ($cid !== '') {
+                    $seenCv[$cid] = true;
+                }
+                $rows[] = $r;
+            }
+            $cvStmt = $pdo->prepare('SELECT id, doc_title, template_id, personal, updated_at FROM cv_documents WHERE CAST(user_id AS TEXT) = :uid ORDER BY updated_at DESC');
+            $cvStmt->execute([':uid' => $userId]);
+            $availableCvs = [];
+            foreach ($cvStmt->fetchAll() as $cvRow) {
+                $cid = (string) ($cvRow['id'] ?? '');
+                if ($cid === '' || isset($seenCv[$cid])) {
+                    continue;
+                }
+                $pers = is_string($cvRow['personal'] ?? null)
+                    ? (json_decode($cvRow['personal'], true) ?: [])
+                    : (is_array($cvRow['personal'] ?? null) ? $cvRow['personal'] : []);
+                $availableCvs[] = [
+                    'cvId' => $cid,
+                    'title' => (string) ($cvRow['doc_title'] ?: ($pers['fullName'] ?? 'CV sans titre')),
+                    'fullName' => (string) ($pers['fullName'] ?? ''),
+                    'jobTitle' => (string) ($pers['title'] ?? ''),
+                    'templateId' => (string) ($cvRow['template_id'] ?? ''),
+                    'updatedAt' => isset($cvRow['updated_at']) ? (string) $cvRow['updated_at'] : '',
+                    'hasOnlineCv' => false,
+                ];
+            }
             return [
                 'count' => count($rows),
                 'portfolios' => array_map('formatPortfolioSummaryPhp', $rows),
+                'availableCvsCount' => count($availableCvs),
+                'availableCvs' => $availableCvs,
+                'rule' => '1 CV = 1 CV en ligne',
+                'selectionRequired' => true,
+                'nextStep' => MCP_SELECTION_REQUIRED_MESSAGE,
             ];
         }
 
         case 'get_portfolio': {
             $id = clampStringPhp($args['portfolioId'] ?? null, 120);
             if ($id === null || $id === '') {
-                throw new McpPhpToolError('Le paramètre portfolioId est requis.');
+                throw new McpPhpToolError('Le paramètre portfolioId est requis. ' . MCP_SELECTION_REQUIRED_MESSAGE);
             }
             $row = findUserOnlineCvPhp($pdo, $userId, $id);
             if (!$row) {
@@ -2028,7 +2271,7 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
         case 'update_portfolio_theme': {
             $id = clampStringPhp($args['portfolioId'] ?? null, 120);
             if ($id === null || $id === '') {
-                throw new McpPhpToolError('Le paramètre portfolioId est requis.');
+                throw new McpPhpToolError('Le paramètre portfolioId est requis. ' . MCP_SELECTION_REQUIRED_MESSAGE);
             }
             $row = findUserOnlineCvPhp($pdo, $userId, $id);
             if (!$row) {
@@ -2125,7 +2368,7 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
         case 'update_portfolio_hero': {
             $id = clampStringPhp($args['portfolioId'] ?? null, 120);
             if ($id === null || $id === '') {
-                throw new McpPhpToolError('Le paramètre portfolioId est requis.');
+                throw new McpPhpToolError('Le paramètre portfolioId est requis. ' . MCP_SELECTION_REQUIRED_MESSAGE);
             }
             $row = findUserOnlineCvPhp($pdo, $userId, $id);
             if (!$row) {
@@ -2182,7 +2425,7 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
             $id = clampStringPhp($args['portfolioId'] ?? null, 120);
             $type = is_string($args['type'] ?? null) ? $args['type'] : '';
             if ($id === null || $id === '') {
-                throw new McpPhpToolError('Le paramètre portfolioId est requis.');
+                throw new McpPhpToolError('Le paramètre portfolioId est requis. ' . MCP_SELECTION_REQUIRED_MESSAGE);
             }
             if (!array_key_exists($type, MCP_SECTION_DEFAULTS)) {
                 throw new McpPhpToolError('Type de section invalide.');
@@ -2256,7 +2499,7 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
             $id = clampStringPhp($args['portfolioId'] ?? null, 120);
             $sectionId = clampStringPhp($args['sectionId'] ?? null, 120);
             if ($id === null || $id === '' || $sectionId === null || $sectionId === '') {
-                throw new McpPhpToolError('Les paramètres portfolioId et sectionId sont requis.');
+                throw new McpPhpToolError('Les paramètres portfolioId et sectionId sont requis. ' . MCP_SELECTION_REQUIRED_MESSAGE);
             }
             $row = findUserOnlineCvPhp($pdo, $userId, $id);
             if (!$row) {
@@ -2345,7 +2588,7 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
         case 'reorder_portfolio_sections': {
             $id = clampStringPhp($args['portfolioId'] ?? null, 120);
             if ($id === null || $id === '') {
-                throw new McpPhpToolError('Le paramètre portfolioId est requis.');
+                throw new McpPhpToolError('Le paramètre portfolioId est requis. ' . MCP_SELECTION_REQUIRED_MESSAGE);
             }
             $row = findUserOnlineCvPhp($pdo, $userId, $id);
             if (!$row) {
@@ -2424,7 +2667,7 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
             $id = clampStringPhp($args['portfolioId'] ?? null, 120);
             $sectionId = clampStringPhp($args['sectionId'] ?? null, 120);
             if ($id === null || $id === '' || $sectionId === null || $sectionId === '') {
-                throw new McpPhpToolError('Les paramètres portfolioId et sectionId sont requis.');
+                throw new McpPhpToolError('Les paramètres portfolioId et sectionId sont requis. ' . MCP_SELECTION_REQUIRED_MESSAGE);
             }
             $row = findUserOnlineCvPhp($pdo, $userId, $id);
             if (!$row) {
@@ -2474,7 +2717,7 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
             $id = clampStringPhp($args['portfolioId'] ?? null, 120);
             $sectionId = clampStringPhp($args['sectionId'] ?? null, 120);
             if ($id === null || $id === '' || $sectionId === null || $sectionId === '') {
-                throw new McpPhpToolError('Les paramètres portfolioId et sectionId sont requis.');
+                throw new McpPhpToolError('Les paramètres portfolioId et sectionId sont requis. ' . MCP_SELECTION_REQUIRED_MESSAGE);
             }
             $row = findUserOnlineCvPhp($pdo, $userId, $id);
             if (!$row) {
@@ -2526,7 +2769,7 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
             $id = clampStringPhp($args['portfolioId'] ?? null, 120);
             $sectionId = clampStringPhp($args['sectionId'] ?? null, 120);
             if ($id === null || $id === '' || $sectionId === null || $sectionId === '') {
-                throw new McpPhpToolError('Les paramètres portfolioId et sectionId sont requis.');
+                throw new McpPhpToolError('Les paramètres portfolioId et sectionId sont requis. ' . MCP_SELECTION_REQUIRED_MESSAGE);
             }
             if (($args['confirmDelete'] ?? false) !== true) {
                 throw new McpPhpToolError('Suppression refusée : confirmez explicitement avec confirmDelete: true.');
@@ -2575,7 +2818,7 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
         case 'update_portfolio_visibility': {
             $id = clampStringPhp($args['portfolioId'] ?? null, 120);
             if ($id === null || $id === '') {
-                throw new McpPhpToolError('Le paramètre portfolioId est requis.');
+                throw new McpPhpToolError('Le paramètre portfolioId est requis. ' . MCP_SELECTION_REQUIRED_MESSAGE);
             }
             $row = findUserOnlineCvPhp($pdo, $userId, $id);
             if (!$row) {
@@ -2709,7 +2952,7 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
         case 'get_portfolio_public_url': {
             $id = clampStringPhp($args['portfolioId'] ?? null, 120);
             if ($id === null || $id === '') {
-                throw new McpPhpToolError('Le paramètre portfolioId est requis.');
+                throw new McpPhpToolError('Le paramètre portfolioId est requis. ' . MCP_SELECTION_REQUIRED_MESSAGE);
             }
             $row = findUserOnlineCvPhp($pdo, $userId, $id);
             if (!$row) {
@@ -2876,7 +3119,7 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
         case 'duplicate_portfolio': {
             $id = clampStringPhp($args['portfolioId'] ?? null, 120);
             if ($id === null || $id === '') {
-                throw new McpPhpToolError('Le paramètre portfolioId est requis.');
+                throw new McpPhpToolError('Le paramètre portfolioId est requis. ' . MCP_SELECTION_REQUIRED_MESSAGE);
             }
             $row = findUserOnlineCvPhp($pdo, $userId, $id);
             if (!$row) {
@@ -2909,7 +3152,7 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
         case 'delete_portfolio': {
             $id = clampStringPhp($args['portfolioId'] ?? null, 120);
             if ($id === null || $id === '') {
-                throw new McpPhpToolError('Le paramètre portfolioId est requis.');
+                throw new McpPhpToolError('Le paramètre portfolioId est requis. ' . MCP_SELECTION_REQUIRED_MESSAGE);
             }
             if (($args['confirmDelete'] ?? false) !== true) {
                 throw new McpPhpToolError('Suppression refusée : confirmez explicitement avec confirmDelete: true.');
@@ -2926,7 +3169,7 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
         case 'update_portfolio_identity': {
             $id = clampStringPhp($args['portfolioId'] ?? null, 120);
             if ($id === null || $id === '') {
-                throw new McpPhpToolError('Le paramètre portfolioId est requis.');
+                throw new McpPhpToolError('Le paramètre portfolioId est requis. ' . MCP_SELECTION_REQUIRED_MESSAGE);
             }
             $row = findUserOnlineCvPhp($pdo, $userId, $id);
             if (!$row) {
@@ -2959,7 +3202,7 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
         case 'update_portfolio_collections': {
             $id = clampStringPhp($args['portfolioId'] ?? null, 120);
             if ($id === null || $id === '') {
-                throw new McpPhpToolError('Le paramètre portfolioId est requis.');
+                throw new McpPhpToolError('Le paramètre portfolioId est requis. ' . MCP_SELECTION_REQUIRED_MESSAGE);
             }
             $row = findUserOnlineCvPhp($pdo, $userId, $id);
             if (!$row) {
@@ -2991,7 +3234,7 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
             $id = clampStringPhp($args['portfolioId'] ?? null, 120);
             $collection = isset($args['collection']) && is_string($args['collection']) ? $args['collection'] : '';
             if ($id === null || $id === '' || !in_array($collection, MCP_VALID_ITEM_COLLECTIONS, true)) {
-                throw new McpPhpToolError('portfolioId et collection valide sont requis.');
+                throw new McpPhpToolError('portfolioId et collection valide sont requis. ' . MCP_SELECTION_REQUIRED_MESSAGE);
             }
             if (!isset($args['item']) || !is_array($args['item'])) {
                 throw new McpPhpToolError('Le champ item doit être un objet.');
@@ -3110,7 +3353,7 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
             $collection = isset($args['collection']) && is_string($args['collection']) ? $args['collection'] : '';
             $itemId = clampStringPhp($args['itemId'] ?? null, 80);
             if ($id === null || $id === '' || $itemId === null || $itemId === '' || !in_array($collection, MCP_VALID_ITEM_COLLECTIONS, true)) {
-                throw new McpPhpToolError('portfolioId, itemId et collection valide sont requis.');
+                throw new McpPhpToolError('portfolioId, itemId et collection valide sont requis. ' . MCP_SELECTION_REQUIRED_MESSAGE);
             }
             if (($args['confirmDelete'] ?? false) !== true) {
                 throw new McpPhpToolError('Suppression refusée : confirmez explicitement avec confirmDelete: true.');
@@ -3172,7 +3415,7 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
             $id = clampStringPhp($args['portfolioId'] ?? null, 120);
             $action = isset($args['action']) && is_string($args['action']) ? $args['action'] : '';
             if ($id === null || $id === '' || !in_array($action, ['add', 'assign', 'delete', 'set_profile_photo'], true)) {
-                throw new McpPhpToolError('portfolioId et action valide (add, assign, delete, set_profile_photo) requis.');
+                throw new McpPhpToolError('portfolioId et action valide (add, assign, delete, set_profile_photo) requis. ' . MCP_SELECTION_REQUIRED_MESSAGE);
             }
             $row = findUserOnlineCvPhp($pdo, $userId, $id);
             if (!$row) {
@@ -3284,7 +3527,7 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
         case 'update_portfolio_full': {
             $id = clampStringPhp($args['portfolioId'] ?? null, 120);
             if ($id === null || $id === '') {
-                throw new McpPhpToolError('Le paramètre portfolioId est requis.');
+                throw new McpPhpToolError('Le paramètre portfolioId est requis. ' . MCP_SELECTION_REQUIRED_MESSAGE);
             }
             $row = findUserOnlineCvPhp($pdo, $userId, $id);
             if (!$row) {
@@ -3439,7 +3682,7 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
         case 'update_portfolio_motion': {
             $id = clampStringPhp($args['portfolioId'] ?? null, 120);
             if ($id === null || $id === '') {
-                throw new McpPhpToolError('Le paramètre portfolioId est requis.');
+                throw new McpPhpToolError('Le paramètre portfolioId est requis. ' . MCP_SELECTION_REQUIRED_MESSAGE);
             }
             $row = findUserOnlineCvPhp($pdo, $userId, $id);
             if (!$row) {
@@ -3492,7 +3735,7 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
             $id = clampStringPhp($args['portfolioId'] ?? null, 120);
             $title = clampStringPhp($args['title'] ?? null, 120);
             if ($id === null || $id === '' || $title === null || $title === '') {
-                throw new McpPhpToolError('Les paramètres portfolioId et title sont requis.');
+                throw new McpPhpToolError('Les paramètres portfolioId et title sont requis. ' . MCP_SELECTION_REQUIRED_MESSAGE);
             }
             $row = findUserOnlineCvPhp($pdo, $userId, $id);
             if (!$row) {
@@ -3894,6 +4137,7 @@ function handleMcpProtocolRequest(string $method): never
                     'protocolVersion' => $negotiated,
                     'capabilities' => ['tools' => ['listChanged' => false]],
                     'serverInfo' => ['name' => 'wemantche-portfolio-mcp', 'version' => '1.0.0'],
+                    'instructions' => MCP_SERVER_INSTRUCTIONS,
                 ],
             ]);
         }
