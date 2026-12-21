@@ -19,6 +19,13 @@ export type DashboardTab =
 
 export type StudioSubTab = 'editor' | 'ats' | 'interview';
 
+export type PortfolioThemeId =
+  | 'editorial-navy'
+  | 'bento-modern'
+  | 'obsidian-studio'
+  | 'warm-minimal'
+  | 'classic-a4';
+
 export interface AtsAnalysisResult {
   atsScore: number;
   cvScore: number;
@@ -208,6 +215,7 @@ export interface CVDocument {
   references: string;
   sectionOrder: CVSectionKey[];
   hiddenSections: CVSectionKey[];
+  portfolioTheme?: PortfolioThemeId;
 }
 
 export interface CVTemplate {

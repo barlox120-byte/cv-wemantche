@@ -11,12 +11,23 @@ import {
   Loader2,
   Lock,
   Mail,
+  Monitor,
+  Palette,
   Pencil,
   RefreshCw,
+  Smartphone,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
-import { OnlineCVRecord } from '../../types/wemantche';
+import { OnlineCVRecord, PortfolioThemeId } from '../../types/wemantche';
+import {
+  PORTFOLIO_TEMPLATES,
+  PortfolioTemplateMeta,
+  resolvePortfolioTheme,
+} from '../../data/portfolioTemplates';
+import { PortfolioRenderer } from '../portfolio/PortfolioRenderer';
+import { CVRenderer } from '../renderers/CVRenderer';
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0057B8]/40 focus-visible:ring-offset-1';
@@ -31,10 +42,94 @@ function sanitizeSlugPreview(raw: string): string {
     .slice(0, 60);
 }
 
+function ThemeMiniPreview({ template }: { template: PortfolioTemplateMeta }) {
+  if (template.id === 'obsidian-studio') {
+    return (
+      <div className="h-16 rounded-lg bg-[#080C14] border border-white/10 p-2 flex flex-col justify-between overflow-hidden">
+        <div className="flex items-center justify-between">
+          <div className="space-y-1">
+            <div className="h-1.5 w-10 rounded-full bg-white/90" />
+            <div className="h-1 w-7 rounded-full bg-sky-400" />
+          </div>
+          <div className="w-5 h-5 rounded-md bg-sky-400/90" />
+        </div>
+        <div className="grid grid-cols-2 gap-1.5">
+          <div className="h-4 rounded bg-white/10" />
+          <div className="h-4 rounded bg-white/10" />
+        </div>
+      </div>
+    );
+  }
+  if (template.id === 'bento-modern') {
+    return (
+      <div className="h-16 rounded-lg bg-[#EEF2F7] border border-[#DCE5F0] p-1.5 grid grid-cols-12 gap-1 overflow-hidden">
+        <div className="col-span-8 rounded bg-white border border-[#DCE5F0] p-1.5 space-y-1">
+          <div className="h-1.5 w-9 rounded-full bg-[#0B172A]" />
+          <div className="h-1 w-6 rounded-full bg-[#0F62FE]" />
+        </div>
+        <div className="col-span-4 rounded bg-[#0F62FE]" />
+        <div className="col-span-5 rounded bg-white border border-[#DCE5F0]" />
+        <div className="col-span-7 rounded bg-white border border-[#DCE5F0]" />
+      </div>
+    );
+  }
+  if (template.id === 'warm-minimal') {
+    return (
+      <div className="h-16 rounded-lg bg-[#FAF7F2] border border-[#E5DDD0] p-2.5 flex flex-col justify-between overflow-hidden">
+        <div className="space-y-1">
+          <div className="h-2 w-12 rounded-sm bg-[#1F1B16]" />
+          <div className="h-1 w-8 rounded-full bg-[#9A3412]" />
+        </div>
+        <div className="space-y-1 border-t border-[#E5DDD0] pt-1.5">
+          <div className="h-1 w-full rounded-full bg-[#CFC5B6]" />
+          <div className="h-1 w-3/4 rounded-full bg-[#DDD5C7]" />
+        </div>
+      </div>
+    );
+  }
+  if (template.id === 'classic-a4') {
+    return (
+      <div className="h-16 rounded-lg bg-[#EFF4FA] border border-[#DCE5F0] p-1.5 flex items-center justify-center overflow-hidden">
+        <div className="w-10 h-full bg-white border border-[#CBD5E1] shadow-2xs p-1 space-y-1">
+          <div className="h-2 w-full rounded-[2px] bg-[#0B1F33]" />
+          <div className="grid grid-cols-3 gap-0.5 pt-0.5">
+            <div className="col-span-1 h-5 bg-[#EAF2F8] rounded-[1px]" />
+            <div className="col-span-2 space-y-0.5">
+              <div className="h-1 bg-[#CBD5E1] rounded-full" />
+              <div className="h-1 bg-[#E2E8F0] rounded-full" />
+              <div className="h-1 bg-[#E2E8F0] rounded-full" />
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  // editorial-navy
+  return (
+    <div className="h-16 rounded-lg bg-[#F6F8FB] border border-[#DCE5F0] overflow-hidden flex flex-col">
+      <div className="bg-white border-b border-[#DCE5F0] p-2 flex items-center justify-between">
+        <div className="space-y-1">
+          <div className="h-1.5 w-11 rounded-full bg-[#0B1F33]" />
+          <div className="h-1 w-7 rounded-full bg-[#0057B8]" />
+        </div>
+        <div className="w-4 h-4 rounded bg-[#0057B8]" />
+      </div>
+      <div className="p-1.5 grid grid-cols-3 gap-1 flex-1">
+        <div className="col-span-2 border-l-2 border-[#0057B8] pl-1 space-y-1">
+          <div className="h-1 w-8 rounded-full bg-[#94A3B8]" />
+          <div className="h-1 w-10 rounded-full bg-[#CBD5E1]" />
+        </div>
+        <div className="col-span-1 rounded bg-white border border-[#E2E8F0]" />
+      </div>
+    </div>
+  );
+}
+
 export function DashboardOnlineCVTab() {
   const {
     cvList,
     activeCv,
+    updateCvById,
     listOnlineCvs,
     saveOnlineCv,
     deleteOnlineCv,
@@ -49,10 +144,16 @@ export function DashboardOnlineCVTab() {
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
 
   const [selectedCvId, setSelectedCvId] = useState<string>(activeCv?.id || cvList[0]?.id || '');
+  const [selectedTheme, setSelectedTheme] = useState<PortfolioThemeId>(() =>
+    resolvePortfolioTheme(activeCv || cvList[0])
+  );
   const [slugInput, setSlugInput] = useState<string>('');
   const [isPublic, setIsPublic] = useState<boolean>(true);
   const [showContact, setShowContact] = useState<boolean>(true);
   const [allowPdfDownload, setAllowPdfDownload] = useState<boolean>(true);
+
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewViewport, setPreviewViewport] = useState<'desktop' | 'mobile'>('desktop');
 
   const selectedCv = useMemo(
     () => cvList.find((c) => c.id === selectedCvId) || cvList[0] || null,
@@ -75,7 +176,7 @@ export function DashboardOnlineCVTab() {
       setOnlineCvs(items);
     } catch (err: unknown) {
       setLoadError(
-        err instanceof Error ? err.message : 'Impossible de charger vos CV en ligne.'
+        err instanceof Error ? err.message : 'Impossible de charger vos portfolios en ligne.'
       );
     } finally {
       setLoading(false);
@@ -95,20 +196,21 @@ export function DashboardOnlineCVTab() {
       setShowContact(match.showContact);
       setAllowPdfDownload(match.allowPdfDownload);
     } else if (!slugInput) {
-      const base =
-        selectedCv.personal.fullName || selectedCv.docTitle || 'mon-cv';
+      const base = selectedCv.personal.fullName || selectedCv.docTitle || 'mon-portfolio';
       setSlugInput(sanitizeSlugPreview(base));
       setIsPublic(true);
       setShowContact(true);
       setAllowPdfDownload(true);
     }
-    // Only prefill when switching CV or after initial load
+    setSelectedTheme(resolvePortfolioTheme(selectedCv));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCvId, onlineCvs.length]);
 
   const cleanSlug = sanitizeSlugPreview(slugInput);
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  const liveUrl = cleanSlug ? `${origin}/?cv=${encodeURIComponent(cleanSlug)}` : `${origin}/?cv=mon-cv`;
+  const liveUrl = cleanSlug
+    ? `${origin}/?cv=${encodeURIComponent(cleanSlug)}`
+    : `${origin}/?cv=mon-portfolio`;
 
   const totalViews = useMemo(
     () => onlineCvs.reduce((sum, item) => sum + (item.viewsCount || 0), 0),
@@ -121,6 +223,7 @@ export function DashboardOnlineCVTab() {
 
   const handleSelectCv = (id: string) => {
     setSelectedCvId(id);
+    const doc = cvList.find((c) => c.id === id);
     const match = onlineCvs.find((item) => item.cvId === id);
     if (match) {
       setSlugInput(match.slug);
@@ -128,12 +231,22 @@ export function DashboardOnlineCVTab() {
       setShowContact(match.showContact);
       setAllowPdfDownload(match.allowPdfDownload);
     } else {
-      const doc = cvList.find((c) => c.id === id);
-      const base = doc?.personal.fullName || doc?.docTitle || 'mon-cv';
+      const base = doc?.personal.fullName || doc?.docTitle || 'mon-portfolio';
       setSlugInput(sanitizeSlugPreview(base));
       setIsPublic(true);
       setShowContact(true);
       setAllowPdfDownload(true);
+    }
+    setSelectedTheme(resolvePortfolioTheme(doc));
+  };
+
+  const handleChooseTheme = (themeId: PortfolioThemeId) => {
+    setSelectedTheme(themeId);
+    if (selectedCv) {
+      updateCvById(selectedCv.id, (prev) => ({
+        ...prev,
+        portfolioTheme: themeId,
+      }));
     }
   };
 
@@ -149,8 +262,12 @@ export function DashboardOnlineCVTab() {
     }
     setSaving(true);
     try {
+      const snapshotWithTheme = {
+        ...selectedCv,
+        portfolioTheme: selectedTheme,
+      };
       const saved = await saveOnlineCv({
-        cv: selectedCv,
+        cv: snapshotWithTheme,
         slug: cleanSlug,
         isPublic,
         showContact,
@@ -168,13 +285,15 @@ export function DashboardOnlineCVTab() {
       setSlugInput(saved.slug);
       notify(
         saved.isPublic
-          ? 'Votre CV en ligne est publié et prêt à être partagé.'
-          : 'Paramètres mis à jour (CV passé en privé).',
+          ? 'Votre portfolio en ligne est publié et prêt à être partagé.'
+          : 'Paramètres mis à jour (portfolio passé en privé).',
         'success'
       );
     } catch (err: unknown) {
       notify(
-        err instanceof Error ? err.message : 'Erreur lors de la publication du CV en ligne.',
+        err instanceof Error
+          ? err.message
+          : 'Erreur lors de la publication du portfolio en ligne.',
         'error'
       );
     } finally {
@@ -187,7 +306,7 @@ export function DashboardOnlineCVTab() {
     try {
       await navigator.clipboard.writeText(url);
       setCopiedSlug(slug);
-      notify('Lien du CV en ligne copié.', 'success');
+      notify('Lien du portfolio copié.', 'success');
       window.setTimeout(() => setCopiedSlug((cur) => (cur === slug ? null : cur)), 2000);
     } catch {
       notify('Impossible de copier automatiquement le lien.', 'error');
@@ -199,10 +318,10 @@ export function DashboardOnlineCVTab() {
     try {
       await deleteOnlineCv(record.id);
       setOnlineCvs((prev) => prev.filter((item) => item.id !== record.id));
-      notify('CV en ligne retiré.', 'info');
+      notify('Portfolio en ligne retiré.', 'info');
     } catch (err: unknown) {
       notify(
-        err instanceof Error ? err.message : 'Impossible de supprimer ce CV en ligne.',
+        err instanceof Error ? err.message : 'Impossible de supprimer ce portfolio.',
         'error'
       );
     } finally {
@@ -210,13 +329,27 @@ export function DashboardOnlineCVTab() {
     }
   };
 
+  const previewDoc = useMemo(
+    () =>
+      selectedCv
+        ? {
+            ...selectedCv,
+            portfolioTheme: selectedTheme,
+            personal: showContact
+              ? selectedCv.personal
+              : { ...selectedCv.personal, email: '', phone: '' },
+          }
+        : null,
+    [selectedCv, selectedTheme, showContact]
+  );
+
   return (
     <div className="space-y-6">
       {/* Compact metrics row */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white rounded-xl border border-[#DCE7F0] p-4 flex items-center justify-between gap-3">
           <div className="space-y-0.5">
-            <div className="text-xs font-medium text-[#5B7083]">Liens publiés</div>
+            <div className="text-xs font-medium text-[#5B7083]">Portfolios publiés</div>
             <div className="text-2xl font-bold text-[#0B1F33] font-mono tabular-nums">
               {onlineCvs.length}
             </div>
@@ -236,7 +369,7 @@ export function DashboardOnlineCVTab() {
               {totalViews}
             </div>
             <div className="text-[11px] text-[#64748B]">
-              Consultations enregistrées sur vos liens
+              Visites enregistrées sur vos liens
             </div>
           </div>
           <div className="w-10 h-10 rounded-lg bg-[#EAF2F8] text-[#0057B8] flex items-center justify-center shrink-0">
@@ -246,19 +379,78 @@ export function DashboardOnlineCVTab() {
 
         <div className="bg-white rounded-xl border border-[#DCE7F0] p-4 flex items-center justify-between gap-3">
           <div className="space-y-0.5">
-            <div className="text-xs font-medium text-[#5B7083]">CV disponibles</div>
+            <div className="text-xs font-medium text-[#5B7083]">Modèles de portfolio</div>
             <div className="text-2xl font-bold text-[#0B1F33] font-mono tabular-nums">
-              {cvList.length}
+              {PORTFOLIO_TEMPLATES.length}
             </div>
             <div className="text-[11px] text-[#64748B]">
-              Publiez une version figée et partageable
+              4 portfolios interactifs + 1 feuille A4
             </div>
           </div>
           <div className="w-10 h-10 rounded-lg bg-[#EAF2F8] text-[#0057B8] flex items-center justify-center shrink-0">
-            <Link2 size={18} />
+            <Palette size={18} />
           </div>
         </div>
       </div>
+
+      {/* Portfolio Template Picker */}
+      <section className="bg-white p-5 rounded-xl border border-[#DCE7F0] space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <h2 className="text-sm font-bold text-[#0B1F33] flex items-center gap-2">
+              <Palette size={16} className="text-[#0057B8] shrink-0" />
+              <span>Choisissez un modèle de portfolio</span>
+            </h2>
+            <p className="text-xs text-[#5B7083]">
+              Transformez votre CV en vrai site portfolio responsive. L’export PDF reste toujours en format A4 propre.
+            </p>
+          </div>
+          {previewDoc && (
+            <button
+              type="button"
+              onClick={() => setPreviewOpen(true)}
+              className={`h-9 px-3.5 rounded-lg border border-[#0057B8]/30 bg-[#EAF2F8] hover:bg-[#DCE7F0] text-[#0057B8] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
+            >
+              <Eye size={14} />
+              <span>Aperçu en direct</span>
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          {PORTFOLIO_TEMPLATES.map((tpl) => {
+            const active = selectedTheme === tpl.id;
+            return (
+              <button
+                key={tpl.id}
+                type="button"
+                onClick={() => handleChooseTheme(tpl.id)}
+                className={`text-left p-3 rounded-xl border transition-all cursor-pointer flex flex-col gap-2.5 ${FOCUS_RING} ${
+                  active
+                    ? 'border-[#0057B8] bg-[#F4F8FF] ring-2 ring-[#0057B8]/20'
+                    : 'border-[#DCE7F0] bg-white hover:border-[#94B8E0] hover:bg-[#FAFCFF]'
+                }`}
+              >
+                <ThemeMiniPreview template={tpl} />
+                <div className="space-y-0.5 min-w-0">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="text-xs font-bold text-[#0B1F33] truncate">{tpl.name}</span>
+                    {active && (
+                      <span className="w-4 h-4 rounded-full bg-[#0057B8] text-white flex items-center justify-center shrink-0">
+                        <Check size={10} />
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] font-medium text-[#0057B8] truncate">{tpl.tagline}</div>
+                  <div className="text-[10px] text-[#64748B] line-clamp-2 leading-snug">
+                    {tpl.audience}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Publish / Edit Form */}
@@ -270,17 +462,17 @@ export function DashboardOnlineCVTab() {
             <h2 className="text-sm font-bold text-[#0B1F33] flex items-center gap-2">
               <Globe size={16} className="text-[#0057B8] shrink-0" />
               <span>
-                {existingForSelected ? 'Mettre à jour le CV en ligne' : 'Publier un CV en ligne'}
+                {existingForSelected ? 'Mettre à jour le portfolio' : 'Publier en portfolio en ligne'}
               </span>
             </h2>
             <p className="text-xs text-[#5B7083] leading-relaxed">
-              Créez une adresse unique consultable par les recruteurs sans connexion.
+              Créez une adresse unique consultable sur ordinateur et mobile sans connexion.
             </p>
           </div>
 
           <div className="space-y-1.5">
             <label htmlFor="online-cv-select" className="block text-xs font-semibold text-[#0B1F33]">
-              Document CV à publier
+              CV source
             </label>
             <select
               id="online-cv-select"
@@ -309,8 +501,9 @@ export function DashboardOnlineCVTab() {
               maxLength={60}
               className={`w-full h-10 px-3 rounded-lg border border-[#DCE7F0] bg-white text-sm text-[#0B1F33] font-mono ${FOCUS_RING}`}
             />
-            <div className="px-3 py-2 rounded-lg bg-[#F4F8FC] border border-[#DCE7F0] text-[11px] font-mono text-[#0057B8] break-all">
-              {liveUrl}
+            <div className="px-3 py-2 rounded-lg bg-[#F4F8FC] border border-[#DCE7F0] text-[11px] font-mono text-[#0057B8] break-all flex items-center gap-1.5">
+              <Link2 size={12} className="shrink-0" />
+              <span className="truncate">{liveUrl}</span>
             </div>
           </div>
 
@@ -324,8 +517,12 @@ export function DashboardOnlineCVTab() {
               />
               <div className="text-xs leading-snug">
                 <div className="font-semibold text-[#0B1F33] flex items-center gap-1.5">
-                  {isPublic ? <Globe size={13} className="text-emerald-600" /> : <Lock size={13} className="text-[#64748B]" />}
-                  <span>CV accessible publiquement</span>
+                  {isPublic ? (
+                    <Globe size={13} className="text-emerald-600" />
+                  ) : (
+                    <Lock size={13} className="text-[#64748B]" />
+                  )}
+                  <span>Portfolio accessible publiquement</span>
                 </div>
                 <div className="text-[11px] text-[#64748B] mt-0.5">
                   Décochez pour masquer temporairement le lien sans le supprimer.
@@ -346,7 +543,7 @@ export function DashboardOnlineCVTab() {
                   <span>Afficher e-mail et téléphone</span>
                 </div>
                 <div className="text-[11px] text-[#64748B] mt-0.5">
-                  Masque vos coordonnées directes sur la version publique si décoché.
+                  Masque vos coordonnées directes sur la page publique si décoché.
                 </div>
               </div>
             </label>
@@ -361,10 +558,10 @@ export function DashboardOnlineCVTab() {
               <div className="text-xs leading-snug">
                 <div className="font-semibold text-[#0B1F33] flex items-center gap-1.5">
                   <Download size={13} className="text-[#0057B8]" />
-                  <span>Autoriser le téléchargement PDF</span>
+                  <span>Autoriser le téléchargement PDF A4</span>
                 </div>
                 <div className="text-[11px] text-[#64748B] mt-0.5">
-                  Affiche un bouton d’export PDF pour les recruteurs.
+                  Permet aux recruteurs d’imprimer votre CV A4 depuis le portfolio.
                 </div>
               </div>
             </label>
@@ -375,26 +572,22 @@ export function DashboardOnlineCVTab() {
             disabled={saving || !selectedCv || cleanSlug.length < 3}
             className={`w-full h-10 rounded-lg bg-[#0057B8] hover:bg-[#063B73] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
           >
-            {saving ? (
-              <Loader2 size={14} className="animate-spin" />
-            ) : (
-              <Globe size={14} />
-            )}
+            {saving ? <Loader2 size={14} className="animate-spin" /> : <Globe size={14} />}
             <span>
               {existingForSelected
-                ? 'Mettre à jour la version en ligne'
-                : 'Publier ce CV en ligne'}
+                ? 'Mettre à jour mon portfolio'
+                : 'Publier mon portfolio'}
             </span>
           </button>
         </form>
 
-        {/* Published CVs List */}
+        {/* Published Portfolios List */}
         <section className="lg:col-span-7 bg-white p-5 rounded-xl border border-[#DCE7F0] space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div className="space-y-0.5">
-              <h2 className="text-sm font-bold text-[#0B1F33]">Mes CV publiés</h2>
+              <h2 className="text-sm font-bold text-[#0B1F33]">Mes portfolios publiés</h2>
               <p className="text-xs text-[#5B7083]">
-                Chaque mise à jour publie instantanément l’état actuel de votre CV.
+                Chaque mise à jour applique instantanément votre modèle et vos modifications.
               </p>
             </div>
             <button
@@ -415,7 +608,7 @@ export function DashboardOnlineCVTab() {
           ) : loadError ? (
             <div className="p-6 rounded-xl bg-amber-50 border border-amber-200 text-center space-y-2.5">
               <div className="text-sm font-semibold text-amber-900">
-                Impossible de charger vos CV en ligne
+                Impossible de charger vos portfolios en ligne
               </div>
               <p className="text-xs text-amber-800 max-w-md mx-auto leading-relaxed">
                 {loadError}
@@ -435,10 +628,10 @@ export function DashboardOnlineCVTab() {
                 <Globe size={18} />
               </div>
               <div className="text-sm font-semibold text-[#0B1F33]">
-                Aucun CV publié pour le moment
+                Aucun portfolio publié pour le moment
               </div>
               <p className="text-xs text-[#5B7083] max-w-sm mx-auto">
-                Choisissez un CV à gauche, personnalisez votre lien et cliquez sur « Publier ce CV en ligne ».
+                Choisissez un modèle ci-dessus, personnalisez votre lien et cliquez sur « Publier mon portfolio ».
               </p>
             </div>
           ) : (
@@ -447,6 +640,11 @@ export function DashboardOnlineCVTab() {
                 const isCopied = copiedSlug === item.slug;
                 const isDeleting = deletingId === item.id;
                 const itemUrl = `/?cv=${encodeURIComponent(item.slug)}`;
+                const matchedCv = cvList.find((c) => c.id === item.cvId);
+                const tplName =
+                  PORTFOLIO_TEMPLATES.find(
+                    (t) => t.id === resolvePortfolioTheme(matchedCv)
+                  )?.name || 'Éditorial Exécutif';
                 return (
                   <li key={item.id} className="p-4 bg-white hover:bg-[#F8FAFC] transition-colors space-y-3">
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
@@ -465,9 +663,13 @@ export function DashboardOnlineCVTab() {
                             {item.isPublic ? <Eye size={11} /> : <EyeOff size={11} />}
                             {item.isPublic ? 'Public' : 'Privé'}
                           </span>
+                          <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-[#EAF2F8] text-[#0057B8]">
+                            {tplName}
+                          </span>
                         </div>
                         <div className="text-xs font-mono text-[#0057B8] break-all">
-                          {origin}{itemUrl}
+                          {origin}
+                          {itemUrl}
                         </div>
                         <div className="flex items-center flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#64748B]">
                           <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[#0B1F33] font-semibold">
@@ -478,7 +680,7 @@ export function DashboardOnlineCVTab() {
                             {item.showContact ? 'Contact visible' : 'Contact masqué'}
                           </span>
                           <span>
-                            {item.allowPdfDownload ? 'PDF autorisé' : 'PDF désactivé'}
+                            {item.allowPdfDownload ? 'PDF A4 autorisé' : 'PDF désactivé'}
                           </span>
                           <span>
                             Mis à jour le {new Date(item.updatedAt).toLocaleDateString('fr-FR')}
@@ -493,7 +695,11 @@ export function DashboardOnlineCVTab() {
                         onClick={() => void handleCopy(item.slug)}
                         className={`h-8 px-3 rounded-lg border border-[#DCE7F0] bg-white hover:bg-[#EAF2F8] text-[#0B1F33] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
                       >
-                        {isCopied ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
+                        {isCopied ? (
+                          <Check size={13} className="text-emerald-600" />
+                        ) : (
+                          <Copy size={13} />
+                        )}
                         <span>{isCopied ? 'Copié' : 'Copier le lien'}</span>
                       </button>
 
@@ -502,7 +708,7 @@ export function DashboardOnlineCVTab() {
                         className={`h-8 px-3 rounded-lg bg-[#EAF2F8] hover:bg-[#DCE7F0] text-[#0057B8] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${FOCUS_RING}`}
                       >
                         <ExternalLink size={13} />
-                        <span>Voir</span>
+                        <span>Ouvrir</span>
                       </a>
 
                       <button
@@ -520,7 +726,11 @@ export function DashboardOnlineCVTab() {
                         onClick={() => void handleDelete(item)}
                         className={`h-8 px-3 rounded-lg border border-red-200 bg-white hover:bg-red-50 text-red-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors sm:ml-auto disabled:opacity-60 ${FOCUS_RING}`}
                       >
-                        {isDeleting ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
+                        {isDeleting ? (
+                          <Loader2 size={13} className="animate-spin" />
+                        ) : (
+                          <Trash2 size={13} />
+                        )}
                         <span>Retirer</span>
                       </button>
                     </div>
@@ -531,6 +741,77 @@ export function DashboardOnlineCVTab() {
           )}
         </section>
       </div>
+
+      {/* Live Portfolio Preview Modal */}
+      {previewOpen && previewDoc && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0B1F33]/65 backdrop-blur-xs flex flex-col p-3 sm:p-6"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Aperçu du portfolio en ligne"
+        >
+          <div className="bg-white rounded-t-2xl border border-[#DCE7F0] px-4 sm:px-5 h-14 flex items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="text-sm font-bold text-[#0B1F33] truncate">
+                Aperçu : {PORTFOLIO_TEMPLATES.find((t) => t.id === selectedTheme)?.name}
+              </span>
+              <div className="hidden sm:inline-flex items-center p-0.5 rounded-lg bg-[#F4F8FC] border border-[#DCE7F0]">
+                <button
+                  type="button"
+                  onClick={() => setPreviewViewport('desktop')}
+                  className={`h-7 px-2.5 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                    previewViewport === 'desktop'
+                      ? 'bg-white text-[#0B1F33] shadow-2xs'
+                      : 'text-[#5B7083]'
+                  }`}
+                >
+                  <Monitor size={13} />
+                  <span>PC</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewViewport('mobile')}
+                  className={`h-7 px-2.5 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                    previewViewport === 'mobile'
+                      ? 'bg-white text-[#0B1F33] shadow-2xs'
+                      : 'text-[#5B7083]'
+                  }`}
+                >
+                  <Smartphone size={13} />
+                  <span>Mobile</span>
+                </button>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPreviewOpen(false)}
+              className={`h-8 w-8 rounded-lg hover:bg-[#F1F5F9] text-[#475569] flex items-center justify-center cursor-pointer ${FOCUS_RING}`}
+              aria-label="Fermer l’aperçu"
+            >
+              <X size={18} />
+            </button>
+          </div>
+          <div className="flex-1 overflow-auto bg-[#DCE5F0] rounded-b-2xl border-x border-b border-[#DCE7F0] flex justify-center p-2 sm:p-4">
+            <div
+              className={`bg-white shadow-xl rounded-xl overflow-hidden transition-all h-fit ${
+                previewViewport === 'mobile' ? 'w-[390px] max-w-full' : 'w-full max-w-6xl'
+              }`}
+            >
+              {selectedTheme === 'classic-a4' ? (
+                <div className="p-4 overflow-x-auto flex justify-center bg-[#EFF4FA]">
+                  <CVRenderer doc={previewDoc} />
+                </div>
+              ) : (
+                <PortfolioRenderer
+                  doc={previewDoc}
+                  themeId={selectedTheme}
+                  showContact={showContact}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
