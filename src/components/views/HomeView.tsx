@@ -182,6 +182,7 @@ const REVEAL_VIEWPORT = { once: true, amount: 0.16 } as const;
 
 export function HomeView() {
   const {
+    user,
     openStudioTab,
     openDashboardTab,
     openImportModal,
@@ -755,7 +756,7 @@ export function HomeView() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={REVEAL_VIEWPORT}
               transition={{ duration: 0.42, delay: 0.18, ease: PRO_EASE }}
-              onClick={() => openDashboardTab('overview')}
+              onClick={() => openDashboardTab(user?.role === 'administrateur' ? 'admin' : 'overview')}
               className="group rounded-[24px] bg-[#F4F8FF] hover:bg-[#EDF5FF] border border-[#E1EAF8] p-6 sm:p-7 flex flex-col justify-between gap-6 transition-[transform,background-color] duration-200 hover:-translate-y-0.5 cursor-pointer"
             >
               <div className="space-y-4">

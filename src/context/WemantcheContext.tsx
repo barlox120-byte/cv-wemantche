@@ -341,7 +341,12 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       ? initialSession.lastRoute
       : 'home'
   );
-  const [dashboardTab, setDashboardTab] = useState<DashboardTab>('overview');
+  const adminInitialTabAppliedRef = useRef<boolean>(
+    initialSession?.user?.role === 'administrateur'
+  );
+  const [dashboardTab, setDashboardTab] = useState<DashboardTab>(() =>
+    initialSession?.user?.role === 'administrateur' ? 'admin' : 'overview'
+  );
   const [studioSubTab, setStudioSubTab] = useState<StudioSubTab>('editor');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
@@ -556,8 +561,16 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
           activeCvId?: string | null;
         };
         if (cancelled) return;
+        const prevRole = userRef.current?.role;
         userRef.current = data.user;
         setUser(data.user);
+        if (
+          data.user.role === 'administrateur' &&
+          (!adminInitialTabAppliedRef.current || prevRole !== 'administrateur')
+        ) {
+          adminInitialTabAppliedRef.current = true;
+          setDashboardTab((curr) => (curr === 'overview' ? 'admin' : curr));
+        }
         if (Array.isArray(data.transactions)) setTransactions(data.transactions);
         if (Array.isArray(data.cvList) && data.cvList.length > 0) {
           setCvList(data.cvList);
@@ -772,10 +785,14 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       activeCvId?: string | null;
     }>(res, 'Échec de l’authentification.');
 
+    const isAdminUser = data.user.role === 'administrateur';
     savePersistedSession({ token: data.token, user: data.user, lastRoute: 'workspace' });
     setSessionToken(data.token);
     userRef.current = data.user;
     setUser(data.user);
+    adminInitialTabAppliedRef.current = isAdminUser;
+    setDashboardTab(isAdminUser ? 'admin' : 'overview');
+    setRouteState('workspace');
 
     if (mode === 'signup' && data.welcomeTransaction) {
       setTransactions([data.welcomeTransaction]);
@@ -831,6 +848,8 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     userRef.current = null;
     setUser(null);
     setUnlockedTemplateIds([]);
+    adminInitialTabAppliedRef.current = false;
+    setDashboardTab('overview');
     setRouteState('login');
     notify('Session fermée.', 'info');
   };

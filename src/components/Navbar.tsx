@@ -117,7 +117,7 @@ export function Navbar() {
   const handlePrimaryAction = () => {
     setMobileOpen(false);
     if (user) {
-      openDashboardTab('overview');
+      openDashboardTab(user.role === 'administrateur' ? 'admin' : 'overview');
     } else {
       openStudioTab('editor');
     }
