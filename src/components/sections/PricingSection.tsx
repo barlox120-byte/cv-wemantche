@@ -196,29 +196,29 @@ export function PricingSection() {
     if (tier === 'highlighted') {
       return [
         'relative rounded-[28px] p-6 sm:p-7 lg:p-8 flex flex-col justify-between gap-8',
-        'border border-[#7DD3FC]/75',
-        'bg-gradient-to-b from-[#0B56A4]/46 via-[#06153A]/72 to-[#040B22]/84',
+        'border border-[#1D4ED8]/50',
+        'bg-gradient-to-b from-[#EFF6FF]/92 via-white/82 to-[#E0F2FE]/86',
         'backdrop-blur-2xl',
-        'shadow-[0_0_0_1px_rgba(125,211,252,0.28),0_26px_70px_-14px_rgba(29,78,216,0.58),inset_0_1px_0_rgba(255,255,255,0.45),inset_0_-1px_0_rgba(56,189,248,0.28)]',
+        'shadow-[0_0_0_1px_rgba(56,189,248,0.32),0_26px_64px_-16px_rgba(11,86,164,0.28),inset_0_1px_0_rgba(255,255,255,0.95)]',
         'transition-transform duration-200 hover:-translate-y-1',
       ].join(' ');
     }
     if (tier === 'standard') {
       return [
         'relative rounded-[28px] p-6 sm:p-7 lg:p-8 flex flex-col justify-between gap-8',
-        'border border-[#60A5FA]/28',
-        'bg-gradient-to-b from-[#0B1E4E]/52 via-[#050C24]/72 to-[#030718]/82',
+        'border border-[#93C5FD]/65',
+        'bg-white/74',
         'backdrop-blur-xl',
-        'shadow-[0_20px_50px_-18px_rgba(8,42,115,0.5),inset_0_1px_0_rgba(255,255,255,0.24)]',
+        'shadow-[0_20px_48px_-18px_rgba(11,86,164,0.2),inset_0_1px_0_rgba(255,255,255,0.92)]',
         'transition-transform duration-200 hover:-translate-y-1',
       ].join(' ');
     }
     return [
       'relative rounded-[28px] p-6 sm:p-7 lg:p-8 flex flex-col justify-between gap-8',
-      'border border-white/15',
-      'bg-gradient-to-b from-[#081230]/60 via-[#040818]/76 to-[#020512]/86',
+      'border border-[#DCE9FD]',
+      'bg-white/82',
       'backdrop-blur-xl',
-      'shadow-[0_18px_46px_-20px_rgba(0,0,0,0.68),inset_0_1px_0_rgba(255,255,255,0.16)]',
+      'shadow-[0_18px_42px_-20px_rgba(11,86,164,0.12),inset_0_1px_0_rgba(255,255,255,0.9)]',
       'transition-transform duration-200 hover:-translate-y-1',
     ].join(' ');
   };
@@ -226,7 +226,7 @@ export function PricingSection() {
   return (
     <section
       id="tarifs"
-      className="relative overflow-hidden bg-[#020512] text-white py-16 sm:py-24 lg:py-28 scroll-mt-16"
+      className="relative overflow-hidden bg-white text-[#050A38] py-16 sm:py-24 lg:py-28 scroll-mt-16"
     >
       {/* Sculptural luminous Wemantche cobalt & sky-blue light ribbon behind cards */}
       <div
@@ -235,85 +235,82 @@ export function PricingSection() {
       >
         {/* Top ambient sapphire aura */}
         <div
-          className="absolute left-1/2 -top-28 -translate-x-1/2 w-[920px] h-[520px] rounded-full opacity-75 blur-[110px]"
+          className="absolute left-1/2 -top-28 -translate-x-1/2 w-[920px] h-[520px] rounded-full opacity-70 blur-[110px]"
           style={{
             background:
-              'radial-gradient(ellipse at 58% 45%, rgba(56, 189, 248, 0.42) 0%, rgba(29, 78, 216, 0.45) 38%, rgba(8, 42, 115, 0.28) 68%, transparent 100%)',
+              'radial-gradient(ellipse at 58% 45%, rgba(56, 189, 248, 0.28) 0%, rgba(29, 78, 216, 0.16) 42%, rgba(219, 234, 254, 0.35) 70%, transparent 100%)',
           }}
         />
 
         {/* Lower diagonal electric cobalt beam */}
         <div
-          className="absolute left-[22%] -bottom-36 w-[760px] h-[440px] rounded-full opacity-80 blur-[96px]"
+          className="absolute left-[22%] -bottom-36 w-[760px] h-[440px] rounded-full opacity-75 blur-[96px]"
           style={{
             background:
-              'radial-gradient(ellipse at 45% 50%, rgba(56, 189, 248, 0.52) 0%, rgba(11, 86, 164, 0.42) 45%, transparent 78%)',
+              'radial-gradient(ellipse at 45% 50%, rgba(56, 189, 248, 0.32) 0%, rgba(147, 197, 253, 0.28) 46%, transparent 78%)',
           }}
         />
 
-        {/* Sharp sculptural crescent wave echoing the reference's glowing orb edge */}
+        {/* Crisp sculptural crescent wave echoing the reference behind the glass cards */}
         <svg
           viewBox="0 0 1440 820"
           fill="none"
           preserveAspectRatio="xMidYMid slice"
-          className="absolute inset-0 w-full h-full opacity-90"
+          className="absolute inset-0 w-full h-full opacity-65"
         >
           <defs>
             <linearGradient id="wmPricingArcOuter" x1="18%" y1="95%" x2="82%" y2="5%">
-              <stop offset="0%" stopColor="#082A73" stopOpacity="0" />
-              <stop offset="28%" stopColor="#0B56A4" stopOpacity="0.65" />
-              <stop offset="56%" stopColor="#38BDF8" stopOpacity="0.92" />
-              <stop offset="78%" stopColor="#DBEAFE" stopOpacity="0.88" />
-              <stop offset="100%" stopColor="#1D4ED8" stopOpacity="0" />
+              <stop offset="0%" stopColor="#DBEAFE" stopOpacity="0" />
+              <stop offset="28%" stopColor="#60A5FA" stopOpacity="0.45" />
+              <stop offset="56%" stopColor="#1D4ED8" stopOpacity="0.34" />
+              <stop offset="78%" stopColor="#38BDF8" stopOpacity="0.42" />
+              <stop offset="100%" stopColor="#DBEAFE" stopOpacity="0" />
             </linearGradient>
             <linearGradient id="wmPricingArcCore" x1="30%" y1="90%" x2="72%" y2="12%">
-              <stop offset="0%" stopColor="#1D4ED8" stopOpacity="0" />
-              <stop offset="45%" stopColor="#38BDF8" stopOpacity="0.58" />
-              <stop offset="70%" stopColor="#FFFFFF" stopOpacity="0.72" />
-              <stop offset="100%" stopColor="#0B56A4" stopOpacity="0" />
+              <stop offset="0%" stopColor="#93C5FD" stopOpacity="0" />
+              <stop offset="45%" stopColor="#38BDF8" stopOpacity="0.45" />
+              <stop offset="70%" stopColor="#0B56A4" stopOpacity="0.38" />
+              <stop offset="100%" stopColor="#93C5FD" stopOpacity="0" />
             </linearGradient>
             <filter id="wmPricingGlow" x="-25%" y="-25%" width="150%" height="150%">
-              <feGaussianBlur stdDeviation="24" />
+              <feGaussianBlur stdDeviation="28" />
             </filter>
             <filter id="wmPricingSoftRim" x="-15%" y="-15%" width="130%" height="130%">
               <feGaussianBlur stdDeviation="6" />
             </filter>
           </defs>
 
-          {/* Soft wide volumetric sweep behind center & right cards */}
           <path
             d="M360 880 C 420 560, 740 480, 960 220 C 1065 96, 1135 -10, 1210 -80"
             stroke="url(#wmPricingArcOuter)"
-            strokeWidth="128"
+            strokeWidth="136"
             strokeLinecap="round"
             filter="url(#wmPricingGlow)"
           />
 
-          {/* Crisp inner luminous rim visible through frosted cards */}
           <path
             d="M415 865 C 470 590, 760 500, 965 255 C 1055 148, 1110 40, 1165 -55"
             stroke="url(#wmPricingArcCore)"
-            strokeWidth="18"
+            strokeWidth="16"
             strokeLinecap="round"
             filter="url(#wmPricingSoftRim)"
           />
 
-          {/* Specular hairline highlight */}
           <path
             d="M415 865 C 470 590, 760 500, 965 255 C 1055 148, 1110 40, 1165 -55"
             stroke="url(#wmPricingArcCore)"
-            strokeWidth="2"
+            strokeWidth="1.75"
             strokeLinecap="round"
-            opacity="0.75"
+            opacity="0.65"
           />
         </svg>
 
-        {/* Subtle dark edge vignette for crisp card contrast */}
+        {/* Subtle white edge vignette so the section blends seamlessly into white neighbors */}
         <div
           className="absolute inset-0"
           style={{
             background:
-              'radial-gradient(ellipse 85% 75% at 50% 50%, transparent 45%, rgba(2, 5, 18, 0.72) 100%)',
+              'radial-gradient(ellipse 88% 76% at 50% 50%, transparent 48%, rgba(255, 255, 255, 0.85) 100%)',
           }}
         />
       </div>
@@ -321,15 +318,15 @@ export function PricingSection() {
       {/* Subtle hairline top & bottom frame dividers */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#60A5FA]/35 to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#CFE1FD] to-transparent"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-[#60A5FA]/28 to-transparent"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-[#CFE1FD] to-transparent"
       />
 
       <div className="relative z-10 max-w-[1140px] mx-auto px-4 sm:px-6 space-y-10 sm:space-y-12">
-        {/* Centered Header (clean, readable — no watermark text behind cards) */}
+        {/* Centered Header */}
         <motion.div
           initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -337,13 +334,13 @@ export function PricingSection() {
           transition={{ duration: 0.4, ease: PRO_EASE }}
           className="max-w-2xl mx-auto text-center space-y-3"
         >
-          <p className="text-[12.5px] font-medium tracking-[0.02em] text-[#93C5FD]">
+          <p className="text-[12.5px] font-semibold tracking-[0.02em] text-[#0B56A4]">
             Tarifs transparents · Paiement FedaPay
           </p>
-          <h2 className="font-display text-[2rem] sm:text-[2.85rem] lg:text-[3.2rem] font-extrabold tracking-[-0.035em] leading-[1.08] text-white text-balance">
+          <h2 className="font-display text-[2rem] sm:text-[2.85rem] lg:text-[3.2rem] font-extrabold tracking-[-0.035em] leading-[1.08] text-[#050A38] text-balance">
             Un tarif clair, sans surprise
           </h2>
-          <p className="text-[14px] sm:text-[15.5px] text-[#CBD5E1] leading-relaxed max-w-[540px] mx-auto">
+          <p className="text-[14px] sm:text-[15.5px] text-[#475569] leading-relaxed max-w-[540px] mx-auto">
             Activez l’IA illimitée et votre CV en ligne par abonnement mensuel, ou
             choisissez vos modèles à prix fixe en achat unique.
           </p>
@@ -379,12 +376,12 @@ export function PricingSection() {
                     className="pointer-events-none absolute inset-0 rounded-[28px] overflow-hidden"
                   >
                     <div
-                      className="absolute -top-12 -right-10 w-56 h-56 rounded-full opacity-55 blur-3xl"
-                      style={{ background: 'rgba(56, 189, 248, 0.55)' }}
+                      className="absolute -top-12 -right-10 w-56 h-56 rounded-full opacity-45 blur-3xl"
+                      style={{ background: 'rgba(56, 189, 248, 0.42)' }}
                     />
                     <div
-                      className="absolute -bottom-16 -left-8 w-52 h-52 rounded-full opacity-40 blur-3xl"
-                      style={{ background: 'rgba(29, 78, 216, 0.65)' }}
+                      className="absolute -bottom-16 -left-8 w-52 h-52 rounded-full opacity-35 blur-3xl"
+                      style={{ background: 'rgba(147, 197, 253, 0.5)' }}
                     />
                   </div>
                 )}
@@ -392,39 +389,39 @@ export function PricingSection() {
                 <div className="relative z-10 space-y-6">
                   {/* Title & Price */}
                   <div className="space-y-3">
-                    <h3 className="text-[15.5px] font-medium tracking-[-0.01em] text-white/92">
+                    <h3 className="text-[15.5px] font-semibold tracking-[-0.01em] text-[#0F172A]">
                       {card.title}
                     </h3>
                     <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
-                      <span className="font-display text-[2rem] lg:text-[2.25rem] font-bold tracking-[-0.03em] leading-none text-white tabular-nums">
+                      <span className="font-display text-[2rem] lg:text-[2.25rem] font-extrabold tracking-[-0.03em] leading-none text-[#050A38] tabular-nums">
                         {card.priceLabel}
                       </span>
                       {card.periodLabel && (
-                        <span className="text-[15px] font-medium text-white/78">
+                        <span className="text-[15px] font-medium text-[#64748B]">
                           {card.periodLabel}
                         </span>
                       )}
                     </div>
                     {card.metaNote && (
-                      <p className="text-[12px] font-medium text-[#93C5FD] tabular-nums">
+                      <p className="text-[12px] font-semibold text-[#0B56A4] tabular-nums">
                         {card.metaNote}
                       </p>
                     )}
-                    <p className="text-[13px] leading-[1.55] text-[#CBD5E1] min-h-[40px]">
+                    <p className="text-[13px] leading-[1.55] text-[#475569] min-h-[40px]">
                       {card.description}
                     </p>
                   </div>
 
-                  {/* Feature List with Dark Frosted Circular Checkmarks */}
-                  <ul className="space-y-3.5 text-[13px] text-white/92">
+                  {/* Feature List with Frosted Circular Checkmarks */}
+                  <ul className="space-y-3.5 text-[13px] text-[#1E293B]">
                     {card.features.map((feat) => (
                       <li key={feat} className="flex items-center gap-3">
                         <span
                           aria-hidden="true"
                           className={`w-5.5 h-5.5 rounded-full flex items-center justify-center shrink-0 border ${
                             card.tier === 'highlighted'
-                              ? 'bg-[#38BDF8]/20 border-[#7DD3FC]/45 text-white'
-                              : 'bg-white/12 border-white/18 text-white/92'
+                              ? 'bg-[#0B56A4] border-[#0B56A4] text-white'
+                              : 'bg-[#EFF6FF] border-[#CFE1FD] text-[#0B56A4]'
                           }`}
                         >
                           <Check size={11.5} strokeWidth={2.75} />
@@ -435,11 +432,15 @@ export function PricingSection() {
                   </ul>
                 </div>
 
-                {/* Bottom Crisp White Pill CTA */}
+                {/* Bottom Rounded Pill CTA */}
                 <button
                   type="button"
                   onClick={card.onSelect}
-                  className="relative z-10 h-11 w-full rounded-full bg-white hover:bg-[#DBEAFE] text-[#050A38] text-[13.5px] font-bold tracking-[-0.01em] transition-[background-color,transform] duration-150 active:scale-[0.98] shadow-[0_10px_28px_-10px_rgba(255,255,255,0.34)] cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7DD3FC]"
+                  className={`relative z-10 h-11 w-full rounded-full text-[13.5px] font-bold tracking-[-0.01em] transition-[background-color,transform] duration-150 active:scale-[0.98] cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B56A4] ${
+                    card.tier === 'highlighted'
+                      ? 'bg-gradient-to-r from-[#0B56A4] to-[#1D4ED8] hover:from-[#1D4ED8] hover:to-[#082A73] text-white shadow-[0_12px_28px_-10px_rgba(11,86,164,0.42)]'
+                      : 'bg-[#050A38] hover:bg-[#0B56A4] text-white shadow-[0_10px_24px_-10px_rgba(5,10,56,0.32)]'
+                  }`}
                 >
                   {card.ctaLabel}
                 </button>
@@ -448,7 +449,7 @@ export function PricingSection() {
           </motion.div>
         </AnimatePresence>
 
-        {/* Bottom Bar: Interactive View Switch (matches reference placement) + Quiet FedaPay Line */}
+        {/* Bottom Bar: Interactive View Switch + Quiet FedaPay Line */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
           <div className="inline-flex items-center gap-3">
             <button
@@ -457,10 +458,10 @@ export function PricingSection() {
               aria-checked={showTemplatesMode}
               aria-label="Afficher les modèles à l'unité"
               onClick={() => setShowTemplatesMode((prev) => !prev)}
-              className={`relative w-12 h-7 rounded-full p-0.5 transition-colors duration-200 cursor-pointer shrink-0 border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7DD3FC] ${
+              className={`relative w-12 h-7 rounded-full p-0.5 transition-colors duration-200 cursor-pointer shrink-0 border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B56A4] ${
                 showTemplatesMode
-                  ? 'bg-[#1D4ED8] border-[#7DD3FC]/70'
-                  : 'bg-white/12 border-white/25 hover:bg-white/18'
+                  ? 'bg-[#0B56A4] border-[#0B56A4]'
+                  : 'bg-[#E2E8F0] border-[#CBD5E1] hover:bg-[#CBD5E1]'
               }`}
             >
               <span
@@ -470,24 +471,24 @@ export function PricingSection() {
                 }`}
               />
             </button>
-            <span className="text-[13.5px] font-medium text-white/90 select-none">
+            <span className="text-[13.5px] font-medium text-[#0F172A] select-none">
               Modèles à l&apos;unité
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12.5px] text-[#CBD5E1]">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12.5px] text-[#475569]">
             <span>Sans engagement</span>
-            <span aria-hidden="true" className="text-white/30">
+            <span aria-hidden="true" className="text-[#CBD5E1]">
               ·
             </span>
             <span>Mobile Money &amp; carte via FedaPay</span>
-            <span aria-hidden="true" className="hidden sm:inline text-white/30">
+            <span aria-hidden="true" className="hidden sm:inline text-[#CBD5E1]">
               ·
             </span>
             <button
               type="button"
               onClick={() => openDashboardTab('credits')}
-              className="inline-flex items-center gap-1 font-semibold text-[#93C5FD] hover:text-white transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7DD3FC]"
+              className="inline-flex items-center gap-1 font-semibold text-[#0B56A4] hover:text-[#082A73] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B56A4]"
             >
               <span>Voir toutes les formules</span>
               <ArrowRight size={13} />
