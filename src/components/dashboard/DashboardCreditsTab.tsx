@@ -3,6 +3,8 @@ import {
   CheckCircle2,
   Coins,
   CreditCard,
+  Globe,
+  Layers,
   Loader2,
   RefreshCw,
   ShieldCheck,
@@ -11,10 +13,13 @@ import {
 } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
 import { CREDIT_PACKS } from '../../data/defaultData';
+import { AI_ACTION_DEFINITIONS } from '../../utils/aiCreditPricing';
 import {
-  AI_ACTION_DEFINITIONS,
-  formatAiActionCostShort,
-} from '../../utils/aiCreditPricing';
+  computeRemainingDays,
+  formatExpiryDateFr,
+  formatSubscriptionPriceLabel,
+  type SubscriptionPlanKey,
+} from '../../utils/subscriptions';
 import { FedapayPaymentRecord } from '../../types/wemantche';
 
 const FOCUS_RING =
@@ -44,17 +49,23 @@ function getPaymentStatusBadge(rawStatus: string): { label: string; className: s
 
 export function DashboardCreditsTab() {
   const {
+    user,
     creditsBalance,
     transactions,
     startFedapayCheckout,
+    startSubscriptionCheckout,
     verifyFedapayTransaction,
     listFedapayPayments,
     pendingFedapayTxId,
-    getAiActionCost,
+    subscriptionPlans,
+    subscriptionEntitlements,
+    hasActiveAiSubscription,
+    hasActiveOnlineCvSubscription,
     notify,
   } = useWemantche();
   const [filterType, setFilterType] = useState<TxFilter>('all');
   const [loadingPackId, setLoadingPackId] = useState<string | null>(null);
+  const [loadingPlanKey, setLoadingPlanKey] = useState<SubscriptionPlanKey | null>(null);
   const [verifyingPending, setVerifyingPending] = useState(false);
   const [payments, setPayments] = useState<FedapayPaymentRecord[]>([]);
   const [loadingPayments, setLoadingPayments] = useState(true);
@@ -99,7 +110,7 @@ export function DashboardCreditsTab() {
   );
 
   const handleBuyPack = async (packId: string) => {
-    if (loadingPackId) return;
+    if (loadingPackId || loadingPlanKey) return;
     setLoadingPackId(packId);
     try {
       await startFedapayCheckout(packId);
@@ -111,6 +122,22 @@ export function DashboardCreditsTab() {
         'error'
       );
       setLoadingPackId(null);
+    }
+  };
+
+  const handleSubscribePlan = async (planKey: SubscriptionPlanKey) => {
+    if (loadingPlanKey || loadingPackId) return;
+    setLoadingPlanKey(planKey);
+    try {
+      await startSubscriptionCheckout(planKey);
+    } catch (err: unknown) {
+      notify(
+        err instanceof Error
+          ? err.message
+          : 'Impossible d’ouvrir la page de paiement FedaPay.',
+        'error'
+      );
+      setLoadingPlanKey(null);
     }
   };
 
@@ -197,6 +224,138 @@ export function DashboardCreditsTab() {
         </div>
       )}
 
+      {/* Monthly Subscriptions section (IA + CV en ligne) */}
+      <section
+        aria-labelledby="subscriptions-heading"
+        className="bg-white p-5 rounded-xl border border-[#E1EAF8] space-y-4"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="space-y-0.5">
+            <h2
+              id="subscriptions-heading"
+              className="text-sm font-bold text-[#050A38] flex items-center gap-2"
+            >
+              <Sparkles size={16} className="text-[#0B56A4] shrink-0" />
+              <span>Abonnements mensuels</span>
+            </h2>
+            <p className="text-xs text-[#64748B]">
+              Modèles de CV vendus à prix fixe (achat unique) · Modifications IA et CV en ligne sur abonnement mensuel.
+            </p>
+          </div>
+          {user?.role === 'administrateur' && (
+            <span className="text-[11px] font-semibold text-[#0B56A4] bg-[#E7F0FF] px-2.5 py-1 rounded-lg whitespace-nowrap">
+              Accès complet administrateur
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
+          {subscriptionPlans
+            .filter((p) => p.isActive)
+            .map((plan) => {
+              const isAiPlan = plan.includesAi && !plan.includesOnlineCv;
+              const isOnlinePlan = plan.includesOnlineCv && !plan.includesAi;
+              const isBundle = plan.includesAi && plan.includesOnlineCv;
+              const isActive = isBundle
+                ? subscriptionEntitlements.hasAi && subscriptionEntitlements.hasOnlineCv
+                : isAiPlan
+                  ? subscriptionEntitlements.hasAi
+                  : subscriptionEntitlements.hasOnlineCv;
+              const expiry = isAiPlan
+                ? subscriptionEntitlements.aiExpiresAt
+                : isOnlinePlan
+                  ? subscriptionEntitlements.onlineCvExpiresAt
+                  : subscriptionEntitlements.aiExpiresAt || subscriptionEntitlements.onlineCvExpiresAt;
+              const remainingDays = computeRemainingDays(expiry);
+              const isBusy = loadingPlanKey === plan.planKey;
+              const isFree = plan.priceXof <= 0;
+
+              return (
+                <div
+                  key={plan.planKey}
+                  className={`rounded-xl border p-4 flex flex-col justify-between gap-4 ${
+                    isBundle
+                      ? 'bg-gradient-to-b from-[#0B56A4] to-[#082A73] border-[#082A73] text-white'
+                      : isActive
+                        ? 'bg-[#F4F8FF] border-[#0B56A4]/40 text-[#050A38]'
+                        : 'bg-[#F8FAFC] border-[#E1EAF8] text-[#050A38]'
+                  }`}
+                >
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-2 text-sm font-bold">
+                        {isAiPlan && (
+                          <Sparkles size={15} className={isBundle ? 'text-white' : 'text-[#0B56A4]'} />
+                        )}
+                        {isOnlinePlan && (
+                          <Globe size={15} className={isBundle ? 'text-white' : 'text-[#0B56A4]'} />
+                        )}
+                        {isBundle && <Layers size={15} className="text-white" />}
+                        <span>{plan.name}</span>
+                      </span>
+                      {isActive && (
+                        <span
+                          className={`text-[10.5px] font-bold px-2 py-0.5 rounded-md whitespace-nowrap ${
+                            isBundle ? 'bg-white text-[#0B56A4]' : 'bg-[#E7F0FF] text-[#0B56A4]'
+                          }`}
+                        >
+                          Actif
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="font-mono text-lg font-extrabold tabular-nums">
+                      {formatSubscriptionPriceLabel(plan.priceXof, plan.durationDays)}
+                    </div>
+
+                    <p
+                      className={`text-xs leading-relaxed ${
+                        isBundle ? 'text-white/85' : 'text-[#64748B]'
+                      }`}
+                    >
+                      {plan.description}
+                    </p>
+
+                    {isActive && expiry && (
+                      <div
+                        className={`text-[11px] font-medium ${
+                          isBundle ? 'text-white/90' : 'text-[#0B56A4]'
+                        }`}
+                      >
+                        Valide jusqu&apos;au {formatExpiryDateFr(expiry)} ({remainingDays} j restant{remainingDays > 1 ? 's' : ''})
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={isFree || Boolean(loadingPlanKey) || Boolean(loadingPackId)}
+                    onClick={() => void handleSubscribePlan(plan.planKey)}
+                    className={`w-full h-9 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 transition-colors ${FOCUS_RING} ${
+                      isBundle
+                        ? 'bg-white hover:bg-[#F4F8FF] text-[#0B56A4]'
+                        : 'bg-[#0B56A4] hover:bg-[#082A73] text-white'
+                    }`}
+                  >
+                    {isBusy ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : (
+                      <Smartphone size={13} />
+                    )}
+                    <span>
+                      {isFree
+                        ? 'Inclus gratuitement'
+                        : isActive
+                          ? 'Prolonger via FedaPay'
+                          : 'Souscrire via FedaPay'}
+                    </span>
+                  </button>
+                </div>
+              );
+            })}
+        </div>
+      </section>
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left column: Credit packs + task tariff */}
         <div className="lg:col-span-5 space-y-5">
@@ -213,8 +372,8 @@ export function DashboardCreditsTab() {
                 <span>Recharger via FedaPay</span>
               </h2>
               <p className="text-xs text-[#64748B] leading-relaxed">
-                1 crédit = 10 FCFA. Rechargez par Mobile Money (MTN MoMo, Moov Money) ou carte
-                bancaire pour débloquer vos modèles de CV et utiliser l&apos;IA.
+                1 crédit = 10 FCFA. Rechargez par Mobile Money ou carte bancaire pour débloquer
+                vos modèles de CV à prix fixe (achat unique, valable à vie).
               </p>
             </div>
 
@@ -256,44 +415,52 @@ export function DashboardCreditsTab() {
             </div>
           </section>
 
-          {/* Transparent credit tariff */}
+          {/* AI features included in monthly AI subscription */}
           <section
             aria-labelledby="credits-tariff-heading"
             className="bg-white p-5 rounded-xl border border-[#E1EAF8] space-y-3"
           >
-            <h2
-              id="credits-tariff-heading"
-              className="text-sm font-bold text-[#050A38] flex items-center gap-2"
-            >
-              <Sparkles size={15} className="text-[#0B56A4] shrink-0" />
-              <span>Barème des tâches IA</span>
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2
+                id="credits-tariff-heading"
+                className="text-sm font-bold text-[#050A38] flex items-center gap-2"
+              >
+                <Sparkles size={15} className="text-[#0B56A4] shrink-0" />
+                <span>Outils IA inclus</span>
+              </h2>
+              <span
+                className={`text-[11px] font-semibold px-2 py-0.5 rounded-md ${
+                  hasActiveAiSubscription
+                    ? 'bg-[#E7F0FF] text-[#0B56A4]'
+                    : 'bg-[#F1F5F9] text-[#64748B]'
+                }`}
+              >
+                {hasActiveAiSubscription ? 'Actif' : 'Abonnement requis'}
+              </span>
+            </div>
             <ul className="divide-y divide-[#F1F5F9] text-xs">
-              {AI_ACTION_DEFINITIONS.map((item) => {
-                const cost = getAiActionCost(item.id);
-                return (
-                  <li
-                    key={item.id}
-                    className="py-2 flex items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0">
-                      <div className="font-medium text-[#050A38] truncate">{item.label}</div>
-                      <div className="text-[11px] text-[#64748B]">{item.studio}</div>
-                    </div>
-                    <span
-                      className={`font-mono font-semibold tabular-nums whitespace-nowrap shrink-0 ${
-                        cost > 0 ? 'text-[#0B56A4]' : 'text-[#64748B]'
-                      }`}
-                    >
-                      {formatAiActionCostShort(cost)}
-                    </span>
-                  </li>
-                );
-              })}
+              {AI_ACTION_DEFINITIONS.map((item) => (
+                <li
+                  key={item.id}
+                  className="py-2 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="font-medium text-[#050A38] truncate">{item.label}</div>
+                    <div className="text-[11px] text-[#64748B]">{item.studio}</div>
+                  </div>
+                  <span className="font-semibold text-[#0B56A4] whitespace-nowrap shrink-0">
+                    Inclus
+                  </span>
+                </li>
+              ))}
             </ul>
             <div className="pt-1 flex items-start gap-1.5 text-[11px] text-[#64748B]">
               <CheckCircle2 size={13} className="text-[#0B56A4] shrink-0 mt-0.5" />
-              <span>Aucun crédit n’est débité en cas d’erreur ou de clé API invalide.</span>
+              <span>
+                {hasActiveOnlineCvSubscription
+                  ? 'Votre abonnement CV en ligne public est actif.'
+                  : 'La publication publique du CV en ligne nécessite la formule CV en ligne Mensuel ou Pack Complet.'}
+              </span>
             </div>
           </section>
         </div>

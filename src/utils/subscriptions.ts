@@ -1,0 +1,302 @@
+export const SUBSCRIPTION_PLAN_KEYS = [
+  'ai_monthly',
+  'online_cv_monthly',
+  'pro_bundle_monthly',
+] as const;
+
+export type SubscriptionPlanKey = (typeof SUBSCRIPTION_PLAN_KEYS)[number];
+
+export type SubscriptionStatus = 'active' | 'expired' | 'revoked';
+
+export const SUBSCRIPTION_PACK_PREFIX = 'sub:';
+export const MAX_SUBSCRIPTION_PRICE_XOF = 10_000_000;
+export const MIN_SUBSCRIPTION_DURATION_DAYS = 1;
+export const MAX_SUBSCRIPTION_DURATION_DAYS = 365;
+
+export interface SubscriptionPlan {
+  planKey: SubscriptionPlanKey;
+  name: string;
+  description: string;
+  priceXof: number;
+  durationDays: number;
+  includesAi: boolean;
+  includesOnlineCv: boolean;
+  isActive: boolean;
+  updatedAt?: string | null;
+}
+
+export interface UserSubscriptionRecord {
+  id: string;
+  userId: string;
+  planKey: SubscriptionPlanKey;
+  planName?: string;
+  status: SubscriptionStatus;
+  priceXof: number;
+  startsAt: string;
+  expiresAt: string;
+  includesAi: boolean;
+  includesOnlineCv: boolean;
+  fedapayTxId?: string | null;
+  grantedBy?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface SubscriptionEntitlements {
+  hasAi: boolean;
+  hasOnlineCv: boolean;
+  aiExpiresAt: string | null;
+  onlineCvExpiresAt: string | null;
+}
+
+export const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
+  {
+    planKey: 'ai_monthly',
+    name: 'Pack IA Mensuel',
+    description:
+      'Modifications IA illimitées : Studio AI, reformulation, import IA, lettres de motivation, analyse ATS et préparation d’entretien.',
+    priceXof: 2000,
+    durationDays: 30,
+    includesAi: true,
+    includesOnlineCv: false,
+    isActive: true,
+    updatedAt: null,
+  },
+  {
+    planKey: 'online_cv_monthly',
+    name: 'CV en ligne Mensuel',
+    description:
+      'Publication et mise à jour de votre CV en ligne public (portfolio, lien personnalisé, contact recruteur et statistiques).',
+    priceXof: 1500,
+    durationDays: 30,
+    includesAi: false,
+    includesOnlineCv: true,
+    isActive: true,
+    updatedAt: null,
+  },
+  {
+    planKey: 'pro_bundle_monthly',
+    name: 'Pack Complet Mensuel',
+    description:
+      'Tout inclus chaque mois : modifications IA illimitées + publication et hébergement de votre CV en ligne public.',
+    priceXof: 3000,
+    durationDays: 30,
+    includesAi: true,
+    includesOnlineCv: true,
+    isActive: true,
+    updatedAt: null,
+  },
+];
+
+const VALID_PLAN_KEYS = new Set<string>(SUBSCRIPTION_PLAN_KEYS);
+
+export function isValidSubscriptionPlanKey(value: unknown): value is SubscriptionPlanKey {
+  return typeof value === 'string' && VALID_PLAN_KEYS.has(value);
+}
+
+export function buildSubscriptionPackId(planKey: SubscriptionPlanKey): string {
+  return `${SUBSCRIPTION_PACK_PREFIX}${planKey}`;
+}
+
+export function parseSubscriptionPlanKeyFromPackId(packId: string): SubscriptionPlanKey | null {
+  const clean = typeof packId === 'string' ? packId.trim() : '';
+  if (!clean.startsWith(SUBSCRIPTION_PACK_PREFIX)) return null;
+  const candidate = clean.slice(SUBSCRIPTION_PACK_PREFIX.length);
+  return isValidSubscriptionPlanKey(candidate) ? candidate : null;
+}
+
+export function getDefaultSubscriptionPlan(planKey: SubscriptionPlanKey): SubscriptionPlan {
+  return (
+    DEFAULT_SUBSCRIPTION_PLANS.find((p) => p.planKey === planKey) ?? DEFAULT_SUBSCRIPTION_PLANS[0]
+  );
+}
+
+export function mergeSubscriptionPlans(
+  rawPlans: Array<Partial<SubscriptionPlan> & { planKey?: string }> | null | undefined
+): SubscriptionPlan[] {
+  const byKey = new Map<SubscriptionPlanKey, SubscriptionPlan>();
+  for (const def of DEFAULT_SUBSCRIPTION_PLANS) {
+    byKey.set(def.planKey, { ...def });
+  }
+  if (Array.isArray(rawPlans)) {
+    for (const item of rawPlans) {
+      if (!item || !isValidSubscriptionPlanKey(item.planKey)) continue;
+      const base = byKey.get(item.planKey)!;
+      const priceRaw = Number(item.priceXof);
+      const durationRaw = Number(item.durationDays);
+      byKey.set(item.planKey, {
+        planKey: item.planKey,
+        name:
+          typeof item.name === 'string' && item.name.trim()
+            ? item.name.trim().slice(0, 80)
+            : base.name,
+        description:
+          typeof item.description === 'string'
+            ? item.description.trim().slice(0, 320)
+            : base.description,
+        priceXof:
+          Number.isFinite(priceRaw) && priceRaw >= 0
+            ? Math.min(MAX_SUBSCRIPTION_PRICE_XOF, Math.floor(priceRaw))
+            : base.priceXof,
+        durationDays:
+          Number.isFinite(durationRaw) && durationRaw >= MIN_SUBSCRIPTION_DURATION_DAYS
+            ? Math.min(MAX_SUBSCRIPTION_DURATION_DAYS, Math.floor(durationRaw))
+            : base.durationDays,
+        includesAi:
+          typeof item.includesAi === 'boolean' ? item.includesAi : base.includesAi,
+        includesOnlineCv:
+          typeof item.includesOnlineCv === 'boolean'
+            ? item.includesOnlineCv
+            : base.includesOnlineCv,
+        isActive: typeof item.isActive === 'boolean' ? item.isActive : base.isActive,
+        updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : base.updatedAt,
+      });
+    }
+  }
+  return SUBSCRIPTION_PLAN_KEYS.map((k) => byKey.get(k)!);
+}
+
+export function isSubscriptionRecordActive(
+  sub: Pick<UserSubscriptionRecord, 'status' | 'expiresAt'>,
+  nowMs: number = Date.now()
+): boolean {
+  if (sub.status !== 'active') return false;
+  const exp = new Date(sub.expiresAt).getTime();
+  return Number.isFinite(exp) && exp > nowMs;
+}
+
+export function computeSubscriptionEntitlements(
+  subscriptions: UserSubscriptionRecord[],
+  nowMs: number = Date.now()
+): SubscriptionEntitlements {
+  let aiExpiryMs = 0;
+  let onlineExpiryMs = 0;
+
+  for (const sub of subscriptions) {
+    if (!isSubscriptionRecordActive(sub, nowMs)) continue;
+    const exp = new Date(sub.expiresAt).getTime();
+    if (sub.includesAi && exp > aiExpiryMs) {
+      aiExpiryMs = exp;
+    }
+    if (sub.includesOnlineCv && exp > onlineExpiryMs) {
+      onlineExpiryMs = exp;
+    }
+  }
+
+  return {
+    hasAi: aiExpiryMs > nowMs,
+    hasOnlineCv: onlineExpiryMs > nowMs,
+    aiExpiresAt: aiExpiryMs > nowMs ? new Date(aiExpiryMs).toISOString() : null,
+    onlineCvExpiresAt: onlineExpiryMs > nowMs ? new Date(onlineExpiryMs).toISOString() : null,
+  };
+}
+
+export function hasActiveAiSubscription(
+  subscriptions: UserSubscriptionRecord[],
+  nowMs: number = Date.now()
+): boolean {
+  return computeSubscriptionEntitlements(subscriptions, nowMs).hasAi;
+}
+
+export function hasActiveOnlineCvSubscription(
+  subscriptions: UserSubscriptionRecord[],
+  nowMs: number = Date.now()
+): boolean {
+  return computeSubscriptionEntitlements(subscriptions, nowMs).hasOnlineCv;
+}
+
+export function formatSubscriptionPriceLabel(priceXof: number, durationDays: number = 30): string {
+  const safePrice = Number.isFinite(priceXof) && priceXof > 0 ? Math.floor(priceXof) : 0;
+  const period =
+    durationDays === 30
+      ? 'mois'
+      : durationDays === 1
+        ? 'jour'
+        : `${durationDays} jours`;
+  if (safePrice === 0) return `Gratuit / ${period}`;
+  return `${safePrice.toLocaleString('fr-FR')} FCFA / ${period}`;
+}
+
+export function formatExpiryDateFr(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('fr-FR', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+export function computeRemainingDays(
+  iso: string | null | undefined,
+  nowMs: number = Date.now()
+): number {
+  if (!iso) return 0;
+  const exp = new Date(iso).getTime();
+  if (!Number.isFinite(exp) || exp <= nowMs) return 0;
+  return Math.max(1, Math.ceil((exp - nowMs) / (1000 * 60 * 60 * 24)));
+}
+
+export function validateSubscriptionPlanInput(input: {
+  name?: unknown;
+  description?: unknown;
+  priceXof?: unknown;
+  durationDays?: unknown;
+  isActive?: unknown;
+}):
+  | {
+      ok: true;
+      value: {
+        name?: string;
+        description?: string;
+        priceXof: number;
+        durationDays: number;
+        isActive: boolean;
+      };
+    }
+  | { ok: false; error: string } {
+  const price = Number(input.priceXof);
+  if (!Number.isInteger(price) || price < 0 || price > MAX_SUBSCRIPTION_PRICE_XOF) {
+    return {
+      ok: false,
+      error: `Le prix mensuel doit être un entier entre 0 et ${MAX_SUBSCRIPTION_PRICE_XOF.toLocaleString('fr-FR')} FCFA.`,
+    };
+  }
+  const duration = Number(input.durationDays ?? 30);
+  if (
+    !Number.isInteger(duration) ||
+    duration < MIN_SUBSCRIPTION_DURATION_DAYS ||
+    duration > MAX_SUBSCRIPTION_DURATION_DAYS
+  ) {
+    return {
+      ok: false,
+      error: `La durée doit être un entier entre ${MIN_SUBSCRIPTION_DURATION_DAYS} et ${MAX_SUBSCRIPTION_DURATION_DAYS} jours.`,
+    };
+  }
+
+  const out: {
+    name?: string;
+    description?: string;
+    priceXof: number;
+    durationDays: number;
+    isActive: boolean;
+  } = {
+    priceXof: price,
+    durationDays: duration,
+    isActive: input.isActive !== undefined ? Boolean(input.isActive) : true,
+  };
+
+  if (typeof input.name === 'string') {
+    const trimmed = input.name.trim();
+    if (trimmed.length < 2 || trimmed.length > 80) {
+      return { ok: false, error: 'Le nom de la formule doit contenir entre 2 et 80 caractères.' };
+    }
+    out.name = trimmed;
+  }
+  if (typeof input.description === 'string') {
+    out.description = input.description.trim().slice(0, 320);
+  }
+
+  return { ok: true, value: out };
+}

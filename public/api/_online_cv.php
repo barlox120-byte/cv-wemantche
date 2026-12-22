@@ -208,6 +208,24 @@ function handleUpsertOnlineCv(): never
         sendJson(400, ['error' => 'Choisissez un lien personnalisé valide (3 à 60 caractères, lettres, chiffres ou tirets).']);
     }
 
+    // Enforce active monthly online CV subscription when publishing publicly (admin bypasses)
+    if ($isPublic && function_exists('getUserRoleAndSuspensionPhp') && function_exists('getUserActiveEntitlementsPhp')) {
+        $roleState = getUserRoleAndSuspensionPhp($pdo, $userId);
+        if (($roleState['role'] ?? '') !== 'administrateur') {
+            $onlinePlan = function_exists('findSubscriptionPlanPhp') ? findSubscriptionPlanPhp($pdo, 'online_cv_monthly') : null;
+            $freeByPlan = $onlinePlan !== null && (int) ($onlinePlan['priceXof'] ?? 0) === 0;
+            if (!$freeByPlan) {
+                $ent = getUserActiveEntitlementsPhp($pdo, $userId);
+                if (empty($ent['hasOnlineCv'])) {
+                    sendJson(402, [
+                        'code' => 'ONLINE_CV_SUBSCRIPTION_REQUIRED',
+                        'error' => 'Un abonnement mensuel CV en ligne actif est requis pour publier votre portfolio public. Activez-le dans Mon espace → Abonnements & Crédits.',
+                    ]);
+                }
+            }
+        }
+    }
+
     try {
         try {
             $cvStmt = $pdo->prepare('SELECT * FROM cv_documents WHERE CAST(id AS TEXT) = :id AND CAST(user_id AS TEXT) = :uid LIMIT 1');

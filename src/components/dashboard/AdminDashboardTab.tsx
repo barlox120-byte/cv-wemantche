@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowUpRight,
+  CalendarCheck,
   Coins,
   CreditCard,
   Download,
@@ -25,6 +26,7 @@ import type { AdminOverviewPayload, AdminUserRow } from '../../types/wemantche';
 import { AdminUsersPanel } from './admin/AdminUsersPanel';
 import { AdminPricingPanel } from './admin/AdminPricingPanel';
 import { AdminAiPricingPanel } from './admin/AdminAiPricingPanel';
+import { AdminSubscriptionsPanel } from './admin/AdminSubscriptionsPanel';
 import { GrantCreditsModal } from './admin/GrantCreditsModal';
 import {
   AdminAuditPanel,
@@ -36,6 +38,7 @@ import {
 type AdminSection =
   | 'overview'
   | 'users'
+  | 'subscriptions'
   | 'pricing'
   | 'ai-pricing'
   | 'online-cvs'
@@ -58,13 +61,17 @@ const SECTION_META: Record<AdminSection, { label: string; subtitle: string }> = 
     label: 'Utilisateurs',
     subtitle: 'Création, modération, crédits, rôles et réinitialisation de mots de passe.',
   },
+  subscriptions: {
+    label: 'Abonnements',
+    subtitle: 'Gérez les tarifs mensuels (IA & CV en ligne) et les abonnements actifs des utilisateurs.',
+  },
   pricing: {
     label: 'Tarifs CV',
     subtitle: 'Définissez un prix fixe par modèle de CV ou un tarif unique pour tout le catalogue.',
   },
   'ai-pricing': {
     label: 'Crédits IA',
-    subtitle: 'Définissez et modifiez le nombre de crédits consommés par chaque fonctionnalité IA (CV, lettres, ATS).',
+    subtitle: 'Barème de référence des fonctionnalités IA (incluses dans l’abonnement IA mensuel).',
   },
   'online-cvs': {
     label: 'CV en ligne',
@@ -176,6 +183,11 @@ export function AdminDashboardTab() {
     {
       title: 'Contenu & Flux',
       items: [
+        {
+          id: 'subscriptions',
+          label: 'Abonnements',
+          icon: CalendarCheck,
+        },
         {
           id: 'pricing',
           label: 'Tarifs CV',
@@ -820,6 +832,7 @@ export function AdminDashboardTab() {
           {section === 'users' && (
             <AdminUsersPanel refreshKey={usersRefreshKey} onChanged={() => void loadOverview()} />
           )}
+          {section === 'subscriptions' && <AdminSubscriptionsPanel />}
           {section === 'pricing' && <AdminPricingPanel />}
           {section === 'ai-pricing' && <AdminAiPricingPanel />}
           {section === 'online-cvs' && <AdminOnlineCvsPanel onChanged={() => void loadOverview()} />}

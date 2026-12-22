@@ -513,7 +513,47 @@ export const aiActionPrices = pgTable('ai_action_prices', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
+export const subscriptionPlans = pgTable('subscription_plans', {
+  planKey: text('plan_key').primaryKey(),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  priceXof: integer('price_xof').notNull().default(0),
+  durationDays: integer('duration_days').notNull().default(30),
+  includesAi: boolean('includes_ai').notNull().default(false),
+  includesOnlineCv: boolean('includes_online_cv').notNull().default(false),
+  isActive: boolean('is_active').notNull().default(true),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const userSubscriptions = pgTable(
+  'user_subscriptions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    planKey: text('plan_key')
+      .references(() => subscriptionPlans.planKey)
+      .notNull(),
+    status: text('status').$type<'active' | 'expired' | 'revoked'>().notNull().default('active'),
+    priceXof: integer('price_xof').notNull().default(0),
+    startsAt: timestamp('starts_at', { withTimezone: true }).defaultNow().notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    fedapayTxId: text('fedapay_tx_id'),
+    grantedBy: uuid('granted_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('user_subscriptions_user_idx').on(table.userId, table.expiresAt),
+    index('user_subscriptions_status_expires_idx').on(table.status, table.expiresAt),
+  ]
+);
+
 export type AdminAuditLogRow = typeof adminAuditLogs.$inferSelect;
 export type CvTemplatePriceRow = typeof cvTemplatePrices.$inferSelect;
 export type UserUnlockedTemplateRow = typeof userUnlockedTemplates.$inferSelect;
 export type AiActionPriceRow = typeof aiActionPrices.$inferSelect;
+export type SubscriptionPlanRow = typeof subscriptionPlans.$inferSelect;
+export type UserSubscriptionRow = typeof userSubscriptions.$inferSelect;

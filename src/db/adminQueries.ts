@@ -22,6 +22,18 @@ import {
   type AiActionCostMap,
   type AiActionKey,
 } from '../utils/aiCreditPricing.ts';
+import {
+  DEFAULT_SUBSCRIPTION_PLANS,
+  computeSubscriptionEntitlements,
+  isValidSubscriptionPlanKey,
+  mergeSubscriptionPlans,
+  validateSubscriptionPlanInput,
+  type SubscriptionEntitlements,
+  type SubscriptionPlan,
+  type SubscriptionPlanKey,
+  type SubscriptionStatus,
+  type UserSubscriptionRecord,
+} from '../utils/subscriptions.ts';
 
 export class AdminGuardError extends Error {
   statusCode: number;
@@ -222,6 +234,63 @@ export async function ensureAdminSchemaDb(pool: Pool): Promise<void> {
          VALUES ($1, $2)
          ON CONFLICT (action_key) DO NOTHING`,
         [actionKey, DEFAULT_AI_ACTION_COSTS[actionKey]]
+      );
+    }
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS subscription_plans (
+        plan_key TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        price_xof INTEGER NOT NULL DEFAULT 0 CHECK (price_xof >= 0 AND price_xof <= 10000000),
+        duration_days INTEGER NOT NULL DEFAULT 30 CHECK (duration_days >= 1 AND duration_days <= 365),
+        includes_ai BOOLEAN NOT NULL DEFAULT false,
+        includes_online_cv BOOLEAN NOT NULL DEFAULT false,
+        is_active BOOLEAN NOT NULL DEFAULT true,
+        updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )
+    `);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS user_subscriptions (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        plan_key TEXT NOT NULL REFERENCES subscription_plans(plan_key),
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'expired', 'revoked')),
+        price_xof INTEGER NOT NULL DEFAULT 0 CHECK (price_xof >= 0 AND price_xof <= 10000000),
+        starts_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        expires_at TIMESTAMPTZ NOT NULL,
+        fedapay_tx_id TEXT,
+        granted_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )
+    `);
+    await pool.query(
+      `CREATE INDEX IF NOT EXISTS user_subscriptions_user_idx ON user_subscriptions (user_id, expires_at DESC)`
+    );
+    await pool.query(
+      `CREATE INDEX IF NOT EXISTS user_subscriptions_status_expires_idx ON user_subscriptions (status, expires_at DESC)`
+    );
+    await pool.query(
+      `CREATE UNIQUE INDEX IF NOT EXISTS user_subscriptions_fedapay_tx_unique_idx ON user_subscriptions (fedapay_tx_id) WHERE fedapay_tx_id IS NOT NULL`
+    );
+    for (const plan of DEFAULT_SUBSCRIPTION_PLANS) {
+      await pool.query(
+        `INSERT INTO subscription_plans (
+           plan_key, name, description, price_xof, duration_days, includes_ai, includes_online_cv, is_active
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT (plan_key) DO NOTHING`,
+        [
+          plan.planKey,
+          plan.name,
+          plan.description,
+          plan.priceXof,
+          plan.durationDays,
+          plan.includesAi,
+          plan.includesOnlineCv,
+          plan.isActive,
+        ]
       );
     }
     adminSchemaReady = true;
@@ -1488,6 +1557,429 @@ export async function upsertAdminAiActionCostsDb(
   });
 
   return listAdminAiActionCostsDb(pool);
+}
+
+export interface AdminUserSubscriptionRow extends UserSubscriptionRecord {
+  userEmail: string;
+  userName: string;
+}
+
+function mapSubscriptionPlanRow(row: Record<string, any>): SubscriptionPlan {
+  return {
+    planKey: String(row.plan_key) as SubscriptionPlanKey,
+    name: String(row.name || ''),
+    description: String(row.description || ''),
+    priceXof: Math.max(0, Math.floor(Number(row.price_xof) || 0)),
+    durationDays: Math.max(1, Math.floor(Number(row.duration_days) || 30)),
+    includesAi: Boolean(row.includes_ai),
+    includesOnlineCv: Boolean(row.includes_online_cv),
+    isActive: row.is_active !== false,
+    updatedAt: toIsoOrNull(row.updated_at),
+  };
+}
+
+function mapUserSubscriptionRow(row: Record<string, any>): UserSubscriptionRecord {
+  const statusRaw = String(row.status || 'active');
+  const status: SubscriptionStatus =
+    statusRaw === 'revoked' ? 'revoked' : statusRaw === 'expired' ? 'expired' : 'active';
+  return {
+    id: String(row.id),
+    userId: String(row.user_id),
+    planKey: String(row.plan_key) as SubscriptionPlanKey,
+    planName: typeof row.plan_name === 'string' ? row.plan_name : undefined,
+    status,
+    priceXof: Math.max(0, Math.floor(Number(row.price_xof) || 0)),
+    startsAt: toIsoOrNull(row.starts_at) || new Date().toISOString(),
+    expiresAt: toIsoOrNull(row.expires_at) || new Date().toISOString(),
+    includesAi: Boolean(row.includes_ai),
+    includesOnlineCv: Boolean(row.includes_online_cv),
+    fedapayTxId: row.fedapay_tx_id ? String(row.fedapay_tx_id) : null,
+    grantedBy: row.granted_by ? String(row.granted_by) : null,
+    createdAt: toIsoOrNull(row.created_at),
+    updatedAt: toIsoOrNull(row.updated_at),
+  };
+}
+
+export async function getPublicSubscriptionPlansDb(pool: Pool): Promise<SubscriptionPlan[]> {
+  await ensureAdminSchemaDb(pool);
+  try {
+    const res = await pool.query(
+      `SELECT plan_key, name, description, price_xof, duration_days, includes_ai, includes_online_cv, is_active, updated_at
+       FROM subscription_plans`
+    );
+    const rows = res.rows
+      .filter((r) => isValidSubscriptionPlanKey(String(r.plan_key || '')))
+      .map(mapSubscriptionPlanRow);
+    return mergeSubscriptionPlans(rows);
+  } catch {
+    return DEFAULT_SUBSCRIPTION_PLANS.map((p) => ({ ...p }));
+  }
+}
+
+export async function listAdminSubscriptionPlansDb(pool: Pool): Promise<SubscriptionPlan[]> {
+  return getPublicSubscriptionPlansDb(pool);
+}
+
+export async function getSubscriptionPlanByKeyDb(
+  pool: Pool,
+  planKey: SubscriptionPlanKey
+): Promise<SubscriptionPlan | null> {
+  const plans = await getPublicSubscriptionPlansDb(pool);
+  return plans.find((p) => p.planKey === planKey) ?? null;
+}
+
+export async function listUserSubscriptionsDb(
+  pool: Pool,
+  userId: string
+): Promise<UserSubscriptionRecord[]> {
+  await ensureAdminSchemaDb(pool);
+  try {
+    const res = await pool.query(
+      `SELECT us.id, us.user_id, us.plan_key, us.status, us.price_xof, us.starts_at, us.expires_at,
+              us.fedapay_tx_id, us.granted_by, us.created_at, us.updated_at,
+              sp.name AS plan_name, sp.includes_ai, sp.includes_online_cv
+       FROM user_subscriptions us
+       JOIN subscription_plans sp ON sp.plan_key = us.plan_key
+       WHERE us.user_id = $1
+       ORDER BY us.expires_at DESC, us.created_at DESC
+       LIMIT 50`,
+      [userId]
+    );
+    return res.rows.map(mapUserSubscriptionRow);
+  } catch {
+    return [];
+  }
+}
+
+export async function getUserActiveEntitlementsDb(
+  pool: Pool,
+  userId: string
+): Promise<SubscriptionEntitlements> {
+  const subs = await listUserSubscriptionsDb(pool, userId);
+  return computeSubscriptionEntitlements(subs);
+}
+
+export async function activateOrExtendSubscriptionDb(
+  pool: Pool,
+  params: {
+    userId: string;
+    planKey: SubscriptionPlanKey;
+    priceXof: number;
+    durationDays: number;
+    fedapayTxId?: string | null;
+    grantedBy?: string | null;
+  }
+): Promise<{
+  alreadyActivated: boolean;
+  subscription: UserSubscriptionRecord;
+  entitlements: SubscriptionEntitlements;
+}> {
+  await ensureAdminSchemaDb(pool);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    if (params.fedapayTxId) {
+      const existingTx = await client.query(
+        `SELECT us.id, us.user_id, us.plan_key, us.status, us.price_xof, us.starts_at, us.expires_at,
+                us.fedapay_tx_id, us.granted_by, us.created_at, us.updated_at,
+                sp.name AS plan_name, sp.includes_ai, sp.includes_online_cv
+         FROM user_subscriptions us
+         JOIN subscription_plans sp ON sp.plan_key = us.plan_key
+         WHERE us.fedapay_tx_id = $1
+         LIMIT 1`,
+        [params.fedapayTxId]
+      );
+      if (existingTx.rows[0]) {
+        await client.query('COMMIT');
+        const ent = await getUserActiveEntitlementsDb(pool, params.userId);
+        return {
+          alreadyActivated: true,
+          subscription: mapUserSubscriptionRow(existingTx.rows[0]),
+          entitlements: ent,
+        };
+      }
+    }
+
+    // Extend from the latest active expiry of the same plan key if still running
+    const latestRes = await client.query(
+      `SELECT expires_at
+       FROM user_subscriptions
+       WHERE user_id = $1 AND plan_key = $2 AND status = 'active' AND expires_at > now()
+       ORDER BY expires_at DESC
+       LIMIT 1`,
+      [params.userId, params.planKey]
+    );
+    const nowMs = Date.now();
+    const existingExpMs = latestRes.rows[0]?.expires_at
+      ? new Date(latestRes.rows[0].expires_at).getTime()
+      : 0;
+    const baseMs = Math.max(nowMs, Number.isFinite(existingExpMs) ? existingExpMs : 0);
+    const startsAt = new Date(baseMs);
+    const safeDays = Math.max(1, Math.min(365, Math.floor(params.durationDays)));
+    const expiresAt = new Date(baseMs + safeDays * 24 * 60 * 60 * 1000);
+    const id = crypto.randomUUID();
+
+    await client.query(
+      `INSERT INTO user_subscriptions (
+         id, user_id, plan_key, status, price_xof, starts_at, expires_at, fedapay_tx_id, granted_by, created_at, updated_at
+       )
+       VALUES ($1, $2, $3, 'active', $4, $5, $6, $7, $8, now(), now())`,
+      [
+        id,
+        params.userId,
+        params.planKey,
+        Math.max(0, Math.floor(params.priceXof)),
+        startsAt.toISOString(),
+        expiresAt.toISOString(),
+        params.fedapayTxId ?? null,
+        params.grantedBy ?? null,
+      ]
+    );
+
+    const insertedRes = await client.query(
+      `SELECT us.id, us.user_id, us.plan_key, us.status, us.price_xof, us.starts_at, us.expires_at,
+              us.fedapay_tx_id, us.granted_by, us.created_at, us.updated_at,
+              sp.name AS plan_name, sp.includes_ai, sp.includes_online_cv
+       FROM user_subscriptions us
+       JOIN subscription_plans sp ON sp.plan_key = us.plan_key
+       WHERE us.id = $1
+       LIMIT 1`,
+      [id]
+    );
+
+    await client.query('COMMIT');
+    const ent = await getUserActiveEntitlementsDb(pool, params.userId);
+    return {
+      alreadyActivated: false,
+      subscription: mapUserSubscriptionRow(insertedRes.rows[0]),
+      entitlements: ent,
+    };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function upsertAdminSubscriptionPlanDb(
+  pool: Pool,
+  actorId: string,
+  planKey: string,
+  input: {
+    name?: unknown;
+    description?: unknown;
+    priceXof?: unknown;
+    durationDays?: unknown;
+    isActive?: unknown;
+  }
+): Promise<SubscriptionPlan[]> {
+  if (!isValidSubscriptionPlanKey(planKey)) {
+    throw new AdminGuardError('Formule d’abonnement inconnue.', 400);
+  }
+  const validation = validateSubscriptionPlanInput(input);
+  if (!validation.ok) {
+    throw new AdminGuardError(validation.error, 400);
+  }
+  await ensureAdminSchemaDb(pool);
+  const existing = await getSubscriptionPlanByKeyDb(pool, planKey);
+  if (!existing) {
+    throw new AdminGuardError('Formule introuvable.', 404);
+  }
+
+  const nextName = validation.value.name ?? existing.name;
+  const nextDescription =
+    validation.value.description !== undefined
+      ? validation.value.description
+      : existing.description;
+
+  await pool.query(
+    `INSERT INTO subscription_plans (
+       plan_key, name, description, price_xof, duration_days, includes_ai, includes_online_cv, is_active, updated_by, updated_at
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())
+     ON CONFLICT (plan_key) DO UPDATE SET
+       name = EXCLUDED.name,
+       description = EXCLUDED.description,
+       price_xof = EXCLUDED.price_xof,
+       duration_days = EXCLUDED.duration_days,
+       is_active = EXCLUDED.is_active,
+       updated_by = EXCLUDED.updated_by,
+       updated_at = now()`,
+    [
+      planKey,
+      nextName,
+      nextDescription,
+      validation.value.priceXof,
+      validation.value.durationDays,
+      existing.includesAi,
+      existing.includesOnlineCv,
+      validation.value.isActive,
+      actorId,
+    ]
+  );
+
+  await logAdminAuditDb(pool, {
+    adminUserId: actorId,
+    action: 'subscription_plan.update',
+    targetType: 'subscription_plan',
+    targetId: planKey,
+    details: {
+      planKey,
+      name: nextName,
+      priceXof: validation.value.priceXof,
+      durationDays: validation.value.durationDays,
+      isActive: validation.value.isActive,
+    },
+  });
+
+  return listAdminSubscriptionPlansDb(pool);
+}
+
+export async function listAdminUserSubscriptionsDb(
+  pool: Pool,
+  opts: { q?: string; status?: string; limit?: number } = {}
+): Promise<AdminUserSubscriptionRow[]> {
+  await ensureAdminSchemaDb(pool);
+  const limit = Math.max(1, Math.min(200, Math.floor(opts.limit ?? 100)));
+  const where: string[] = [];
+  const params: unknown[] = [];
+
+  if (opts.q && opts.q.trim()) {
+    params.push(`%${opts.q.trim().toLowerCase()}%`);
+    const idx = params.length;
+    where.push(
+      `(LOWER(u.email) LIKE $${idx} OR LOWER(u.full_name) LIKE $${idx} OR LOWER(us.plan_key) LIKE $${idx})`
+    );
+  }
+  if (opts.status === 'active') {
+    where.push(`us.status = 'active' AND us.expires_at > now()`);
+  } else if (opts.status === 'expired') {
+    where.push(`(us.status = 'expired' OR (us.status = 'active' AND us.expires_at <= now()))`);
+  } else if (opts.status === 'revoked') {
+    where.push(`us.status = 'revoked'`);
+  }
+
+  params.push(limit);
+  const limitIdx = params.length;
+  const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+
+  try {
+    const res = await pool.query(
+      `SELECT us.id, us.user_id, us.plan_key, us.status, us.price_xof, us.starts_at, us.expires_at,
+              us.fedapay_tx_id, us.granted_by, us.created_at, us.updated_at,
+              sp.name AS plan_name, sp.includes_ai, sp.includes_online_cv,
+              u.email AS user_email, u.full_name AS user_name
+       FROM user_subscriptions us
+       JOIN subscription_plans sp ON sp.plan_key = us.plan_key
+       JOIN users u ON u.id = us.user_id
+       ${whereSql}
+       ORDER BY us.created_at DESC
+       LIMIT $${limitIdx}`,
+      params
+    );
+    return res.rows.map((r) => ({
+      ...mapUserSubscriptionRow(r),
+      userEmail: String(r.user_email || ''),
+      userName: String(r.user_name || ''),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function grantOrExtendUserSubscriptionAdminDb(
+  pool: Pool,
+  actorId: string,
+  params: { userId: string; planKey: string; durationDays?: number }
+): Promise<UserSubscriptionRecord> {
+  if (!isValidSubscriptionPlanKey(params.planKey)) {
+    throw new AdminGuardError('Formule d’abonnement invalide.', 400);
+  }
+  await ensureAdminSchemaDb(pool);
+  const plan = await getSubscriptionPlanByKeyDb(pool, params.planKey);
+  if (!plan) {
+    throw new AdminGuardError('Formule introuvable.', 404);
+  }
+
+  const userRes = await pool.query(`SELECT id, email FROM users WHERE id = $1 LIMIT 1`, [
+    params.userId,
+  ]);
+  if (!userRes.rows[0]) {
+    throw new AdminGuardError('Utilisateur introuvable.', 404);
+  }
+
+  const rawDays = params.durationDays !== undefined ? Number(params.durationDays) : plan.durationDays;
+  if (!Number.isInteger(rawDays) || rawDays < 1 || rawDays > 365) {
+    throw new AdminGuardError('La durée doit être comprise entre 1 et 365 jours.', 400);
+  }
+
+  const outcome = await activateOrExtendSubscriptionDb(pool, {
+    userId: params.userId,
+    planKey: params.planKey,
+    priceXof: 0,
+    durationDays: rawDays,
+    grantedBy: actorId,
+  });
+
+  await logAdminAuditDb(pool, {
+    adminUserId: actorId,
+    action: 'subscription.grant',
+    targetType: 'user_subscription',
+    targetId: outcome.subscription.id,
+    details: {
+      userId: params.userId,
+      userEmail: String(userRes.rows[0].email || ''),
+      planKey: params.planKey,
+      durationDays: rawDays,
+      expiresAt: outcome.subscription.expiresAt,
+    },
+  });
+
+  return outcome.subscription;
+}
+
+export async function revokeUserSubscriptionAdminDb(
+  pool: Pool,
+  actorId: string,
+  subscriptionId: string
+): Promise<UserSubscriptionRecord> {
+  await ensureAdminSchemaDb(pool);
+  const res = await pool.query(
+    `UPDATE user_subscriptions
+     SET status = 'revoked', updated_at = now()
+     WHERE id = $1
+     RETURNING id, user_id, plan_key`,
+    [subscriptionId]
+  );
+  if (!res.rows[0]) {
+    throw new AdminGuardError('Abonnement introuvable.', 404);
+  }
+
+  const fetchRes = await pool.query(
+    `SELECT us.id, us.user_id, us.plan_key, us.status, us.price_xof, us.starts_at, us.expires_at,
+            us.fedapay_tx_id, us.granted_by, us.created_at, us.updated_at,
+            sp.name AS plan_name, sp.includes_ai, sp.includes_online_cv
+     FROM user_subscriptions us
+     JOIN subscription_plans sp ON sp.plan_key = us.plan_key
+     WHERE us.id = $1
+     LIMIT 1`,
+    [subscriptionId]
+  );
+
+  await logAdminAuditDb(pool, {
+    adminUserId: actorId,
+    action: 'subscription.revoke',
+    targetType: 'user_subscription',
+    targetId: subscriptionId,
+    details: {
+      userId: String(res.rows[0].user_id),
+      planKey: String(res.rows[0].plan_key),
+    },
+  });
+
+  return mapUserSubscriptionRow(fetchRes.rows[0]);
 }
 
 // Keep unused Drizzle type import avoided cleanly

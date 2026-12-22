@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppRoute,
   CVDocument,
@@ -48,6 +48,20 @@ import {
   type AiActionKey,
   type AiActionPriceMetaMap,
 } from '../utils/aiCreditPricing';
+import {
+  DEFAULT_SUBSCRIPTION_PLANS,
+  computeSubscriptionEntitlements,
+  mergeSubscriptionPlans,
+  type SubscriptionEntitlements,
+  type SubscriptionPlan,
+  type SubscriptionPlanKey,
+  type UserSubscriptionRecord,
+} from '../utils/subscriptions';
+
+export interface AdminUserSubscriptionRow extends UserSubscriptionRecord {
+  userEmail: string;
+  userName: string;
+}
 
 const DEFAULT_TEMPLATE_ID = DEFAULT_CV_TEMPLATE.id;
 const VALID_TEMPLATE_IDS = new Set(CV_TEMPLATES.map((t) => t.id));
@@ -233,6 +247,35 @@ interface WemantcheContextValue {
   bulkUpdateAdminAiCreditCosts: (
     items: Array<{ actionKey: AiActionKey; priceCredits: number }>
   ) => Promise<AiActionPriceMetaMap>;
+  subscriptionPlans: SubscriptionPlan[];
+  userSubscriptions: UserSubscriptionRecord[];
+  subscriptionEntitlements: SubscriptionEntitlements;
+  hasActiveAiSubscription: boolean;
+  hasActiveOnlineCvSubscription: boolean;
+  refreshSubscriptionPlans: () => Promise<void>;
+  refreshSubscriptions: () => Promise<void>;
+  startSubscriptionCheckout: (planKey: SubscriptionPlanKey) => Promise<void>;
+  listAdminSubscriptionPlans: () => Promise<SubscriptionPlan[]>;
+  updateAdminSubscriptionPlan: (
+    planKey: SubscriptionPlanKey,
+    input: {
+      name?: string;
+      description?: string;
+      priceXof: number;
+      durationDays: number;
+      isActive: boolean;
+    }
+  ) => Promise<SubscriptionPlan[]>;
+  listAdminUserSubscriptions: (opts?: {
+    q?: string;
+    status?: string;
+  }) => Promise<AdminUserSubscriptionRow[]>;
+  grantAdminSubscription: (params: {
+    userId: string;
+    planKey: SubscriptionPlanKey;
+    durationDays?: number;
+  }) => Promise<UserSubscriptionRecord>;
+  revokeAdminSubscription: (subscriptionId: string) => Promise<UserSubscriptionRecord>;
   ensureCredits: (amount: number, actionLabel?: string) => boolean;
   spendCredits: (amount: number, label: string, actionKey?: AiActionKey) => boolean;
 
@@ -430,6 +473,10 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
   );
   const [templatePrices, setTemplatePrices] = useState<Record<string, number>>({});
   const [aiCreditCosts, setAiCreditCosts] = useState<AiActionCostMap>(DEFAULT_AI_ACTION_COSTS);
+  const [subscriptionPlans, setSubscriptionPlans] = useState<SubscriptionPlan[]>(
+    DEFAULT_SUBSCRIPTION_PLANS
+  );
+  const [userSubscriptions, setUserSubscriptions] = useState<UserSubscriptionRecord[]>([]);
   const [unlockedTemplateIds, setUnlockedTemplateIds] = useState<string[]>([]);
   const LEGACY_DEMO_APP_IDS = new Set(['app-1', 'app-2', 'app-3']);
   const [applications, setApplications] = useState<JobApplication[]>(
@@ -536,16 +583,55 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const refreshSubscriptionPlans = async () => {
+    try {
+      const res = await fetch(apiUrl('/api/public/subscriptions/plans'));
+      if (!res.ok) return;
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) return;
+      const data = (await res.json()) as { plans?: SubscriptionPlan[] };
+      if (Array.isArray(data?.plans)) {
+        setSubscriptionPlans(mergeSubscriptionPlans(data.plans));
+      }
+    } catch {
+      // keep default/cached plans on transient errors
+    }
+  };
+
+  const refreshSubscriptions = async () => {
+    if (!sessionToken) {
+      setUserSubscriptions([]);
+      return;
+    }
+    try {
+      const res = await fetch(apiUrl('/api/db/subscriptions'), {
+        headers: { Authorization: `Bearer ${sessionToken}` },
+      });
+      if (!res.ok) return;
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) return;
+      const data = (await res.json()) as { subscriptions?: UserSubscriptionRecord[] };
+      if (Array.isArray(data?.subscriptions)) {
+        setUserSubscriptions(data.subscriptions);
+      }
+    } catch {
+      // keep existing subscriptions state on transient error
+    }
+  };
+
   useEffect(() => {
     void refreshTemplatePrices();
     void refreshAiCreditCosts();
+    void refreshSubscriptionPlans();
   }, []);
 
   useEffect(() => {
     if (!sessionToken) {
       setUnlockedTemplateIds([]);
+      setUserSubscriptions([]);
       return;
     }
+    void refreshSubscriptions();
     let cancelled = false;
     void (async () => {
       try {
@@ -931,12 +1017,34 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       if (!res) return false;
       const data = await parseApiJson<{
         credited: boolean;
+        kind?: 'subscription' | 'credits';
         alreadyCredited?: boolean;
         status: string;
         transaction?: CreditTransaction;
         balanceAfter?: number;
         pack?: { credits: number; label: string };
+        plan?: SubscriptionPlan;
+        subscription?: UserSubscriptionRecord;
       }>(res, 'Impossible de vérifier le paiement FedaPay.');
+
+      if (data.credited && data.kind === 'subscription' && data.subscription) {
+        clearPendingFedapayTx();
+        try {
+          sessionStorage.removeItem('wmcv.pending_unlock_template');
+        } catch {
+          // ignore storage errors
+        }
+        await refreshSubscriptions();
+        setDashboardTab('credits');
+        setRouteState('workspace');
+        notify(
+          data.alreadyCredited
+            ? `Paiement confirmé : votre formule « ${data.plan?.name || data.subscription.planKey} » est déjà active.`
+            : `Abonnement « ${data.plan?.name || data.subscription.planKey} » activé avec succès !`,
+          'success'
+        );
+        return true;
+      }
 
       if (data.credited && data.transaction) {
         setTransactions((prev) => {
@@ -1088,9 +1196,68 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     window.location.assign(parsedUrl.toString());
   };
 
+  const startSubscriptionCheckout = async (planKey: SubscriptionPlanKey): Promise<void> => {
+    if (!sessionToken || !user) {
+      setRouteState('login');
+      notify('Connectez-vous pour souscrire à un abonnement mensuel.', 'info');
+      return;
+    }
+    const res = await dbFetch('/api/fedapay/checkout', {
+      method: 'POST',
+      body: JSON.stringify({ planKey }),
+    });
+    if (!res) {
+      throw new Error('Session utilisateur requise.');
+    }
+    const data = await parseApiJson<{
+      transactionId: string;
+      checkoutUrl: string;
+    }>(res, 'Impossible de démarrer le paiement FedaPay.');
+
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(data.checkoutUrl);
+    } catch {
+      throw new Error('Lien de paiement FedaPay invalide.');
+    }
+    if (
+      parsedUrl.protocol !== 'https:' ||
+      (parsedUrl.hostname !== 'fedapay.com' && !parsedUrl.hostname.endsWith('.fedapay.com'))
+    ) {
+      throw new Error('Domaine de paiement FedaPay non autorisé.');
+    }
+
+    setPendingFedapayTxId(data.transactionId);
+    try {
+      sessionStorage.setItem('wmcv.pending_fedapay_tx', data.transactionId);
+      sessionStorage.removeItem('wmcv.pending_unlock_template');
+    } catch {
+      // ignore storage errors
+    }
+
+    window.location.assign(parsedUrl.toString());
+  };
+
+  const subscriptionEntitlements = useMemo(
+    () => computeSubscriptionEntitlements(userSubscriptions),
+    [userSubscriptions]
+  );
+  const aiMonthlyPlanPrice =
+    subscriptionPlans.find((p) => p.planKey === 'ai_monthly')?.priceXof ?? 2000;
+  const onlineMonthlyPlanPrice =
+    subscriptionPlans.find((p) => p.planKey === 'online_cv_monthly')?.priceXof ?? 1500;
+  const hasActiveAiSubscription =
+    user?.role === 'administrateur' ||
+    subscriptionEntitlements.hasAi ||
+    aiMonthlyPlanPrice === 0;
+  const hasActiveOnlineCvSubscription =
+    user?.role === 'administrateur' ||
+    subscriptionEntitlements.hasOnlineCv ||
+    onlineMonthlyPlanPrice === 0;
+
   const purchaseCredits = (_credits: number, _priceFcfa: number, _label: string) => {
     setDashboardTab('credits');
-    notify('Sélectionnez un pack pour payer par Mobile Money ou carte via FedaPay.', 'info');
+    notify('Sélectionnez une formule ou un pack pour payer via FedaPay.', 'info');
   };
 
   const ensureCredits = (amount: number, actionLabel?: string): boolean => {
@@ -1109,13 +1276,25 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     return true;
   };
 
-  const getAiActionCost = (actionKey: AiActionKey): number =>
-    getAiActionCostCredits(actionKey, aiCreditCosts);
+  const getAiActionCost = (actionKey: AiActionKey): number => {
+    if (hasActiveAiSubscription) return 0;
+    return getAiActionCostCredits(actionKey, aiCreditCosts);
+  };
 
   const spendCredits = (amount: number, label: string, actionKey?: AiActionKey): boolean => {
-    const resolvedAmount = actionKey ? getAiActionCost(actionKey) : amount;
-    if (resolvedAmount <= 0) {
-      if (sessionToken && actionKey) {
+    if (actionKey) {
+      if (!user) {
+        notify('Connectez-vous depuis le Dashboard pour utiliser les outils IA.', 'error');
+        return false;
+      }
+      if (!hasActiveAiSubscription) {
+        notify(
+          'Un abonnement mensuel IA actif est requis pour utiliser les modifications IA. Rendez-vous dans Mon espace → Abonnements & Crédits.',
+          'error'
+        );
+        return false;
+      }
+      if (sessionToken) {
         void dbFetch('/api/db/credits/move', {
           method: 'POST',
           body: JSON.stringify({
@@ -1126,6 +1305,11 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
           }),
         }).catch(() => {});
       }
+      return true;
+    }
+
+    const resolvedAmount = amount;
+    if (resolvedAmount <= 0) {
       return true;
     }
     if (!user) {
@@ -2241,6 +2425,76 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     return mapAdminAiCostsResponse(data.costs);
   };
 
+  const listAdminSubscriptionPlans = async (): Promise<SubscriptionPlan[]> => {
+    const data = await adminRequest<{ plans: SubscriptionPlan[] }>(
+      '/api/admin/subscriptions/plans',
+      undefined,
+      'Impossible de charger les formules d’abonnement.'
+    );
+    const merged = mergeSubscriptionPlans(data.plans);
+    setSubscriptionPlans(merged);
+    return merged;
+  };
+
+  const updateAdminSubscriptionPlan = async (
+    planKey: SubscriptionPlanKey,
+    input: {
+      name?: string;
+      description?: string;
+      priceXof: number;
+      durationDays: number;
+      isActive: boolean;
+    }
+  ): Promise<SubscriptionPlan[]> => {
+    const data = await adminRequest<{ plans: SubscriptionPlan[] }>(
+      `/api/admin/subscriptions/plans/${encodeURIComponent(planKey)}`,
+      { method: 'PUT', body: JSON.stringify(input) },
+      'Impossible de mettre à jour cette formule.'
+    );
+    const merged = mergeSubscriptionPlans(data.plans);
+    setSubscriptionPlans(merged);
+    return merged;
+  };
+
+  const listAdminUserSubscriptions = async (
+    opts: { q?: string; status?: string } = {}
+  ): Promise<AdminUserSubscriptionRow[]> => {
+    const params = new URLSearchParams();
+    if (opts.q?.trim()) params.set('q', opts.q.trim());
+    if (opts.status?.trim()) params.set('status', opts.status.trim());
+    const qs = params.toString();
+    const data = await adminRequest<{ subscriptions: AdminUserSubscriptionRow[] }>(
+      `/api/admin/subscriptions/users${qs ? `?${qs}` : ''}`,
+      undefined,
+      'Impossible de charger les abonnements utilisateurs.'
+    );
+    return Array.isArray(data.subscriptions) ? data.subscriptions : [];
+  };
+
+  const grantAdminSubscription = async (params: {
+    userId: string;
+    planKey: SubscriptionPlanKey;
+    durationDays?: number;
+  }): Promise<UserSubscriptionRecord> => {
+    const data = await adminRequest<{ subscription: UserSubscriptionRecord }>(
+      '/api/admin/subscriptions/grant',
+      { method: 'POST', body: JSON.stringify(params) },
+      'Impossible d’accorder cet abonnement.'
+    );
+    return data.subscription;
+  };
+
+  const revokeAdminSubscription = async (
+    subscriptionId: string
+  ): Promise<UserSubscriptionRecord> => {
+    const data = await adminRequest<{ subscription: UserSubscriptionRecord }>(
+      `/api/admin/subscriptions/${encodeURIComponent(subscriptionId)}/revoke`,
+      { method: 'POST' },
+      'Impossible de révoquer cet abonnement.'
+    );
+    return data.subscription;
+  };
+
   const clearAllData = () => {
     localStorage.removeItem(STORAGE_KEY);
     savePersistedSession(null);
@@ -2248,6 +2502,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     userRef.current = null;
     setUser(null);
     setUnlockedTemplateIds([]);
+    setUserSubscriptions([]);
     setTransactions([]);
     setCvList([INITIAL_CV_DOCUMENT]);
     setActiveCvId(INITIAL_CV_DOCUMENT.id);
@@ -2329,6 +2584,19 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         listAdminAiCreditCosts,
         updateAdminAiCreditCost,
         bulkUpdateAdminAiCreditCosts,
+        subscriptionPlans,
+        userSubscriptions,
+        subscriptionEntitlements,
+        hasActiveAiSubscription,
+        hasActiveOnlineCvSubscription,
+        refreshSubscriptionPlans,
+        refreshSubscriptions,
+        startSubscriptionCheckout,
+        listAdminSubscriptionPlans,
+        updateAdminSubscriptionPlan,
+        listAdminUserSubscriptions,
+        grantAdminSubscription,
+        revokeAdminSubscription,
         ensureCredits,
         spendCredits,
         cvList,

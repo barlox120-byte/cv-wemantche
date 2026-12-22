@@ -218,6 +218,12 @@ try {
     if ($method === 'GET' && $route === 'public/ai-credit-costs') {
         handleGetPublicAiActionCostsPhp(requireDatabase());
     }
+    if ($method === 'GET' && $route === 'public/subscriptions/plans') {
+        handleGetPublicSubscriptionPlansPhp(requireDatabase());
+    }
+    if ($method === 'GET' && $route === 'db/subscriptions') {
+        handleGetUserSubscriptionsPhp(requireDatabase());
+    }
     if ($method === 'GET' && $route === 'db/unlocked-templates') {
         handleListUserUnlockedTemplatesPhp(requireDatabase());
     }
@@ -688,18 +694,33 @@ try {
                 ? 'Studio Lettre'
                 : (str_contains($label, 'ATS') ? 'Analyseur ATS' : 'Studio simple'));
 
-        // Enforce authoritative DB cost for known AI actions
+        // Enforce active monthly AI subscription for known AI actions (0 cr. when active or admin)
         if ($type === 'credit.spend' && $validActionKey !== null) {
-            $costsMap = fetchPublicAiActionCostsPhp($pdo);
-            $authoritativeCost = (int) ($costsMap[$validActionKey] ?? 0);
-            if ($authoritativeCost === 0) {
+            $userState = getUserRoleAndSuspensionPhp($pdo, (string) $session['uid']);
+            $isAdmin = ($userState['role'] ?? '') === 'administrateur';
+            $ent = $isAdmin
+                ? ['hasAi' => true, 'hasOnlineCv' => true]
+                : getUserActiveEntitlementsPhp($pdo, (string) $session['uid']);
+            $aiPlan = findSubscriptionPlanPhp($pdo, 'ai_monthly');
+            $freeByPlan = $aiPlan !== null && (int) ($aiPlan['priceXof'] ?? 0) === 0;
+
+            if ($isAdmin || !empty($ent['hasAi']) || $freeByPlan) {
                 $balStmt = $pdo->prepare('SELECT coalesce(sum(amount), 0)::int AS total FROM credit_transactions WHERE user_id = :uid');
                 $balStmt->execute([':uid' => (string) $session['uid']]);
                 $balanceAfter = (int) ($balStmt->fetch()['total'] ?? 0);
                 logAiUsageDb($pdo, (string) $session['uid'], $validActionKey, $studioName, 0, $label, null);
-                sendJson(200, ['free' => true, 'transaction' => null, 'balanceAfter' => $balanceAfter]);
+                sendJson(200, [
+                    'free' => true,
+                    'viaSubscription' => !$isAdmin && !empty($ent['hasAi']),
+                    'transaction' => null,
+                    'balanceAfter' => $balanceAfter,
+                ]);
             }
-            $amount = -$authoritativeCost;
+
+            sendJson(402, [
+                'code' => 'AI_SUBSCRIPTION_REQUIRED',
+                'error' => 'Un abonnement mensuel IA actif est requis pour utiliser les modifications IA. Activez votre formule dans Mon espace → Abonnements & Crédits.',
+            ]);
         }
 
         if ($amount === 0) {
@@ -887,6 +908,21 @@ try {
     }
     if ($method === 'PUT' && preg_match('#^admin/ai-credit-costs/([^/]+)$#', $route, $m)) {
         handleAdminUpdateAiActionCostPhp(requireDatabase(), rawurldecode($m[1]));
+    }
+    if ($method === 'GET' && $route === 'admin/subscriptions/plans') {
+        handleAdminListSubscriptionPlansPhp(requireDatabase());
+    }
+    if ($method === 'PUT' && preg_match('#^admin/subscriptions/plans/([^/]+)$#', $route, $m)) {
+        handleAdminUpdateSubscriptionPlanPhp(requireDatabase(), rawurldecode($m[1]));
+    }
+    if ($method === 'GET' && $route === 'admin/subscriptions/users') {
+        handleAdminListUserSubscriptionsPhp(requireDatabase());
+    }
+    if ($method === 'POST' && $route === 'admin/subscriptions/grant') {
+        handleAdminGrantUserSubscriptionPhp(requireDatabase());
+    }
+    if ($method === 'POST' && preg_match('#^admin/subscriptions/([^/]+)/revoke$#', $route, $m)) {
+        handleAdminRevokeUserSubscriptionPhp(requireDatabase(), rawurldecode($m[1]));
     }
 
     sendJson(404, ['error' => 'Route API introuvable.']);

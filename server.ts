@@ -110,8 +110,24 @@ import {
   updateAdminUserDb,
   upsertAdminAiActionCostsDb,
   upsertAdminTemplatePricesDb,
+  activateOrExtendSubscriptionDb,
+  getPublicSubscriptionPlansDb,
+  getSubscriptionPlanByKeyDb,
+  getUserActiveEntitlementsDb,
+  grantOrExtendUserSubscriptionAdminDb,
+  listAdminSubscriptionPlansDb,
+  listAdminUserSubscriptionsDb,
+  listUserSubscriptionsDb,
+  revokeUserSubscriptionAdminDb,
+  upsertAdminSubscriptionPlanDb,
 } from './src/db/adminQueries.ts';
 import { isValidAiActionKey } from './src/utils/aiCreditPricing.ts';
+import {
+  buildSubscriptionPackId,
+  computeSubscriptionEntitlements,
+  isValidSubscriptionPlanKey,
+  parseSubscriptionPlanKeyFromPackId,
+} from './src/utils/subscriptions.ts';
 import type { AdminPlatformStatus } from './src/types/wemantche.ts';
 
 dotenv.config();
@@ -1393,13 +1409,19 @@ app.post('/api/db/credits/move', requireSession, async (req: AuthenticatedReques
           ? 'Analyseur ATS'
           : 'Studio simple';
 
-    // When spending credits for a known AI action, enforce the authoritative DB cost
+    // When spending credits for a known AI action, enforce monthly AI subscription (0 cr. when active or admin)
     if (type === 'credit.spend' && validActionKey) {
       const pool = getPool();
       if (pool) {
-        const costsMap = await getPublicAiActionCostsDb(pool);
-        const authoritativeCost = costsMap[validActionKey];
-        if (authoritativeCost === 0) {
+        const userState = await isUserSuspendedSafeDb(pool, req.session!.uid);
+        const isAdmin = userState.role === 'administrateur';
+        const entitlements = isAdmin
+          ? { hasAi: true, hasOnlineCv: true, aiExpiresAt: null, onlineCvExpiresAt: null }
+          : await getUserActiveEntitlementsDb(pool, req.session!.uid);
+        const aiPlan = await getSubscriptionPlanByKeyDb(pool, 'ai_monthly');
+        const freeByPlan = aiPlan ? aiPlan.priceXof === 0 : false;
+
+        if (isAdmin || entitlements.hasAi || freeByPlan) {
           const balRes = await pool.query(
             `SELECT COALESCE(SUM(amount), 0)::int AS total FROM credit_transactions WHERE user_id = $1`,
             [req.session!.uid]
@@ -1412,9 +1434,19 @@ app.post('/api/db/credits/move', requireSession, async (req: AuthenticatedReques
             creditsSpent: 0,
             label,
           }).catch(() => {});
-          return res.json({ free: true, transaction: null, balanceAfter });
+          return res.json({
+            free: true,
+            viaSubscription: !isAdmin && entitlements.hasAi,
+            transaction: null,
+            balanceAfter,
+          });
         }
-        amount = -authoritativeCost;
+
+        return res.status(402).json({
+          code: 'AI_SUBSCRIPTION_REQUIRED',
+          error:
+            'Un abonnement mensuel IA actif est requis pour utiliser les modifications IA. Activez votre formule dans Mon espace → Abonnements & Crédits.',
+        });
       }
     }
 
@@ -1723,8 +1755,28 @@ async function creditVerifiedFedapayTx(
     const metaRaw = tx?.custom_metadata && typeof tx.custom_metadata === 'object' ? tx.custom_metadata : {};
     const pUserId = typeof metaRaw.user_id === 'string' ? metaRaw.user_id.trim() : '';
     const pPackId = typeof metaRaw.pack_id === 'string' ? metaRaw.pack_id.trim() : '';
+    const pPlanKey = parseSubscriptionPlanKeyFromPackId(pPackId);
     const pPack = FEDAPAY_PACKS[pPackId];
-    if (pUserId && pPack) {
+    if (pUserId && pPlanKey) {
+      const pool = getPool();
+      const subPlan = pool ? await getSubscriptionPlanByKeyDb(pool, pPlanKey) : null;
+      if (subPlan) {
+        void upsertFedapayPaymentDb(db, {
+          userId: pUserId,
+          fedapayTxId: txIdStr,
+          packId: buildSubscriptionPackId(subPlan.planKey),
+          credits: 0,
+          amountXof: subPlan.priceXof,
+          currency: 'XOF',
+          status: status || 'pending',
+          paymentMode: typeof tx?.mode === 'string' ? tx.mode.trim() : null,
+          failureReason: ['declined', 'canceled', 'refunded'].includes(status)
+            ? `Transaction ${status}`
+            : null,
+          rawMetadata: metaRaw,
+        }).catch((err) => console.error('FedaPay subscription status log error:', err));
+      }
+    } else if (pUserId && pPack) {
       void upsertFedapayPaymentDb(db, {
         userId: pUserId,
         fedapayTxId: txIdStr,
@@ -1752,6 +1804,62 @@ async function creditVerifiedFedapayTx(
   if (expectedUserId && expectedUserId !== userId) {
     return { credited: false, status: 'forbidden', error: 'Cette transaction ne correspond pas à votre compte.' };
   }
+
+  const subPlanKey = parseSubscriptionPlanKeyFromPackId(packId);
+  if (subPlanKey) {
+    const pool = getPool();
+    if (!pool) {
+      return { credited: false, status: 'db_unavailable', error: 'Base PostgreSQL indisponible.' };
+    }
+    const plan = await getSubscriptionPlanByKeyDb(pool, subPlanKey);
+    if (!plan) {
+      return { credited: false, status: 'invalid_plan', error: 'Formule d’abonnement inconnue.' };
+    }
+    const paidAmount = Math.round(Number(tx?.amount ?? 0));
+    if (paidAmount !== plan.priceXof) {
+      return {
+        credited: false,
+        status: 'amount_mismatch',
+        error: 'Le montant payé ne correspond pas à la formule d’abonnement.',
+      };
+    }
+    const currencyIso = typeof tx?.currency?.iso === 'string' ? tx.currency.iso.trim().toUpperCase() : '';
+    if (currencyIso && currencyIso !== 'XOF') {
+      return { credited: false, status: 'currency_mismatch', error: 'Devise de paiement invalide.' };
+    }
+    const subOutcome = await activateOrExtendSubscriptionDb(pool, {
+      userId,
+      planKey: plan.planKey,
+      priceXof: plan.priceXof,
+      durationDays: plan.durationDays,
+      fedapayTxId: txIdStr,
+    });
+    void upsertFedapayPaymentDb(db, {
+      userId,
+      fedapayTxId: txIdStr,
+      packId: buildSubscriptionPackId(plan.planKey),
+      credits: 0,
+      amountXof: plan.priceXof,
+      currency: currencyIso || 'XOF',
+      status: 'approved',
+      paymentMode: typeof tx?.mode === 'string' ? tx.mode.trim() : null,
+      creditedTxId: `sub_${subOutcome.subscription.id}`,
+      rawMetadata: meta,
+      paidAt: new Date(),
+    }).catch((err) => console.error('FedaPay approved subscription log error:', err));
+
+    return {
+      credited: true,
+      kind: 'subscription',
+      alreadyCredited: subOutcome.alreadyActivated,
+      status: 'approved',
+      transactionId: txIdStr,
+      plan,
+      subscription: subOutcome.subscription,
+      entitlements: subOutcome.entitlements,
+    };
+  }
+
   const pack = FEDAPAY_PACKS[packId];
   if (!pack) {
     return { credited: false, status: 'invalid_pack', error: 'Pack de crédits inconnu.' };
@@ -1823,11 +1931,14 @@ app.get('/api/fedapay/status', (_req, res) => {
 
 app.post('/api/fedapay/checkout', requireSession, async (req: AuthenticatedRequest, res) => {
   const db = getDb();
-  if (!db) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  const pool = getPool();
+  if (!db || !pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
 
-  const packId = typeof req.body?.packId === 'string' ? req.body.packId.trim() : '';
-  const pack = FEDAPAY_PACKS[packId];
-  if (!pack) return res.status(400).json({ error: 'Pack de crédits invalide.' });
+  const rawPlanKey = typeof req.body?.planKey === 'string' ? req.body.planKey.trim() : '';
+  const rawPackId = typeof req.body?.packId === 'string' ? req.body.packId.trim() : '';
+  const subPlanKey =
+    (isValidSubscriptionPlanKey(rawPlanKey) ? rawPlanKey : null) ??
+    parseSubscriptionPlanKeyFromPackId(rawPackId);
 
   try {
     const userRow = await findUserById(db, req.session!.uid);
@@ -1836,6 +1947,61 @@ app.post('/api/fedapay/checkout', requireSession, async (req: AuthenticatedReque
     const nameParts = (userRow.fullName || 'Candidat Wemantche').trim().split(/\s+/);
     const firstname = nameParts[0] || 'Candidat';
     const lastname = nameParts.slice(1).join(' ') || 'Wemantche';
+
+    if (subPlanKey) {
+      const plan = await getSubscriptionPlanByKeyDb(pool, subPlanKey);
+      if (!plan || !plan.isActive) {
+        return res.status(400).json({ error: 'Cette formule d’abonnement est indisponible.' });
+      }
+      if (plan.priceXof <= 0) {
+        return res.status(400).json({ error: 'Cette formule est gratuite et ne nécessite pas de paiement.' });
+      }
+      const subPackId = buildSubscriptionPackId(plan.planKey);
+      const createRes = await fedapayApiRequest('POST', '/transactions', {
+        description: `Abonnement Wemantche — ${plan.name} (${plan.durationDays} jours)`,
+        amount: plan.priceXof,
+        currency: { iso: 'XOF' },
+        callback_url: resolveFedapayCallbackUrl(req),
+        customer: { firstname, lastname, email: userRow.email },
+        custom_metadata: {
+          user_id: req.session!.uid,
+          pack_id: subPackId,
+          plan_key: plan.planKey,
+          credits: 0,
+        },
+      });
+      if (!createRes.ok) {
+        return res.status(502).json({
+          error: createRes.body?.message || 'Impossible d’initialiser la transaction FedaPay.',
+        });
+      }
+      const tx = unwrapFedapayTx(createRes.body);
+      const txIdStr = String(tx?.id ?? '').trim();
+      if (!/^\d+$/.test(txIdStr)) {
+        return res.status(502).json({ error: 'Réponse FedaPay incomplète.' });
+      }
+      const tokenRes = await fedapayApiRequest('POST', `/transactions/${encodeURIComponent(txIdStr)}/token`, {});
+      const checkoutUrl = typeof tokenRes.body?.url === 'string' ? tokenRes.body.url.trim() : '';
+      if (!tokenRes.ok || !isValidFedapayUrl(checkoutUrl)) {
+        return res.status(502).json({ error: 'Impossible de générer le lien de paiement FedaPay.' });
+      }
+      void upsertFedapayPaymentDb(db, {
+        userId: req.session!.uid,
+        fedapayTxId: txIdStr,
+        packId: subPackId,
+        credits: 0,
+        amountXof: plan.priceXof,
+        currency: 'XOF',
+        status: 'pending',
+        checkoutUrl,
+        rawMetadata: { user_id: req.session!.uid, pack_id: subPackId, plan_key: plan.planKey, credits: 0 },
+      }).catch((err) => console.error('FedaPay pending subscription log error:', err));
+
+      return res.json({ transactionId: txIdStr, checkoutUrl, plan });
+    }
+
+    const pack = FEDAPAY_PACKS[rawPackId];
+    if (!pack) return res.status(400).json({ error: 'Pack de crédits ou formule invalide.' });
 
     const createRes = await fedapayApiRequest('POST', '/transactions', {
       description: `Recharge Wemantche CV Go — Pack ${pack.label} (${pack.credits} crédits)`,
@@ -2009,6 +2175,28 @@ app.put('/api/online-cvs', requireSession, async (req: AuthenticatedRequest, res
       return res.status(400).json({
         error: 'Choisissez un lien personnalisé valide (3 à 60 caractères, lettres, chiffres ou tirets).',
       });
+    }
+
+    // Enforce active monthly online CV subscription to publish publicly (admin bypasses)
+    if (isPublic) {
+      const pool = getPool();
+      if (pool) {
+        const userState = await isUserSuspendedSafeDb(pool, req.session!.uid);
+        if (userState.role !== 'administrateur') {
+          const onlinePlan = await getSubscriptionPlanByKeyDb(pool, 'online_cv_monthly');
+          const freeByPlan = onlinePlan ? onlinePlan.priceXof === 0 : false;
+          if (!freeByPlan) {
+            const ent = await getUserActiveEntitlementsDb(pool, req.session!.uid);
+            if (!ent.hasOnlineCv) {
+              return res.status(402).json({
+                code: 'ONLINE_CV_SUBSCRIPTION_REQUIRED',
+                error:
+                  'Un abonnement mensuel CV en ligne actif est requis pour publier votre portfolio public. Activez-le dans Mon espace → Abonnements & Crédits.',
+              });
+            }
+          }
+        }
+      }
     }
 
     const title =
@@ -2829,6 +3017,126 @@ app.put('/api/admin/ai-credit-costs/:actionKey', requireAdmin, async (req: Authe
     }
     console.error('Admin AI credit cost update error:', error);
     return res.status(500).json({ error: 'Impossible d’enregistrer ce tarif IA.' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Monthly Subscriptions (AI modifications & Online CV)
+// ---------------------------------------------------------------------------
+app.get('/api/public/subscriptions/plans', async (_req, res) => {
+  const pool = getPool();
+  if (!pool) {
+    const { DEFAULT_SUBSCRIPTION_PLANS } = await import('./src/utils/subscriptions.ts');
+    return res.json({ plans: DEFAULT_SUBSCRIPTION_PLANS });
+  }
+  try {
+    const plans = await getPublicSubscriptionPlansDb(pool);
+    return res.json({ plans });
+  } catch (error) {
+    console.error('Public subscription plans error:', error);
+    const { DEFAULT_SUBSCRIPTION_PLANS } = await import('./src/utils/subscriptions.ts');
+    return res.json({ plans: DEFAULT_SUBSCRIPTION_PLANS });
+  }
+});
+
+app.get('/api/db/subscriptions', requireSession, async (req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const subscriptions = await listUserSubscriptionsDb(pool, req.session!.uid);
+    const entitlements = computeSubscriptionEntitlements(subscriptions);
+    return res.json({ subscriptions, entitlements });
+  } catch (error) {
+    console.error('User subscriptions fetch error:', error);
+    return res.status(500).json({ error: 'Impossible de charger vos abonnements.' });
+  }
+});
+
+app.get('/api/admin/subscriptions/plans', requireAdmin, async (_req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const plans = await listAdminSubscriptionPlansDb(pool);
+    return res.json({ plans });
+  } catch (error) {
+    console.error('Admin subscription plans error:', error);
+    return res.status(500).json({ error: 'Impossible de charger les formules.' });
+  }
+});
+
+app.put('/api/admin/subscriptions/plans/:planKey', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const plans = await upsertAdminSubscriptionPlanDb(pool, req.session!.uid, req.params.planKey, {
+      name: req.body?.name,
+      description: req.body?.description,
+      priceXof: req.body?.priceXof,
+      durationDays: req.body?.durationDays,
+      isActive: req.body?.isActive,
+    });
+    return res.json({ plans });
+  } catch (error) {
+    if (error instanceof AdminGuardError) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Admin update subscription plan error:', error);
+    return res.status(500).json({ error: 'Impossible de mettre à jour cette formule.' });
+  }
+});
+
+app.get('/api/admin/subscriptions/users', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const q = typeof req.query.q === 'string' ? req.query.q : '';
+    const status = typeof req.query.status === 'string' ? req.query.status : '';
+    const subscriptions = await listAdminUserSubscriptionsDb(pool, { q, status });
+    return res.json({ subscriptions });
+  } catch (error) {
+    console.error('Admin user subscriptions list error:', error);
+    return res.status(500).json({ error: 'Impossible de charger les abonnements utilisateurs.' });
+  }
+});
+
+app.post('/api/admin/subscriptions/grant', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const userId = typeof req.body?.userId === 'string' ? req.body.userId.trim() : '';
+    const planKey = typeof req.body?.planKey === 'string' ? req.body.planKey.trim() : '';
+    const durationDays =
+      req.body?.durationDays !== undefined ? Number(req.body.durationDays) : undefined;
+    if (!userId || !planKey) {
+      return res.status(400).json({ error: 'Utilisateur et formule requis.' });
+    }
+    const subscription = await grantOrExtendUserSubscriptionAdminDb(pool, req.session!.uid, {
+      userId,
+      planKey,
+      durationDays,
+    });
+    return res.status(201).json({ subscription });
+  } catch (error) {
+    if (error instanceof AdminGuardError) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Admin grant subscription error:', error);
+    return res.status(500).json({ error: 'Impossible d’accorder cet abonnement.' });
+  }
+});
+
+app.post('/api/admin/subscriptions/:id/revoke', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const subscription = await revokeUserSubscriptionAdminDb(pool, req.session!.uid, req.params.id);
+    return res.json({ subscription });
+  } catch (error) {
+    if (error instanceof AdminGuardError) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Admin revoke subscription error:', error);
+    return res.status(500).json({ error: 'Impossible de révoquer cet abonnement.' });
   }
 });
 

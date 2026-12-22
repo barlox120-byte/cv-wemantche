@@ -1454,4 +1454,569 @@ function handleAdminUpdateAiActionCostPhp(PDO $pdo, string $actionKey): never
     sendJson(200, ['costs' => (object) fetchAdminAiActionCostsMapPhp($pdo)]);
 }
 
+// ---------------------------------------------------------------------------
+// Monthly Subscriptions (AI modifications & Online CV)
+// ---------------------------------------------------------------------------
+function defaultSubscriptionPlansPhp(): array
+{
+    return [
+        [
+            'planKey' => 'ai_monthly',
+            'name' => 'Pack IA Mensuel',
+            'description' => 'Modifications IA illimitées : Studio AI, reformulation, import IA, lettres de motivation, analyse ATS et préparation d’entretien.',
+            'priceXof' => 2000,
+            'durationDays' => 30,
+            'includesAi' => true,
+            'includesOnlineCv' => false,
+            'isActive' => true,
+            'updatedAt' => null,
+        ],
+        [
+            'planKey' => 'online_cv_monthly',
+            'name' => 'CV en ligne Mensuel',
+            'description' => 'Publication et mise à jour de votre CV en ligne public (portfolio, lien personnalisé, contact recruteur et statistiques).',
+            'priceXof' => 1500,
+            'durationDays' => 30,
+            'includesAi' => false,
+            'includesOnlineCv' => true,
+            'isActive' => true,
+            'updatedAt' => null,
+        ],
+        [
+            'planKey' => 'pro_bundle_monthly',
+            'name' => 'Pack Complet Mensuel',
+            'description' => 'Tout inclus chaque mois : modifications IA illimitées + publication et hébergement de votre CV en ligne public.',
+            'priceXof' => 3000,
+            'durationDays' => 30,
+            'includesAi' => true,
+            'includesOnlineCv' => true,
+            'isActive' => true,
+            'updatedAt' => null,
+        ],
+    ];
+}
 
+function isValidSubscriptionPlanKeyPhp(mixed $value): bool
+{
+    return is_string($value) && in_array($value, ['ai_monthly', 'online_cv_monthly', 'pro_bundle_monthly'], true);
+}
+
+function parseSubscriptionPlanKeyFromPackIdPhp(string $packId): ?string
+{
+    $clean = trim($packId);
+    if (!str_starts_with($clean, 'sub:')) {
+        return null;
+    }
+    $key = substr($clean, 4);
+    return isValidSubscriptionPlanKeyPhp($key) ? $key : null;
+}
+
+function ensureSubscriptionsSchemaPhp(PDO $pdo): void
+{
+    static $ready = false;
+    if ($ready) {
+        return;
+    }
+    $ready = true;
+    try {
+        $pdo->exec(
+            'CREATE TABLE IF NOT EXISTS subscription_plans (
+                plan_key TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT \'\',
+                price_xof INTEGER NOT NULL DEFAULT 0 CHECK (price_xof >= 0 AND price_xof <= 10000000),
+                duration_days INTEGER NOT NULL DEFAULT 30 CHECK (duration_days >= 1 AND duration_days <= 365),
+                includes_ai BOOLEAN NOT NULL DEFAULT false,
+                includes_online_cv BOOLEAN NOT NULL DEFAULT false,
+                is_active BOOLEAN NOT NULL DEFAULT true,
+                updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            )'
+        );
+        $pdo->exec(
+            'CREATE TABLE IF NOT EXISTS user_subscriptions (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                plan_key TEXT NOT NULL REFERENCES subscription_plans(plan_key),
+                status TEXT NOT NULL DEFAULT \'active\' CHECK (status IN (\'active\', \'expired\', \'revoked\')),
+                price_xof INTEGER NOT NULL DEFAULT 0 CHECK (price_xof >= 0 AND price_xof <= 10000000),
+                starts_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                expires_at TIMESTAMPTZ NOT NULL,
+                fedapay_tx_id TEXT,
+                granted_by UUID REFERENCES users(id) ON DELETE SET NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            )'
+        );
+        $pdo->exec('CREATE INDEX IF NOT EXISTS user_subscriptions_user_idx ON user_subscriptions (user_id, expires_at DESC)');
+        $pdo->exec('CREATE INDEX IF NOT EXISTS user_subscriptions_status_expires_idx ON user_subscriptions (status, expires_at DESC)');
+        $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS user_subscriptions_fedapay_tx_unique_idx ON user_subscriptions (fedapay_tx_id) WHERE fedapay_tx_id IS NOT NULL');
+
+        $seedStmt = $pdo->prepare(
+            'INSERT INTO subscription_plans (
+                plan_key, name, description, price_xof, duration_days, includes_ai, includes_online_cv, is_active
+            ) VALUES (:key, :name, :desc, :price, :days, :ai, :online, :active)
+            ON CONFLICT (plan_key) DO NOTHING'
+        );
+        foreach (defaultSubscriptionPlansPhp() as $plan) {
+            $seedStmt->execute([
+                ':key' => $plan['planKey'],
+                ':name' => $plan['name'],
+                ':desc' => $plan['description'],
+                ':price' => (int) $plan['priceXof'],
+                ':days' => (int) $plan['durationDays'],
+                ':ai' => $plan['includesAi'] ? 'true' : 'false',
+                ':online' => $plan['includesOnlineCv'] ? 'true' : 'false',
+                ':active' => $plan['isActive'] ? 'true' : 'false',
+            ]);
+        }
+    } catch (Throwable $e) {
+        error_log('Subscriptions schema bootstrap skipped: ' . $e->getMessage());
+    }
+}
+
+function mapUserSubscriptionRowPhp(array $row): array
+{
+    $statusRaw = (string) ($row['status'] ?? 'active');
+    $status = in_array($statusRaw, ['active', 'expired', 'revoked'], true) ? $statusRaw : 'active';
+    return [
+        'id' => (string) $row['id'],
+        'userId' => (string) $row['user_id'],
+        'planKey' => (string) $row['plan_key'],
+        'planName' => isset($row['plan_name']) ? (string) $row['plan_name'] : null,
+        'status' => $status,
+        'priceXof' => max(0, (int) ($row['price_xof'] ?? 0)),
+        'startsAt' => !empty($row['starts_at']) ? toIsoString($row['starts_at']) : gmdate('c'),
+        'expiresAt' => !empty($row['expires_at']) ? toIsoString($row['expires_at']) : gmdate('c'),
+        'includesAi' => filter_var($row['includes_ai'] ?? false, FILTER_VALIDATE_BOOLEAN),
+        'includesOnlineCv' => filter_var($row['includes_online_cv'] ?? false, FILTER_VALIDATE_BOOLEAN),
+        'fedapayTxId' => !empty($row['fedapay_tx_id']) ? (string) $row['fedapay_tx_id'] : null,
+        'grantedBy' => !empty($row['granted_by']) ? (string) $row['granted_by'] : null,
+        'createdAt' => !empty($row['created_at']) ? toIsoString($row['created_at']) : null,
+        'updatedAt' => !empty($row['updated_at']) ? toIsoString($row['updated_at']) : null,
+    ];
+}
+
+function fetchSubscriptionPlansPhp(PDO $pdo): array
+{
+    ensureSubscriptionsSchemaPhp($pdo);
+    $defaults = defaultSubscriptionPlansPhp();
+    $byKey = [];
+    foreach ($defaults as $d) {
+        $byKey[$d['planKey']] = $d;
+    }
+    try {
+        $rows = $pdo->query(
+            'SELECT plan_key, name, description, price_xof, duration_days, includes_ai, includes_online_cv, is_active, updated_at
+             FROM subscription_plans'
+        )->fetchAll();
+        foreach ($rows as $row) {
+            $k = trim((string) ($row['plan_key'] ?? ''));
+            if (!isValidSubscriptionPlanKeyPhp($k)) {
+                continue;
+            }
+            $base = $byKey[$k];
+            $byKey[$k] = [
+                'planKey' => $k,
+                'name' => trim((string) ($row['name'] ?? '')) !== '' ? trim((string) $row['name']) : $base['name'],
+                'description' => (string) ($row['description'] ?? $base['description']),
+                'priceXof' => max(0, (int) ($row['price_xof'] ?? $base['priceXof'])),
+                'durationDays' => max(1, (int) ($row['duration_days'] ?? $base['durationDays'])),
+                'includesAi' => filter_var($row['includes_ai'] ?? $base['includesAi'], FILTER_VALIDATE_BOOLEAN),
+                'includesOnlineCv' => filter_var($row['includes_online_cv'] ?? $base['includesOnlineCv'], FILTER_VALIDATE_BOOLEAN),
+                'isActive' => filter_var($row['is_active'] ?? true, FILTER_VALIDATE_BOOLEAN),
+                'updatedAt' => !empty($row['updated_at']) ? toIsoString($row['updated_at']) : null,
+            ];
+        }
+    } catch (Throwable) {}
+
+    return [
+        $byKey['ai_monthly'],
+        $byKey['online_cv_monthly'],
+        $byKey['pro_bundle_monthly'],
+    ];
+}
+
+function findSubscriptionPlanPhp(PDO $pdo, string $planKey): ?array
+{
+    foreach (fetchSubscriptionPlansPhp($pdo) as $plan) {
+        if ($plan['planKey'] === $planKey) {
+            return $plan;
+        }
+    }
+    return null;
+}
+
+function listUserSubscriptionsPhp(PDO $pdo, string $userId): array
+{
+    ensureSubscriptionsSchemaPhp($pdo);
+    try {
+        $stmt = $pdo->prepare(
+            'SELECT us.id, us.user_id, us.plan_key, us.status, us.price_xof, us.starts_at, us.expires_at,
+                    us.fedapay_tx_id, us.granted_by, us.created_at, us.updated_at,
+                    sp.name AS plan_name, sp.includes_ai, sp.includes_online_cv
+             FROM user_subscriptions us
+             JOIN subscription_plans sp ON sp.plan_key = us.plan_key
+             WHERE us.user_id = :uid
+             ORDER BY us.expires_at DESC, us.created_at DESC
+             LIMIT 50'
+        );
+        $stmt->execute([':uid' => $userId]);
+        return array_map('mapUserSubscriptionRowPhp', $stmt->fetchAll());
+    } catch (Throwable) {
+        return [];
+    }
+}
+
+function computeEntitlementsPhp(array $subscriptions): array
+{
+    $now = time();
+    $aiExp = 0;
+    $onlineExp = 0;
+    foreach ($subscriptions as $sub) {
+        if (($sub['status'] ?? '') !== 'active') {
+            continue;
+        }
+        $ts = strtotime((string) ($sub['expiresAt'] ?? ''));
+        if ($ts === false || $ts <= $now) {
+            continue;
+        }
+        if (!empty($sub['includesAi']) && $ts > $aiExp) {
+            $aiExp = $ts;
+        }
+        if (!empty($sub['includesOnlineCv']) && $ts > $onlineExp) {
+            $onlineExp = $ts;
+        }
+    }
+    return [
+        'hasAi' => $aiExp > $now,
+        'hasOnlineCv' => $onlineExp > $now,
+        'aiExpiresAt' => $aiExp > $now ? gmdate('c', $aiExp) : null,
+        'onlineCvExpiresAt' => $onlineExp > $now ? gmdate('c', $onlineExp) : null,
+    ];
+}
+
+function getUserActiveEntitlementsPhp(PDO $pdo, string $userId): array
+{
+    return computeEntitlementsPhp(listUserSubscriptionsPhp($pdo, $userId));
+}
+
+function activateOrExtendSubscriptionPhp(
+    PDO $pdo,
+    string $userId,
+    string $planKey,
+    int $priceXof,
+    int $durationDays,
+    ?string $fedapayTxId = null,
+    ?string $grantedBy = null
+): array {
+    ensureSubscriptionsSchemaPhp($pdo);
+    $pdo->beginTransaction();
+    try {
+        if ($fedapayTxId !== null && $fedapayTxId !== '') {
+            $existingStmt = $pdo->prepare(
+                'SELECT us.id, us.user_id, us.plan_key, us.status, us.price_xof, us.starts_at, us.expires_at,
+                        us.fedapay_tx_id, us.granted_by, us.created_at, us.updated_at,
+                        sp.name AS plan_name, sp.includes_ai, sp.includes_online_cv
+                 FROM user_subscriptions us
+                 JOIN subscription_plans sp ON sp.plan_key = us.plan_key
+                 WHERE us.fedapay_tx_id = :tx
+                 LIMIT 1'
+            );
+            $existingStmt->execute([':tx' => $fedapayTxId]);
+            $existingRow = $existingStmt->fetch();
+            if ($existingRow) {
+                $pdo->commit();
+                return [
+                    'alreadyActivated' => true,
+                    'subscription' => mapUserSubscriptionRowPhp($existingRow),
+                    'entitlements' => getUserActiveEntitlementsPhp($pdo, $userId),
+                ];
+            }
+        }
+
+        $latestStmt = $pdo->prepare(
+            'SELECT expires_at
+             FROM user_subscriptions
+             WHERE user_id = :uid AND plan_key = :plan AND status = \'active\' AND expires_at > now()
+             ORDER BY expires_at DESC
+             LIMIT 1'
+        );
+        $latestStmt->execute([':uid' => $userId, ':plan' => $planKey]);
+        $latestRow = $latestStmt->fetch();
+
+        $nowTs = time();
+        $existingTs = ($latestRow && !empty($latestRow['expires_at']))
+            ? (strtotime((string) $latestRow['expires_at']) ?: 0)
+            : 0;
+        $baseTs = max($nowTs, $existingTs);
+        $safeDays = max(1, min(365, $durationDays));
+        $startsIso = gmdate('c', $baseTs);
+        $expiresIso = gmdate('c', $baseTs + ($safeDays * 86400));
+        $subId = generateAdminUuidPhp();
+
+        $insStmt = $pdo->prepare(
+            'INSERT INTO user_subscriptions (
+                id, user_id, plan_key, status, price_xof, starts_at, expires_at, fedapay_tx_id, granted_by, created_at, updated_at
+            ) VALUES (
+                :id, :uid, :plan, \'active\', :price, :starts, :expires, :tx, :granted, now(), now()
+            )'
+        );
+        $insStmt->execute([
+            ':id' => $subId,
+            ':uid' => $userId,
+            ':plan' => $planKey,
+            ':price' => max(0, $priceXof),
+            ':starts' => $startsIso,
+            ':expires' => $expiresIso,
+            ':tx' => $fedapayTxId,
+            ':granted' => $grantedBy,
+        ]);
+
+        $fetchStmt = $pdo->prepare(
+            'SELECT us.id, us.user_id, us.plan_key, us.status, us.price_xof, us.starts_at, us.expires_at,
+                    us.fedapay_tx_id, us.granted_by, us.created_at, us.updated_at,
+                    sp.name AS plan_name, sp.includes_ai, sp.includes_online_cv
+             FROM user_subscriptions us
+             JOIN subscription_plans sp ON sp.plan_key = us.plan_key
+             WHERE us.id = :id
+             LIMIT 1'
+        );
+        $fetchStmt->execute([':id' => $subId]);
+        $row = $fetchStmt->fetch();
+        $pdo->commit();
+
+        return [
+            'alreadyActivated' => false,
+            'subscription' => $row ? mapUserSubscriptionRowPhp($row) : null,
+            'entitlements' => getUserActiveEntitlementsPhp($pdo, $userId),
+        ];
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
+function handleGetPublicSubscriptionPlansPhp(PDO $pdo): never
+{
+    sendJson(200, ['plans' => fetchSubscriptionPlansPhp($pdo)]);
+}
+
+function handleGetUserSubscriptionsPhp(PDO $pdo): never
+{
+    $session = requireSession();
+    $subs = listUserSubscriptionsPhp($pdo, (string) $session['uid']);
+    sendJson(200, [
+        'subscriptions' => $subs,
+        'entitlements' => computeEntitlementsPhp($subs),
+    ]);
+}
+
+function handleAdminListSubscriptionPlansPhp(PDO $pdo): never
+{
+    requireAdminPhp($pdo);
+    sendJson(200, ['plans' => fetchSubscriptionPlansPhp($pdo)]);
+}
+
+function handleAdminUpdateSubscriptionPlanPhp(PDO $pdo, string $planKey): never
+{
+    $session = requireAdminPhp($pdo);
+    if (!isValidSubscriptionPlanKeyPhp($planKey)) {
+        sendJson(400, ['error' => 'Formule d’abonnement inconnue.']);
+    }
+    $body = readJsonBody();
+    $rawPrice = $body['priceXof'] ?? null;
+    if (!is_numeric($rawPrice) || (float) $rawPrice !== (float) (int) $rawPrice) {
+        sendJson(400, ['error' => 'Le prix mensuel doit être un nombre entier en FCFA.']);
+    }
+    $price = (int) $rawPrice;
+    if ($price < 0 || $price > 10000000) {
+        sendJson(400, ['error' => 'Le prix mensuel doit être compris entre 0 et 10 000 000 FCFA.']);
+    }
+    $rawDays = $body['durationDays'] ?? 30;
+    if (!is_numeric($rawDays) || (float) $rawDays !== (float) (int) $rawDays) {
+        sendJson(400, ['error' => 'La durée doit être un entier en jours.']);
+    }
+    $days = (int) $rawDays;
+    if ($days < 1 || $days > 365) {
+        sendJson(400, ['error' => 'La durée doit être comprise entre 1 et 365 jours.']);
+    }
+
+    $existing = findSubscriptionPlanPhp($pdo, $planKey);
+    if (!$existing) {
+        sendJson(404, ['error' => 'Formule introuvable.']);
+    }
+    $name = isset($body['name']) && is_string($body['name']) && trim($body['name']) !== ''
+        ? mb_substr(trim($body['name']), 0, 80)
+        : $existing['name'];
+    $description = isset($body['description']) && is_string($body['description'])
+        ? mb_substr(trim($body['description']), 0, 320)
+        : $existing['description'];
+    $isActive = isset($body['isActive']) ? (bool) $body['isActive'] : (bool) $existing['isActive'];
+
+    ensureSubscriptionsSchemaPhp($pdo);
+    $stmt = $pdo->prepare(
+        'INSERT INTO subscription_plans (
+            plan_key, name, description, price_xof, duration_days, includes_ai, includes_online_cv, is_active, updated_by, updated_at
+        ) VALUES (:key, :name, :desc, :price, :days, :ai, :online, :active, :uid, now())
+        ON CONFLICT (plan_key) DO UPDATE SET
+            name = EXCLUDED.name,
+            description = EXCLUDED.description,
+            price_xof = EXCLUDED.price_xof,
+            duration_days = EXCLUDED.duration_days,
+            is_active = EXCLUDED.is_active,
+            updated_by = EXCLUDED.updated_by,
+            updated_at = now()'
+    );
+    $stmt->execute([
+        ':key' => $planKey,
+        ':name' => $name,
+        ':desc' => $description,
+        ':price' => $price,
+        ':days' => $days,
+        ':ai' => $existing['includesAi'] ? 'true' : 'false',
+        ':online' => $existing['includesOnlineCv'] ? 'true' : 'false',
+        ':active' => $isActive ? 'true' : 'false',
+        ':uid' => (string) $session['uid'],
+    ]);
+
+    logAdminAuditPhp($pdo, (string) $session['uid'], 'subscription_plan.update', 'subscription_plan', $planKey, [
+        'planKey' => $planKey,
+        'name' => $name,
+        'priceXof' => $price,
+        'durationDays' => $days,
+        'isActive' => $isActive,
+    ]);
+
+    sendJson(200, ['plans' => fetchSubscriptionPlansPhp($pdo)]);
+}
+
+function handleAdminListUserSubscriptionsPhp(PDO $pdo): never
+{
+    requireAdminPhp($pdo);
+    ensureSubscriptionsSchemaPhp($pdo);
+    $q = isset($_GET['q']) && is_string($_GET['q']) ? trim(strtolower($_GET['q'])) : '';
+    $status = isset($_GET['status']) && is_string($_GET['status']) ? trim($_GET['status']) : '';
+
+    $where = [];
+    $params = [];
+    if ($q !== '') {
+        $where[] = '(LOWER(u.email) LIKE :q OR LOWER(u.full_name) LIKE :q OR LOWER(us.plan_key) LIKE :q)';
+        $params[':q'] = '%' . $q . '%';
+    }
+    if ($status === 'active') {
+        $where[] = "us.status = 'active' AND us.expires_at > now()";
+    } elseif ($status === 'expired') {
+        $where[] = "(us.status = 'expired' OR (us.status = 'active' AND us.expires_at <= now()))";
+    } elseif ($status === 'revoked') {
+        $where[] = "us.status = 'revoked'";
+    }
+
+    $whereSql = count($where) > 0 ? 'WHERE ' . implode(' AND ', $where) : '';
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT us.id, us.user_id, us.plan_key, us.status, us.price_xof, us.starts_at, us.expires_at,
+                    us.fedapay_tx_id, us.granted_by, us.created_at, us.updated_at,
+                    sp.name AS plan_name, sp.includes_ai, sp.includes_online_cv,
+                    u.email AS user_email, u.full_name AS user_name
+             FROM user_subscriptions us
+             JOIN subscription_plans sp ON sp.plan_key = us.plan_key
+             JOIN users u ON u.id = us.user_id
+             {$whereSql}
+             ORDER BY us.created_at DESC
+             LIMIT 100"
+        );
+        $stmt->execute($params);
+        $rows = [];
+        foreach ($stmt->fetchAll() as $r) {
+            $mapped = mapUserSubscriptionRowPhp($r);
+            $mapped['userEmail'] = (string) ($r['user_email'] ?? '');
+            $mapped['userName'] = (string) ($r['user_name'] ?? '');
+            $rows[] = $mapped;
+        }
+        sendJson(200, ['subscriptions' => $rows]);
+    } catch (Throwable) {
+        sendJson(200, ['subscriptions' => []]);
+    }
+}
+
+function handleAdminGrantUserSubscriptionPhp(PDO $pdo): never
+{
+    $session = requireAdminPhp($pdo);
+    $body = readJsonBody();
+    $userId = is_string($body['userId'] ?? null) ? trim($body['userId']) : '';
+    $planKey = is_string($body['planKey'] ?? null) ? trim($body['planKey']) : '';
+    if ($userId === '' || !isValidSubscriptionPlanKeyPhp($planKey)) {
+        sendJson(400, ['error' => 'Utilisateur et formule valides requis.']);
+    }
+    $plan = findSubscriptionPlanPhp($pdo, $planKey);
+    if (!$plan) {
+        sendJson(404, ['error' => 'Formule introuvable.']);
+    }
+
+    $userStmt = $pdo->prepare('SELECT id, email FROM users WHERE id = :id LIMIT 1');
+    $userStmt->execute([':id' => $userId]);
+    $userRow = $userStmt->fetch();
+    if (!$userRow) {
+        sendJson(404, ['error' => 'Utilisateur introuvable.']);
+    }
+
+    $rawDays = $body['durationDays'] ?? $plan['durationDays'];
+    if (!is_numeric($rawDays) || (float) $rawDays !== (float) (int) $rawDays) {
+        sendJson(400, ['error' => 'Durée invalide.']);
+    }
+    $days = (int) $rawDays;
+    if ($days < 1 || $days > 365) {
+        sendJson(400, ['error' => 'La durée doit être comprise entre 1 et 365 jours.']);
+    }
+
+    $outcome = activateOrExtendSubscriptionPhp($pdo, $userId, $planKey, 0, $days, null, (string) $session['uid']);
+    $sub = $outcome['subscription'];
+
+    logAdminAuditPhp($pdo, (string) $session['uid'], 'subscription.grant', 'user_subscription', (string) ($sub['id'] ?? ''), [
+        'userId' => $userId,
+        'userEmail' => (string) ($userRow['email'] ?? ''),
+        'planKey' => $planKey,
+        'durationDays' => $days,
+        'expiresAt' => $sub['expiresAt'] ?? null,
+    ]);
+
+    sendJson(201, ['subscription' => $sub]);
+}
+
+function handleAdminRevokeUserSubscriptionPhp(PDO $pdo, string $subscriptionId): never
+{
+    $session = requireAdminPhp($pdo);
+    ensureSubscriptionsSchemaPhp($pdo);
+    $stmt = $pdo->prepare(
+        "UPDATE user_subscriptions SET status = 'revoked', updated_at = now()
+         WHERE id = :id
+         RETURNING id, user_id, plan_key"
+    );
+    $stmt->execute([':id' => $subscriptionId]);
+    $updated = $stmt->fetch();
+    if (!$updated) {
+        sendJson(404, ['error' => 'Abonnement introuvable.']);
+    }
+
+    $fetchStmt = $pdo->prepare(
+        'SELECT us.id, us.user_id, us.plan_key, us.status, us.price_xof, us.starts_at, us.expires_at,
+                us.fedapay_tx_id, us.granted_by, us.created_at, us.updated_at,
+                sp.name AS plan_name, sp.includes_ai, sp.includes_online_cv
+         FROM user_subscriptions us
+         JOIN subscription_plans sp ON sp.plan_key = us.plan_key
+         WHERE us.id = :id
+         LIMIT 1'
+    );
+    $fetchStmt->execute([':id' => $subscriptionId]);
+    $row = $fetchStmt->fetch();
+
+    logAdminAuditPhp($pdo, (string) $session['uid'], 'subscription.revoke', 'user_subscription', $subscriptionId, [
+        'userId' => (string) $updated['user_id'],
+        'planKey' => (string) $updated['plan_key'],
+    ]);
+
+    sendJson(200, ['subscription' => $row ? mapUserSubscriptionRowPhp($row) : null]);
+}

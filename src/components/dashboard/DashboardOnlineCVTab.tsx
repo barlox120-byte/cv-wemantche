@@ -48,6 +48,10 @@ import {
   dedupeOnlineCvsByCvId,
   mapOnlineCvsByCvId,
 } from '../../utils/portfolioUnified';
+import {
+  formatExpiryDateFr,
+  formatSubscriptionPriceLabel,
+} from '../../utils/subscriptions';
 import { PortfolioContentEditor, PortfolioEditorTab } from './PortfolioContentEditor';
 import { PortfolioFaviconPicker } from './PortfolioFaviconPicker';
 import { PortfolioNavbarEditor } from './PortfolioNavbarEditor';
@@ -208,6 +212,11 @@ export function DashboardOnlineCVTab() {
     listOnlineCvMessages,
     updateOnlineCvMessageRead,
     deleteOnlineCvMessage,
+    hasActiveOnlineCvSubscription,
+    subscriptionEntitlements,
+    subscriptionPlans,
+    setDashboardTab,
+    user,
     notify,
   } = useWemantche();
 
@@ -526,6 +535,14 @@ export function DashboardOnlineCVTab() {
       notify('Le lien personnalisé doit contenir au moins 3 caractères.', 'error');
       return;
     }
+    if (isPublic && !hasActiveOnlineCvSubscription) {
+      notify(
+        'Un abonnement mensuel CV en ligne actif est requis pour publier votre portfolio public.',
+        'error'
+      );
+      setDashboardTab('credits');
+      return;
+    }
     setSaving(true);
     try {
       const snapshotWithPortfolio = {
@@ -681,6 +698,47 @@ export function DashboardOnlineCVTab() {
               <span>{existingForSelected ? 'Mettre à jour' : 'Publier'}</span>
             </button>
           </div>
+
+          {/* 1b. Subscription status banner (CV en ligne mensuel) */}
+          {(() => {
+            const onlinePlan = subscriptionPlans.find((p) => p.planKey === 'online_cv_monthly');
+            if (user?.role === 'administrateur') return null;
+            if (hasActiveOnlineCvSubscription && subscriptionEntitlements.onlineCvExpiresAt) {
+              return (
+                <div className="shrink-0 px-3.5 py-2 bg-[#F4F8FF] border-b border-[#E1EAF8] flex items-center justify-between gap-2 text-[11px] text-[#050A38]">
+                  <span className="truncate">
+                    CV en ligne actif jusqu&apos;au{' '}
+                    <span className="font-semibold text-[#0B56A4]">
+                      {formatExpiryDateFr(subscriptionEntitlements.onlineCvExpiresAt)}
+                    </span>
+                  </span>
+                </div>
+              );
+            }
+            if (!hasActiveOnlineCvSubscription) {
+              return (
+                <div className="shrink-0 px-3.5 py-2.5 bg-[#E7F0FF] border-b border-[#0B56A4]/20 flex items-center justify-between gap-2">
+                  <div className="text-[11px] leading-snug text-[#050A38] min-w-0">
+                    <div className="font-semibold">Abonnement CV en ligne requis</div>
+                    <div className="text-[#0B56A4] font-mono tabular-nums">
+                      {formatSubscriptionPriceLabel(
+                        onlinePlan?.priceXof ?? 1500,
+                        onlinePlan?.durationDays ?? 30
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDashboardTab('credits')}
+                    className={`h-7 px-2.5 rounded-lg bg-[#0B56A4] hover:bg-[#082A73] text-white text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
+                  >
+                    Activer
+                  </button>
+                </div>
+              );
+            }
+            return null;
+          })()}
 
           {/* 2. Slim 1 CV = 1 CV en ligne Document Strip */}
           <div className="shrink-0 px-3 py-2 bg-white border-b border-[#E6EEF5] flex items-center gap-1.5">

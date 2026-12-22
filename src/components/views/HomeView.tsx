@@ -188,6 +188,7 @@ export function HomeView() {
     openImportModal,
     setRoute,
     openTemplateInStudio,
+    subscriptionPlans,
   } = useWemantche();
 
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
@@ -222,8 +223,9 @@ export function HomeView() {
   const cobaltTemplate =
     CV_TEMPLATES.find((t) => t.id === 'cobalt-studio') || CV_TEMPLATES[2];
 
-  const popularPack = CREDIT_PACKS.find((p) => p.id === 'p200') || CREDIT_PACKS[2];
-  const intensivePack = CREDIT_PACKS.find((p) => p.id === 'p500') || CREDIT_PACKS[3];
+  const aiMonthlyPlan = subscriptionPlans.find((p) => p.planKey === 'ai_monthly');
+  const onlineCvMonthlyPlan = subscriptionPlans.find((p) => p.planKey === 'online_cv_monthly');
+  const bundleMonthlyPlan = subscriptionPlans.find((p) => p.planKey === 'pro_bundle_monthly');
 
   const visibleCount = 4;
   const maxOffset = Math.max(0, showcaseTemplates.length - visibleCount);
@@ -1051,16 +1053,16 @@ export function HomeView() {
             className="max-w-lg mx-auto text-center space-y-2.5"
           >
             <h2 className="font-display text-[1.75rem] sm:text-[2.6rem] font-extrabold tracking-[-0.03em] leading-[1.12] text-[#050A38] text-balance">
-              Des Formules Flexibles Pour Chaque Candidat
+              Un Modèle Simple, Transparent Et Sans Surprise
             </h2>
             <p className="text-[14px] text-[#64748B]">
-              Commencez gratuitement sans carte bancaire. Rechargez des crédits
-              uniquement pour l&apos;IA.
+              Modèles de CV à prix fixe en achat unique. Abonnement mensuel pour les modifications IA
+              et votre CV en ligne public.
             </p>
           </motion.div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6 items-stretch">
-            {/* Plan 1: Gratuit */}
+            {/* Pillar 1: Modèles CV à prix fixe */}
             <motion.article
               initial={{ opacity: 0, y: 18 }}
               whileInView={{ opacity: 1, y: 0 }}
@@ -1074,20 +1076,20 @@ export function HomeView() {
                     <FileText size={15} />
                   </span>
                   <h3 className="text-[16px] font-bold text-[#050A38]">
-                    Gratuit
+                    Modèles de CV
                   </h3>
                 </div>
                 <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
                   <span className="font-display text-[1.85rem] sm:text-[2.2rem] font-extrabold tracking-tight tabular-nums text-[#050A38]">
-                    0 FCFA
+                    Prix fixe
                   </span>
-                  <span className="text-xs text-[#64748B]">à vie</span>
+                  <span className="text-xs text-[#64748B]">achat unique</span>
                 </div>
                 <ul className="space-y-3 text-[13px] text-[#334155]">
                   {[
-                    '20 modèles de CV A4 gratuits',
-                    '13 rubriques modulables',
-                    'Import depuis PDF & Word',
+                    '20 modèles A4 professionnels',
+                    'Payez une seule fois par modèle',
+                    'Édition manuelle illimitée à vie',
                     'Lettre de motivation assortie',
                     'Export PDF A4 haute fidélité',
                   ].map((feat) => (
@@ -1105,14 +1107,14 @@ export function HomeView() {
 
               <button
                 type="button"
-                onClick={() => openStudioTab('editor')}
+                onClick={() => setRoute('templates')}
                 className="w-full h-11 rounded-full bg-white hover:bg-[#F4F8FF] border border-[#CFE1FD] text-[#050A38] text-[13px] font-semibold transition-colors cursor-pointer"
               >
-                Commencer gratuitement
+                Voir les modèles
               </button>
             </motion.article>
 
-            {/* Plan 2: Highlighted Blue Card (Candidature) */}
+            {/* Pillar 2: Highlighted Blue Card (Pack IA Mensuel) */}
             <motion.article
               initial={{ opacity: 0, y: 18 }}
               whileInView={{ opacity: 1, y: 0 }}
@@ -1127,7 +1129,7 @@ export function HomeView() {
                       <Sparkles size={15} />
                     </span>
                     <h3 className="text-[16px] font-bold">
-                      {popularPack.label}
+                      {aiMonthlyPlan?.name || 'Pack IA Mensuel'}
                     </h3>
                   </div>
                   <span className="px-2.5 py-1 rounded-full bg-white text-[#0B56A4] text-[10.5px] font-bold whitespace-nowrap">
@@ -1136,18 +1138,16 @@ export function HomeView() {
                 </div>
                 <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
                   <span className="font-display text-[1.85rem] sm:text-[2.2rem] font-extrabold tracking-tight tabular-nums text-white">
-                    {popularPack.price.toLocaleString('fr-FR')} FCFA
+                    {(aiMonthlyPlan?.priceXof ?? 2000).toLocaleString('fr-FR')} FCFA
                   </span>
-                  <span className="text-xs text-white/80">
-                    / {popularPack.credits} crédits
-                  </span>
+                  <span className="text-xs text-white/80">/ mois</span>
                 </div>
                 <ul className="space-y-3 text-[13px] text-white/92">
                   {[
-                    'Tout le plan Gratuit inclus',
+                    'Modifications IA illimitées',
                     'Analyseur ATS ciblé par offre',
-                    'Réécriture IA & mode JSON',
-                    'Génération lettre personnalisée',
+                    'Réécriture IA & import intelligent',
+                    'Rédaction de lettres personnalisées',
                     'Simulation d’entretien IA',
                   ].map((feat) => (
                     <li key={feat} className="flex items-start gap-2.5">
@@ -1167,11 +1167,11 @@ export function HomeView() {
                 onClick={() => openDashboardTab('credits')}
                 className="w-full h-11 rounded-full bg-white hover:bg-[#F4F8FF] text-[#0B56A4] text-[13px] font-bold transition-colors cursor-pointer shadow-sm"
               >
-                Choisir ce pack
+                Activer l&apos;abonnement IA
               </button>
             </motion.article>
 
-            {/* Plan 3: Intensif */}
+            {/* Pillar 3: CV en ligne Mensuel */}
             <motion.article
               initial={{ opacity: 0, y: 18 }}
               whileInView={{ opacity: 1, y: 0 }}
@@ -1185,24 +1185,22 @@ export function HomeView() {
                     <Layers size={15} />
                   </span>
                   <h3 className="text-[16px] font-bold text-[#050A38]">
-                    {intensivePack.label}
+                    {onlineCvMonthlyPlan?.name || 'CV en ligne Mensuel'}
                   </h3>
                 </div>
                 <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
                   <span className="font-display text-[1.85rem] sm:text-[2.2rem] font-extrabold tracking-tight tabular-nums text-[#050A38]">
-                    {intensivePack.price.toLocaleString('fr-FR')} FCFA
+                    {(onlineCvMonthlyPlan?.priceXof ?? 1500).toLocaleString('fr-FR')} FCFA
                   </span>
-                  <span className="text-xs text-[#64748B]">
-                    / {intensivePack.credits} crédits
-                  </span>
+                  <span className="text-xs text-[#64748B]">/ mois</span>
                 </div>
                 <ul className="space-y-3 text-[13px] text-[#334155]">
                   {[
-                    'Tout le pack Candidature',
-                    '500 crédits IA sans expiration',
-                    'Multiples déclinaisons de CV',
-                    'Suivi illimité de candidatures',
-                    'Idéal recherche active ou coachs',
+                    'Portfolio public hébergé 24/7',
+                    'Lien personnalisé professionnel',
+                    'Formulaire de contact recruteur',
+                    'Statistiques de vues en temps réel',
+                    `Pack Complet dispo : ${(bundleMonthlyPlan?.priceXof ?? 3000).toLocaleString('fr-FR')} FCFA/mois`,
                   ].map((feat) => (
                     <li key={feat} className="flex items-start gap-2.5">
                       <Check
@@ -1221,7 +1219,7 @@ export function HomeView() {
                 onClick={() => openDashboardTab('credits')}
                 className="w-full h-11 rounded-full bg-white hover:bg-[#F4F8FF] border border-[#CFE1FD] text-[#050A38] text-[13px] font-semibold transition-colors cursor-pointer"
               >
-                Voir les packs
+                Publier mon CV en ligne
               </button>
             </motion.article>
           </div>
@@ -1238,7 +1236,7 @@ export function HomeView() {
               onClick={() => openDashboardTab('credits')}
               className="h-10 pl-5 pr-1.5 rounded-full bg-gradient-to-r from-[#0B56A4] to-[#1D4ED8] text-white text-[13px] font-semibold inline-flex items-center gap-2.5 shadow-[0_10px_24px_rgba(11,86,164,0.24)] hover:-translate-y-0.5 active:scale-[0.98] transition-all cursor-pointer"
             >
-              <span>Comparer tous les packs</span>
+              <span>Voir toutes les formules</span>
               <span className="w-7 h-7 rounded-full bg-white text-[#0B56A4] flex items-center justify-center shrink-0">
                 <ArrowRight size={13} strokeWidth={2.5} />
               </span>

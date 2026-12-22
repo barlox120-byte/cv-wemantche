@@ -168,8 +168,34 @@ function creditVerifiedFedapayTransaction(PDO $pdo, array $tx, ?string $expected
         $metaNonApproved = is_array($tx['custom_metadata'] ?? null) ? $tx['custom_metadata'] : [];
         $nonAppUserId = is_string($metaNonApproved['user_id'] ?? null) ? trim($metaNonApproved['user_id']) : '';
         $nonAppPackId = is_string($metaNonApproved['pack_id'] ?? null) ? trim($metaNonApproved['pack_id']) : '';
+        $nonAppPlanKey = function_exists('parseSubscriptionPlanKeyFromPackIdPhp')
+            ? parseSubscriptionPlanKeyFromPackIdPhp($nonAppPackId)
+            : null;
         $catalog = getFedapayPackCatalog();
-        if ($nonAppUserId !== '' && isset($catalog[$nonAppPackId])) {
+        if ($nonAppUserId !== '' && $nonAppPlanKey !== null && function_exists('findSubscriptionPlanPhp')) {
+            $nonAppPlan = findSubscriptionPlanPhp($pdo, $nonAppPlanKey);
+            if ($nonAppPlan) {
+                $modeRaw = is_string($tx['mode'] ?? null) ? trim($tx['mode']) : null;
+                try {
+                    upsertFedapayPaymentDb($pdo, [
+                        'userId' => $nonAppUserId,
+                        'fedapayTxId' => $txIdStr,
+                        'packId' => 'sub:' . $nonAppPlan['planKey'],
+                        'credits' => 0,
+                        'amountXof' => (int) $nonAppPlan['priceXof'],
+                        'currency' => 'XOF',
+                        'status' => $status !== '' ? $status : 'pending',
+                        'paymentMode' => $modeRaw,
+                        'failureReason' => in_array($status, ['declined', 'canceled', 'refunded'], true)
+                            ? "Transaction {$status}"
+                            : null,
+                        'rawMetadata' => $metaNonApproved,
+                    ]);
+                } catch (Throwable $dbErr) {
+                    error_log('FedaPay subscription status log error: ' . $dbErr->getMessage());
+                }
+            }
+        } elseif ($nonAppUserId !== '' && isset($catalog[$nonAppPackId])) {
             $nonAppPack = $catalog[$nonAppPackId];
             $modeRaw = is_string($tx['mode'] ?? null) ? trim($tx['mode']) : null;
             try {
@@ -216,6 +242,76 @@ function creditVerifiedFedapayTransaction(PDO $pdo, array $tx, ?string $expected
             'credited' => false,
             'status' => 'forbidden',
             'error' => 'Cette transaction ne correspond pas à votre compte.',
+        ];
+    }
+
+    $subPlanKey = function_exists('parseSubscriptionPlanKeyFromPackIdPhp')
+        ? parseSubscriptionPlanKeyFromPackIdPhp($packId)
+        : null;
+    if ($subPlanKey !== null && function_exists('findSubscriptionPlanPhp') && function_exists('activateOrExtendSubscriptionPhp')) {
+        $plan = findSubscriptionPlanPhp($pdo, $subPlanKey);
+        if (!$plan) {
+            return [
+                'credited' => false,
+                'status' => 'invalid_plan',
+                'error' => 'Formule d’abonnement inconnue.',
+            ];
+        }
+        $paidAmount = is_numeric($tx['amount'] ?? null) ? (int) round((float) $tx['amount']) : 0;
+        if ($paidAmount !== (int) $plan['priceXof']) {
+            return [
+                'credited' => false,
+                'status' => 'amount_mismatch',
+                'error' => 'Le montant payé ne correspond pas à la formule d’abonnement.',
+            ];
+        }
+        $currencyIso = '';
+        if (is_array($tx['currency'] ?? null) && is_string($tx['currency']['iso'] ?? null)) {
+            $currencyIso = strtoupper(trim($tx['currency']['iso']));
+        }
+        if ($currencyIso !== '' && $currencyIso !== 'XOF') {
+            return [
+                'credited' => false,
+                'status' => 'currency_mismatch',
+                'error' => 'Devise de paiement invalide.',
+            ];
+        }
+        $subOutcome = activateOrExtendSubscriptionPhp(
+            $pdo,
+            $userId,
+            (string) $plan['planKey'],
+            (int) $plan['priceXof'],
+            (int) $plan['durationDays'],
+            $txIdStr,
+            null
+        );
+        $paymentMode = is_string($tx['mode'] ?? null) ? trim($tx['mode']) : null;
+        try {
+            upsertFedapayPaymentDb($pdo, [
+                'userId' => $userId,
+                'fedapayTxId' => $txIdStr,
+                'packId' => 'sub:' . $plan['planKey'],
+                'credits' => 0,
+                'amountXof' => (int) $plan['priceXof'],
+                'currency' => $currencyIso !== '' ? $currencyIso : 'XOF',
+                'status' => 'approved',
+                'paymentMode' => $paymentMode,
+                'creditedTxId' => 'sub_' . (string) ($subOutcome['subscription']['id'] ?? $txIdStr),
+                'rawMetadata' => $metadata,
+                'paidAt' => gmdate('c'),
+            ]);
+        } catch (Throwable $dbErr) {
+            error_log('FedaPay approved subscription log error: ' . $dbErr->getMessage());
+        }
+        return [
+            'credited' => true,
+            'kind' => 'subscription',
+            'alreadyCredited' => (bool) ($subOutcome['alreadyActivated'] ?? false),
+            'status' => 'approved',
+            'transactionId' => $txIdStr,
+            'plan' => $plan,
+            'subscription' => $subOutcome['subscription'],
+            'entitlements' => $subOutcome['entitlements'],
         ];
     }
 
@@ -381,12 +477,14 @@ function handleFedapayCheckout(): never
     }
 
     $body = readJsonBody();
+    $rawPlanKey = is_string($body['planKey'] ?? null) ? trim($body['planKey']) : '';
     $packId = is_string($body['packId'] ?? null) ? trim($body['packId']) : '';
-    $catalog = getFedapayPackCatalog();
-    if (!isset($catalog[$packId])) {
-        sendJson(400, ['error' => 'Pack de crédits invalide.']);
+    $subPlanKey = null;
+    if (function_exists('isValidSubscriptionPlanKeyPhp') && isValidSubscriptionPlanKeyPhp($rawPlanKey)) {
+        $subPlanKey = $rawPlanKey;
+    } elseif (function_exists('parseSubscriptionPlanKeyFromPackIdPhp')) {
+        $subPlanKey = parseSubscriptionPlanKeyFromPackIdPhp($packId);
     }
-    $pack = $catalog[$packId];
 
     $userRow = findUserById($pdo, (string) $session['uid']);
     if (!$userRow) {
@@ -395,6 +493,96 @@ function handleFedapayCheckout(): never
 
     $nameParts = splitCustomerName((string) ($userRow['full_name'] ?? 'Candidat'));
     $callbackUrl = resolveSafeCallbackUrl();
+
+    if ($subPlanKey !== null && function_exists('findSubscriptionPlanPhp')) {
+        $plan = findSubscriptionPlanPhp($pdo, $subPlanKey);
+        if (!$plan || empty($plan['isActive'])) {
+            sendJson(400, ['error' => 'Cette formule d’abonnement est indisponible.']);
+        }
+        if ((int) $plan['priceXof'] <= 0) {
+            sendJson(400, ['error' => 'Cette formule est gratuite et ne nécessite pas de paiement.']);
+        }
+        $subPackId = 'sub:' . $plan['planKey'];
+        try {
+            $createRes = fedapayHttpRequest('POST', '/transactions', [
+                'description' => sprintf(
+                    'Abonnement Wemantche — %s (%d jours)',
+                    $plan['name'],
+                    (int) $plan['durationDays']
+                ),
+                'amount' => (int) $plan['priceXof'],
+                'currency' => ['iso' => 'XOF'],
+                'callback_url' => $callbackUrl,
+                'customer' => [
+                    'firstname' => $nameParts['firstname'],
+                    'lastname' => $nameParts['lastname'],
+                    'email' => (string) $userRow['email'],
+                ],
+                'custom_metadata' => [
+                    'user_id' => (string) $session['uid'],
+                    'pack_id' => $subPackId,
+                    'plan_key' => $plan['planKey'],
+                    'credits' => 0,
+                ],
+            ]);
+            if ($createRes['status'] < 200 || $createRes['status'] >= 300) {
+                $errMsg = is_string($createRes['body']['message'] ?? null)
+                    ? $createRes['body']['message']
+                    : 'Impossible d’initialiser la transaction FedaPay.';
+                sendJson(502, ['error' => $errMsg]);
+            }
+            $tx = unwrapFedapayTransaction($createRes['body']);
+            $txId = $tx['id'] ?? null;
+            if (!is_numeric($txId) && (!is_string($txId) || !preg_match('/^\d+$/', $txId))) {
+                sendJson(502, ['error' => 'Réponse FedaPay incomplète.']);
+            }
+            $txIdStr = (string) $txId;
+            $tokenRes = fedapayHttpRequest('POST', '/transactions/' . rawurlencode($txIdStr) . '/token', []);
+            if ($tokenRes['status'] < 200 || $tokenRes['status'] >= 300) {
+                sendJson(502, ['error' => 'Impossible de générer le lien de paiement FedaPay.']);
+            }
+            $checkoutUrl = is_string($tokenRes['body']['url'] ?? null) ? trim($tokenRes['body']['url']) : '';
+            if (!isValidFedapayCheckoutUrl($checkoutUrl)) {
+                sendJson(502, ['error' => 'URL de paiement FedaPay invalide.']);
+            }
+            try {
+                upsertFedapayPaymentDb($pdo, [
+                    'userId' => (string) $session['uid'],
+                    'fedapayTxId' => $txIdStr,
+                    'packId' => $subPackId,
+                    'credits' => 0,
+                    'amountXof' => (int) $plan['priceXof'],
+                    'currency' => 'XOF',
+                    'status' => 'pending',
+                    'checkoutUrl' => $checkoutUrl,
+                    'rawMetadata' => [
+                        'user_id' => (string) $session['uid'],
+                        'pack_id' => $subPackId,
+                        'plan_key' => $plan['planKey'],
+                        'credits' => 0,
+                    ],
+                ]);
+            } catch (Throwable $dbErr) {
+                error_log('FedaPay pending subscription log error: ' . $dbErr->getMessage());
+            }
+            sendJson(200, [
+                'transactionId' => $txIdStr,
+                'checkoutUrl' => $checkoutUrl,
+                'plan' => $plan,
+            ]);
+        } catch (Throwable $e) {
+            error_log('FedaPay subscription checkout error: ' . $e->getMessage());
+            $code = $e->getCode();
+            $httpCode = (is_int($code) && $code >= 400 && $code < 600) ? $code : 502;
+            sendJson($httpCode, ['error' => $e->getMessage() ?: 'Erreur lors de la création du paiement.']);
+        }
+    }
+
+    $catalog = getFedapayPackCatalog();
+    if (!isset($catalog[$packId])) {
+        sendJson(400, ['error' => 'Pack de crédits ou formule invalide.']);
+    }
+    $pack = $catalog[$packId];
 
     try {
         $createRes = fedapayHttpRequest('POST', '/transactions', [

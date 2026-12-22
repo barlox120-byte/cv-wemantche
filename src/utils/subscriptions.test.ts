@@ -1,0 +1,98 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildSubscriptionPackId,
+  computeRemainingDays,
+  computeSubscriptionEntitlements,
+  formatSubscriptionPriceLabel,
+  hasActiveAiSubscription,
+  hasActiveOnlineCvSubscription,
+  parseSubscriptionPlanKeyFromPackId,
+  validateSubscriptionPlanInput,
+  type UserSubscriptionRecord,
+} from './subscriptions.ts';
+
+test('packId round-trip for monthly subscription plans', () => {
+  assert.equal(buildSubscriptionPackId('ai_monthly'), 'sub:ai_monthly');
+  assert.equal(parseSubscriptionPlanKeyFromPackId('sub:ai_monthly'), 'ai_monthly');
+  assert.equal(parseSubscriptionPlanKeyFromPackId('sub:online_cv_monthly'), 'online_cv_monthly');
+  assert.equal(parseSubscriptionPlanKeyFromPackId('sub:pro_bundle_monthly'), 'pro_bundle_monthly');
+  assert.equal(parseSubscriptionPlanKeyFromPackId('sub:unknown_plan'), null);
+  assert.equal(parseSubscriptionPlanKeyFromPackId('candidature'), null);
+});
+
+test('entitlements detect active AI and online CV subscriptions accurately', () => {
+  const now = Date.parse('2026-06-01T12:00:00.000Z');
+  const futureAi = '2026-07-01T12:00:00.000Z';
+  const expiredOnline = '2026-05-01T12:00:00.000Z';
+  const futureBundle = '2026-08-01T12:00:00.000Z';
+
+  const subs: UserSubscriptionRecord[] = [
+    {
+      id: '1',
+      userId: 'u1',
+      planKey: 'ai_monthly',
+      status: 'active',
+      priceXof: 2000,
+      startsAt: '2026-06-01T00:00:00.000Z',
+      expiresAt: futureAi,
+      includesAi: true,
+      includesOnlineCv: false,
+    },
+    {
+      id: '2',
+      userId: 'u1',
+      planKey: 'online_cv_monthly',
+      status: 'active',
+      priceXof: 1500,
+      startsAt: '2026-04-01T00:00:00.000Z',
+      expiresAt: expiredOnline,
+      includesAi: false,
+      includesOnlineCv: true,
+    },
+    {
+      id: '3',
+      userId: 'u1',
+      planKey: 'pro_bundle_monthly',
+      status: 'revoked',
+      priceXof: 3000,
+      startsAt: '2026-06-01T00:00:00.000Z',
+      expiresAt: futureBundle,
+      includesAi: true,
+      includesOnlineCv: true,
+    },
+  ];
+
+  assert.equal(hasActiveAiSubscription(subs, now), true);
+  assert.equal(hasActiveOnlineCvSubscription(subs, now), false);
+
+  const ent = computeSubscriptionEntitlements(subs, now);
+  assert.equal(ent.aiExpiresAt, futureAi);
+  assert.equal(ent.onlineCvExpiresAt, null);
+  assert.equal(computeRemainingDays(futureAi, now), 30);
+  assert.equal(computeRemainingDays(expiredOnline, now), 0);
+});
+
+test('validateSubscriptionPlanInput enforces integer bounds', () => {
+  const valid = validateSubscriptionPlanInput({
+    name: 'Pack IA Pro',
+    priceXof: 2500,
+    durationDays: 30,
+    isActive: true,
+  });
+  assert.equal(valid.ok, true);
+
+  const negPrice = validateSubscriptionPlanInput({ priceXof: -500, durationDays: 30 });
+  assert.equal(negPrice.ok, false);
+
+  const badDuration = validateSubscriptionPlanInput({ priceXof: 1500, durationDays: 0 });
+  assert.equal(badDuration.ok, false);
+
+  const floatPrice = validateSubscriptionPlanInput({ priceXof: 1500.5, durationDays: 30 });
+  assert.equal(floatPrice.ok, false);
+});
+
+test('formatSubscriptionPriceLabel handles free and paid plans', () => {
+  assert.equal(formatSubscriptionPriceLabel(0, 30), 'Gratuit / mois');
+  assert.match(formatSubscriptionPriceLabel(2000, 30), /2[\s\u00a0\u202f]000 FCFA \/ mois/);
+});
