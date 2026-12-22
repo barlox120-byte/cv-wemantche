@@ -1529,11 +1529,25 @@ export async function ensureMcpTablesDb(db: WemantcheDatabase): Promise<void> {
     });
   }
 
+  try {
+    await db.execute(sql.raw(`
+      CREATE TABLE IF NOT EXISTS mcp_oauth_used_jtis (
+        jti_hash TEXT PRIMARY KEY,
+        expires_at TIMESTAMPTZ NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )
+    `));
+  } catch (err) {
+    console.warn('ensureMcpTablesDb mcp_oauth_used_jtis warning:', err);
+  }
+
   const indexes = [
     'CREATE UNIQUE INDEX IF NOT EXISTS mcp_api_tokens_hash_unique_idx ON mcp_api_tokens (token_hash)',
     'CREATE INDEX IF NOT EXISTS mcp_api_tokens_user_created_idx ON mcp_api_tokens (user_id, created_at DESC)',
+    'CREATE INDEX IF NOT EXISTS mcp_api_tokens_expires_idx ON mcp_api_tokens (expires_at)',
     'CREATE INDEX IF NOT EXISTS portfolio_revisions_user_created_idx ON portfolio_revisions (user_id, created_at DESC)',
     'CREATE INDEX IF NOT EXISTS portfolio_revisions_online_cv_created_idx ON portfolio_revisions (online_cv_id, created_at DESC)',
+    'CREATE INDEX IF NOT EXISTS mcp_oauth_used_jtis_expires_idx ON mcp_oauth_used_jtis (expires_at)',
   ];
   for (const idxSql of indexes) {
     try {
@@ -1544,6 +1558,53 @@ export async function ensureMcpTablesDb(db: WemantcheDatabase): Promise<void> {
   }
 
   mcpSchemaEnsured = true;
+}
+
+const MAX_REVISIONS_PER_PORTFOLIO = 50;
+
+export async function consumeOAuthJtiDb(
+  db: WemantcheDatabase,
+  jti: string,
+  expSeconds: number
+): Promise<boolean> {
+  if (!jti || !/^[a-f0-9]{16,64}$/i.test(jti)) return false;
+  const jtiHash = crypto.createHash('sha256').update(jti, 'utf8').digest('hex');
+  const expiresAt = new Date(Math.max(expSeconds * 1000, Date.now() + 60_000));
+
+  const run = async () => {
+    const res = await db.execute(
+      sql`INSERT INTO mcp_oauth_used_jtis (jti_hash, expires_at)
+          VALUES (${jtiHash}, ${expiresAt})
+          ON CONFLICT (jti_hash) DO NOTHING
+          RETURNING jti_hash`
+    );
+    const rows = Array.isArray(res) ? res : (res as { rows?: unknown[] }).rows ?? [];
+    // Opportunistic cleanup of expired markers (~5% of exchanges)
+    if (Math.random() < 0.05) {
+      await db.execute(sql`DELETE FROM mcp_oauth_used_jtis WHERE expires_at < now()`).catch(() => {});
+    }
+    return rows.length > 0;
+  };
+
+  try {
+    return await run();
+  } catch (err) {
+    if (!isMissingMcpSchemaError(err)) throw err;
+    await ensureMcpTablesDb(db);
+    return run();
+  }
+}
+
+export async function cleanupOldMcpTokensDb(db: WemantcheDatabase): Promise<void> {
+  try {
+    await db.execute(
+      sql`DELETE FROM mcp_api_tokens
+          WHERE (revoked_at IS NOT NULL AND revoked_at < now() - interval '30 days')
+             OR (expires_at IS NOT NULL AND expires_at < now() - interval '30 days')`
+    );
+  } catch {
+    // Non-blocking opportunistic cleanup
+  }
 }
 
 export function hashMcpToken(rawToken: string): string {
@@ -1613,6 +1674,10 @@ export async function createMcpTokenDb(
       expiresAt: input.expiresAt ?? null,
     })
     .returning();
+
+  if (Math.random() < 0.05) {
+    void cleanupOldMcpTokensDb(db);
+  }
 
   return { token: mapRowToMcpToken(created), rawToken };
 }
@@ -1758,6 +1823,9 @@ export async function createOnlineCvFromExistingCvDb(
     if (!cvRow) {
       throw new ConflictError('CV introuvable ou non autorisé dans votre espace.');
     }
+
+    // Serialize concurrent creation requests for the same CV
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'online_cv:' + input.cvId}))`);
 
     const [existingForCv] = await tx
       .select({ id: onlineCvs.id, slug: onlineCvs.slug, title: onlineCvs.title })
@@ -1990,6 +2058,18 @@ export async function applyPortfolioMutationWithRevisionDb(
       .where(and(eq(onlineCvs.id, existing.id), eq(onlineCvs.userId, input.userId)))
       .returning();
 
+    // Enforce bounded revision history per portfolio
+    await tx.execute(
+      sql`DELETE FROM portfolio_revisions
+          WHERE online_cv_id = ${existing.id}
+            AND id NOT IN (
+              SELECT id FROM portfolio_revisions
+              WHERE online_cv_id = ${existing.id}
+              ORDER BY created_at DESC
+              LIMIT ${MAX_REVISIONS_PER_PORTFOLIO}
+            )`
+    );
+
     return { onlineCv: updated, revisionId: revision.id };
   });
 }
@@ -2037,7 +2117,12 @@ export async function rollbackPortfolioRevisionDb(
   userId: string,
   revisionId: string,
   tokenId?: string | null
-): Promise<{ onlineCv: OnlineCvRow; newRevisionId: string } | null> {
+): Promise<{
+  onlineCv: OnlineCvRow;
+  newRevisionId: string;
+  slugConflict: boolean;
+  requestedSlug: string;
+} | null> {
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(revisionId);
   if (!isUuid) return null;
 
@@ -2058,7 +2143,9 @@ export async function rollbackPortfolioRevisionDb(
 
     if (!current) return null;
 
-    let restoredSlug = rev.previousMeta.slug;
+    const requestedSlug = rev.previousMeta.slug;
+    let restoredSlug = requestedSlug;
+    let slugConflict = false;
     if (restoredSlug !== current.slug) {
       const [taken] = await tx
         .select({ id: onlineCvs.id })
@@ -2067,6 +2154,7 @@ export async function rollbackPortfolioRevisionDb(
         .limit(1);
       if (taken && taken.id !== current.id) {
         restoredSlug = current.slug;
+        slugConflict = true;
       }
     }
 
@@ -2104,7 +2192,23 @@ export async function rollbackPortfolioRevisionDb(
       .where(and(eq(onlineCvs.id, current.id), eq(onlineCvs.userId, userId)))
       .returning();
 
-    return { onlineCv: updated, newRevisionId: rollbackRecord.id };
+    await tx.execute(
+      sql`DELETE FROM portfolio_revisions
+          WHERE online_cv_id = ${current.id}
+            AND id NOT IN (
+              SELECT id FROM portfolio_revisions
+              WHERE online_cv_id = ${current.id}
+              ORDER BY created_at DESC
+              LIMIT ${MAX_REVISIONS_PER_PORTFOLIO}
+            )`
+    );
+
+    return {
+      onlineCv: updated,
+      newRevisionId: rollbackRecord.id,
+      slugConflict,
+      requestedSlug,
+    };
   });
 }
 

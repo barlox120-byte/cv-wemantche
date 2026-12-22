@@ -755,11 +755,27 @@ function ensureMcpTables(PDO $pdo): void
         );
     }
 
+    if (!mcpTableExistsPhp($pdo, 'mcp_oauth_used_jtis')) {
+        try {
+            $pdo->exec('
+                CREATE TABLE IF NOT EXISTS mcp_oauth_used_jtis (
+                    jti_hash TEXT PRIMARY KEY,
+                    expires_at TIMESTAMPTZ NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                )
+            ');
+        } catch (Throwable $e) {
+            error_log('ensureMcpTablesPhp mcp_oauth_used_jtis error: ' . $e->getMessage());
+        }
+    }
+
     $indexes = [
         'CREATE UNIQUE INDEX IF NOT EXISTS mcp_api_tokens_hash_unique_idx ON mcp_api_tokens (token_hash)',
         'CREATE INDEX IF NOT EXISTS mcp_api_tokens_user_created_idx ON mcp_api_tokens (user_id, created_at DESC)',
+        'CREATE INDEX IF NOT EXISTS mcp_api_tokens_expires_idx ON mcp_api_tokens (expires_at)',
         'CREATE INDEX IF NOT EXISTS portfolio_revisions_user_created_idx ON portfolio_revisions (user_id, created_at DESC)',
         'CREATE INDEX IF NOT EXISTS portfolio_revisions_online_cv_created_idx ON portfolio_revisions (online_cv_id, created_at DESC)',
+        'CREATE INDEX IF NOT EXISTS mcp_oauth_used_jtis_expires_idx ON mcp_oauth_used_jtis (expires_at)',
     ];
     foreach ($indexes as $sql) {
         try {
@@ -878,6 +894,12 @@ function sanitizeSafeHttpUrlPhp(mixed $raw): ?string
     if (strlen($trimmed) > 500) {
         throw new McpPhpToolError('URL trop longue (500 caractères maximum).');
     }
+    if (preg_match('/[\x00-\x1F\x7F]/', $trimmed) === 1) {
+        throw new McpPhpToolError('URL invalide (caractères de contrôle interdits).');
+    }
+    if (preg_match('#^[a-z][a-z0-9+.-]*:#i', $trimmed) === 1 && preg_match('#^https?://#i', $trimmed) !== 1) {
+        throw new McpPhpToolError('Seules les URL http:// ou https:// sont autorisées.');
+    }
     $withProto = preg_match('#^https?://#i', $trimmed) === 1 ? $trimmed : ('https://' . $trimmed);
     $parts = parse_url($withProto);
     if ($parts === false || empty($parts['scheme']) || empty($parts['host'])) {
@@ -888,6 +910,22 @@ function sanitizeSafeHttpUrlPhp(mixed $raw): ?string
         throw new McpPhpToolError('Seules les URL http:// ou https:// sont autorisées.');
     }
     return $withProto;
+}
+
+function isSafeRelativeAssetPathPhp(string $path, array $prefixes): bool
+{
+    $matched = false;
+    foreach ($prefixes as $prefix) {
+        if (str_starts_with($path, $prefix)) {
+            $matched = true;
+            break;
+        }
+    }
+    if (!$matched || preg_match('/[\x00-\x1F\x7F\\\\]/', $path) === 1 || str_contains($path, '..')) {
+        return false;
+    }
+    $decoded = rawurldecode($path);
+    return !str_contains($decoded, '..') && !str_contains($decoded, '\\') && preg_match('/[\x00-\x1F\x7F]/', $decoded) !== 1;
 }
 
 function sanitizeSectionDataPhp(mixed $value, int $depth = 0): mixed
@@ -920,7 +958,7 @@ function sanitizeSectionDataPhp(mixed $value, int $depth = 0): mixed
                 $trimmed = trim($v);
                 if ($trimmed === '') {
                     $out[$key] = '';
-                } elseif (str_starts_with($trimmed, '/uploads/') || str_starts_with($trimmed, '/assets/')) {
+                } elseif (isSafeRelativeAssetPathPhp($trimmed, ['/uploads/', '/assets/'])) {
                     $out[$key] = substr($trimmed, 0, 300);
                 } elseif (str_starts_with($trimmed, '#') && preg_match('/^#[a-zA-Z0-9_-]+$/', $trimmed)) {
                     $out[$key] = $trimmed;
@@ -1038,7 +1076,7 @@ function sanitizeMediaUrlPhp(mixed $raw): string
     if ($trimmed === '') {
         return '';
     }
-    if (str_starts_with($trimmed, '/uploads/') || str_starts_with($trimmed, '/assets/') || str_starts_with($trimmed, '/images/')) {
+    if (isSafeRelativeAssetPathPhp($trimmed, ['/uploads/', '/assets/', '/images/'])) {
         return substr($trimmed, 0, 500);
     }
     return sanitizeSafeHttpUrlPhp($trimmed) ?? '';
@@ -1162,13 +1200,15 @@ function sanitizeCertificationsPhp(mixed $raw): array
     return $out;
 }
 
+const MCP_MAX_PROJECTS_PHP = 6;
+
 function sanitizeProjectsPhp(mixed $raw): array
 {
     if (!is_array($raw)) {
         return [];
     }
     $out = [];
-    foreach (array_slice($raw, 0, 40) as $entry) {
+    foreach (array_slice($raw, 0, MCP_MAX_PROJECTS_PHP) as $entry) {
         $o = is_array($entry) ? $entry : [];
         $out[] = [
             'id' => clampStringPhp($o['id'] ?? null, 80) ?: makeMcpItemIdPhp('prj'),
@@ -1179,6 +1219,47 @@ function sanitizeProjectsPhp(mixed $raw): array
         ];
     }
     return $out;
+}
+
+function extractInlineProjectMetaPhp(mixed $rawProjects, array $sanitizedProjects): array
+{
+    if (!is_array($rawProjects)) {
+        return [];
+    }
+    $metaOut = [];
+    $sliced = array_slice(array_values($rawProjects), 0, MCP_MAX_PROJECTS_PHP);
+    foreach ($sliced as $idx => $entry) {
+        if (!isset($sanitizedProjects[$idx]) || !is_array($entry)) {
+            continue;
+        }
+        $pid = (string) $sanitizedProjects[$idx]['id'];
+        if (
+            array_key_exists('category', $entry)
+            || array_key_exists('linkUrl', $entry)
+            || array_key_exists('imageId', $entry)
+            || array_key_exists('tags', $entry)
+        ) {
+            $meta = [
+                'projectId' => $pid,
+                'category' => clampStringPhp($entry['category'] ?? null, 80) ?: 'Projet',
+            ];
+            if (array_key_exists('linkUrl', $entry)) {
+                $link = sanitizeSafeHttpUrlPhp($entry['linkUrl']);
+                if ($link !== null && $link !== '') {
+                    $meta['linkUrl'] = $link;
+                }
+            }
+            $imgId = clampStringPhp($entry['imageId'] ?? null, 80);
+            if ($imgId !== null && $imgId !== '') {
+                $meta['imageId'] = $imgId;
+            }
+            if (isset($entry['tags']) && is_array($entry['tags'])) {
+                $meta['tags'] = clampStringListPhp($entry['tags'], 10, 40);
+            }
+            $metaOut[$pid] = $meta;
+        }
+    }
+    return $metaOut;
 }
 
 function sanitizeStatsPhp(mixed $raw): array
@@ -1356,7 +1437,29 @@ function applyCollectionsPatchPhp(array $snapshot, array $portfolio, array $inpu
         $snapshot['certifications'] = sanitizeCertificationsPhp($input['certifications']);
     }
     if (array_key_exists('projects', $input)) {
-        $snapshot['projects'] = sanitizeProjectsPhp($input['projects']);
+        if (is_array($input['projects']) && count($input['projects']) > MCP_MAX_PROJECTS_PHP) {
+            throw new McpPhpToolError('Limite atteinte : maximum ' . MCP_MAX_PROJECTS_PHP . ' projets par CV en ligne.');
+        }
+        $sanitizedProjects = sanitizeProjectsPhp($input['projects']);
+        $validProjectIds = [];
+        foreach ($sanitizedProjects as $sp) {
+            $validProjectIds[(string) $sp['id']] = true;
+        }
+        $snapshot['projects'] = $sanitizedProjects;
+
+        $existingMeta = is_array($portfolio['projectMeta'] ?? null) ? $portfolio['projectMeta'] : [];
+        $prunedMeta = [];
+        foreach ($existingMeta as $pid => $meta) {
+            if (isset($validProjectIds[(string) $pid])) {
+                $prunedMeta[(string) $pid] = $meta;
+            }
+        }
+        $inlineMeta = extractInlineProjectMetaPhp($input['projects'], $sanitizedProjects);
+        foreach ($inlineMeta as $pid => $meta) {
+            $prev = is_array($prunedMeta[$pid] ?? null) ? $prunedMeta[$pid] : ['projectId' => $pid, 'category' => 'Projet'];
+            $prunedMeta[$pid] = array_merge($prev, $meta, ['projectId' => $pid]);
+        }
+        $portfolio['projectMeta'] = $prunedMeta;
     }
     if (array_key_exists('publications', $input)) {
         $snapshot['publications'] = clampStringListPhp($input['publications'], 40, 300);
@@ -1828,6 +1931,18 @@ function applyPortfolioMutationPhp(
         $upd->execute();
         $updated = $upd->fetch();
 
+        $prune = $pdo->prepare(
+            'DELETE FROM portfolio_revisions
+             WHERE online_cv_id = :oid
+               AND id NOT IN (
+                   SELECT id FROM portfolio_revisions
+                   WHERE online_cv_id = :oid2
+                   ORDER BY created_at DESC
+                   LIMIT 50
+               )'
+        );
+        $prune->execute([':oid' => (string) $existing['id'], ':oid2' => (string) $existing['id']]);
+
         $pdo->commit();
         return ['onlineCv' => $updated, 'revisionId' => $revisionId];
     } catch (Throwable $e) {
@@ -1867,13 +1982,16 @@ function rollbackPortfolioRevisionPhp(PDO $pdo, string $userId, string $revision
         }
 
         $prevMeta = decodeJsonColumn($rev['previous_meta'] ?? null, []);
-        $restoredSlug = (string) ($prevMeta['slug'] ?? $current['slug']);
+        $requestedSlug = (string) ($prevMeta['slug'] ?? $current['slug']);
+        $restoredSlug = $requestedSlug;
+        $slugConflict = false;
         if ($restoredSlug !== (string) $current['slug']) {
             $check = $pdo->prepare('SELECT id FROM online_cvs WHERE slug = :slug LIMIT 1');
             $check->execute([':slug' => $restoredSlug]);
             $taken = $check->fetch();
             if ($taken && (string) $taken['id'] !== (string) $current['id']) {
                 $restoredSlug = (string) $current['slug'];
+                $slugConflict = true;
             }
         }
 
@@ -1932,8 +2050,25 @@ function rollbackPortfolioRevisionPhp(PDO $pdo, string $userId, string $revision
         $upd->execute();
         $updated = $upd->fetch();
 
+        $prune = $pdo->prepare(
+            'DELETE FROM portfolio_revisions
+             WHERE online_cv_id = :oid
+               AND id NOT IN (
+                   SELECT id FROM portfolio_revisions
+                   WHERE online_cv_id = :oid2
+                   ORDER BY created_at DESC
+                   LIMIT 50
+               )'
+        );
+        $prune->execute([':oid' => (string) $current['id'], ':oid2' => (string) $current['id']]);
+
         $pdo->commit();
-        return ['onlineCv' => $updated, 'newRevisionId' => (string) ($rbRow['id'] ?? '')];
+        return [
+            'onlineCv' => $updated,
+            'newRevisionId' => (string) ($rbRow['id'] ?? ''),
+            'slugConflict' => $slugConflict,
+            'requestedSlug' => $requestedSlug,
+        ];
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
@@ -2169,6 +2304,16 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
 
             $pdo->beginTransaction();
             try {
+                $lockStmt = $pdo->prepare('SELECT pg_advisory_xact_lock(hashtext(:key))');
+                $lockStmt->execute([':key' => 'online_cv:' . $cvId]);
+                $dupCvCheck = $pdo->prepare('SELECT id, title, slug FROM online_cvs WHERE cv_id = :cv_id LIMIT 1');
+                $dupCvCheck->execute([':cv_id' => $cvId]);
+                $existingForCv = $dupCvCheck->fetch();
+                if ($existingForCv) {
+                    throw new ConflictException(
+                        'Ce CV possède déjà un CV en ligne (« ' . (string) $existingForCv['title'] . ' », slug : ' . (string) $existingForCv['slug'] . '). Règle : 1 CV = 1 CV en ligne.'
+                    );
+                }
                 $slugCheck = $pdo->prepare('SELECT id FROM online_cvs WHERE slug = :slug LIMIT 1');
                 $slugCheck->execute([':slug' => $slug]);
                 if ($slugCheck->fetch()) {
@@ -2889,11 +3034,16 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
             if (!$result) {
                 throw new McpPhpToolError('Révision introuvable dans votre espace.', -32004);
             }
-            return [
+            $resp = [
                 'restored' => true,
                 'newRevisionId' => $result['newRevisionId'],
                 'portfolio' => formatPortfolioSummaryPhp($result['onlineCv']),
             ];
+            if (!empty($result['slugConflict'])) {
+                $resp['slugConflict'] = true;
+                $resp['warning'] = 'L’ancien lien « ' . (string) ($result['requestedSlug'] ?? '') . ' » est déjà utilisé par un autre portfolio : le lien actuel « ' . (string) ($result['onlineCv']['slug'] ?? '') . ' » a été conservé.';
+            }
+            return $resp;
         }
 
         case 'list_portfolio_catalog': {
@@ -3252,6 +3402,18 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
                 $rawItem['id'] = $targetId;
             }
 
+            $mergeExisting = static function (array $arr, ?string $idHint) use ($rawItem): array {
+                if ($idHint === null || $idHint === '') {
+                    return $rawItem;
+                }
+                foreach ($arr as $existing) {
+                    if (is_array($existing) && (string) ($existing['id'] ?? '') === $idHint) {
+                        return array_merge($existing, $rawItem, ['id' => $idHint]);
+                    }
+                }
+                return array_merge($rawItem, ['id' => $idHint]);
+            };
+
             $upsertArr = static function (array $arr, array $built): array {
                 foreach ($arr as $idx => $existing) {
                     if (is_array($existing) && (string) ($existing['id'] ?? '') === (string) ($built['id'] ?? '')) {
@@ -3265,8 +3427,21 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
 
             $savedItem = [];
             if ($collection === 'projects') {
-                $built = sanitizeProjectsPhp([$rawItem])[0];
-                $snap['projects'] = $upsertArr(is_array($snap['projects'] ?? null) ? $snap['projects'] : [], $built);
+                $existingProjects = is_array($snap['projects'] ?? null) ? $snap['projects'] : [];
+                $isUpdatingExisting = false;
+                if ($targetId !== null && $targetId !== '') {
+                    foreach ($existingProjects as $ep) {
+                        if (is_array($ep) && (string) ($ep['id'] ?? '') === $targetId) {
+                            $isUpdatingExisting = true;
+                            break;
+                        }
+                    }
+                }
+                if (!$isUpdatingExisting && count($existingProjects) >= MCP_MAX_PROJECTS_PHP) {
+                    throw new McpPhpToolError('Limite atteinte : maximum ' . MCP_MAX_PROJECTS_PHP . ' projets par CV en ligne.');
+                }
+                $built = sanitizeProjectsPhp([$mergeExisting($existingProjects, $targetId)])[0];
+                $snap['projects'] = $upsertArr($existingProjects, $built);
                 if (array_key_exists('category', $rawItem) || array_key_exists('linkUrl', $rawItem) || array_key_exists('imageId', $rawItem) || array_key_exists('tags', $rawItem)) {
                     $metaMap = is_array($p['projectMeta'] ?? null) ? $p['projectMeta'] : [];
                     $existingMeta = is_array($metaMap[$built['id']] ?? null) ? $metaMap[$built['id']] : ['projectId' => $built['id'], 'category' => 'Projet'];
@@ -3282,7 +3457,12 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
                         }
                     }
                     if (array_key_exists('imageId', $rawItem)) {
-                        $existingMeta['imageId'] = clampStringPhp($rawItem['imageId'], 80) ?? '';
+                        $imgVal = clampStringPhp($rawItem['imageId'], 80) ?? '';
+                        if ($imgVal !== '') {
+                            $existingMeta['imageId'] = $imgVal;
+                        } else {
+                            unset($existingMeta['imageId']);
+                        }
                     }
                     if (array_key_exists('tags', $rawItem)) {
                         $existingMeta['tags'] = clampStringListPhp($rawItem['tags'], 10, 40);
@@ -3292,40 +3472,49 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
                 }
                 $savedItem = array_merge($built, ['meta' => $p['projectMeta'][$built['id']] ?? null]);
             } elseif (in_array($collection, ['experiences', 'internships', 'volunteering'], true)) {
-                $built = sanitizeExperiencesPhp([$rawItem])[0];
-                $snap[$collection] = $upsertArr(is_array($snap[$collection] ?? null) ? $snap[$collection] : [], $built);
+                $existingList = is_array($snap[$collection] ?? null) ? $snap[$collection] : [];
+                $built = sanitizeExperiencesPhp([$mergeExisting($existingList, $targetId)])[0];
+                $snap[$collection] = $upsertArr($existingList, $built);
                 $savedItem = $built;
             } elseif ($collection === 'education') {
-                $built = sanitizeEducationPhp([$rawItem])[0];
-                $snap['education'] = $upsertArr(is_array($snap['education'] ?? null) ? $snap['education'] : [], $built);
+                $existingList = is_array($snap['education'] ?? null) ? $snap['education'] : [];
+                $built = sanitizeEducationPhp([$mergeExisting($existingList, $targetId)])[0];
+                $snap['education'] = $upsertArr($existingList, $built);
                 $savedItem = $built;
             } elseif ($collection === 'skills') {
-                $built = sanitizeSkillsPhp([$rawItem])[0];
-                $snap['skills'] = $upsertArr(is_array($snap['skills'] ?? null) ? $snap['skills'] : [], $built);
+                $existingList = is_array($snap['skills'] ?? null) ? $snap['skills'] : [];
+                $built = sanitizeSkillsPhp([$mergeExisting($existingList, $targetId)])[0];
+                $snap['skills'] = $upsertArr($existingList, $built);
                 $savedItem = $built;
             } elseif ($collection === 'languages') {
-                $built = sanitizeLanguagesPhp([$rawItem])[0];
-                $snap['languages'] = $upsertArr(is_array($snap['languages'] ?? null) ? $snap['languages'] : [], $built);
+                $existingList = is_array($snap['languages'] ?? null) ? $snap['languages'] : [];
+                $built = sanitizeLanguagesPhp([$mergeExisting($existingList, $targetId)])[0];
+                $snap['languages'] = $upsertArr($existingList, $built);
                 $savedItem = $built;
             } elseif ($collection === 'certifications') {
-                $built = sanitizeCertificationsPhp([$rawItem])[0];
-                $snap['certifications'] = $upsertArr(is_array($snap['certifications'] ?? null) ? $snap['certifications'] : [], $built);
+                $existingList = is_array($snap['certifications'] ?? null) ? $snap['certifications'] : [];
+                $built = sanitizeCertificationsPhp([$mergeExisting($existingList, $targetId)])[0];
+                $snap['certifications'] = $upsertArr($existingList, $built);
                 $savedItem = $built;
             } elseif ($collection === 'stats') {
-                $built = sanitizeStatsPhp([$rawItem])[0];
-                $p['stats'] = $upsertArr(is_array($p['stats'] ?? null) ? $p['stats'] : [], $built);
+                $existingList = is_array($p['stats'] ?? null) ? $p['stats'] : [];
+                $built = sanitizeStatsPhp([$mergeExisting($existingList, $targetId)])[0];
+                $p['stats'] = $upsertArr($existingList, $built);
                 $savedItem = $built;
             } elseif ($collection === 'services') {
-                $built = sanitizeServicesPhp([$rawItem])[0];
-                $p['services'] = $upsertArr(is_array($p['services'] ?? null) ? $p['services'] : [], $built);
+                $existingList = is_array($p['services'] ?? null) ? $p['services'] : [];
+                $built = sanitizeServicesPhp([$mergeExisting($existingList, $targetId)])[0];
+                $p['services'] = $upsertArr($existingList, $built);
                 $savedItem = $built;
             } elseif ($collection === 'experts') {
-                $built = sanitizeExpertsPhp([$rawItem])[0];
-                $p['experts'] = $upsertArr(is_array($p['experts'] ?? null) ? $p['experts'] : [], $built);
+                $existingList = is_array($p['experts'] ?? null) ? $p['experts'] : [];
+                $built = sanitizeExpertsPhp([$mergeExisting($existingList, $targetId)])[0];
+                $p['experts'] = $upsertArr($existingList, $built);
                 $savedItem = $built;
             } elseif ($collection === 'testimonials') {
-                $built = sanitizeTestimonialsPhp([$rawItem])[0];
-                $p['testimonials'] = $upsertArr(is_array($p['testimonials'] ?? null) ? $p['testimonials'] : [], $built);
+                $existingList = is_array($p['testimonials'] ?? null) ? $p['testimonials'] : [];
+                $built = sanitizeTestimonialsPhp([$mergeExisting($existingList, $targetId)])[0];
+                $p['testimonials'] = $upsertArr($existingList, $built);
                 $savedItem = $built;
             }
 
@@ -3502,6 +3691,27 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
                     $images,
                     static fn($img) => is_array($img) && (string) ($img['id'] ?? '') !== $imgId
                 ));
+                if (is_array($p['projectMeta'] ?? null)) {
+                    foreach ($p['projectMeta'] as $pid => $meta) {
+                        if (is_array($meta) && (string) ($meta['imageId'] ?? '') === $imgId) {
+                            unset($p['projectMeta'][$pid]['imageId']);
+                        }
+                    }
+                }
+                if (is_array($p['experts'] ?? null)) {
+                    foreach ($p['experts'] as $ei => $e) {
+                        if (is_array($e) && (string) ($e['imageId'] ?? '') === $imgId) {
+                            unset($p['experts'][$ei]['imageId']);
+                        }
+                    }
+                }
+                if (is_array($p['testimonials'] ?? null)) {
+                    foreach ($p['testimonials'] as $ti => $t) {
+                        if (is_array($t) && (string) ($t['imageId'] ?? '') === $imgId) {
+                            unset($p['testimonials'][$ti]['imageId']);
+                        }
+                    }
+                }
             }
 
             $snap['portfolioData'] = $p;
@@ -3998,11 +4208,20 @@ function handleRollbackPortfolioRevision(string $revisionId): never
         if (!$result) {
             sendJson(404, ['error' => 'Révision introuvable dans votre espace.']);
         }
-        sendJson(200, [
+        $slugConflict = !empty($result['slugConflict']);
+        $restoredSlug = (string) ($result['onlineCv']['slug'] ?? '');
+        $requestedSlug = (string) ($result['requestedSlug'] ?? $restoredSlug);
+        $payload = [
             'restored' => true,
-            'slug' => (string) ($result['onlineCv']['slug'] ?? ''),
+            'slug' => $restoredSlug,
             'updatedAt' => toIsoString(isset($result['onlineCv']['updated_at']) ? (string) $result['onlineCv']['updated_at'] : null),
-        ]);
+            'slugConflict' => $slugConflict,
+            'requestedSlug' => $requestedSlug,
+        ];
+        if ($slugConflict) {
+            $payload['warning'] = 'L’ancien lien « ' . $requestedSlug . ' » est déjà utilisé par un autre portfolio : le lien actuel « ' . $restoredSlug . ' » a été conservé.';
+        }
+        sendJson(200, $payload);
     } catch (Throwable $e) {
         error_log('Rollback portfolio revision error: ' . $e->getMessage());
         sendMcpDbErrorPhp($e, 'Impossible de restaurer cette version.');
@@ -4012,6 +4231,14 @@ function handleRollbackPortfolioRevision(string $revisionId): never
 function handleMcpProtocolRequest(string $method): never
 {
     header('Cache-Control: no-store');
+
+    if ($method === 'OPTIONS') {
+        header('Access-Control-Allow-Methods: POST, DELETE, OPTIONS');
+        header('Access-Control-Allow-Headers: Content-Type, Authorization, X-MCP-API-Key, Mcp-Session-Id, MCP-Protocol-Version, Accept');
+        header('Access-Control-Expose-Headers: Mcp-Session-Id, MCP-Protocol-Version');
+        http_response_code(204);
+        exit;
+    }
 
     if ($method === 'GET') {
         header('Allow: POST, DELETE, OPTIONS');

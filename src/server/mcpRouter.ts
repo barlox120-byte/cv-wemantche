@@ -580,6 +580,13 @@ export function createMcpAdminRouter() {
           restored: true,
           slug: result.onlineCv.slug,
           updatedAt: result.onlineCv.updatedAt.toISOString(),
+          slugConflict: result.slugConflict,
+          requestedSlug: result.requestedSlug,
+          ...(result.slugConflict
+            ? {
+                warning: `L’ancien lien « ${result.requestedSlug} » est déjà utilisé par un autre portfolio : le lien actuel « ${result.onlineCv.slug} » a été conservé.`,
+              }
+            : {}),
         });
       } catch (error) {
         console.error('Rollback portfolio revision error:', error);

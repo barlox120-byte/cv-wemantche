@@ -18,6 +18,20 @@ applyCorsHeaders();
 
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
 if ($method === 'OPTIONS') {
+    $preflightPath = (string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
+    $preflightRoute = trim((string) ($_GET['route'] ?? preg_replace('#^/api/#', '', $preflightPath)), '/');
+    if (
+        $preflightRoute === '.well-known/oauth-protected-resource'
+        || str_starts_with($preflightRoute, '.well-known/oauth-protected-resource/')
+        || $preflightRoute === '.well-known/oauth-authorization-server'
+        || str_starts_with($preflightRoute, '.well-known/oauth-authorization-server/')
+        || $preflightRoute === '.well-known/openid-configuration'
+        || $preflightRoute === 'oauth/register'
+        || $preflightRoute === 'oauth/token'
+        || $preflightRoute === 'oauth/revoke'
+    ) {
+        sendOAuthMetadataCorsHeadersPhp();
+    }
     http_response_code(204);
     exit;
 }
@@ -206,34 +220,59 @@ try {
     // OAuth 2.1 + PKCE S256 for ChatGPT Custom MCP Server
     // -------------------------------------------------------------------------
     if (
-        $method === 'GET' &&
+        ($method === 'GET' || $method === 'OPTIONS') &&
         (
             $route === '.well-known/oauth-protected-resource' ||
             str_starts_with($route, '.well-known/oauth-protected-resource/')
         )
     ) {
+        if ($method === 'OPTIONS') {
+            sendOAuthMetadataCorsHeadersPhp();
+            http_response_code(204);
+            exit;
+        }
         handleOAuthProtectedResourceMetadataPhp();
     }
     if (
-        $method === 'GET' &&
+        ($method === 'GET' || $method === 'OPTIONS') &&
         (
             $route === '.well-known/oauth-authorization-server' ||
             str_starts_with($route, '.well-known/oauth-authorization-server/') ||
             $route === '.well-known/openid-configuration'
         )
     ) {
+        if ($method === 'OPTIONS') {
+            sendOAuthMetadataCorsHeadersPhp();
+            http_response_code(204);
+            exit;
+        }
         handleOAuthAuthorizationServerMetadataPhp();
     }
-    if ($method === 'POST' && $route === 'oauth/register') {
+    if (($method === 'POST' || $method === 'OPTIONS') && $route === 'oauth/register') {
+        if ($method === 'OPTIONS') {
+            sendOAuthMetadataCorsHeadersPhp();
+            http_response_code(204);
+            exit;
+        }
         handleOAuthRegisterPhp();
     }
     if (($method === 'GET' || $method === 'POST') && $route === 'oauth/authorize') {
         handleOAuthAuthorizePhp($method);
     }
-    if ($method === 'POST' && $route === 'oauth/token') {
+    if (($method === 'POST' || $method === 'OPTIONS') && $route === 'oauth/token') {
+        if ($method === 'OPTIONS') {
+            sendOAuthMetadataCorsHeadersPhp();
+            http_response_code(204);
+            exit;
+        }
         handleOAuthTokenPhp();
     }
-    if ($method === 'POST' && $route === 'oauth/revoke') {
+    if (($method === 'POST' || $method === 'OPTIONS') && $route === 'oauth/revoke') {
+        if ($method === 'OPTIONS') {
+            sendOAuthMetadataCorsHeadersPhp();
+            http_response_code(204);
+            exit;
+        }
         handleOAuthRevokePhp();
     }
 

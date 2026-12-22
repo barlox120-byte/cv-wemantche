@@ -96,7 +96,11 @@ interface WemantcheContextValue {
   }) => Promise<{ token: McpTokenRecord; rawToken: string; endpointUrl: string }>;
   revokeMcpToken: (tokenId: string) => Promise<void>;
   listPortfolioRevisions: () => Promise<PortfolioRevisionRecord[]>;
-  rollbackPortfolioRevision: (revisionId: string) => Promise<void>;
+  rollbackPortfolioRevision: (revisionId: string) => Promise<{
+    slug?: string;
+    slugConflict?: boolean;
+    warning?: string;
+  }>;
   ensureCredits: (amount: number, actionLabel?: string) => boolean;
   spendCredits: (amount: number, label: string) => boolean;
 
@@ -1352,14 +1356,25 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     return Array.isArray(data.revisions) ? data.revisions : [];
   };
 
-  const rollbackPortfolioRevision = async (revisionId: string): Promise<void> => {
+  const rollbackPortfolioRevision = async (
+    revisionId: string
+  ): Promise<{ slug?: string; slugConflict?: boolean; warning?: string }> => {
     const res = await dbFetch(`/api/mcp/revisions/${encodeURIComponent(revisionId)}/rollback`, {
       method: 'POST',
     });
     if (!res) {
       throw new Error('Session expirée. Veuillez vous reconnecter.');
     }
-    await parseApiJson(res, 'Impossible de restaurer cette version du portfolio.');
+    const data = await parseApiJson<{
+      slug?: string;
+      slugConflict?: boolean;
+      warning?: string;
+    }>(res, 'Impossible de restaurer cette version du portfolio.');
+    return {
+      slug: data.slug,
+      slugConflict: Boolean(data.slugConflict),
+      warning: data.warning,
+    };
   };
 
   const clearAllData = () => {

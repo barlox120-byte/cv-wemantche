@@ -721,3 +721,159 @@ test('missing portfolioId on read/write tools instructs assistant to call list_m
     );
   }
 });
+
+test('partial upsert preserves existing fields and enforces 6-project limit', async () => {
+  const { store, rows } = makeFixtureStore();
+
+  // Add project #1 with full fields + meta
+  const first = await executeMcpTool(
+    'upsert_portfolio_item',
+    {
+      portfolioId: 'jean-benoise',
+      collection: 'projects',
+      item: {
+        title: 'Atlas CRM',
+        role: 'Lead Dev',
+        period: '2025',
+        description: 'Plateforme CRM multi-tenant.',
+        category: 'SaaS',
+        linkUrl: 'https://atlas.example.com',
+        tags: ['React', 'PostgreSQL'],
+      },
+    },
+    rwAuth,
+    store
+  );
+  const firstId = String((first.item as { id: string }).id);
+
+  // Partial update: change only the title -> existing role/period/description MUST stay intact
+  const updated = await executeMcpTool(
+    'upsert_portfolio_item',
+    {
+      portfolioId: 'jean-benoise',
+      collection: 'projects',
+      itemId: firstId,
+      item: { title: 'Atlas CRM v2' },
+    },
+    rwAuth,
+    store
+  );
+  const updatedItem = updated.item as Record<string, unknown>;
+  assert.equal(updatedItem.title, 'Atlas CRM v2');
+  assert.equal(updatedItem.role, 'Lead Dev');
+  assert.equal(updatedItem.period, '2025');
+  assert.equal(updatedItem.description, 'Plateforme CRM multi-tenant.');
+
+  // Add 5 more projects (total 6)
+  for (let i = 2; i <= 6; i++) {
+    await executeMcpTool(
+      'upsert_portfolio_item',
+      {
+        portfolioId: 'jean-benoise',
+        collection: 'projects',
+        item: { title: `Projet ${i}` },
+      },
+      rwAuth,
+      store
+    );
+  }
+  assert.equal(rows[0].snapshot.projects.length, 6);
+
+  // 7th project must be rejected
+  await assert.rejects(
+    () =>
+      executeMcpTool(
+        'upsert_portfolio_item',
+        {
+          portfolioId: 'jean-benoise',
+          collection: 'projects',
+          item: { title: 'Projet 7' },
+        },
+        rwAuth,
+        store
+      ),
+    (err: unknown) => err instanceof McpToolError && /maximum 6 projets/.test(err.message)
+  );
+});
+
+test('update_portfolio_collections preserves inline projectMeta, prunes orphans, and enforces max 6 projects', async () => {
+  const { store, rows } = makeFixtureStore();
+
+  await assert.rejects(
+    () =>
+      executeMcpTool(
+        'update_portfolio_collections',
+        {
+          portfolioId: 'jean-benoise',
+          projects: Array.from({ length: 7 }, (_, i) => ({ title: `P${i + 1}` })),
+        },
+        rwAuth,
+        store
+      ),
+    (err: unknown) => err instanceof McpToolError && /maximum 6 projets/.test(err.message)
+  );
+
+  await executeMcpTool(
+    'update_portfolio_collections',
+    {
+      portfolioId: 'jean-benoise',
+      projects: [
+        {
+          id: 'p-keep',
+          title: 'Vitrine',
+          category: 'Design',
+          linkUrl: 'https://vitrine.example.com',
+          tags: ['UI'],
+        },
+      ],
+    },
+    rwAuth,
+    store
+  );
+  assert.equal(rows[0].snapshot.portfolioData?.projectMeta?.['p-keep']?.category, 'Design');
+  assert.equal(rows[0].snapshot.portfolioData?.projectMeta?.['p-keep']?.linkUrl, 'https://vitrine.example.com/');
+
+  // Replace projects with another ID -> orphan p-keep metadata is pruned
+  await executeMcpTool(
+    'update_portfolio_collections',
+    {
+      portfolioId: 'jean-benoise',
+      projects: [{ id: 'p-new', title: 'Nouveau' }],
+    },
+    rwAuth,
+    store
+  );
+  assert.equal(rows[0].snapshot.portfolioData?.projectMeta?.['p-keep'], undefined);
+});
+
+test('deleting gallery image cleans orphaned imageId references and URL sanitizer blocks unsafe schemes', async () => {
+  const { store, rows } = makeFixtureStore();
+
+  const media = await executeMcpTool(
+    'manage_portfolio_media',
+    {
+      portfolioId: 'jean-benoise',
+      action: 'add',
+      slot: 'project',
+      url: 'https://cdn.example.com/cover.png',
+      projectId: 'p-1',
+    },
+    rwAuth,
+    store
+  );
+  const imgId = String((media.galleryImages as Array<{ id: string }>)[0].id);
+  assert.equal(rows[0].snapshot.portfolioData?.projectMeta?.['p-1']?.imageId, imgId);
+
+  await executeMcpTool(
+    'manage_portfolio_media',
+    { portfolioId: 'jean-benoise', action: 'delete', imageId: imgId },
+    rwAuth,
+    store
+  );
+  assert.equal(rows[0].snapshot.portfolioData?.projectMeta?.['p-1']?.imageId, undefined);
+
+  assert.throws(() => sanitizeSafeHttpUrl('data:text/html,<script>alert(1)</script>'), McpToolError);
+  assert.throws(() => sanitizeSafeHttpUrl('vbscript:msgbox(1)'), McpToolError);
+  assert.throws(() => sanitizeSafeHttpUrl('javascript:foo'), McpToolError);
+});
+

@@ -93,4 +93,18 @@ BEGIN
 
     CREATE INDEX IF NOT EXISTS portfolio_revisions_user_created_idx ON portfolio_revisions (user_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS portfolio_revisions_online_cv_created_idx ON portfolio_revisions (online_cv_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS mcp_api_tokens_expires_idx ON mcp_api_tokens (expires_at);
+
+    CREATE TABLE IF NOT EXISTS mcp_oauth_used_jtis (
+        jti_hash TEXT PRIMARY KEY,
+        expires_at TIMESTAMPTZ NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS mcp_oauth_used_jtis_expires_idx ON mcp_oauth_used_jtis (expires_at);
+
+    BEGIN
+        CREATE UNIQUE INDEX IF NOT EXISTS online_cvs_cv_id_unique_idx ON online_cvs (cv_id);
+    EXCEPTION WHEN unique_violation THEN
+        RAISE NOTICE 'Doublons détectés dans online_cvs(cv_id) : nettoyez-les avant d''appliquer online_cvs_cv_id_unique_idx.';
+    END;
 END $$;

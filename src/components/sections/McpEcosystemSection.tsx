@@ -67,7 +67,7 @@ const ASSISTANTS: AssistantNode[] = [
     id: 'chatgpt',
     name: 'ChatGPT',
     roleLabel: 'Connecteur natif OAuth',
-    connectionNote: 'Découverte OAuth 2.1 + PKCE active, 26 outils MCP',
+    connectionNote: 'Découverte OAuth 2.1 + PKCE active, 28 outils MCP',
     accent: '#10A37F',
     glowRgba: 'rgba(16, 163, 127, 0.42)',
     cx: 380,
@@ -90,7 +90,7 @@ const ASSISTANTS: AssistantNode[] = [
     id: 'claude',
     name: 'Claude',
     roleLabel: 'Édition & relecture',
-    connectionNote: 'Connexion directe aux 26 outils de votre portfolio',
+    connectionNote: 'Connexion directe aux 28 outils de votre portfolio',
     accent: '#D97757',
     glowRgba: 'rgba(217, 119, 87, 0.42)',
     cx: 660,
@@ -599,7 +599,7 @@ export function McpEcosystemSection() {
             <span className="text-[#94A3B8]" aria-hidden="true">·</span>
             <span>OAuth 2.1 + PKCE</span>
             <span className="text-[#94A3B8]" aria-hidden="true">·</span>
-            <span>26 outils temps réel</span>
+            <span>28 outils temps réel</span>
           </div>
 
           <h2 className="font-display text-[1.95rem] sm:text-[2.75rem] lg:text-[3.1rem] font-extrabold tracking-[-0.035em] leading-[1.09] text-[#050A38] text-balance">

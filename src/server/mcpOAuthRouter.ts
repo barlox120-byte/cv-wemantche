@@ -4,6 +4,7 @@ import { eq, and, isNull } from 'drizzle-orm';
 import { getDb } from '../db/index.ts';
 import { mcpApiTokens } from '../db/schema.ts';
 import {
+  consumeOAuthJtiDb,
   createMcpTokenDb,
   ensureMcpTablesDb,
   findUserByEmail,
@@ -15,7 +16,55 @@ import { getSessionSecret, verifyPassword } from '../lib/auth.ts';
 import type { McpTokenScope } from '../types/wemantche.ts';
 
 const ALLOWED_REDIRECT_HOSTS = ['chatgpt.com', 'chat.openai.com', 'openai.com', 'claude.ai'];
-const consumedJtis = new Map<string, number>();
+const oauthRateBuckets = new Map<string, { count: number; resetAt: number }>();
+const oauthFailedLoginBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function checkBucketLimit(
+  map: Map<string, { count: number; resetAt: number }>,
+  key: string,
+  maxRequests: number,
+  windowMs: number
+): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  if (map.size > 4000) {
+    for (const [k, b] of map.entries()) {
+      if (b.resetAt <= now) map.delete(k);
+    }
+  }
+  const existing = map.get(key);
+  if (!existing || existing.resetAt <= now) {
+    map.set(key, { count: 1, resetAt: now + windowMs });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  if (existing.count >= maxRequests) {
+    return {
+      allowed: false,
+      retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)),
+    };
+  }
+  existing.count += 1;
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+function getBucketRetryAfter(
+  map: Map<string, { count: number; resetAt: number }>,
+  key: string,
+  maxRequests: number
+): number {
+  const existing = map.get(key);
+  if (!existing) return 0;
+  const now = Date.now();
+  if (existing.resetAt <= now) {
+    map.delete(key);
+    return 0;
+  }
+  return existing.count >= maxRequests ? Math.max(1, Math.ceil((existing.resetAt - now) / 1000)) : 0;
+}
+
+function getClientIpKey(req: Request): string {
+  const raw = req.ip || String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown';
+  return raw.slice(0, 80);
+}
 
 function resolvePublicBaseUrl(req: Request): string {
   const explicit = (process.env.MCP_PUBLIC_BASE_URL || '').trim().replace(/\/+$/, '');
@@ -47,6 +96,7 @@ function isAllowedRedirectUri(raw: string): boolean {
   if (parsed.hash) return false;
   const host = parsed.hostname.toLowerCase();
   if (host === 'localhost' || host === '127.0.0.1') {
+    if (process.env.NODE_ENV === 'production') return false;
     return parsed.protocol === 'http:' || parsed.protocol === 'https:';
   }
   if (parsed.protocol !== 'https:') return false;
@@ -145,16 +195,54 @@ function decryptCode(code: string): OAuthCodePayload | null {
   }
 }
 
-function consumeJtiOnce(jti: string, exp: number): boolean {
-  const now = Math.floor(Date.now() / 1000);
-  if (consumedJtis.size > 500) {
-    for (const [k, v] of consumedJtis.entries()) {
-      if (v < now) consumedJtis.delete(k);
-    }
+interface OAuthRefreshPayload {
+  jti: string;
+  uid: string;
+  tid: string;
+  cid: string;
+  scope: string;
+  exp: number;
+}
+
+function encryptRefreshToken(payload: OAuthRefreshPayload): string {
+  const key = deriveKey('refresh-token');
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  cipher.setAAD(Buffer.from('wemantche-mcp-oauth-rt-v1', 'utf8'));
+  const encrypted = Buffer.concat([
+    cipher.update(JSON.stringify(payload), 'utf8'),
+    cipher.final(),
+  ]);
+  const tag = cipher.getAuthTag();
+  return `wmc_rt_${Buffer.concat([iv, tag, encrypted]).toString('base64url')}`;
+}
+
+function decryptRefreshToken(token: string): OAuthRefreshPayload | null {
+  if (!token.startsWith('wmc_rt_')) return null;
+  try {
+    const raw = Buffer.from(token.slice('wmc_rt_'.length), 'base64url');
+    if (raw.length <= 28) return null;
+    const iv = raw.subarray(0, 12);
+    const tag = raw.subarray(12, 28);
+    const encrypted = raw.subarray(28);
+    const decipher = crypto.createDecipheriv('aes-256-gcm', deriveKey('refresh-token'), iv);
+    decipher.setAAD(Buffer.from('wemantche-mcp-oauth-rt-v1', 'utf8'));
+    decipher.setAuthTag(tag);
+    const plain = Buffer.concat([decipher.update(encrypted), decipher.final()]).toString('utf8');
+    return JSON.parse(plain) as OAuthRefreshPayload;
+  } catch {
+    return null;
   }
-  if (!jti || consumedJtis.has(jti)) return false;
-  consumedJtis.set(jti, exp);
-  return true;
+}
+
+function parseScopesString(raw: string): McpTokenScope[] {
+  const list = raw
+    .split(/\s+/)
+    .filter((s): s is McpTokenScope => s === 'portfolio:read' || s === 'portfolio:write');
+  if (list.includes('portfolio:write') && !list.includes('portfolio:read')) {
+    list.unshift('portfolio:read');
+  }
+  return list.length > 0 ? Array.from(new Set(list)) : ['portfolio:read'];
 }
 
 function escapeHtml(val: string): string {
@@ -215,7 +303,7 @@ function verifySameOriginPost(req: Request): boolean {
     }
   }
 
-  return true;
+  return false;
 }
 
 function issueCsrfToken(clientId: string, redirectUri: string, codeChallenge: string, ttlSeconds = 900): string {
@@ -402,7 +490,7 @@ export function createMcpOAuthRouter() {
       revocation_endpoint: `${base}/oauth/revoke`,
       response_types_supported: ['code'],
       response_modes_supported: ['query'],
-      grant_types_supported: ['authorization_code'],
+      grant_types_supported: ['authorization_code', 'refresh_token'],
       token_endpoint_auth_methods_supported: ['none', 'client_secret_post'],
       code_challenge_methods_supported: ['S256'],
       scopes_supported: ['portfolio:read', 'portfolio:write'],
@@ -423,6 +511,12 @@ export function createMcpOAuthRouter() {
 
   router.post('/oauth/register', (req, res) => {
     setMetadataCors(res);
+    const rl = checkBucketLimit(oauthRateBuckets, `reg:${getClientIpKey(req)}`, 30, 60_000);
+    if (!rl.allowed) {
+      res.setHeader('Retry-After', String(rl.retryAfterSec));
+      res.status(429).json({ error: 'rate_limit_exceeded' });
+      return;
+    }
     const rawRedirects = req.body?.redirect_uris;
     if (!Array.isArray(rawRedirects) || rawRedirects.length === 0 || rawRedirects.length > 10) {
       res.status(400).json({ error: 'invalid_redirect_uri' });
@@ -446,7 +540,7 @@ export function createMcpOAuthRouter() {
       client_name: clientName,
       client_id_issued_at: Math.floor(Date.now() / 1000),
       redirect_uris: validated,
-      grant_types: ['authorization_code'],
+      grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],
       token_endpoint_auth_method: 'none',
       scope: 'portfolio:read portfolio:write',
@@ -507,6 +601,12 @@ export function createMcpOAuthRouter() {
   });
 
   router.post('/oauth/authorize', async (req, res) => {
+    const authRl = checkBucketLimit(oauthRateBuckets, `auth:${getClientIpKey(req)}`, 20, 60_000);
+    if (!authRl.allowed) {
+      res.setHeader('Retry-After', String(authRl.retryAfterSec));
+      res.status(429).type('html').send('<p>Trop de tentatives. Veuillez patienter une minute avant de réessayer.</p>');
+      return;
+    }
     const clientId = String(req.body?.client_id || '').trim();
     const redirectUri = String(req.body?.redirect_uri || '').trim();
     const state = String(req.body?.state || '');
@@ -602,12 +702,25 @@ export function createMcpOAuthRouter() {
       return;
     }
 
+    const loginFailKey = `fail:${getClientIpKey(req)}:${email}`;
+    const lockSec = getBucketRetryAfter(oauthFailedLoginBuckets, loginFailKey, 10);
+    if (lockSec > 0) {
+      res.setHeader('Retry-After', String(lockSec));
+      res
+        .status(429)
+        .type('html')
+        .send(renderConsentHtml(ctx, csrfCookie, 'Trop de tentatives échouées. Veuillez patienter avant de réessayer.'));
+      return;
+    }
+
     try {
       const user = await findUserByEmail(db, email);
       if (!user || !verifyPassword(password, user.passwordHash)) {
+        checkBucketLimit(oauthFailedLoginBuckets, loginFailKey, 10, 15 * 60_000);
         res.status(401).type('html').send(renderConsentHtml(ctx, csrfCookie, 'E-mail ou mot de passe incorrect.'));
         return;
       }
+      oauthFailedLoginBuckets.delete(loginFailKey);
 
       const createFn = () =>
         createMcpTokenDb(db, {
@@ -656,7 +769,95 @@ export function createMcpOAuthRouter() {
 
   router.post('/oauth/token', async (req, res) => {
     setMetadataCors(res);
-    if (String(req.body?.grant_type || '') !== 'authorization_code') {
+    const tokenRl = checkBucketLimit(oauthRateBuckets, `tok:${getClientIpKey(req)}`, 60, 60_000);
+    if (!tokenRl.allowed) {
+      res.setHeader('Retry-After', String(tokenRl.retryAfterSec));
+      res.status(429).json({ error: 'rate_limit_exceeded' });
+      return;
+    }
+    const grantType = String(req.body?.grant_type || '').trim();
+    const db = getDb();
+    if (!db) {
+      res.status(503).json({ error: 'server_error' });
+      return;
+    }
+
+    if (grantType === 'refresh_token') {
+      const refreshToken = String(req.body?.refresh_token || '').trim();
+      const clientId = String(req.body?.client_id || '').trim();
+      if (!refreshToken || !clientId) {
+        res.status(400).json({ error: 'invalid_request' });
+        return;
+      }
+      const rtPayload = decryptRefreshToken(refreshToken);
+      if (!rtPayload || rtPayload.exp < Math.floor(Date.now() / 1000)) {
+        res.status(400).json({ error: 'invalid_grant' });
+        return;
+      }
+      if (rtPayload.cid !== clientId) {
+        res.status(400).json({ error: 'invalid_client' });
+        return;
+      }
+      try {
+        const jtiFresh = await consumeOAuthJtiDb(db, rtPayload.jti, rtPayload.exp);
+        if (!jtiFresh) {
+          res.status(400).json({ error: 'invalid_grant' });
+          return;
+        }
+        const [existingRow] = await db
+          .select({
+            id: mcpApiTokens.id,
+            name: mcpApiTokens.name,
+            userId: mcpApiTokens.userId,
+            revokedAt: mcpApiTokens.revokedAt,
+            expiresAt: mcpApiTokens.expiresAt,
+          })
+          .from(mcpApiTokens)
+          .where(eq(mcpApiTokens.id, rtPayload.tid))
+          .limit(1);
+        if (
+          !existingRow ||
+          existingRow.revokedAt ||
+          existingRow.userId !== rtPayload.uid ||
+          (existingRow.expiresAt && existingRow.expiresAt.getTime() <= Date.now())
+        ) {
+          res.status(400).json({ error: 'invalid_grant' });
+          return;
+        }
+        const nextScopes = parseScopesString(rtPayload.scope);
+        const created = await createMcpTokenDb(db, {
+          userId: existingRow.userId,
+          name: existingRow.name,
+          scopes: nextScopes,
+          expiresAt: new Date(Date.now() + 90 * 86_400_000),
+        });
+        await db
+          .update(mcpApiTokens)
+          .set({ revokedAt: new Date() })
+          .where(and(eq(mcpApiTokens.id, existingRow.id), isNull(mcpApiTokens.revokedAt)));
+
+        const nextRt = encryptRefreshToken({
+          jti: crypto.randomBytes(16).toString('hex'),
+          uid: existingRow.userId,
+          tid: created.token.id,
+          cid: rtPayload.cid,
+          scope: nextScopes.join(' '),
+          exp: Math.floor(Date.now() / 1000) + 180 * 86400,
+        });
+        res.json({
+          access_token: created.rawToken,
+          refresh_token: nextRt,
+          token_type: 'Bearer',
+          expires_in: 90 * 86400,
+          scope: nextScopes.join(' '),
+        });
+      } catch {
+        res.status(500).json({ error: 'server_error' });
+      }
+      return;
+    }
+
+    if (grantType !== 'authorization_code') {
       res.status(400).json({ error: 'unsupported_grant_type' });
       return;
     }
@@ -675,11 +876,11 @@ export function createMcpOAuthRouter() {
       res.status(400).json({ error: 'invalid_grant' });
       return;
     }
-    if (redirectUri && payload.ruri !== redirectUri) {
+    if (!redirectUri || payload.ruri !== redirectUri) {
       res.status(400).json({ error: 'invalid_grant' });
       return;
     }
-    if (clientId && payload.cid !== clientId) {
+    if (!clientId || payload.cid !== clientId) {
       res.status(400).json({ error: 'invalid_client' });
       return;
     }
@@ -690,17 +891,13 @@ export function createMcpOAuthRouter() {
       res.status(400).json({ error: 'invalid_grant' });
       return;
     }
-    if (!consumeJtiOnce(payload.jti, payload.exp)) {
-      res.status(400).json({ error: 'invalid_grant' });
-      return;
-    }
 
-    const db = getDb();
-    if (!db) {
-      res.status(503).json({ error: 'server_error' });
-      return;
-    }
     try {
+      const jtiFresh = await consumeOAuthJtiDb(db, payload.jti, payload.exp);
+      if (!jtiFresh) {
+        res.status(400).json({ error: 'invalid_grant' });
+        return;
+      }
       const [row] = await db
         .select({ id: mcpApiTokens.id, revokedAt: mcpApiTokens.revokedAt })
         .from(mcpApiTokens)
@@ -710,8 +907,17 @@ export function createMcpOAuthRouter() {
         res.status(400).json({ error: 'invalid_grant' });
         return;
       }
+      const refreshToken = encryptRefreshToken({
+        jti: crypto.randomBytes(16).toString('hex'),
+        uid: payload.uid,
+        tid: payload.tid,
+        cid: payload.cid,
+        scope: payload.scope,
+        exp: Math.floor(Date.now() / 1000) + 180 * 86400,
+      });
       res.json({
         access_token: payload.tok,
+        refresh_token: refreshToken,
         token_type: 'Bearer',
         expires_in: 90 * 86400,
         scope: payload.scope,
@@ -721,8 +927,19 @@ export function createMcpOAuthRouter() {
     }
   });
 
+  router.options('/oauth/revoke', (_req, res) => {
+    setMetadataCors(res);
+    res.status(204).end();
+  });
+
   router.post('/oauth/revoke', async (req, res) => {
     setMetadataCors(res);
+    const revokeRl = checkBucketLimit(oauthRateBuckets, `rev:${getClientIpKey(req)}`, 30, 60_000);
+    if (!revokeRl.allowed) {
+      res.setHeader('Retry-After', String(revokeRl.retryAfterSec));
+      res.status(429).json({ error: 'rate_limit_exceeded' });
+      return;
+    }
     const rawToken = String(req.body?.token || '').trim();
     if (rawToken.startsWith('wmc_mcp_')) {
       const db = getDb();

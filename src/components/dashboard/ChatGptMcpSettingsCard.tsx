@@ -52,13 +52,14 @@ export function ChatGptMcpSettingsCard() {
 
   const [endpointUrl, setEndpointUrl] = useState<string>('');
   const [dbConfigured, setDbConfigured] = useState<boolean>(true);
-  const [toolsCount, setToolsCount] = useState<number>(26);
+  const [toolsCount, setToolsCount] = useState<number>(28);
   const [tokens, setTokens] = useState<McpTokenRecord[]>([]);
   const [revisions, setRevisions] = useState<PortfolioRevisionRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [creating, setCreating] = useState<boolean>(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [restoringId, setRestoringId] = useState<string | null>(null);
+  const [showAllRevisions, setShowAllRevisions] = useState<boolean>(false);
 
   const [tokenName, setTokenName] = useState<string>('Mon ChatGPT');
   const [tokenMode, setTokenMode] = useState<'read_write' | 'read'>('read_write');
@@ -178,8 +179,12 @@ export function ChatGptMcpSettingsCard() {
   const handleRollback = async (revision: PortfolioRevisionRecord) => {
     setRestoringId(revision.id);
     try {
-      await rollbackPortfolioRevision(revision.id);
-      notify(`Portfolio « ${revision.portfolioTitle} » restauré avec succès.`, 'success');
+      const result = await rollbackPortfolioRevision(revision.id);
+      if (result?.slugConflict && result.warning) {
+        notify(`Contenu restauré. ${result.warning}`, 'info');
+      } else {
+        notify(`Portfolio « ${revision.portfolioTitle} » restauré avec succès.`, 'success');
+      }
       await refreshAll();
     } catch (err) {
       notify(
@@ -191,7 +196,14 @@ export function ChatGptMcpSettingsCard() {
     }
   };
 
-  const activeTokens = tokens.filter((t) => !t.revokedAt);
+  const nowMs = Date.now();
+  const isTokenExpired = (t: McpTokenRecord) => {
+    if (!t.expiresAt) return false;
+    const exp = new Date(t.expiresAt).getTime();
+    return Number.isFinite(exp) && exp <= nowMs;
+  };
+  const activeTokens = tokens.filter((t) => !t.revokedAt && !isTokenExpired(t));
+  const expiredTokens = tokens.filter((t) => !t.revokedAt && isTokenExpired(t));
 
   return (
     <section
@@ -520,6 +532,51 @@ export function ChatGptMcpSettingsCard() {
                 })}
               </ul>
             )}
+
+            {expiredTokens.length > 0 && (
+              <div className="pt-2 space-y-2">
+                <p className="text-[11px] font-semibold text-amber-800">
+                  Clés expirées ({expiredTokens.length}) — à révoquer ou remplacer
+                </p>
+                <ul className="divide-y divide-amber-100 border border-amber-200 rounded-lg overflow-hidden bg-amber-50/40">
+                  {expiredTokens.map((tok) => (
+                    <li
+                      key={tok.id}
+                      className="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-semibold text-[#0B1F33] line-through opacity-75">
+                            {tok.name}
+                          </span>
+                          <span className="font-mono text-[11px] text-[#5B7083]">
+                            {tok.tokenPrefix}…
+                          </span>
+                          <span className="text-[11px] font-medium text-amber-800">Expirée</span>
+                        </div>
+                        <p className="text-[11px] text-[#64748B]">
+                          Expirée le {formatShortDate(tok.expiresAt)}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={revokingId === tok.id}
+                        onClick={() => void handleRevokeToken(tok)}
+                        aria-label={`Supprimer la clé expirée ${tok.name}`}
+                        className={`h-8 px-3 text-xs font-semibold text-amber-900 border border-amber-300 hover:bg-amber-100 disabled:opacity-50 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors shrink-0 ${FOCUS_RING}`}
+                      >
+                        {revokingId === tok.id ? (
+                          <Loader2 size={13} className="animate-spin" />
+                        ) : (
+                          <Trash2 size={13} />
+                        )}
+                        <span>Retirer</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
 
           {/* Recent Revisions & 1-click Rollback */}
@@ -534,7 +591,7 @@ export function ChatGptMcpSettingsCard() {
               </p>
             ) : (
               <ul className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-lg overflow-hidden">
-                {revisions.slice(0, 6).map((rev) => (
+                {(showAllRevisions ? revisions : revisions.slice(0, 6)).map((rev) => (
                   <li
                     key={rev.id}
                     className="px-3.5 py-2.5 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2"
@@ -564,6 +621,19 @@ export function ChatGptMcpSettingsCard() {
                   </li>
                 ))}
               </ul>
+            )}
+            {revisions.length > 6 && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowAllRevisions((prev) => !prev)}
+                  className={`text-xs font-semibold text-[#0057B8] hover:text-[#063B73] cursor-pointer ${FOCUS_RING} rounded`}
+                >
+                  {showAllRevisions
+                    ? 'Afficher moins'
+                    : `Voir tout l’historique (${revisions.length})`}
+                </button>
+              </div>
             )}
           </div>
 

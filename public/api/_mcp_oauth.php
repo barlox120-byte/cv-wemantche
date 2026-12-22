@@ -54,6 +54,10 @@ function isAllowedOAuthRedirectUriPhp(string $uri): bool
     $host = strtolower((string) $parts['host']);
 
     if ($host === 'localhost' || $host === '127.0.0.1') {
+        $appEnv = strtolower(cfg('APP_ENV'));
+        if ($appEnv === '' || $appEnv === 'production' || $appEnv === 'prod') {
+            return false;
+        }
         return $scheme === 'http' || $scheme === 'https';
     }
     if ($scheme !== 'https') {
@@ -146,11 +150,73 @@ function decryptOAuthCodePhp(string $code): ?array
     return is_array($data) ? $data : null;
 }
 
-function consumeOAuthJtiOncePhp(string $jti, int $exp): bool
+function encryptOAuthRefreshTokenPhp(array $payload): string
+{
+    $key = deriveOAuthKeyPhp('refresh-token');
+    $iv = random_bytes(12);
+    $tag = '';
+    $plaintext = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}';
+    $cipher = openssl_encrypt($plaintext, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag, 'wemantche-mcp-oauth-rt-v1');
+    if ($cipher === false || strlen($tag) !== 16) {
+        throw new RuntimeException('Chiffrement refresh_token impossible.');
+    }
+    return 'wmc_rt_' . base64UrlEncode($iv . $tag . $cipher);
+}
+
+function decryptOAuthRefreshTokenPhp(string $token): ?array
+{
+    if (!str_starts_with($token, 'wmc_rt_')) {
+        return null;
+    }
+    $blob = base64UrlDecode(substr($token, strlen('wmc_rt_')));
+    if ($blob === false || strlen($blob) <= 28) {
+        return null;
+    }
+    $iv = substr($blob, 0, 12);
+    $tag = substr($blob, 12, 16);
+    $cipher = substr($blob, 28);
+    $key = deriveOAuthKeyPhp('refresh-token');
+    $plain = openssl_decrypt($cipher, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag, 'wemantche-mcp-oauth-rt-v1');
+    if ($plain === false) {
+        return null;
+    }
+    $data = json_decode($plain, true);
+    return is_array($data) ? $data : null;
+}
+
+function consumeOAuthJtiOncePhp(string $jti, int $exp, ?PDO $pdo = null): bool
 {
     if ($jti === '' || !preg_match('/^[a-f0-9]{16,64}$/i', $jti)) {
         return false;
     }
+    if ($pdo instanceof PDO) {
+        $jtiHash = hash('sha256', $jti);
+        $expiresAt = gmdate('Y-m-d\TH:i:s\Z', max($exp, time() + 60));
+        try {
+            $inserted = runWithMcpSchemaRetryPhp($pdo, static function () use ($pdo, $jtiHash, $expiresAt): bool {
+                $stmt = $pdo->prepare(
+                    'INSERT INTO mcp_oauth_used_jtis (jti_hash, expires_at)
+                     VALUES (:h, :exp)
+                     ON CONFLICT (jti_hash) DO NOTHING
+                     RETURNING jti_hash'
+                );
+                $stmt->execute([':h' => $jtiHash, ':exp' => $expiresAt]);
+                return $stmt->fetch() !== false;
+            });
+            if (random_int(1, 20) === 1) {
+                try {
+                    $pdo->exec('DELETE FROM mcp_oauth_used_jtis WHERE expires_at < now()');
+                } catch (Throwable) {
+                    // non-blocking cleanup
+                }
+            }
+            return $inserted;
+        } catch (Throwable $e) {
+            error_log('consumeOAuthJtiOncePhp DB error: ' . $e->getMessage());
+            return false;
+        }
+    }
+
     $dir = rtrim(sys_get_temp_dir(), '/\\') . '/wmcv_oauth_jti';
     if (!is_dir($dir)) {
         @mkdir($dir, 0700, true);
@@ -163,7 +229,6 @@ function consumeOAuthJtiOncePhp(string $jti, int $exp): bool
     fwrite($fp, (string) $exp);
     fclose($fp);
 
-    // Opportunistic cleanup of expired markers
     if (random_int(1, 20) === 1) {
         $now = time();
         $entries = @glob($dir . '/*.used');
@@ -249,7 +314,7 @@ function verifySameOriginPostPhp(): bool
         return isset($allowedHosts[$refFull]) || isset($allowedHosts[$refHost]);
     }
 
-    return true;
+    return false;
 }
 
 function issueOAuthCsrfTokenPhp(string $clientId, string $redirectUri, string $codeChallenge, int $ttlSeconds = 900): string
@@ -512,7 +577,7 @@ function handleOAuthAuthorizationServerMetadataPhp(): never
         'revocation_endpoint' => $base . '/oauth/revoke',
         'response_types_supported' => ['code'],
         'response_modes_supported' => ['query'],
-        'grant_types_supported' => ['authorization_code'],
+        'grant_types_supported' => ['authorization_code', 'refresh_token'],
         'token_endpoint_auth_methods_supported' => ['none', 'client_secret_post'],
         'code_challenge_methods_supported' => ['S256'],
         'scopes_supported' => ['portfolio:read', 'portfolio:write'],
@@ -552,7 +617,7 @@ function handleOAuthRegisterPhp(): never
         'client_name' => $clientName,
         'client_id_issued_at' => time(),
         'redirect_uris' => $validated,
-        'grant_types' => ['authorization_code'],
+        'grant_types' => ['authorization_code', 'refresh_token'],
         'response_types' => ['code'],
         'token_endpoint_auth_method' => 'none',
         'scope' => 'portfolio:read portfolio:write',
@@ -790,8 +855,103 @@ function handleOAuthTokenPhp(): never
     $body = readOAuthRequestParamsPhp();
 
     $grantType = trim((string) ($body['grant_type'] ?? ''));
+
+    if ($grantType === 'refresh_token') {
+        $refreshToken = trim((string) ($body['refresh_token'] ?? ''));
+        $clientId = trim((string) ($body['client_id'] ?? ''));
+        if ($refreshToken === '' || $clientId === '') {
+            sendJson(400, ['error' => 'invalid_request', 'error_description' => 'refresh_token et client_id requis.']);
+        }
+        $rtPayload = decryptOAuthRefreshTokenPhp($refreshToken);
+        if ($rtPayload === null || !isset($rtPayload['exp']) || !is_int($rtPayload['exp']) || $rtPayload['exp'] < time()) {
+            sendJson(400, ['error' => 'invalid_grant', 'error_description' => 'refresh_token invalide ou expiré.']);
+        }
+        if (!hash_equals((string) ($rtPayload['cid'] ?? ''), $clientId)) {
+            sendJson(400, ['error' => 'invalid_client', 'error_description' => 'client_id incompatible.']);
+        }
+        $pdo = requireDatabase();
+        if (!consumeOAuthJtiOncePhp((string) ($rtPayload['jti'] ?? ''), (int) $rtPayload['exp'], $pdo)) {
+            sendJson(400, ['error' => 'invalid_grant', 'error_description' => 'Ce refresh_token a déjà été utilisé.']);
+        }
+        $oldTid = (string) ($rtPayload['tid'] ?? '');
+        $uid = (string) ($rtPayload['uid'] ?? '');
+        if (!isValidUuidPhp($oldTid) || $uid === '') {
+            sendJson(400, ['error' => 'invalid_grant', 'error_description' => 'refresh_token invalide.']);
+        }
+        $stmt = $pdo->prepare('SELECT id, user_id, name, revoked_at, expires_at FROM mcp_api_tokens WHERE id = :id LIMIT 1');
+        $stmt->execute([':id' => $oldTid]);
+        $existing = $stmt->fetch();
+        if (
+            !$existing
+            || !empty($existing['revoked_at'])
+            || (string) $existing['user_id'] !== $uid
+            || (!empty($existing['expires_at']) && strtotime((string) $existing['expires_at']) <= time())
+        ) {
+            sendJson(400, ['error' => 'invalid_grant', 'error_description' => 'Ce jeton a été révoqué ou a expiré.']);
+        }
+        $rawScopes = explode(' ', (string) ($rtPayload['scope'] ?? 'portfolio:read'));
+        $scopes = array_values(array_unique(array_filter(
+            $rawScopes,
+            static fn(string $s): bool => $s === 'portfolio:read' || $s === 'portfolio:write'
+        )));
+        if (in_array('portfolio:write', $scopes, true) && !in_array('portfolio:read', $scopes, true)) {
+            array_unshift($scopes, 'portfolio:read');
+        }
+        if (empty($scopes)) {
+            $scopes = ['portfolio:read'];
+        }
+        $newTokenId = generateUuidV4Php();
+        $newRawToken = 'wmc_mcp_' . base64UrlEncode(random_bytes(32));
+        $newPrefix = substr($newRawToken, 0, 14);
+        $newHash = hashMcpTokenPhp($newRawToken);
+        $scopesJson = json_encode($scopes, JSON_UNESCAPED_SLASHES) ?: '["portfolio:read"]';
+        $newExpires = gmdate('Y-m-d\TH:i:s\Z', time() + (90 * 86400));
+
+        $pdo->beginTransaction();
+        try {
+            $ins = $pdo->prepare(
+                'INSERT INTO mcp_api_tokens (id, user_id, name, token_prefix, token_hash, scopes, expires_at)
+                 VALUES (:id, :uid, :name, :prefix, :hash, CAST(:scopes AS jsonb), :expires_at)'
+            );
+            $ins->execute([
+                ':id' => $newTokenId,
+                ':uid' => $uid,
+                ':name' => (string) $existing['name'],
+                ':prefix' => $newPrefix,
+                ':hash' => $newHash,
+                ':scopes' => $scopesJson,
+                ':expires_at' => $newExpires,
+            ]);
+            $rev = $pdo->prepare('UPDATE mcp_api_tokens SET revoked_at = now() WHERE id = :id AND revoked_at IS NULL');
+            $rev->execute([':id' => $oldTid]);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('OAuth PHP refresh_token rotation error: ' . $e->getMessage());
+            sendJson(500, ['error' => 'server_error']);
+        }
+        $scopeStr = implode(' ', $scopes);
+        $nextRt = encryptOAuthRefreshTokenPhp([
+            'jti' => bin2hex(random_bytes(16)),
+            'uid' => $uid,
+            'tid' => $newTokenId,
+            'cid' => $clientId,
+            'scope' => $scopeStr,
+            'exp' => time() + (180 * 86400),
+        ]);
+        sendJson(200, [
+            'access_token' => $newRawToken,
+            'refresh_token' => $nextRt,
+            'token_type' => 'Bearer',
+            'expires_in' => 90 * 86400,
+            'scope' => $scopeStr,
+        ]);
+    }
+
     if ($grantType !== 'authorization_code') {
-        sendJson(400, ['error' => 'unsupported_grant_type', 'error_description' => 'Seul authorization_code est supporté.']);
+        sendJson(400, ['error' => 'unsupported_grant_type', 'error_description' => 'Seuls authorization_code et refresh_token sont supportés.']);
     }
 
     $code = trim((string) ($body['code'] ?? ''));
@@ -810,11 +970,11 @@ function handleOAuthTokenPhp(): never
     if (!isset($payload['exp']) || !is_int($payload['exp']) || $payload['exp'] < time()) {
         sendJson(400, ['error' => 'invalid_grant', 'error_description' => 'Code d’autorisation expiré.']);
     }
-    if ($redirectUri !== '' && !hash_equals((string) ($payload['ruri'] ?? ''), $redirectUri)) {
-        sendJson(400, ['error' => 'invalid_grant', 'error_description' => 'redirect_uri incompatible.']);
+    if ($redirectUri === '' || !hash_equals((string) ($payload['ruri'] ?? ''), $redirectUri)) {
+        sendJson(400, ['error' => 'invalid_grant', 'error_description' => 'redirect_uri incompatible ou manquant.']);
     }
-    if ($clientId !== '' && !hash_equals((string) ($payload['cid'] ?? ''), $clientId)) {
-        sendJson(400, ['error' => 'invalid_client', 'error_description' => 'client_id incompatible.']);
+    if ($clientId === '' || !hash_equals((string) ($payload['cid'] ?? ''), $clientId)) {
+        sendJson(400, ['error' => 'invalid_client', 'error_description' => 'client_id incompatible ou manquant.']);
     }
 
     $expectedChallenge = (string) ($payload['chal'] ?? '');
@@ -823,7 +983,8 @@ function handleOAuthTokenPhp(): never
         sendJson(400, ['error' => 'invalid_grant', 'error_description' => 'Vérification PKCE S256 échouée.']);
     }
 
-    if (!consumeOAuthJtiOncePhp((string) ($payload['jti'] ?? ''), (int) $payload['exp'])) {
+    $pdo = requireDatabase();
+    if (!consumeOAuthJtiOncePhp((string) ($payload['jti'] ?? ''), (int) $payload['exp'], $pdo)) {
         sendJson(400, ['error' => 'invalid_grant', 'error_description' => 'Ce code d’autorisation a déjà été utilisé.']);
     }
 
@@ -833,7 +994,6 @@ function handleOAuthTokenPhp(): never
         sendJson(400, ['error' => 'invalid_grant', 'error_description' => 'Jeton OAuth invalide.']);
     }
 
-    $pdo = requireDatabase();
     $stmt = $pdo->prepare('SELECT id, revoked_at FROM mcp_api_tokens WHERE id = :id LIMIT 1');
     $stmt->execute([':id' => $tokenId]);
     $row = $stmt->fetch();
@@ -841,11 +1001,22 @@ function handleOAuthTokenPhp(): never
         sendJson(400, ['error' => 'invalid_grant', 'error_description' => 'Ce jeton a été révoqué.']);
     }
 
+    $scopeStr = (string) ($payload['scope'] ?? 'portfolio:read portfolio:write');
+    $refreshToken = encryptOAuthRefreshTokenPhp([
+        'jti' => bin2hex(random_bytes(16)),
+        'uid' => (string) ($payload['uid'] ?? ''),
+        'tid' => $tokenId,
+        'cid' => (string) ($payload['cid'] ?? ''),
+        'scope' => $scopeStr,
+        'exp' => time() + (180 * 86400),
+    ]);
+
     sendJson(200, [
         'access_token' => $rawToken,
+        'refresh_token' => $refreshToken,
         'token_type' => 'Bearer',
         'expires_in' => 90 * 86400,
-        'scope' => (string) ($payload['scope'] ?? 'portfolio:read portfolio:write'),
+        'scope' => $scopeStr,
     ]);
 }
 

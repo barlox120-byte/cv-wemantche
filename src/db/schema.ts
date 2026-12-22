@@ -309,7 +309,18 @@ export const mcpApiTokens = pgTable(
   (table) => [
     uniqueIndex('mcp_api_tokens_hash_unique_idx').on(table.tokenHash),
     index('mcp_api_tokens_user_created_idx').on(table.userId, table.createdAt),
+    index('mcp_api_tokens_expires_idx').on(table.expiresAt),
   ]
+);
+
+export const mcpOauthUsedJtis = pgTable(
+  'mcp_oauth_used_jtis',
+  {
+    jtiHash: text('jti_hash').primaryKey(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index('mcp_oauth_used_jtis_expires_idx').on(table.expiresAt)]
 );
 
 export const portfolioRevisions = pgTable(

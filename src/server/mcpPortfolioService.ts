@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import type {
   CVCertification,
   CVDocument,
@@ -117,7 +118,12 @@ export interface McpToolStore {
   listRevisions: (onlineCvId?: string, limit?: number) => Promise<McpRevisionSummary[]>;
   rollbackRevision: (
     revisionId: string
-  ) => Promise<{ onlineCv: McpPortfolioRow; newRevisionId: string } | null>;
+  ) => Promise<{
+    onlineCv: McpPortfolioRow;
+    newRevisionId: string;
+    slugConflict?: boolean;
+    requestedSlug?: string;
+  } | null>;
 }
 
 export const MCP_SERVER_INSTRUCTIONS = [
@@ -783,6 +789,12 @@ export function sanitizeSafeHttpUrl(raw: unknown): string | undefined {
   if (trimmed.length > 500) {
     throw new McpToolError('URL trop longue (500 caractères maximum).');
   }
+  if (/[\u0000-\u001F\u007F]/.test(trimmed)) {
+    throw new McpToolError('URL invalide (caractères de contrôle interdits).');
+  }
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !/^https?:\/\//i.test(trimmed)) {
+    throw new McpToolError('Seules les URL http:// ou https:// sont autorisées.');
+  }
   const withProto = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
   let parsed: URL;
   try {
@@ -794,6 +806,20 @@ export function sanitizeSafeHttpUrl(raw: unknown): string | undefined {
     throw new McpToolError('Seules les URL http:// ou https:// sont autorisées.');
   }
   return parsed.toString();
+}
+
+function isSafeRelativeAssetPath(path: string, prefixes: string[]): boolean {
+  if (!prefixes.some((p) => path.startsWith(p))) return false;
+  if (/[\u0000-\u001F\u007F\\]/.test(path)) return false;
+  try {
+    const decoded = decodeURIComponent(path);
+    if (decoded.includes('..') || decoded.includes('\\') || /[\u0000-\u001F\u007F]/.test(decoded)) {
+      return false;
+    }
+  } catch {
+    return false;
+  }
+  return !path.includes('..');
 }
 
 function sanitizeSectionDataUrls(value: unknown, depth = 0): unknown {
@@ -815,7 +841,7 @@ function sanitizeSectionDataUrls(value: unknown, depth = 0): unknown {
         const trimmed = v.trim();
         if (!trimmed) {
           out[k] = '';
-        } else if (trimmed.startsWith('/uploads/') || trimmed.startsWith('/assets/')) {
+        } else if (isSafeRelativeAssetPath(trimmed, ['/uploads/', '/assets/'])) {
           out[k] = trimmed.slice(0, 300);
         } else if (trimmed.startsWith('#') && /^#[a-zA-Z0-9_-]+$/.test(trimmed)) {
           out[k] = trimmed;
@@ -858,14 +884,14 @@ function sanitizeMediaUrl(raw: unknown): string {
   if (typeof raw !== 'string') return '';
   const trimmed = raw.trim();
   if (!trimmed) return '';
-  if (trimmed.startsWith('/uploads/') || trimmed.startsWith('/assets/') || trimmed.startsWith('/images/')) {
+  if (isSafeRelativeAssetPath(trimmed, ['/uploads/', '/assets/', '/images/'])) {
     return trimmed.slice(0, 500);
   }
   return sanitizeSafeHttpUrl(trimmed) ?? '';
 }
 
 function makeItemId(prefix: string): string {
-  return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
+  return `${prefix}-${crypto.randomBytes(5).toString('hex').slice(0, 8)}`;
 }
 
 function clampStringList(raw: unknown, maxItems: number, maxLen: number): string[] {
@@ -944,9 +970,11 @@ function sanitizeCertifications(raw: unknown): CVCertification[] {
   });
 }
 
+const MCP_MAX_PROJECTS = 6;
+
 function sanitizeProjects(raw: unknown): CVProject[] {
   if (!Array.isArray(raw)) return [];
-  return raw.slice(0, 40).map((entry) => {
+  return raw.slice(0, MCP_MAX_PROJECTS).map((entry) => {
     const o = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
     return {
       id: clampString(o.id, 80) || makeItemId('prj'),
@@ -956,6 +984,36 @@ function sanitizeProjects(raw: unknown): CVProject[] {
       description: clampString(o.description, 2000) || '',
     };
   });
+}
+
+function extractInlineProjectMeta(
+  rawProjects: unknown,
+  sanitizedProjects: CVProject[]
+): Record<string, PortfolioProjectMeta> {
+  if (!Array.isArray(rawProjects)) return {};
+  const metaOut: Record<string, PortfolioProjectMeta> = {};
+  rawProjects.slice(0, MCP_MAX_PROJECTS).forEach((entry, idx) => {
+    const built = sanitizedProjects[idx];
+    if (!built || !entry || typeof entry !== 'object' || Array.isArray(entry)) return;
+    const o = entry as Record<string, unknown>;
+    if (
+      o.category !== undefined ||
+      o.linkUrl !== undefined ||
+      o.imageId !== undefined ||
+      o.tags !== undefined
+    ) {
+      const link = o.linkUrl !== undefined ? sanitizeSafeHttpUrl(o.linkUrl) : undefined;
+      const imgId = clampString(o.imageId, 80);
+      metaOut[built.id] = {
+        projectId: built.id,
+        category: clampString(o.category, 80) || 'Projet',
+        ...(link ? { linkUrl: link } : {}),
+        ...(imgId ? { imageId: imgId } : {}),
+        ...(Array.isArray(o.tags) ? { tags: clampStringList(o.tags, 10, 40) } : {}),
+      };
+    }
+  });
+  return metaOut;
 }
 
 function sanitizeStats(raw: unknown): PortfolioStatItem[] {
@@ -1082,7 +1140,29 @@ function applyCollectionsPatch(
   if (input.skills !== undefined) nextSnapshot.skills = sanitizeSkills(input.skills);
   if (input.languages !== undefined) nextSnapshot.languages = sanitizeLanguages(input.languages);
   if (input.certifications !== undefined) nextSnapshot.certifications = sanitizeCertifications(input.certifications);
-  if (input.projects !== undefined) nextSnapshot.projects = sanitizeProjects(input.projects);
+  if (input.projects !== undefined) {
+    if (Array.isArray(input.projects) && input.projects.length > MCP_MAX_PROJECTS) {
+      throw new McpToolError(`Limite atteinte : maximum ${MCP_MAX_PROJECTS} projets par CV en ligne.`);
+    }
+    const sanitizedProjects = sanitizeProjects(input.projects);
+    const validProjectIds = new Set(sanitizedProjects.map((p) => p.id));
+    nextSnapshot.projects = sanitizedProjects;
+
+    // Preserve metadata for remaining projects, merge inline metadata passed inside projects[], and prune orphans
+    const prunedMeta: Record<string, PortfolioProjectMeta> = {};
+    for (const [pid, meta] of Object.entries(nextPortfolio.projectMeta || {})) {
+      if (validProjectIds.has(pid)) prunedMeta[pid] = meta;
+    }
+    const inlineMeta = extractInlineProjectMeta(input.projects, sanitizedProjects);
+    nextPortfolio.projectMeta = { ...prunedMeta };
+    for (const [pid, meta] of Object.entries(inlineMeta)) {
+      nextPortfolio.projectMeta[pid] = {
+        ...(nextPortfolio.projectMeta[pid] || { projectId: pid, category: 'Projet' }),
+        ...meta,
+        projectId: pid,
+      };
+    }
+  }
   if (input.publications !== undefined) nextSnapshot.publications = clampStringList(input.publications, 40, 300);
   if (input.achievements !== undefined) nextSnapshot.achievements = clampStringList(input.achievements, 40, 300);
   if (input.interests !== undefined) nextSnapshot.interests = clampStringList(input.interests, 40, 120);
@@ -2108,6 +2188,12 @@ export async function executeMcpTool(
       return {
         restored: true,
         newRevisionId: result.newRevisionId,
+        ...(result.slugConflict
+          ? {
+              slugConflict: true,
+              warning: `L’ancien lien « ${result.requestedSlug} » est déjà utilisé par un autre portfolio : le lien actuel « ${result.onlineCv.slug} » a été conservé.`,
+            }
+          : {}),
         portfolio: formatPortfolioSummary(result.onlineCv, store.publicBaseUrl),
       };
     }
@@ -2440,6 +2526,12 @@ export async function executeMcpTool(
       const nextPortfolio = { ...ctx.portfolio };
       let savedItem: Record<string, unknown> = {};
 
+      const mergeExisting = <T extends { id: string }>(arr: T[], idHint: string | undefined): Record<string, unknown> => {
+        if (!idHint) return { ...rawItem };
+        const found = arr.find((x) => x.id === idHint);
+        return found ? { ...found, ...rawItem, id: idHint } : { ...rawItem, id: idHint };
+      };
+
       const upsertInArray = <T extends { id: string }>(arr: T[], built: T): T[] => {
         const idx = arr.findIndex((x) => x.id === built.id);
         if (idx >= 0) {
@@ -2452,21 +2544,27 @@ export async function executeMcpTool(
 
       switch (collection) {
         case 'projects': {
-          const item = sanitizeProjects([{ ...rawItem, id: targetId || makeItemId('prj') }])[0];
-          nextSnapshot.projects = upsertInArray(nextSnapshot.projects || [], item);
+          const existingProjects = nextSnapshot.projects || [];
+          const isUpdatingExisting = Boolean(targetId && existingProjects.some((p) => p.id === targetId));
+          if (!isUpdatingExisting && existingProjects.length >= MCP_MAX_PROJECTS) {
+            throw new McpToolError(`Limite atteinte : maximum ${MCP_MAX_PROJECTS} projets par CV en ligne.`);
+          }
+          const mergedRaw = mergeExisting(existingProjects, targetId);
+          const item = sanitizeProjects([{ ...mergedRaw, id: targetId || makeItemId('prj') }])[0];
+          nextSnapshot.projects = upsertInArray(existingProjects, item);
           if (rawItem.category !== undefined || rawItem.linkUrl !== undefined || rawItem.imageId !== undefined || rawItem.tags !== undefined) {
             const existingMeta = nextPortfolio.projectMeta?.[item.id];
             const nextLink =
               rawItem.linkUrl !== undefined ? sanitizeSafeHttpUrl(rawItem.linkUrl) : existingMeta?.linkUrl;
+            const nextImageId =
+              rawItem.imageId !== undefined ? clampString(rawItem.imageId, 80) : existingMeta?.imageId;
             nextPortfolio.projectMeta = {
               ...(nextPortfolio.projectMeta || {}),
               [item.id]: {
                 projectId: item.id,
                 category: clampString(rawItem.category, 80) ?? existingMeta?.category ?? 'Projet',
                 ...(nextLink ? { linkUrl: nextLink } : {}),
-                ...(clampString(rawItem.imageId, 80) || existingMeta?.imageId
-                  ? { imageId: clampString(rawItem.imageId, 80) || existingMeta?.imageId }
-                  : {}),
+                ...(nextImageId ? { imageId: nextImageId } : {}),
                 ...(rawItem.tags !== undefined
                   ? { tags: clampStringList(rawItem.tags, 10, 40) }
                   : existingMeta?.tags
@@ -2479,68 +2577,79 @@ export async function executeMcpTool(
           break;
         }
         case 'experiences': {
-          const item = sanitizeExperiences([{ ...rawItem, id: targetId || makeItemId('exp') }])[0];
-          nextSnapshot.experiences = upsertInArray(nextSnapshot.experiences || [], item);
+          const existing = nextSnapshot.experiences || [];
+          const item = sanitizeExperiences([{ ...mergeExisting(existing, targetId), id: targetId || makeItemId('exp') }])[0];
+          nextSnapshot.experiences = upsertInArray(existing, item);
           savedItem = { ...item };
           break;
         }
         case 'internships': {
-          const item = sanitizeExperiences([{ ...rawItem, id: targetId || makeItemId('int') }])[0];
-          nextSnapshot.internships = upsertInArray(nextSnapshot.internships || [], item);
+          const existing = nextSnapshot.internships || [];
+          const item = sanitizeExperiences([{ ...mergeExisting(existing, targetId), id: targetId || makeItemId('int') }])[0];
+          nextSnapshot.internships = upsertInArray(existing, item);
           savedItem = { ...item };
           break;
         }
         case 'volunteering': {
-          const item = sanitizeExperiences([{ ...rawItem, id: targetId || makeItemId('vol') }])[0];
-          nextSnapshot.volunteering = upsertInArray(nextSnapshot.volunteering || [], item);
+          const existing = nextSnapshot.volunteering || [];
+          const item = sanitizeExperiences([{ ...mergeExisting(existing, targetId), id: targetId || makeItemId('vol') }])[0];
+          nextSnapshot.volunteering = upsertInArray(existing, item);
           savedItem = { ...item };
           break;
         }
         case 'education': {
-          const item = sanitizeEducation([{ ...rawItem, id: targetId || makeItemId('edu') }])[0];
-          nextSnapshot.education = upsertInArray(nextSnapshot.education || [], item);
+          const existing = nextSnapshot.education || [];
+          const item = sanitizeEducation([{ ...mergeExisting(existing, targetId), id: targetId || makeItemId('edu') }])[0];
+          nextSnapshot.education = upsertInArray(existing, item);
           savedItem = { ...item };
           break;
         }
         case 'skills': {
-          const item = sanitizeSkills([{ ...rawItem, id: targetId || makeItemId('skl') }])[0];
-          nextSnapshot.skills = upsertInArray(nextSnapshot.skills || [], item);
+          const existing = nextSnapshot.skills || [];
+          const item = sanitizeSkills([{ ...mergeExisting(existing, targetId), id: targetId || makeItemId('skl') }])[0];
+          nextSnapshot.skills = upsertInArray(existing, item);
           savedItem = { ...item };
           break;
         }
         case 'languages': {
-          const item = sanitizeLanguages([{ ...rawItem, id: targetId || makeItemId('lng') }])[0];
-          nextSnapshot.languages = upsertInArray(nextSnapshot.languages || [], item);
+          const existing = nextSnapshot.languages || [];
+          const item = sanitizeLanguages([{ ...mergeExisting(existing, targetId), id: targetId || makeItemId('lng') }])[0];
+          nextSnapshot.languages = upsertInArray(existing, item);
           savedItem = { ...item };
           break;
         }
         case 'certifications': {
-          const item = sanitizeCertifications([{ ...rawItem, id: targetId || makeItemId('crt') }])[0];
-          nextSnapshot.certifications = upsertInArray(nextSnapshot.certifications || [], item);
+          const existing = nextSnapshot.certifications || [];
+          const item = sanitizeCertifications([{ ...mergeExisting(existing, targetId), id: targetId || makeItemId('crt') }])[0];
+          nextSnapshot.certifications = upsertInArray(existing, item);
           savedItem = { ...item };
           break;
         }
         case 'stats': {
-          const item = sanitizeStats([{ ...rawItem, id: targetId || makeItemId('st') }])[0];
-          nextPortfolio.stats = upsertInArray(nextPortfolio.stats || [], item);
+          const existing = nextPortfolio.stats || [];
+          const item = sanitizeStats([{ ...mergeExisting(existing, targetId), id: targetId || makeItemId('st') }])[0];
+          nextPortfolio.stats = upsertInArray(existing, item);
           savedItem = { ...item };
           break;
         }
         case 'services': {
-          const item = sanitizeServices([{ ...rawItem, id: targetId || makeItemId('srv') }])[0];
-          nextPortfolio.services = upsertInArray(nextPortfolio.services || [], item);
+          const existing = nextPortfolio.services || [];
+          const item = sanitizeServices([{ ...mergeExisting(existing, targetId), id: targetId || makeItemId('srv') }])[0];
+          nextPortfolio.services = upsertInArray(existing, item);
           savedItem = { ...item };
           break;
         }
         case 'experts': {
-          const item = sanitizeExperts([{ ...rawItem, id: targetId || makeItemId('exp-p') }])[0];
-          nextPortfolio.experts = upsertInArray(nextPortfolio.experts || [], item);
+          const existing = nextPortfolio.experts || [];
+          const item = sanitizeExperts([{ ...mergeExisting(existing, targetId), id: targetId || makeItemId('exp-p') }])[0];
+          nextPortfolio.experts = upsertInArray(existing, item);
           savedItem = { ...item };
           break;
         }
         case 'testimonials': {
-          const item = sanitizeTestimonials([{ ...rawItem, id: targetId || makeItemId('tst') }])[0];
-          nextPortfolio.testimonials = upsertInArray(nextPortfolio.testimonials || [], item);
+          const existing = nextPortfolio.testimonials || [];
+          const item = sanitizeTestimonials([{ ...mergeExisting(existing, targetId), id: targetId || makeItemId('tst') }])[0];
+          nextPortfolio.testimonials = upsertInArray(existing, item);
           savedItem = { ...item };
           break;
         }
@@ -2698,6 +2807,33 @@ export async function executeMcpTool(
         const imgId = clampString(args.imageId, 80);
         if (!imgId) throw new McpToolError('imageId requis pour supprimer une image.');
         nextPortfolio.galleryImages = images.filter((i) => i.id !== imgId);
+        // Clean orphaned imageId references in projectMeta, experts, and testimonials
+        if (nextPortfolio.projectMeta) {
+          const cleanedMeta: Record<string, PortfolioProjectMeta> = {};
+          for (const [pid, meta] of Object.entries(nextPortfolio.projectMeta)) {
+            if (meta.imageId === imgId) {
+              const { imageId: _removed, ...rest } = meta;
+              cleanedMeta[pid] = rest;
+            } else {
+              cleanedMeta[pid] = meta;
+            }
+          }
+          nextPortfolio.projectMeta = cleanedMeta;
+        }
+        if (Array.isArray(nextPortfolio.experts)) {
+          nextPortfolio.experts = nextPortfolio.experts.map((e) => {
+            if (e.imageId !== imgId) return e;
+            const { imageId: _removed, ...rest } = e;
+            return rest;
+          });
+        }
+        if (Array.isArray(nextPortfolio.testimonials)) {
+          nextPortfolio.testimonials = nextPortfolio.testimonials.map((t) => {
+            if (t.imageId !== imgId) return t;
+            const { imageId: _removed, ...rest } = t;
+            return rest;
+          });
+        }
       }
 
       const { onlineCv, revisionId } = await store.applyMutation({
