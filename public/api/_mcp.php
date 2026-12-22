@@ -35,6 +35,7 @@ const MCP_MOTION_PRESETS = [
     'playful' => ['label' => 'Créatif', 'description' => 'Zoom dynamique, inclinaison tilt 3D et points flottants', 'defaultEntrance' => 'zoom-in', 'defaultHover' => 'tilt', 'scrollProgressBar' => true, 'ambientBackground' => 'floating-dots', 'durationMs' => 520, 'easing' => 'spring'],
 ];
 const MCP_VALID_SERVICE_ICONS = ['layout', 'code', 'palette', 'smartphone', 'layers', 'sparkles'];
+const MCP_MAX_PORTFOLIO_IMAGES = 8;
 const MCP_VALID_IMAGE_SLOTS = ['unassigned', 'hero', 'about', 'editorial-1', 'editorial-2', 'services', 'cta', 'project', 'expert', 'testimonial'];
 const MCP_VALID_ITEM_COLLECTIONS = [
     'projects',
@@ -493,8 +494,31 @@ function getMcpToolDefinitionsPhp(): array
             ],
         ],
         [
+            'name' => 'upload_portfolio_image',
+            'description' => 'Téléverse une image réelle (JPG, PNG ou WebP, max 2 Mo) sur le serveur depuis dataUrl (base64), base64 brut ou sourceUrl publique (https://), puis l’assigne directement au héro, à la photo de profil, à un projet, à un collaborateur, à un témoignage ou à une autre section du portfolio.',
+            'requiredScope' => 'portfolio:write',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'portfolioId' => ['type' => 'string'],
+                    'dataUrl' => ['type' => 'string', 'description' => 'Image encodée en data URL (data:image/jpeg|png|webp;base64,...).'],
+                    'base64' => ['type' => 'string', 'description' => 'Contenu binaire de l’image encodé en base64 (JPG, PNG ou WebP).'],
+                    'sourceUrl' => ['type' => 'string', 'maxLength' => 1000, 'description' => 'URL publique HTTPS d’une image à télécharger et héberger localement sur le serveur.'],
+                    'target' => ['type' => 'string', 'enum' => ['gallery', 'hero', 'profile_photo', 'project', 'expert', 'testimonial', 'about', 'editorial-1', 'editorial-2', 'services', 'cta']],
+                    'slot' => ['type' => 'string', 'enum' => MCP_VALID_IMAGE_SLOTS],
+                    'label' => ['type' => 'string', 'maxLength' => 100],
+                    'imageId' => ['type' => 'string', 'maxLength' => 80],
+                    'projectId' => ['type' => 'string', 'maxLength' => 120],
+                    'expertId' => ['type' => 'string', 'maxLength' => 120],
+                    'testimonialId' => ['type' => 'string', 'maxLength' => 120],
+                ],
+                'required' => ['portfolioId'],
+                'additionalProperties' => false,
+            ],
+        ],
+        [
             'name' => 'manage_portfolio_media',
-            'description' => 'Gère les images du portfolio : ajouter une image (URL https:// ou /uploads/), assigner une image à un emplacement (hero, about, project, etc.), définir la photo de profil ou supprimer une image.',
+            'description' => 'Gère les images du portfolio : ajouter une image (URL https:// ou /uploads/), assigner une image à un emplacement (hero, about, project, etc.), définir la photo de profil ou supprimer une image. Pour téléverser directement un fichier image, utilisez `upload_portfolio_image`.',
             'requiredScope' => 'portfolio:write',
             'inputSchema' => [
                 'type' => 'object',
@@ -3600,6 +3624,213 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
             ];
         }
 
+        case 'upload_portfolio_image': {
+            $id = clampStringPhp($args['portfolioId'] ?? null, 120);
+            if ($id === null || $id === '') {
+                throw new McpPhpToolError('Le paramètre portfolioId est requis. ' . MCP_SELECTION_REQUIRED_MESSAGE);
+            }
+            $row = findUserOnlineCvPhp($pdo, $userId, $id);
+            if (!$row) {
+                throw new McpPhpToolError('Portfolio introuvable dans votre espace.', -32004);
+            }
+
+            $rawTarget = isset($args['target']) && is_string($args['target']) ? trim($args['target']) : '';
+            $rawSlot = isset($args['slot']) && is_string($args['slot']) && in_array($args['slot'], MCP_VALID_IMAGE_SLOTS, true)
+                ? $args['slot']
+                : null;
+            $effectiveTarget = $rawTarget !== '' ? $rawTarget : ($rawSlot ?? 'gallery');
+            $validTargets = ['gallery', 'hero', 'profile_photo', 'project', 'expert', 'testimonial', 'about', 'editorial-1', 'editorial-2', 'services', 'cta'];
+            if (!in_array($effectiveTarget, $validTargets, true)) {
+                throw new McpPhpToolError('target invalide. Valeurs acceptées : ' . implode(', ', $validTargets) . '.');
+            }
+            $resolvedSlot = $effectiveTarget === 'gallery'
+                ? ($rawSlot ?? 'unassigned')
+                : ($effectiveTarget === 'profile_photo' ? 'unassigned' : $effectiveTarget);
+
+            $dataUrl = isset($args['dataUrl']) && is_string($args['dataUrl']) ? trim($args['dataUrl']) : '';
+            $base64 = isset($args['base64']) && is_string($args['base64']) ? trim($args['base64']) : '';
+            $sourceUrl = isset($args['sourceUrl']) && is_string($args['sourceUrl']) ? trim($args['sourceUrl']) : '';
+            if ($dataUrl === '' && $base64 === '' && $sourceUrl === '') {
+                throw new McpPhpToolError('Fournissez une image via dataUrl, base64 ou sourceUrl (URL publique HTTPS).');
+            }
+
+            $ctx = getPortfolioContextPhp($row);
+            $snap = $ctx['snapshot'];
+            $p = $ctx['portfolio'];
+            $images = is_array($p['galleryImages'] ?? null) ? array_values($p['galleryImages']) : [];
+
+            $requestedImageId = clampStringPhp($args['imageId'] ?? null, 80);
+            $projectId = clampStringPhp($args['projectId'] ?? null, 120);
+            $expertId = clampStringPhp($args['expertId'] ?? null, 120);
+            $testimonialId = clampStringPhp($args['testimonialId'] ?? null, 120);
+
+            $existingByIdIdx = -1;
+            $existingHeroIdx = -1;
+            $linkedExistingImageId = null;
+            if ($resolvedSlot === 'project' && $projectId !== null && $projectId !== '') {
+                $linkedExistingImageId = isset($p['projectMeta'][$projectId]['imageId']) && is_string($p['projectMeta'][$projectId]['imageId'])
+                    ? $p['projectMeta'][$projectId]['imageId']
+                    : null;
+            } elseif ($resolvedSlot === 'expert' && $expertId !== null && $expertId !== '') {
+                foreach (($p['experts'] ?? []) as $e) {
+                    if (is_array($e) && (string) ($e['id'] ?? '') === $expertId && !empty($e['imageId'])) {
+                        $linkedExistingImageId = (string) $e['imageId'];
+                        break;
+                    }
+                }
+            } elseif ($resolvedSlot === 'testimonial' && $testimonialId !== null && $testimonialId !== '') {
+                foreach (($p['testimonials'] ?? []) as $t) {
+                    if (is_array($t) && (string) ($t['id'] ?? '') === $testimonialId && !empty($t['imageId'])) {
+                        $linkedExistingImageId = (string) $t['imageId'];
+                        break;
+                    }
+                }
+            }
+            $linkedExistingIdx = -1;
+            foreach ($images as $idx => $img) {
+                if (!is_array($img)) {
+                    continue;
+                }
+                if ($requestedImageId !== null && $requestedImageId !== '' && (string) ($img['id'] ?? '') === $requestedImageId) {
+                    $existingByIdIdx = $idx;
+                }
+                if ($resolvedSlot === 'hero' && (string) ($img['slot'] ?? '') === 'hero' && $existingHeroIdx < 0) {
+                    $existingHeroIdx = $idx;
+                }
+                if ($linkedExistingImageId !== null && (string) ($img['id'] ?? '') === $linkedExistingImageId) {
+                    $linkedExistingIdx = $idx;
+                }
+            }
+
+            $replaceIdx = $existingByIdIdx >= 0
+                ? $existingByIdIdx
+                : ($linkedExistingIdx >= 0
+                    ? $linkedExistingIdx
+                    : ($existingHeroIdx >= 0 && count($images) >= MCP_MAX_PORTFOLIO_IMAGES ? $existingHeroIdx : -1));
+
+            if ($effectiveTarget !== 'profile_photo' && $replaceIdx < 0 && count($images) >= MCP_MAX_PORTFOLIO_IMAGES) {
+                throw new McpPhpToolError('Limite de ' . MCP_MAX_PORTFOLIO_IMAGES . ' images atteinte dans la galerie. Supprimez une image via manage_portfolio_media(action="delete") ou indiquez imageId pour la remplacer.');
+            }
+
+            try {
+                $stored = savePortfolioImageFromInputPhp([
+                    'dataUrl' => $dataUrl,
+                    'base64' => $base64,
+                    'sourceUrl' => $sourceUrl,
+                ]);
+            } catch (PortfolioImageUploadPhpException $e) {
+                throw new McpPhpToolError($e->getMessage(), -32602);
+            }
+
+            $cleanUrl = sanitizeMediaUrlPhp($stored['url'] ?? '');
+            if ($cleanUrl === '') {
+                throw new McpPhpToolError('URL d’image téléversée invalide.');
+            }
+
+            $savedImage = null;
+            if ($effectiveTarget === 'profile_photo') {
+                if (!is_array($snap['personal'] ?? null)) {
+                    $snap['personal'] = [];
+                }
+                $snap['personal']['photoDataUrl'] = $cleanUrl;
+            } else {
+                $defaultLabel = $resolvedSlot === 'hero'
+                    ? 'Portrait Héro'
+                    : ($resolvedSlot === 'project' ? 'Image projet' : 'Image portfolio');
+                $label = clampStringPhp($args['label'] ?? null, 100) ?: $defaultLabel;
+
+                if ($replaceIdx >= 0) {
+                    $savedImage = array_merge($images[$replaceIdx], [
+                        'label' => $label,
+                        'url' => $cleanUrl,
+                        'storage' => 'upload',
+                        'slot' => $resolvedSlot,
+                    ]);
+                    foreach ($images as $idx => $img) {
+                        if ($idx === $replaceIdx) {
+                            $images[$idx] = $savedImage;
+                        } elseif ($resolvedSlot === 'hero' && is_array($img) && (string) ($img['slot'] ?? '') === 'hero') {
+                            $images[$idx]['slot'] = 'unassigned';
+                        }
+                    }
+                    $p['galleryImages'] = $images;
+                } else {
+                    $imgId = ($requestedImageId !== null && $requestedImageId !== '') ? $requestedImageId : makeMcpItemIdPhp('img');
+                    $savedImage = [
+                        'id' => $imgId,
+                        'label' => $label,
+                        'url' => $cleanUrl,
+                        'storage' => 'upload',
+                        'slot' => $resolvedSlot,
+                    ];
+                    if ($resolvedSlot === 'hero') {
+                        foreach ($images as $idx => $img) {
+                            if (is_array($img) && (string) ($img['slot'] ?? '') === 'hero') {
+                                $images[$idx]['slot'] = 'unassigned';
+                            }
+                        }
+                        array_unshift($images, $savedImage);
+                    } else {
+                        $images[] = $savedImage;
+                    }
+                    $p['galleryImages'] = $images;
+                }
+
+                if ($resolvedSlot === 'project' && $projectId !== null && $projectId !== '') {
+                    $metaMap = is_array($p['projectMeta'] ?? null) ? $p['projectMeta'] : [];
+                    $metaMap[$projectId] = array_merge(
+                        ['projectId' => $projectId, 'category' => 'Projet'],
+                        is_array($metaMap[$projectId] ?? null) ? $metaMap[$projectId] : [],
+                        ['imageId' => $savedImage['id']]
+                    );
+                    $p['projectMeta'] = $metaMap;
+                } elseif ($resolvedSlot === 'expert' && $expertId !== null && $expertId !== '') {
+                    foreach (($p['experts'] ?? []) as $ei => $e) {
+                        if (is_array($e) && (string) ($e['id'] ?? '') === $expertId) {
+                            $p['experts'][$ei]['imageId'] = $savedImage['id'];
+                        }
+                    }
+                } elseif ($resolvedSlot === 'testimonial' && $testimonialId !== null && $testimonialId !== '') {
+                    foreach (($p['testimonials'] ?? []) as $ti => $t) {
+                        if (is_array($t) && (string) ($t['id'] ?? '') === $testimonialId) {
+                            $p['testimonials'][$ti]['imageId'] = $savedImage['id'];
+                        }
+                    }
+                }
+            }
+
+            $targetSummary = $effectiveTarget === 'profile_photo'
+                ? 'photo de profil'
+                : (($resolvedSlot === 'project' && $projectId !== null && $projectId !== '') ? 'projet (' . $projectId . ')' : $resolvedSlot);
+
+            $snap['portfolioData'] = $p;
+            $saved = applyPortfolioMutationPhp(
+                $pdo,
+                $userId,
+                (string) $row['id'],
+                $tokenId,
+                'upload_portfolio_image',
+                'Image téléversée (' . $targetSummary . ')',
+                $snap
+            );
+
+            $base = rtrim(str_replace('/mcp', '', resolvePublicMcpEndpointPhp()), '/');
+            $publicUrl = ($base !== '' && str_starts_with($cleanUrl, '/')) ? $base . $cleanUrl : $cleanUrl;
+
+            return [
+                'uploaded' => true,
+                'revisionId' => $saved['revisionId'],
+                'target' => $effectiveTarget,
+                'slot' => $resolvedSlot,
+                'url' => $cleanUrl,
+                'publicUrl' => $publicUrl,
+                'image' => $savedImage,
+                'photoUrl' => (string) ($snap['personal']['photoDataUrl'] ?? ''),
+                'galleryImages' => $p['galleryImages'] ?? [],
+                'portfolio' => formatPortfolioSummaryPhp($saved['onlineCv']),
+            ];
+        }
+
         case 'manage_portfolio_media': {
             $id = clampStringPhp($args['portfolioId'] ?? null, 120);
             $action = isset($args['action']) && is_string($args['action']) ? $args['action'] : '';
@@ -3613,7 +3844,7 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
             $ctx = getPortfolioContextPhp($row);
             $snap = $ctx['snapshot'];
             $p = $ctx['portfolio'];
-            $images = is_array($p['galleryImages'] ?? null) ? $p['galleryImages'] : [];
+            $images = is_array($p['galleryImages'] ?? null) ? array_values($p['galleryImages']) : [];
             $slot = isset($args['slot']) && is_string($args['slot']) && in_array($args['slot'], MCP_VALID_IMAGE_SLOTS, true)
                 ? $args['slot']
                 : 'unassigned';
@@ -3628,15 +3859,48 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
                 if ($cleanUrl === '') {
                     throw new McpPhpToolError('URL d’image invalide (https://, http:// ou /uploads/...).');
                 }
+                $existingHeroIdx = -1;
+                if ($slot === 'hero') {
+                    foreach ($images as $idx => $img) {
+                        if (is_array($img) && (string) ($img['slot'] ?? '') === 'hero') {
+                            $existingHeroIdx = $idx;
+                            break;
+                        }
+                    }
+                }
+                if (count($images) >= MCP_MAX_PORTFOLIO_IMAGES && $existingHeroIdx < 0) {
+                    throw new McpPhpToolError('Limite de ' . MCP_MAX_PORTFOLIO_IMAGES . ' images atteinte. Supprimez une image avant d’en ajouter une nouvelle.');
+                }
                 $imgId = clampStringPhp($args['imageId'] ?? null, 80) ?: makeMcpItemIdPhp('img');
-                $images[] = [
-                    'id' => $imgId,
-                    'label' => clampStringPhp($args['label'] ?? null, 100) ?: 'Image portfolio',
-                    'url' => $cleanUrl,
-                    'storage' => 'upload',
-                    'slot' => $slot,
-                ];
-                $p['galleryImages'] = array_slice($images, -40);
+                $label = clampStringPhp($args['label'] ?? null, 100) ?: ($slot === 'hero' ? 'Portrait Héro' : 'Image portfolio');
+                if (count($images) >= MCP_MAX_PORTFOLIO_IMAGES && $existingHeroIdx >= 0) {
+                    $images[$existingHeroIdx] = array_merge($images[$existingHeroIdx], [
+                        'label' => $label,
+                        'url' => $cleanUrl,
+                        'storage' => 'upload',
+                        'slot' => 'hero',
+                    ]);
+                    $p['galleryImages'] = $images;
+                } else {
+                    $newImg = [
+                        'id' => $imgId,
+                        'label' => $label,
+                        'url' => $cleanUrl,
+                        'storage' => 'upload',
+                        'slot' => $slot,
+                    ];
+                    if ($slot === 'hero') {
+                        foreach ($images as $idx => $img) {
+                            if (is_array($img) && (string) ($img['slot'] ?? '') === 'hero') {
+                                $images[$idx]['slot'] = 'unassigned';
+                            }
+                        }
+                        array_unshift($images, $newImg);
+                    } else {
+                        $images[] = $newImg;
+                    }
+                    $p['galleryImages'] = $images;
+                }
                 if ($slot === 'project' && !empty($args['projectId'])) {
                     $pid = (string) $args['projectId'];
                     $metaMap = is_array($p['projectMeta'] ?? null) ? $p['projectMeta'] : [];
@@ -3646,6 +3910,18 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
                         ['imageId' => $imgId]
                     );
                     $p['projectMeta'] = $metaMap;
+                } elseif ($slot === 'expert' && !empty($args['expertId'])) {
+                    foreach (($p['experts'] ?? []) as $ei => $e) {
+                        if (is_array($e) && (string) ($e['id'] ?? '') === (string) $args['expertId']) {
+                            $p['experts'][$ei]['imageId'] = $imgId;
+                        }
+                    }
+                } elseif ($slot === 'testimonial' && !empty($args['testimonialId'])) {
+                    foreach (($p['testimonials'] ?? []) as $ti => $t) {
+                        if (is_array($t) && (string) ($t['id'] ?? '') === (string) $args['testimonialId']) {
+                            $p['testimonials'][$ti]['imageId'] = $imgId;
+                        }
+                    }
                 }
             } elseif ($action === 'assign') {
                 $imgId = clampStringPhp($args['imageId'] ?? null, 80);
@@ -3654,6 +3930,8 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
                     if (is_array($img) && (string) ($img['id'] ?? '') === $imgId) {
                         $images[$idx]['slot'] = $slot;
                         $found = true;
+                    } elseif ($slot === 'hero' && is_array($img) && (string) ($img['slot'] ?? '') === 'hero') {
+                        $images[$idx]['slot'] = 'unassigned';
                     }
                 }
                 if (!$found) {

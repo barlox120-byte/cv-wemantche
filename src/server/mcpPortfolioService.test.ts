@@ -13,6 +13,13 @@ import {
   type McpRevisionSummary,
   type McpToolStore,
 } from './mcpPortfolioService';
+import {
+  PortfolioImageUploadError,
+  assertSafeRemoteImageUrl,
+  decodeBase64ImageInput,
+  detectImageExtensionFromBuffer,
+  isPrivateOrReservedIp,
+} from './portfolioImageStorage';
 
 function makeFixtureStore(): {
   store: McpToolStore;
@@ -204,8 +211,8 @@ const roAuth: McpAuthContext = {
   scopes: ['portfolio:read'],
 };
 
-test('exposes all 28 MCP portfolio tools with valid schemas', () => {
-  assert.equal(MCP_TOOL_DEFINITIONS.length, 28);
+test('exposes all 29 MCP portfolio tools with valid schemas', () => {
+  assert.equal(MCP_TOOL_DEFINITIONS.length, 29);
   const names = MCP_TOOL_DEFINITIONS.map((t) => t.name);
   for (const required of [
     'list_mcp_targets',
@@ -224,6 +231,7 @@ test('exposes all 28 MCP portfolio tools with valid schemas', () => {
     'update_portfolio_collections',
     'upsert_portfolio_item',
     'delete_portfolio_item',
+    'upload_portfolio_image',
     'manage_portfolio_media',
     'update_portfolio_full',
     'update_portfolio_motion',
@@ -876,4 +884,200 @@ test('deleting gallery image cleans orphaned imageId references and URL sanitize
   assert.throws(() => sanitizeSafeHttpUrl('vbscript:msgbox(1)'), McpToolError);
   assert.throws(() => sanitizeSafeHttpUrl('javascript:foo'), McpToolError);
 });
+
+test('upload_portfolio_image uploads hero, profile photo, project, and enforces 8-image quota with rollback', async () => {
+  const { store, rows } = makeFixtureStore();
+  let uploadCounter = 0;
+  store.publicBaseUrl = 'https://cv.wemantche.com';
+  store.uploadImage = async () => {
+    uploadCounter += 1;
+    return {
+      url: `/uploads/portfolio/pf-test-${uploadCounter}.png`,
+      storage: 'upload',
+      mimeType: 'image/png',
+      sizeBytes: 128,
+    };
+  };
+
+  // Read-only token is rejected
+  await assert.rejects(
+    () =>
+      executeMcpTool(
+        'upload_portfolio_image',
+        { portfolioId: 'jean-benoise', target: 'hero', base64: 'iVBORw0KGgoAAAANSUhEUg==' },
+        roAuth,
+        store
+      ),
+    McpToolError
+  );
+
+  // Upload hero image #1
+  const hero1 = await executeMcpTool(
+    'upload_portfolio_image',
+    {
+      portfolioId: 'jean-benoise',
+      target: 'hero',
+      label: 'Hero 1',
+      base64: 'iVBORw0KGgoAAAANSUhEUg==',
+    },
+    rwAuth,
+    store
+  );
+  assert.equal(hero1.uploaded, true);
+  assert.equal(hero1.slot, 'hero');
+  assert.equal(hero1.publicUrl, 'https://cv.wemantche.com/uploads/portfolio/pf-test-1.png');
+
+  // Upload hero image #2 -> demotes Hero 1 to unassigned
+  await executeMcpTool(
+    'upload_portfolio_image',
+    {
+      portfolioId: 'jean-benoise',
+      target: 'hero',
+      label: 'Hero 2',
+      sourceUrl: 'https://cdn.example.com/hero2.png',
+    },
+    rwAuth,
+    store
+  );
+  const galleryAfterHero2 = rows[0].snapshot.portfolioData?.galleryImages || [];
+  assert.equal(galleryAfterHero2.filter((i) => i.slot === 'hero').length, 1);
+  assert.equal(galleryAfterHero2.find((i) => i.slot === 'hero')?.label, 'Hero 2');
+
+  // Upload profile photo -> updates personal.photoDataUrl without consuming gallery slot
+  const profile = await executeMcpTool(
+    'upload_portfolio_image',
+    {
+      portfolioId: 'jean-benoise',
+      target: 'profile_photo',
+      dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==',
+    },
+    rwAuth,
+    store
+  );
+  assert.equal(profile.photoUrl, '/uploads/portfolio/pf-test-3.png');
+  assert.equal(rows[0].snapshot.personal.photoDataUrl, '/uploads/portfolio/pf-test-3.png');
+
+  // Upload project cover -> links imageId in projectMeta
+  const projImg = await executeMcpTool(
+    'upload_portfolio_image',
+    {
+      portfolioId: 'jean-benoise',
+      target: 'project',
+      projectId: 'proj-alpha',
+      label: 'Capture Alpha',
+      base64: 'iVBORw0KGgoAAAANSUhEUg==',
+    },
+    rwAuth,
+    store
+  );
+  const projImgId = (projImg.image as { id: string }).id;
+  assert.equal(rows[0].snapshot.portfolioData?.projectMeta?.['proj-alpha']?.imageId, projImgId);
+
+  // Fill remaining slots up to 8
+  for (let i = (rows[0].snapshot.portfolioData?.galleryImages || []).length; i < 8; i++) {
+    await executeMcpTool(
+      'upload_portfolio_image',
+      {
+        portfolioId: 'jean-benoise',
+        target: 'gallery',
+        label: `Extra ${i}`,
+        base64: 'iVBORw0KGgoAAAANSUhEUg==',
+      },
+      rwAuth,
+      store
+    );
+  }
+  assert.equal(rows[0].snapshot.portfolioData?.galleryImages?.length, 8);
+
+  // 9th non-hero gallery upload is rejected before hitting uploadImage
+  const countBeforeReject = uploadCounter;
+  await assert.rejects(
+    () =>
+      executeMcpTool(
+        'upload_portfolio_image',
+        { portfolioId: 'jean-benoise', target: 'gallery', base64: 'iVBORw0KGgoAAAANSUhEUg==' },
+        rwAuth,
+        store
+      ),
+    McpToolError
+  );
+  assert.equal(uploadCounter, countBeforeReject);
+
+  // Uploading a new hero at capacity replaces existing hero cleanly
+  await executeMcpTool(
+    'upload_portfolio_image',
+    { portfolioId: 'jean-benoise', target: 'hero', label: 'Hero 3', base64: 'iVBORw0KGgoAAAANSUhEUg==' },
+    rwAuth,
+    store
+  );
+  const finalGallery = rows[0].snapshot.portfolioData?.galleryImages || [];
+  assert.equal(finalGallery.length, 8);
+  assert.equal(finalGallery.find((i) => i.slot === 'hero')?.label, 'Hero 3');
+
+  // Re-uploading for the same projectId replaces its image in place at capacity
+  const projReplaced = await executeMcpTool(
+    'upload_portfolio_image',
+    {
+      portfolioId: 'jean-benoise',
+      target: 'project',
+      projectId: 'proj-alpha',
+      label: 'Capture Alpha v2',
+      base64: 'iVBORw0KGgoAAAANSUhEUg==',
+    },
+    rwAuth,
+    store
+  );
+  assert.equal((projReplaced.image as { id: string }).id, projImgId);
+  assert.equal(rows[0].snapshot.portfolioData?.galleryImages?.length, 8);
+
+  // Rollback restores previous state
+  await executeMcpTool(
+    'rollback_portfolio_revision',
+    { revisionId: String(projReplaced.revisionId) },
+    rwAuth,
+    store
+  );
+  assert.equal(
+    rows[0].snapshot.portfolioData?.galleryImages?.find((i) => i.id === projImgId)?.label,
+    'Capture Alpha'
+  );
+});
+
+test('portfolioImageStorage validates magic bytes and blocks SSRF targets', async () => {
+  assert.equal(detectImageExtensionFromBuffer(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])), 'png');
+  assert.equal(detectImageExtensionFromBuffer(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0])), 'jpg');
+  assert.equal(detectImageExtensionFromBuffer(Buffer.from('RIFF\x00\x00\x00\x00WEBP', 'binary')), 'webp');
+  assert.equal(detectImageExtensionFromBuffer(Buffer.from('<svg onload=alert(1)></svg>')), null);
+
+  assert.throws(
+    () => decodeBase64ImageInput({ dataUrl: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=' }),
+    PortfolioImageUploadError
+  );
+
+  assert.equal(isPrivateOrReservedIp('127.0.0.1'), true);
+  assert.equal(isPrivateOrReservedIp('169.254.169.254'), true);
+  assert.equal(isPrivateOrReservedIp('10.0.0.5'), true);
+  assert.equal(isPrivateOrReservedIp('192.168.1.10'), true);
+  assert.equal(isPrivateOrReservedIp('::1'), true);
+  assert.equal(isPrivateOrReservedIp('::ffff:127.0.0.1'), true);
+  assert.equal(isPrivateOrReservedIp('93.184.216.34'), false);
+
+  await assert.rejects(
+    () => assertSafeRemoteImageUrl('http://example.com/a.png'),
+    PortfolioImageUploadError
+  );
+  await assert.rejects(
+    () => assertSafeRemoteImageUrl('https://127.0.0.1/secret.png'),
+    PortfolioImageUploadError
+  );
+  await assert.rejects(
+    () => assertSafeRemoteImageUrl('https://169.254.169.254/latest/meta-data/'),
+    PortfolioImageUploadError
+  );
+  await assert.rejects(
+    () => assertSafeRemoteImageUrl('https://localhost/a.png'),
+    PortfolioImageUploadError
+  );
+});
+
 

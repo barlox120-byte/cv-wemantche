@@ -31,6 +31,10 @@ import {
   executeMcpTool,
   type McpToolStore,
 } from './mcpPortfolioService.ts';
+import {
+  PortfolioImageUploadError,
+  savePortfolioImageFromInput,
+} from './portfolioImageStorage.ts';
 
 async function runWithMcpSchemaRetry<T>(
   db: WemantcheDatabase,
@@ -199,6 +203,16 @@ function createDbToolStore(userId: string, tokenId: string, publicBaseUrl?: stri
         nextSnapshot: input.nextSnapshot,
         nextMeta: input.nextMeta,
       });
+    },
+    async uploadImage(input) {
+      try {
+        return await savePortfolioImageFromInput(input);
+      } catch (err) {
+        if (err instanceof PortfolioImageUploadError) {
+          throw new McpToolError(err.message, -32602);
+        }
+        throw err;
+      }
     },
     async listRevisions(onlineCvId, limit) {
       const db = getDb();

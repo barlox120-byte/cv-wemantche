@@ -62,6 +62,10 @@ import {
   createMcpEndpointRouter,
 } from './src/server/mcpRouter.ts';
 import { createMcpOAuthRouter } from './src/server/mcpOAuthRouter.ts';
+import {
+  PortfolioImageUploadError,
+  savePortfolioImageFromDataUrlOrBase64,
+} from './src/server/portfolioImageStorage.ts';
 
 dotenv.config();
 
@@ -1989,65 +1993,18 @@ app.get('/api/public/cv/:slug', async (req, res) => {
 // -----------------------------------------------------------------------------
 // Portfolio image upload (authenticated, magic-byte verified, max 2 MB)
 // -----------------------------------------------------------------------------
-const PORTFOLIO_UPLOADS_DIR = path.resolve(__dirname, 'uploads', 'portfolio');
-
-function detectImageExtensionFromBuffer(buf: Buffer): 'jpg' | 'png' | 'webp' | null {
-  if (buf.length < 12) return null;
-  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpg';
-  if (
-    buf[0] === 0x89 &&
-    buf[1] === 0x50 &&
-    buf[2] === 0x4e &&
-    buf[3] === 0x47 &&
-    buf[4] === 0x0d &&
-    buf[5] === 0x0a &&
-    buf[6] === 0x1a &&
-    buf[7] === 0x0a
-  ) {
-    return 'png';
-  }
-  if (
-    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
-    buf.subarray(8, 12).toString('ascii') === 'WEBP'
-  ) {
-    return 'webp';
-  }
-  return null;
-}
-
 app.post('/api/uploads/portfolio-image', requireSession, async (req: AuthenticatedRequest, res) => {
   try {
     const rawDataUrl = typeof req.body?.dataUrl === 'string' ? req.body.dataUrl.trim() : '';
-    const match = rawDataUrl.match(/^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=\r\n]+)$/i);
-    if (!match) {
-      return res.status(400).json({
-        error: 'Format non autorisé. Seuls JPG, PNG et WebP sont acceptés.',
-      });
-    }
-    const base64Clean = match[2].replace(/\s+/g, '');
-    const buffer = Buffer.from(base64Clean, 'base64');
-    if (buffer.length === 0 || buffer.length > 2 * 1024 * 1024) {
-      return res.status(413).json({
-        error: 'Image invalide ou trop volumineuse (2 Mo maximum).',
-      });
-    }
-    const ext = detectImageExtensionFromBuffer(buffer);
-    if (!ext) {
-      return res.status(400).json({
-        error: 'Le contenu du fichier ne correspond pas à une image JPG, PNG ou WebP valide.',
-      });
-    }
-
-    await fs.promises.mkdir(PORTFOLIO_UPLOADS_DIR, { recursive: true });
-    const filename = `pf-${crypto.randomUUID().replace(/-/g, '')}.${ext}`;
-    const dest = path.join(PORTFOLIO_UPLOADS_DIR, filename);
-    await fs.promises.writeFile(dest, buffer);
-
+    const stored = await savePortfolioImageFromDataUrlOrBase64({ dataUrl: rawDataUrl });
     return res.status(201).json({
-      url: `/uploads/portfolio/${filename}`,
-      storage: 'upload',
+      url: stored.url,
+      storage: stored.storage,
     });
   } catch (error) {
+    if (error instanceof PortfolioImageUploadError) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
     console.error('Portfolio image upload error:', error);
     return res.status(500).json({ error: 'Impossible d’enregistrer l’image sur le serveur.' });
   }

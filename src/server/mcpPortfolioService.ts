@@ -53,7 +53,7 @@ import {
   toggleSectionEnabledInList,
   updateSectionInList,
 } from '../utils/portfolioSchema.ts';
-import { normalizePortfolioData } from '../utils/portfolioHelpers.ts';
+import { MAX_PORTFOLIO_IMAGES, normalizePortfolioData } from '../utils/portfolioHelpers.ts';
 
 export interface McpPortfolioRow {
   id: string;
@@ -115,6 +115,11 @@ export interface McpToolStore {
       allowPdfDownload?: boolean;
     };
   }) => Promise<{ onlineCv: McpPortfolioRow; revisionId: string }>;
+  uploadImage?: (input: {
+    dataUrl?: string;
+    base64?: string;
+    sourceUrl?: string;
+  }) => Promise<{ url: string; storage: 'upload'; mimeType?: string; sizeBytes?: number }>;
   listRevisions: (onlineCvId?: string, limit?: number) => Promise<McpRevisionSummary[]>;
   rollbackRevision: (
     revisionId: string
@@ -666,9 +671,59 @@ export const MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
     },
   },
   {
+    name: 'upload_portfolio_image',
+    description:
+      'Téléverse une image réelle (JPG, PNG ou WebP, max 2 Mo) sur le serveur depuis dataUrl (base64), base64 brut ou sourceUrl publique (https://), puis l’assigne directement au héro, à la photo de profil, à un projet, à un collaborateur, à un témoignage ou à une autre section du portfolio.',
+    requiredScope: 'portfolio:write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        portfolioId: { type: 'string' },
+        dataUrl: {
+          type: 'string',
+          description: 'Image encodée en data URL (data:image/jpeg|png|webp;base64,...).',
+        },
+        base64: {
+          type: 'string',
+          description: 'Contenu binaire de l’image encodé en base64 (JPG, PNG ou WebP).',
+        },
+        sourceUrl: {
+          type: 'string',
+          maxLength: 1000,
+          description: 'URL publique HTTPS d’une image à télécharger et héberger localement sur le serveur.',
+        },
+        target: {
+          type: 'string',
+          enum: [
+            'gallery',
+            'hero',
+            'profile_photo',
+            'project',
+            'expert',
+            'testimonial',
+            'about',
+            'editorial-1',
+            'editorial-2',
+            'services',
+            'cta',
+          ],
+          description: 'Emplacement cible : hero, profile_photo, project, expert, testimonial, about, services, cta, editorial-1, editorial-2 ou gallery.',
+        },
+        slot: { type: 'string', enum: VALID_IMAGE_SLOTS },
+        label: { type: 'string', maxLength: 100 },
+        imageId: { type: 'string', maxLength: 80, description: 'Optionnel : remplace une image existante de la galerie.' },
+        projectId: { type: 'string', maxLength: 120, description: 'Requis/recommandé si target ou slot = project.' },
+        expertId: { type: 'string', maxLength: 120, description: 'Requis/recommandé si target ou slot = expert.' },
+        testimonialId: { type: 'string', maxLength: 120, description: 'Requis/recommandé si target ou slot = testimonial.' },
+      },
+      required: ['portfolioId'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'manage_portfolio_media',
     description:
-      'Gère les images du portfolio : ajouter une image (URL https:// ou /uploads/), assigner une image à un emplacement (hero, about, project, etc.), définir la photo de profil ou supprimer une image.',
+      'Gère les images du portfolio : ajouter une image (URL https:// ou /uploads/), assigner une image à un emplacement (hero, about, project, etc.), définir la photo de profil ou supprimer une image. Pour téléverser directement un fichier image, utilisez `upload_portfolio_image`.',
     requiredScope: 'portfolio:write',
     inputSchema: {
       type: 'object',
@@ -2731,6 +2786,201 @@ export async function executeMcpTool(
       };
     }
 
+    case 'upload_portfolio_image': {
+      const id = requirePortfolioId(args);
+      if (!store.uploadImage) {
+        throw new McpToolError('Le stockage serveur d’images n’est pas disponible sur cette instance.', -32000);
+      }
+      const row = await store.getPortfolio(id);
+      if (!row) throw new McpToolError('Portfolio introuvable dans votre espace.', -32004);
+
+      const rawTarget = typeof args.target === 'string' ? args.target.trim() : '';
+      const rawSlot =
+        typeof args.slot === 'string' && VALID_IMAGE_SLOTS.includes(args.slot as PortfolioImageSlot)
+          ? (args.slot as PortfolioImageSlot)
+          : undefined;
+      const effectiveTarget = rawTarget || rawSlot || 'gallery';
+      const validTargets = [
+        'gallery',
+        'hero',
+        'profile_photo',
+        'project',
+        'expert',
+        'testimonial',
+        'about',
+        'editorial-1',
+        'editorial-2',
+        'services',
+        'cta',
+      ];
+      if (!validTargets.includes(effectiveTarget)) {
+        throw new McpToolError(`target invalide. Valeurs acceptées : ${validTargets.join(', ')}.`);
+      }
+
+      const resolvedSlot: PortfolioImageSlot =
+        effectiveTarget === 'gallery'
+          ? rawSlot || 'unassigned'
+          : effectiveTarget === 'profile_photo'
+            ? 'unassigned'
+            : (effectiveTarget as PortfolioImageSlot);
+
+      const dataUrl = typeof args.dataUrl === 'string' ? args.dataUrl.trim() : undefined;
+      const base64 = typeof args.base64 === 'string' ? args.base64.trim() : undefined;
+      const sourceUrl = typeof args.sourceUrl === 'string' ? args.sourceUrl.trim() : undefined;
+      if (!dataUrl && !base64 && !sourceUrl) {
+        throw new McpToolError(
+          'Fournissez une image via `dataUrl`, `base64` ou `sourceUrl` (URL publique HTTPS).'
+        );
+      }
+
+      const ctx = getPortfolioContextFromRow(row);
+      const nextSnapshot = { ...ctx.snapshot };
+      const nextPortfolio = { ...ctx.portfolio };
+      const images: PortfolioGalleryImage[] = [...(nextPortfolio.galleryImages || [])];
+
+      // Pre-check quota before uploading to disk when adding to gallery
+      const requestedImageId = clampString(args.imageId, 80);
+      const projectId = clampString(args.projectId, 120);
+      const expertId = clampString(args.expertId, 120);
+      const testimonialId = clampString(args.testimonialId, 120);
+      const existingByIdIdx = requestedImageId ? images.findIndex((i) => i.id === requestedImageId) : -1;
+      const existingHeroIdx = resolvedSlot === 'hero' ? images.findIndex((i) => i.slot === 'hero') : -1;
+      const linkedExistingImageId =
+        resolvedSlot === 'project' && projectId
+          ? nextPortfolio.projectMeta?.[projectId]?.imageId
+          : resolvedSlot === 'expert' && expertId
+            ? (nextPortfolio.experts || []).find((e) => e.id === expertId)?.imageId
+            : resolvedSlot === 'testimonial' && testimonialId
+              ? (nextPortfolio.testimonials || []).find((t) => t.id === testimonialId)?.imageId
+              : undefined;
+      const linkedExistingIdx = linkedExistingImageId
+        ? images.findIndex((i) => i.id === linkedExistingImageId)
+        : -1;
+
+      const replaceIdx =
+        existingByIdIdx >= 0
+          ? existingByIdIdx
+          : linkedExistingIdx >= 0
+            ? linkedExistingIdx
+            : existingHeroIdx >= 0 && images.length >= MAX_PORTFOLIO_IMAGES
+              ? existingHeroIdx
+              : -1;
+
+      if (effectiveTarget !== 'profile_photo' && replaceIdx < 0 && images.length >= MAX_PORTFOLIO_IMAGES) {
+        throw new McpToolError(
+          `Limite de ${MAX_PORTFOLIO_IMAGES} images atteinte dans la galerie. Supprimez une image via \`manage_portfolio_media(action="delete")\` ou indiquez \`imageId\` pour la remplacer.`
+        );
+      }
+
+      const stored = await store.uploadImage({ dataUrl, base64, sourceUrl });
+      const cleanUrl = sanitizeMediaUrl(stored.url);
+      if (!cleanUrl) {
+        throw new McpToolError('URL d’image téléversée invalide.');
+      }
+
+      let savedImage: PortfolioGalleryImage | null = null;
+      if (effectiveTarget === 'profile_photo') {
+        nextSnapshot.personal = { ...nextSnapshot.personal, photoDataUrl: cleanUrl };
+      } else {
+        const defaultLabel =
+          resolvedSlot === 'hero'
+            ? 'Portrait Héro'
+            : resolvedSlot === 'project'
+              ? 'Image projet'
+              : 'Image portfolio';
+        const label = clampString(args.label, 100) || defaultLabel;
+
+        if (replaceIdx >= 0) {
+          const updated: PortfolioGalleryImage = {
+            ...images[replaceIdx],
+            label,
+            url: cleanUrl,
+            storage: 'upload',
+            slot: resolvedSlot,
+          };
+          savedImage = updated;
+          nextPortfolio.galleryImages = images.map((img, idx) => {
+            if (idx === replaceIdx) return updated;
+            if (resolvedSlot === 'hero' && img.slot === 'hero') {
+              return { ...img, slot: 'unassigned' as PortfolioImageSlot };
+            }
+            return img;
+          });
+        } else {
+          const imgId = requestedImageId || makeItemId('img');
+          const added: PortfolioGalleryImage = {
+            id: imgId,
+            label,
+            url: cleanUrl,
+            storage: 'upload',
+            slot: resolvedSlot,
+          };
+          savedImage = added;
+          const demoted =
+            resolvedSlot === 'hero'
+              ? images.map((img) =>
+                  img.slot === 'hero' ? { ...img, slot: 'unassigned' as PortfolioImageSlot } : img
+                )
+              : images;
+          nextPortfolio.galleryImages =
+            resolvedSlot === 'hero' ? [added, ...demoted] : [...demoted, added];
+        }
+
+        if (savedImage) {
+          if (resolvedSlot === 'project' && projectId) {
+            const existingMeta = nextPortfolio.projectMeta?.[projectId];
+            nextPortfolio.projectMeta = {
+              ...(nextPortfolio.projectMeta || {}),
+              [projectId]: {
+                ...existingMeta,
+                projectId,
+                category: existingMeta?.category || 'Projet',
+                imageId: savedImage.id,
+              },
+            };
+          } else if (resolvedSlot === 'expert' && expertId) {
+            nextPortfolio.experts = (nextPortfolio.experts || []).map((e) =>
+              e.id === expertId ? { ...e, imageId: savedImage!.id } : e
+            );
+          } else if (resolvedSlot === 'testimonial' && testimonialId) {
+            nextPortfolio.testimonials = (nextPortfolio.testimonials || []).map((t) =>
+              t.id === testimonialId ? { ...t, imageId: savedImage!.id } : t
+            );
+          }
+        }
+      }
+
+      const targetSummary =
+        effectiveTarget === 'profile_photo'
+          ? 'photo de profil'
+          : resolvedSlot === 'project' && projectId
+            ? `projet (${projectId})`
+            : resolvedSlot;
+
+      const { onlineCv, revisionId } = await store.applyMutation({
+        onlineCvId: row.id,
+        action: 'upload_portfolio_image',
+        summary: `Image téléversée (${targetSummary})`,
+        nextSnapshot: { ...nextSnapshot, portfolioData: nextPortfolio },
+      });
+
+      const base = (store.publicBaseUrl || '').trim().replace(/\/+$/, '');
+      const absoluteUrl = base && cleanUrl.startsWith('/') ? `${base}${cleanUrl}` : cleanUrl;
+
+      return {
+        uploaded: true,
+        revisionId,
+        target: effectiveTarget,
+        slot: resolvedSlot,
+        url: cleanUrl,
+        publicUrl: absoluteUrl,
+        image: savedImage,
+        photoUrl: nextSnapshot.personal.photoDataUrl || '',
+        galleryImages: nextPortfolio.galleryImages || [],
+        portfolio: formatPortfolioSummary(onlineCv, store.publicBaseUrl),
+      };
+    }
+
     case 'manage_portfolio_media': {
       const id = requirePortfolioId(args);
       const action = String(args.action || '');
@@ -2754,15 +3004,34 @@ export async function executeMcpTool(
       } else if (action === 'add') {
         const cleanUrl = sanitizeMediaUrl(args.url);
         if (!cleanUrl) throw new McpToolError('URL d’image invalide (https://, http:// ou /uploads/...).');
+        const existingHeroIdx = slot === 'hero' ? images.findIndex((i) => i.slot === 'hero') : -1;
+        if (images.length >= MAX_PORTFOLIO_IMAGES && existingHeroIdx < 0) {
+          throw new McpToolError(
+            `Limite de ${MAX_PORTFOLIO_IMAGES} images atteinte. Supprimez une image avant d’en ajouter une nouvelle.`
+          );
+        }
         const imgId = clampString(args.imageId, 80) || makeItemId('img');
-        images.push({
-          id: imgId,
-          label: clampString(args.label, 100) || 'Image portfolio',
-          url: cleanUrl,
-          storage: 'upload',
-          slot,
-        });
-        nextPortfolio.galleryImages = images.slice(-40);
+        const label = clampString(args.label, 100) || (slot === 'hero' ? 'Portrait Héro' : 'Image portfolio');
+        if (images.length >= MAX_PORTFOLIO_IMAGES && existingHeroIdx >= 0) {
+          nextPortfolio.galleryImages = images.map((img, idx) =>
+            idx === existingHeroIdx ? { ...img, label, url: cleanUrl, storage: 'upload', slot: 'hero' } : img
+          );
+        } else {
+          const newImg: PortfolioGalleryImage = {
+            id: imgId,
+            label,
+            url: cleanUrl,
+            storage: 'upload',
+            slot,
+          };
+          const demoted =
+            slot === 'hero'
+              ? images.map((img) =>
+                  img.slot === 'hero' ? { ...img, slot: 'unassigned' as PortfolioImageSlot } : img
+                )
+              : images;
+          nextPortfolio.galleryImages = slot === 'hero' ? [newImg, ...demoted] : [...demoted, newImg];
+        }
         if (slot === 'project' && args.projectId) {
           const pid = String(args.projectId);
           const existingMeta = nextPortfolio.projectMeta?.[pid];
@@ -2775,13 +3044,25 @@ export async function executeMcpTool(
               imageId: imgId,
             },
           };
+        } else if (slot === 'expert' && args.expertId) {
+          nextPortfolio.experts = (nextPortfolio.experts || []).map((e) =>
+            e.id === String(args.expertId) ? { ...e, imageId: imgId } : e
+          );
+        } else if (slot === 'testimonial' && args.testimonialId) {
+          nextPortfolio.testimonials = (nextPortfolio.testimonials || []).map((t) =>
+            t.id === String(args.testimonialId) ? { ...t, imageId: imgId } : t
+          );
         }
       } else if (action === 'assign') {
         const imgId = clampString(args.imageId, 80);
         if (!imgId || !images.some((i) => i.id === imgId)) {
           throw new McpToolError('imageId introuvable dans la galerie.', -32004);
         }
-        nextPortfolio.galleryImages = images.map((i) => (i.id === imgId ? { ...i, slot } : i));
+        nextPortfolio.galleryImages = images.map((i) => {
+          if (i.id === imgId) return { ...i, slot };
+          if (slot === 'hero' && i.slot === 'hero') return { ...i, slot: 'unassigned' as PortfolioImageSlot };
+          return i;
+        });
         if (slot === 'project' && args.projectId) {
           const pid = String(args.projectId);
           const existingMeta = nextPortfolio.projectMeta?.[pid];
