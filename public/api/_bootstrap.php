@@ -292,15 +292,19 @@ function getSessionSecretOrFail(): string
     return $secret;
 }
 
-function signSessionToken(array $payload, int $ttlSeconds = 604800): string
+function signSessionToken(array $payload, ?int $ttlSeconds = null): string
 {
     $secret = getSessionSecretOrFail();
+    $now = time();
     $fullPayload = [
         'uid' => (string) ($payload['uid'] ?? ''),
         'email' => (string) ($payload['email'] ?? ''),
         'role' => (string) ($payload['role'] ?? 'utilisateur'),
-        'exp' => time() + $ttlSeconds,
+        'iat' => $now,
     ];
+    if ($ttlSeconds !== null && $ttlSeconds > 0) {
+        $fullPayload['exp'] = $now + $ttlSeconds;
+    }
     $encoded = base64UrlEncode(json_encode($fullPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     $signature = base64UrlEncode(hash_hmac('sha256', $encoded, $secret, true));
     return $encoded . '.' . $signature;
@@ -335,11 +339,13 @@ function verifySessionToken(string $token): ?array
     if (!is_array($parsed)) {
         return null;
     }
-    if (empty($parsed['uid']) || empty($parsed['email']) || !isset($parsed['exp']) || !is_int($parsed['exp'])) {
+    if (empty($parsed['uid']) || empty($parsed['email'])) {
         return null;
     }
-    if ($parsed['exp'] < time()) {
-        return null;
+    if (array_key_exists('exp', $parsed) && $parsed['exp'] !== null) {
+        if (!is_int($parsed['exp']) || $parsed['exp'] < time()) {
+            return null;
+        }
     }
     return $parsed;
 }

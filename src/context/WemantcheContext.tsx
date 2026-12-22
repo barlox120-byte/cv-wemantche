@@ -168,11 +168,66 @@ interface WemantcheContextValue {
 }
 
 const STORAGE_KEY = 'wmcv.v3.cv_only_state';
+const SESSION_STORAGE_KEY = 'wmcv.v3.auth_session';
+const RESTORABLE_ROUTES = new Set<AppRoute>(['home', 'templates', 'workspace', 'studio']);
+
+interface PersistedSession {
+  token: string;
+  user: UserAccount;
+  lastRoute?: AppRoute;
+}
+
+const loadPersistedSession = (): PersistedSession | null => {
+  try {
+    const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PersistedSession>;
+    if (
+      typeof parsed?.token === 'string' &&
+      parsed.token.trim().length > 0 &&
+      parsed.user &&
+      typeof parsed.user === 'object' &&
+      typeof parsed.user.id === 'string' &&
+      typeof parsed.user.email === 'string'
+    ) {
+      const lastRoute =
+        typeof parsed.lastRoute === 'string' && RESTORABLE_ROUTES.has(parsed.lastRoute as AppRoute)
+          ? (parsed.lastRoute as AppRoute)
+          : undefined;
+      return { token: parsed.token, user: parsed.user, lastRoute };
+    }
+  } catch {
+    // ignore storage parse errors
+  }
+  return null;
+};
+
+const savePersistedSession = (session: PersistedSession | null) => {
+  try {
+    if (!session) {
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+    } else {
+      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+};
 
 const WemantcheContext = createContext<WemantcheContextValue | null>(null);
 
 export function WemantcheProvider({ children }: { children: React.ReactNode }) {
-  const [route, setRouteState] = useState<AppRoute>('home');
+  const initialSessionRef = useRef<PersistedSession | null | undefined>(undefined);
+  if (initialSessionRef.current === undefined) {
+    initialSessionRef.current = loadPersistedSession();
+  }
+  const initialSession = initialSessionRef.current;
+
+  const [route, setRouteState] = useState<AppRoute>(
+    initialSession?.lastRoute && RESTORABLE_ROUTES.has(initialSession.lastRoute)
+      ? initialSession.lastRoute
+      : 'home'
+  );
   const [dashboardTab, setDashboardTab] = useState<DashboardTab>('overview');
   const [studioSubTab, setStudioSubTab] = useState<StudioSubTab>('editor');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -203,10 +258,10 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     ? persisted.favoriteTemplateIds.filter((id: string) => VALID_TEMPLATE_IDS.has(id))
     : [];
 
-  const [user, setUser] = useState<UserAccount | null>(null);
-  const userRef = useRef<UserAccount | null>(null);
+  const [user, setUser] = useState<UserAccount | null>(initialSession?.user ?? null);
+  const userRef = useRef<UserAccount | null>(initialSession?.user ?? null);
   userRef.current = user;
-  const [sessionToken, setSessionToken] = useState<string | null>(null);
+  const [sessionToken, setSessionToken] = useState<string | null>(initialSession?.token ?? null);
   const syncTimerRef = useRef<number | null>(null);
   const letterSyncTimerRef = useRef<number | null>(null);
   const [transactions, setTransactions] = useState<CreditTransaction[]>([]);
@@ -285,6 +340,33 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
   }, [cvList, activeCvId, coverLetters, activeLetterId, favoriteTemplateIds, applications]);
 
   useEffect(() => {
+    if (!sessionToken || !user) return;
+    const lastRoute = RESTORABLE_ROUTES.has(route) ? route : 'workspace';
+    savePersistedSession({ token: sessionToken, user, lastRoute });
+  }, [sessionToken, user, route]);
+
+  useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== SESSION_STORAGE_KEY) return;
+      if (!event.newValue) {
+        setSessionToken(null);
+        userRef.current = null;
+        setUser(null);
+        setRouteState((prev) => (prev === 'workspace' || prev === 'studio' ? 'login' : prev));
+        return;
+      }
+      const nextSession = loadPersistedSession();
+      if (nextSession) {
+        setSessionToken(nextSession.token);
+        userRef.current = nextSession.user;
+        setUser(nextSession.user);
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
+
+  useEffect(() => {
     if (!sessionToken) return;
     let cancelled = false;
     void (async () => {
@@ -293,11 +375,16 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
           headers: { Authorization: `Bearer ${sessionToken}` },
         });
         if (cancelled) return;
-        if (res.status === 401 || res.status === 404) {
+        const contentType = res.headers.get('content-type') || '';
+        if (res.status === 401 && contentType.includes('application/json')) {
+          savePersistedSession(null);
           setSessionToken(null);
+          userRef.current = null;
+          setUser(null);
+          notify('Votre session doit être renouvelée. Veuillez vous reconnecter.', 'info');
           return;
         }
-        if (!res.ok) return;
+        if (!res.ok || !contentType.includes('application/json')) return;
         const data = (await res.json()) as {
           user: UserAccount;
           cvList?: CVDocument[];
@@ -308,6 +395,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
           activeCvId?: string | null;
         };
         if (cancelled) return;
+        userRef.current = data.user;
         setUser(data.user);
         if (Array.isArray(data.transactions)) setTransactions(data.transactions);
         if (Array.isArray(data.cvList) && data.cvList.length > 0) {
@@ -323,7 +411,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
           setFavoriteTemplateIds(data.favoriteTemplateIds);
         }
       } catch {
-        // ignore network errors on background sync
+        // ignore network errors on background sync so user stays logged in
       }
     })();
     return () => {
@@ -521,6 +609,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       activeCvId?: string | null;
     }>(res, 'Échec de l’authentification.');
 
+    savePersistedSession({ token: data.token, user: data.user, lastRoute: 'workspace' });
     setSessionToken(data.token);
     userRef.current = data.user;
     setUser(data.user);
@@ -573,6 +662,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logoutUser = () => {
+    savePersistedSession(null);
     setSessionToken(null);
     userRef.current = null;
     setUser(null);
@@ -1379,6 +1469,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
 
   const clearAllData = () => {
     localStorage.removeItem(STORAGE_KEY);
+    savePersistedSession(null);
     setSessionToken(null);
     userRef.current = null;
     setUser(null);
