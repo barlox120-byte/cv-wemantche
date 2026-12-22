@@ -25,6 +25,7 @@ import {
   findUserByEmail,
   findUserById,
   getOnlineCvAnalyticsDb,
+  getPgErrorCode,
   getPublicOnlineCvAndTrackViewDb,
   getWorkspaceForUser,
   listFedapayPaymentsDb,
@@ -2227,7 +2228,20 @@ app.post('/api/public/cv/:slug/contact', async (req, res) => {
     return res.status(201).json({ ok: true, id: created.messageId });
   } catch (error) {
     console.error('Public contact form error:', error);
-    return res.status(500).json({ error: 'Impossible d’envoyer votre message pour le moment.' });
+    const code = getPgErrorCode(error);
+    const message =
+      code === '42P01'
+        ? 'Le formulaire de contact n’est pas encore initialisé dans PostgreSQL (code SQL 42P01).'
+        : code === '42703'
+          ? 'La table des messages est obsolète dans PostgreSQL (colonne manquante, code SQL 42703).'
+          : code === '42501'
+            ? 'Droits PostgreSQL insuffisants pour enregistrer le message (code SQL 42501).'
+            : code === '42883'
+              ? 'Fonction PostgreSQL manquante (ex. gen_random_uuid, code SQL 42883).'
+              : code
+                ? `Impossible d’envoyer votre message pour le moment (code SQL ${code}).`
+                : 'Impossible d’envoyer votre message pour le moment.';
+    return res.status(500).json({ error: message });
   }
 });
 

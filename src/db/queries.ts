@@ -2283,97 +2283,150 @@ let engagementTablesReady = false;
 
 export async function ensureOnlineCvEngagementTablesDb(db: WemantcheDatabase): Promise<void> {
   if (engagementTablesReady) return;
-  try {
-    await db.execute(
-      sql`ALTER TABLE online_cv_views ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'direct'`
-    );
-  } catch {
-    // Ignore if table doesn't exist yet or column already exists
+
+  const hasViews = await relationExistsDb(db, 'online_cv_views');
+  const hasMessages = await relationExistsDb(db, 'online_cv_messages');
+  const hasEvents = await relationExistsDb(db, 'online_cv_events');
+
+  if (hasViews) {
+    try {
+      await db.execute(
+        sql`ALTER TABLE online_cv_views ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'direct'`
+      );
+    } catch {
+      // Ignore permission or duplicate column errors on existing tables
+    }
   }
 
-  const onlineCvIdType = sanitizeDetectedSqlType(
-    (
-      await db.execute(sql`
-        SELECT format_type(a.atttypid, a.atttypmod) AS t
-        FROM pg_attribute a
-        JOIN pg_class c ON c.oid = a.attrelid
-        JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname = current_schema()
-          AND c.relname = 'online_cvs'
-          AND a.attname = 'id'
-          AND a.attnum > 0
-          AND NOT a.attisdropped
-        LIMIT 1
-      `)
-    ).rows?.[0]?.t,
-    'UUID'
-  );
-  const userIdType = sanitizeDetectedSqlType(
-    (
-      await db.execute(sql`
-        SELECT format_type(a.atttypid, a.atttypmod) AS t
-        FROM pg_attribute a
-        JOIN pg_class c ON c.oid = a.attrelid
-        JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname = current_schema()
-          AND c.relname = 'users'
-          AND a.attname = 'id'
-          AND a.attnum > 0
-          AND NOT a.attisdropped
-        LIMIT 1
-      `)
-    ).rows?.[0]?.t,
-    'UUID'
-  );
+  if (hasMessages && hasEvents) {
+    engagementTablesReady = true;
+    return;
+  }
 
-  await db.execute(
-    sql.raw(`
-      CREATE TABLE IF NOT EXISTS online_cv_messages (
-        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-        online_cv_id ${onlineCvIdType} NOT NULL REFERENCES online_cvs(id) ON DELETE CASCADE,
-        user_id ${userIdType} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        sender_name TEXT NOT NULL,
-        sender_email TEXT NOT NULL,
-        company TEXT,
-        subject TEXT,
-        message TEXT NOT NULL,
-        is_read BOOLEAN NOT NULL DEFAULT false,
-        ip_hash TEXT,
-        source TEXT NOT NULL DEFAULT 'web',
-        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-      )
-    `)
-  );
-  await db.execute(
-    sql.raw(
-      `CREATE INDEX IF NOT EXISTS online_cv_messages_user_created_idx ON online_cv_messages (user_id, created_at DESC)`
-    )
-  );
-  await db.execute(
-    sql.raw(
-      `CREATE INDEX IF NOT EXISTS online_cv_messages_cv_created_idx ON online_cv_messages (online_cv_id, created_at DESC)`
-    )
-  );
+  const hasOnlineCvs = await relationExistsDb(db, 'online_cvs');
+  const hasUsers = await relationExistsDb(db, 'users');
+  const onlineCvIdType = await detectColumnTypeDb(db, 'online_cvs', 'id', 'UUID');
+  const userIdType = await detectColumnTypeDb(db, 'users', 'id', 'UUID');
 
-  await db.execute(
-    sql.raw(`
-      CREATE TABLE IF NOT EXISTS online_cv_events (
-        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-        online_cv_id ${onlineCvIdType} NOT NULL REFERENCES online_cvs(id) ON DELETE CASCADE,
-        event_type TEXT NOT NULL,
-        target_label TEXT,
-        source TEXT NOT NULL DEFAULT 'direct',
-        device_type TEXT NOT NULL DEFAULT 'desktop',
-        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-      )
-    `)
-  );
-  await db.execute(
-    sql.raw(
-      `CREATE INDEX IF NOT EXISTS online_cv_events_cv_created_idx ON online_cv_events (online_cv_id, created_at DESC)`
-    )
-  );
-  engagementTablesReady = true;
+  const execCreateWithFallback = async (
+    buildSql: (useDefaultUuid: boolean, useFks: boolean) => string
+  ): Promise<void> => {
+    const attempts: Array<[boolean, boolean]> = [
+      [true, true],
+      [false, true],
+      [false, false],
+    ];
+    let lastError: unknown = null;
+    for (const [useDefaultUuid, useFks] of attempts) {
+      try {
+        await db.execute(sql.raw(buildSql(useDefaultUuid, useFks)));
+        return;
+      } catch (err) {
+        lastError = err;
+        const code = getPgErrorCode(err);
+        if (code === '42883' || code === '42804' || code === '42830' || code === '42P01') {
+          continue;
+        }
+        throw err;
+      }
+    }
+    throw lastError;
+  };
+
+  if (!hasMessages) {
+    await execCreateWithFallback((useDefaultUuid, useFks) => {
+      const idDef = useDefaultUuid ? 'UUID PRIMARY KEY DEFAULT gen_random_uuid()' : 'UUID PRIMARY KEY';
+      const onlineCvFk =
+        useFks && hasOnlineCvs ? ' REFERENCES online_cvs(id) ON DELETE CASCADE' : '';
+      const userFk = useFks && hasUsers ? ' REFERENCES users(id) ON DELETE CASCADE' : '';
+      return `
+        CREATE TABLE IF NOT EXISTS online_cv_messages (
+          id ${idDef},
+          online_cv_id ${onlineCvIdType} NOT NULL${onlineCvFk},
+          user_id ${userIdType} NOT NULL${userFk},
+          sender_name TEXT NOT NULL,
+          sender_email TEXT NOT NULL,
+          company TEXT,
+          subject TEXT,
+          message TEXT NOT NULL,
+          is_read BOOLEAN NOT NULL DEFAULT false,
+          ip_hash TEXT,
+          source TEXT NOT NULL DEFAULT 'web',
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+      `;
+    });
+    for (const idxSql of [
+      'CREATE INDEX IF NOT EXISTS online_cv_messages_user_created_idx ON online_cv_messages (user_id, created_at DESC)',
+      'CREATE INDEX IF NOT EXISTS online_cv_messages_cv_created_idx ON online_cv_messages (online_cv_id, created_at DESC)',
+    ]) {
+      try {
+        await db.execute(sql.raw(idxSql));
+      } catch {
+        // Ignore index creation failures on restricted roles
+      }
+    }
+  }
+
+  let eventsReady = hasEvents;
+  if (!hasEvents) {
+    try {
+      await execCreateWithFallback((useDefaultUuid, useFks) => {
+        const idDef = useDefaultUuid ? 'UUID PRIMARY KEY DEFAULT gen_random_uuid()' : 'UUID PRIMARY KEY';
+        const onlineCvFk =
+          useFks && hasOnlineCvs ? ' REFERENCES online_cvs(id) ON DELETE CASCADE' : '';
+        return `
+          CREATE TABLE IF NOT EXISTS online_cv_events (
+            id ${idDef},
+            online_cv_id ${onlineCvIdType} NOT NULL${onlineCvFk},
+            event_type TEXT NOT NULL,
+            target_label TEXT,
+            source TEXT NOT NULL DEFAULT 'direct',
+            device_type TEXT NOT NULL DEFAULT 'desktop',
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+          )
+        `;
+      });
+      eventsReady = true;
+      try {
+        await db.execute(
+          sql.raw(
+            'CREATE INDEX IF NOT EXISTS online_cv_events_cv_created_idx ON online_cv_events (online_cv_id, created_at DESC)'
+          )
+        );
+      } catch {
+        // Ignore index creation failures on restricted roles
+      }
+    } catch (err) {
+      console.warn(
+        'ensureOnlineCvEngagementTablesDb online_cv_events warning:',
+        err instanceof Error ? err.message : err
+      );
+    }
+  }
+
+  for (const alterSql of [
+    'ALTER TABLE online_cv_messages ADD COLUMN IF NOT EXISTS company TEXT',
+    'ALTER TABLE online_cv_messages ADD COLUMN IF NOT EXISTS subject TEXT',
+    'ALTER TABLE online_cv_messages ADD COLUMN IF NOT EXISTS is_read BOOLEAN NOT NULL DEFAULT false',
+    'ALTER TABLE online_cv_messages ADD COLUMN IF NOT EXISTS ip_hash TEXT',
+    "ALTER TABLE online_cv_messages ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'web'",
+    'ALTER TABLE online_cv_messages ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT now()',
+    'ALTER TABLE online_cv_events ADD COLUMN IF NOT EXISTS target_label TEXT',
+    "ALTER TABLE online_cv_events ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'direct'",
+    "ALTER TABLE online_cv_events ADD COLUMN IF NOT EXISTS device_type TEXT NOT NULL DEFAULT 'desktop'",
+    'ALTER TABLE online_cv_events ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT now()',
+  ]) {
+    try {
+      await db.execute(sql.raw(alterSql));
+    } catch {
+      // Ignore permission or duplicate column errors
+    }
+  }
+
+  if (eventsReady) {
+    engagementTablesReady = true;
+  }
 }
 
 function isUuidLike(raw: string): boolean {
@@ -2445,6 +2498,7 @@ export async function recordPublicOnlineCvEventDb(
   const source = classifyTrafficSource(input.explicitSource, input.referrer);
   const cleanLabel = input.targetLabel ? String(input.targetLabel).trim().slice(0, 120) : null;
   await db.insert(onlineCvEvents).values({
+    id: crypto.randomUUID(),
     onlineCvId: row.id,
     eventType: input.eventType,
     targetLabel: cleanLabel || null,
@@ -2527,14 +2581,22 @@ export async function createPublicContactMessageDb(
     source: cleanSource,
   });
 
-  // Track contact_submit event for analytics
-  await db.insert(onlineCvEvents).values({
-    onlineCvId: cv.id,
-    eventType: 'contact_submit',
-    targetLabel: input.company ? input.company.slice(0, 80) : 'Formulaire de contact',
-    source: cleanSource,
-    deviceType: 'desktop',
-  });
+  // Track contact_submit event for analytics (best-effort so it never fails the saved message)
+  try {
+    await db.insert(onlineCvEvents).values({
+      id: crypto.randomUUID(),
+      onlineCvId: cv.id,
+      eventType: 'contact_submit',
+      targetLabel: input.company ? input.company.slice(0, 80) : 'Formulaire de contact',
+      source: cleanSource,
+      deviceType: 'desktop',
+    });
+  } catch (eventErr) {
+    console.warn(
+      'Contact analytics event warning:',
+      eventErr instanceof Error ? eventErr.message : eventErr
+    );
+  }
 
   const [owner] = await db
     .select({ email: users.email, fullName: users.fullName })

@@ -497,57 +497,197 @@ function classifyTrafficSourcePhp(?string $explicitSource, ?string $referrer): s
     return 'other';
 }
 
+function generateOnlineCvUuidPhp(): string
+{
+    if (function_exists('generateUuidV4Php')) {
+        return generateUuidV4Php();
+    }
+    $bytes = random_bytes(16);
+    $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+    $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+    return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
+}
+
+function onlineCvStrLenPhp(string $value): int
+{
+    return function_exists('mb_strlen') ? mb_strlen($value, 'UTF-8') : strlen($value);
+}
+
+function onlineCvSubStrPhp(string $value, int $start, int $length): string
+{
+    return function_exists('mb_substr') ? mb_substr($value, $start, $length, 'UTF-8') : substr($value, $start, $length);
+}
+
+function onlineCvRelationExistsPhp(PDO $pdo, string $table): bool
+{
+    try {
+        $stmt = $pdo->prepare('SELECT to_regclass(:tbl)');
+        $stmt->execute([':tbl' => $table]);
+        $val = $stmt->fetchColumn();
+        return is_string($val) && $val !== '';
+    } catch (Throwable) {
+        return false;
+    }
+}
+
+function execOnlineCvCreateWithFallbackPhp(PDO $pdo, callable $buildSql): void
+{
+    $attempts = [
+        [true, true],
+        [false, true],
+        [false, false],
+    ];
+    $lastErr = null;
+    foreach ($attempts as [$useDefaultUuid, $useFks]) {
+        try {
+            $pdo->exec((string) $buildSql($useDefaultUuid, $useFks));
+            return;
+        } catch (PDOException $e) {
+            $lastErr = $e;
+            $code = (string) ($e->getCode() ?? '');
+            if (in_array($code, ['42883', '42804', '42830', '42P01'], true)) {
+                continue;
+            }
+            throw $e;
+        }
+    }
+    if ($lastErr instanceof Throwable) {
+        throw $lastErr;
+    }
+}
+
+function formatOnlineCvContactErrorPhp(Throwable $e): string
+{
+    $code = $e instanceof PDOException ? (string) ($e->getCode() ?? '') : '';
+    if ($code === '42P01') {
+        return 'Le formulaire de contact n’est pas encore initialisé dans PostgreSQL (code SQL 42P01). Exécutez la migration database/migrations/online_cv_engagement_and_history.sql.';
+    }
+    if ($code === '42703') {
+        return 'La table des messages est obsolète dans PostgreSQL (colonne manquante, code SQL 42703). Exécutez database/migrations/online_cv_engagement_and_history.sql.';
+    }
+    if ($code === '42501') {
+        return 'Droits PostgreSQL insuffisants pour enregistrer le message (code SQL 42501). Exécutez database/migrations/online_cv_engagement_and_history.sql avec un compte administrateur.';
+    }
+    if ($code === '42883') {
+        return 'Fonction PostgreSQL manquante (ex. gen_random_uuid, code SQL 42883). Exécutez database/migrations/online_cv_engagement_and_history.sql.';
+    }
+    if ($code !== '') {
+        return "Impossible d’envoyer votre message pour le moment (code SQL {$code}).";
+    }
+    return 'Impossible d’envoyer votre message pour le moment.';
+}
+
 function ensureOnlineCvEngagementTablesPhp(PDO $pdo): void
 {
     static $ready = false;
     if ($ready) return;
 
-    try {
-        $pdo->exec("ALTER TABLE online_cv_views ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'direct'");
-    } catch (Throwable) {
-        // Ignore if table doesn't exist yet
+    $hasViews = onlineCvRelationExistsPhp($pdo, 'online_cv_views');
+    $hasMessages = onlineCvRelationExistsPhp($pdo, 'online_cv_messages');
+    $hasEvents = onlineCvRelationExistsPhp($pdo, 'online_cv_events');
+
+    if ($hasViews) {
+        try {
+            $pdo->exec("ALTER TABLE online_cv_views ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'direct'");
+        } catch (Throwable) {
+            // Ignore permission or duplicate column errors on existing tables
+        }
     }
 
+    if ($hasMessages && $hasEvents) {
+        $ready = true;
+        return;
+    }
+
+    $hasOnlineCvs = onlineCvRelationExistsPhp($pdo, 'online_cvs');
+    $hasUsers = onlineCvRelationExistsPhp($pdo, 'users');
     $onlineCvIdType = detectOnlineCvColumnType($pdo, 'online_cvs', 'id', 'UUID');
     $userIdType = detectOnlineCvColumnType($pdo, 'users', 'id', 'UUID');
 
-    $pdo->exec("
-        CREATE TABLE IF NOT EXISTS online_cv_messages (
-            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-            online_cv_id {$onlineCvIdType} NOT NULL REFERENCES online_cvs(id) ON DELETE CASCADE,
-            user_id {$userIdType} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-            sender_name TEXT NOT NULL,
-            sender_email TEXT NOT NULL,
-            company TEXT,
-            subject TEXT,
-            message TEXT NOT NULL,
-            is_read BOOLEAN NOT NULL DEFAULT false,
-            ip_hash TEXT,
-            source TEXT NOT NULL DEFAULT 'web',
-            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-        )
-    ");
-    try {
-        $pdo->exec("CREATE INDEX IF NOT EXISTS online_cv_messages_user_created_idx ON online_cv_messages (user_id, created_at DESC)");
-        $pdo->exec("CREATE INDEX IF NOT EXISTS online_cv_messages_cv_created_idx ON online_cv_messages (online_cv_id, created_at DESC)");
-    } catch (Throwable) {}
+    if (!$hasMessages) {
+        execOnlineCvCreateWithFallbackPhp(
+            $pdo,
+            static function (bool $useDefaultUuid, bool $useFks) use ($onlineCvIdType, $userIdType, $hasOnlineCvs, $hasUsers): string {
+                $idDef = $useDefaultUuid ? 'UUID PRIMARY KEY DEFAULT gen_random_uuid()' : 'UUID PRIMARY KEY';
+                $onlineCvFk = ($useFks && $hasOnlineCvs) ? ' REFERENCES online_cvs(id) ON DELETE CASCADE' : '';
+                $userFk = ($useFks && $hasUsers) ? ' REFERENCES users(id) ON DELETE CASCADE' : '';
+                return "
+                    CREATE TABLE IF NOT EXISTS online_cv_messages (
+                        id {$idDef},
+                        online_cv_id {$onlineCvIdType} NOT NULL{$onlineCvFk},
+                        user_id {$userIdType} NOT NULL{$userFk},
+                        sender_name TEXT NOT NULL,
+                        sender_email TEXT NOT NULL,
+                        company TEXT,
+                        subject TEXT,
+                        message TEXT NOT NULL,
+                        is_read BOOLEAN NOT NULL DEFAULT false,
+                        ip_hash TEXT,
+                        source TEXT NOT NULL DEFAULT 'web',
+                        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                    )
+                ";
+            }
+        );
+        try {
+            $pdo->exec("CREATE INDEX IF NOT EXISTS online_cv_messages_user_created_idx ON online_cv_messages (user_id, created_at DESC)");
+            $pdo->exec("CREATE INDEX IF NOT EXISTS online_cv_messages_cv_created_idx ON online_cv_messages (online_cv_id, created_at DESC)");
+        } catch (Throwable) {}
+    }
 
-    $pdo->exec("
-        CREATE TABLE IF NOT EXISTS online_cv_events (
-            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-            online_cv_id {$onlineCvIdType} NOT NULL REFERENCES online_cvs(id) ON DELETE CASCADE,
-            event_type TEXT NOT NULL,
-            target_label TEXT,
-            source TEXT NOT NULL DEFAULT 'direct',
-            device_type TEXT NOT NULL DEFAULT 'desktop',
-            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-        )
-    ");
-    try {
-        $pdo->exec("CREATE INDEX IF NOT EXISTS online_cv_events_cv_created_idx ON online_cv_events (online_cv_id, created_at DESC)");
-    } catch (Throwable) {}
+    $eventsReady = $hasEvents;
+    if (!$hasEvents) {
+        try {
+            execOnlineCvCreateWithFallbackPhp(
+                $pdo,
+                static function (bool $useDefaultUuid, bool $useFks) use ($onlineCvIdType, $hasOnlineCvs): string {
+                    $idDef = $useDefaultUuid ? 'UUID PRIMARY KEY DEFAULT gen_random_uuid()' : 'UUID PRIMARY KEY';
+                    $onlineCvFk = ($useFks && $hasOnlineCvs) ? ' REFERENCES online_cvs(id) ON DELETE CASCADE' : '';
+                    return "
+                        CREATE TABLE IF NOT EXISTS online_cv_events (
+                            id {$idDef},
+                            online_cv_id {$onlineCvIdType} NOT NULL{$onlineCvFk},
+                            event_type TEXT NOT NULL,
+                            target_label TEXT,
+                            source TEXT NOT NULL DEFAULT 'direct',
+                            device_type TEXT NOT NULL DEFAULT 'desktop',
+                            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                        )
+                    ";
+                }
+            );
+            $eventsReady = true;
+            try {
+                $pdo->exec("CREATE INDEX IF NOT EXISTS online_cv_events_cv_created_idx ON online_cv_events (online_cv_id, created_at DESC)");
+            } catch (Throwable) {}
+        } catch (Throwable $evTableErr) {
+            error_log('ensureOnlineCvEngagementTablesPhp online_cv_events warning: ' . $evTableErr->getMessage());
+        }
+    }
 
-    $ready = true;
+    // Best-effort column sync for legacy tables
+    foreach ([
+        "ALTER TABLE online_cv_messages ADD COLUMN IF NOT EXISTS company TEXT",
+        "ALTER TABLE online_cv_messages ADD COLUMN IF NOT EXISTS subject TEXT",
+        "ALTER TABLE online_cv_messages ADD COLUMN IF NOT EXISTS is_read BOOLEAN NOT NULL DEFAULT false",
+        "ALTER TABLE online_cv_messages ADD COLUMN IF NOT EXISTS ip_hash TEXT",
+        "ALTER TABLE online_cv_messages ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'web'",
+        "ALTER TABLE online_cv_messages ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT now()",
+        "ALTER TABLE online_cv_events ADD COLUMN IF NOT EXISTS target_label TEXT",
+        "ALTER TABLE online_cv_events ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'direct'",
+        "ALTER TABLE online_cv_events ADD COLUMN IF NOT EXISTS device_type TEXT NOT NULL DEFAULT 'desktop'",
+        "ALTER TABLE online_cv_events ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT now()",
+    ] as $alterSql) {
+        try {
+            $pdo->exec($alterSql);
+        } catch (Throwable) {
+            // Ignore permission or duplicate column errors
+        }
+    }
+
+    if ($eventsReady) {
+        $ready = true;
+    }
 }
 
 function getOnlineCvAnalyticsPhp(PDO $pdo, string $userId, string $onlineCvId, int $days = 30): ?array
@@ -873,8 +1013,9 @@ function handleTrackPublicOnlineCvEvent(string $rawSlug): never
         $source = classifyTrafficSourcePhp($explicitSource, $referrer);
         $targetLabel = is_string($body['targetLabel'] ?? null) ? mb_substr(trim($body['targetLabel']), 0, 120, 'UTF-8') : null;
 
-        $ins = $pdo->prepare('INSERT INTO online_cv_events (online_cv_id, event_type, target_label, source, device_type) VALUES (:oid, :type, :label, :src, :dev)');
+        $ins = $pdo->prepare('INSERT INTO online_cv_events (id, online_cv_id, event_type, target_label, source, device_type) VALUES (:id, :oid, :type, :label, :src, :dev)');
         $ins->execute([
+            ':id' => generateOnlineCvUuidPhp(),
             ':oid' => (string) $row['id'],
             ':type' => $eventType,
             ':label' => $targetLabel !== '' ? $targetLabel : null,
@@ -915,13 +1056,13 @@ function handleSubmitPublicOnlineCvContact(string $rawSlug): never
     $message = is_string($body['message'] ?? null) ? trim($body['message']) : '';
     $source = classifyTrafficSourcePhp(is_string($body['source'] ?? null) ? $body['source'] : 'direct', null);
 
-    if (mb_strlen($senderName, 'UTF-8') < 2 || mb_strlen($senderName, 'UTF-8') > 120) {
+    if (onlineCvStrLenPhp($senderName) < 2 || onlineCvStrLenPhp($senderName) > 120) {
         sendJson(400, ['error' => 'Veuillez indiquer votre nom (2 à 120 caractères).']);
     }
-    if (!filter_var($senderEmail, FILTER_VALIDATE_EMAIL) || mb_strlen($senderEmail, 'UTF-8') > 180) {
+    if (!filter_var($senderEmail, FILTER_VALIDATE_EMAIL) || onlineCvStrLenPhp($senderEmail) > 180) {
         sendJson(400, ['error' => 'Veuillez indiquer une adresse e-mail valide.']);
     }
-    if (mb_strlen($message, 'UTF-8') < 10 || mb_strlen($message, 'UTF-8') > 3000) {
+    if (onlineCvStrLenPhp($message) < 10 || onlineCvStrLenPhp($message) > 3000) {
         sendJson(400, ['error' => 'Votre message doit contenir entre 10 et 3000 caractères.']);
     }
 
@@ -952,32 +1093,38 @@ function handleSubmitPublicOnlineCvContact(string $rawSlug): never
             sendJson(429, ['error' => 'Trop de messages envoyés récemment. Veuillez réessayer dans quelques minutes.']);
         }
 
+        $msgId = generateOnlineCvUuidPhp();
         $ins = $pdo->prepare(
-            'INSERT INTO online_cv_messages (online_cv_id, user_id, sender_name, sender_email, company, subject, message, is_read, ip_hash, source)
-             VALUES (:oid, :uid, :name, :email, :company, :subject, :msg, false, :iph, :src)
-             RETURNING id'
+            'INSERT INTO online_cv_messages (id, online_cv_id, user_id, sender_name, sender_email, company, subject, message, is_read, ip_hash, source)
+             VALUES (:id, :oid, :uid, :name, :email, :company, :subject, :msg, false, :iph, :src)'
         );
         $ins->execute([
+            ':id' => $msgId,
             ':oid' => (string) $cv['id'],
             ':uid' => (string) $cv['user_id'],
-            ':name' => mb_substr($senderName, 0, 120, 'UTF-8'),
-            ':email' => mb_substr($senderEmail, 0, 180, 'UTF-8'),
-            ':company' => $company !== '' ? mb_substr($company, 0, 120, 'UTF-8') : null,
-            ':subject' => $subject !== '' ? mb_substr($subject, 0, 160, 'UTF-8') : null,
-            ':msg' => mb_substr($message, 0, 3000, 'UTF-8'),
+            ':name' => onlineCvSubStrPhp($senderName, 0, 120),
+            ':email' => onlineCvSubStrPhp($senderEmail, 0, 180),
+            ':company' => $company !== '' ? onlineCvSubStrPhp($company, 0, 120) : null,
+            ':subject' => $subject !== '' ? onlineCvSubStrPhp($subject, 0, 160) : null,
+            ':msg' => onlineCvSubStrPhp($message, 0, 3000),
             ':iph' => $ipHash,
             ':src' => $source,
         ]);
-        $msgId = (string) $ins->fetchColumn();
 
-        $ev = $pdo->prepare('INSERT INTO online_cv_events (online_cv_id, event_type, target_label, source, device_type) VALUES (:oid, :type, :label, :src, :dev)');
-        $ev->execute([
-            ':oid' => (string) $cv['id'],
-            ':type' => 'contact_submit',
-            ':label' => $company !== '' ? mb_substr($company, 0, 80, 'UTF-8') : 'Formulaire de contact',
-            ':src' => $source,
-            ':dev' => 'desktop',
-        ]);
+        // Best-effort analytics event (never fails a saved contact message)
+        try {
+            $ev = $pdo->prepare('INSERT INTO online_cv_events (id, online_cv_id, event_type, target_label, source, device_type) VALUES (:id, :oid, :type, :label, :src, :dev)');
+            $ev->execute([
+                ':id' => generateOnlineCvUuidPhp(),
+                ':oid' => (string) $cv['id'],
+                ':type' => 'contact_submit',
+                ':label' => $company !== '' ? onlineCvSubStrPhp($company, 0, 80) : 'Formulaire de contact',
+                ':src' => $source,
+                ':dev' => 'desktop',
+            ]);
+        } catch (Throwable $evErr) {
+            error_log('PHP contact analytics event warning: ' . $evErr->getMessage());
+        }
 
         // Best-effort SMTP email notification
         try {
@@ -1010,7 +1157,7 @@ function handleSubmitPublicOnlineCvContact(string $rawSlug): never
         sendJson(201, ['ok' => true, 'id' => $msgId]);
     } catch (Throwable $e) {
         error_log('Submit public contact error: ' . $e->getMessage());
-        sendJson(500, ['error' => 'Impossible d’envoyer votre message pour le moment.']);
+        sendJson(500, ['error' => formatOnlineCvContactErrorPhp($e)]);
     }
 }
 
