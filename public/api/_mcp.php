@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/_mcp_extended.php';
 
 const MCP_SUPPORTED_PROTOCOLS = ['2025-03-26', '2024-11-05'];
 const MCP_DEFAULT_PROTOCOL = '2025-03-26';
@@ -90,7 +91,7 @@ class McpPhpToolError extends RuntimeException
 function getMcpToolDefinitionsPhp(): array
 {
     $sectionTypes = array_keys(MCP_SECTION_DEFAULTS);
-    return [
+    $base = [
         [
             'name' => 'list_mcp_targets',
             'description' => 'ÉTAPE 1 OBLIGATOIRE avant toute discussion ou modification : liste à la fois les CV disponibles sans CV en ligne (pour en créer un sous la règle 1 CV = 1 CV en ligne) et les CV en ligne existants (pour en modifier un). Demandez toujours à l’utilisateur de choisir explicitement sa cible.',
@@ -684,6 +685,7 @@ function getMcpToolDefinitionsPhp(): array
             ],
         ],
     ];
+    return array_merge($base, getExtendedMcpToolDefinitionsPhp());
 }
 
 function generateUuidV4Php(): string
@@ -4567,8 +4569,13 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
             throw new McpPhpToolError('Action invalide (mark_read, mark_unread ou delete).');
         }
 
-        default:
+        default: {
+            $extResult = executeExtendedMcpToolPhp($pdo, $userId, $tokenId, $toolName, $args);
+            if ($extResult !== null) {
+                return $extResult;
+            }
             throw new McpPhpToolError('Outil MCP inconnu : ' . $toolName, -32601);
+        }
     }
 }
 

@@ -211,9 +211,10 @@ const roAuth: McpAuthContext = {
   scopes: ['portfolio:read'],
 };
 
-test('exposes all 33 MCP portfolio tools with valid schemas', () => {
-  assert.equal(MCP_TOOL_DEFINITIONS.length, 33);
+test('exposes all 63 MCP portfolio tools (33 base + 30 extended write tools) with valid schemas', () => {
+  assert.equal(MCP_TOOL_DEFINITIONS.length, 63);
   const names = MCP_TOOL_DEFINITIONS.map((t) => t.name);
+  assert.equal(new Set(names).size, 63, 'Duplicate MCP tool name detected');
   for (const required of [
     'list_mcp_targets',
     'create_online_cv_from_cv',
@@ -248,6 +249,37 @@ test('exposes all 33 MCP portfolio tools with valid schemas', () => {
     'get_portfolio_analytics',
     'list_portfolio_messages',
     'manage_portfolio_message',
+    // 30 new extended modification tools
+    'update_portfolio_contact_links',
+    'update_portfolio_summary',
+    'update_portfolio_social_links',
+    'update_portfolio_values_ticker',
+    'update_portfolio_slug_and_title',
+    'set_portfolio_palette',
+    'set_portfolio_accent_color',
+    'set_portfolio_typography',
+    'set_portfolio_color_mode',
+    'set_portfolio_layout_style',
+    'apply_section_animation',
+    'reset_portfolio_animations',
+    'rename_navbar_item',
+    'toggle_navbar_item_visibility',
+    'reorder_navbar_items',
+    'update_section_title_subtitle',
+    'update_section_visual_style',
+    'update_section_layout',
+    'move_section_to_position',
+    'enable_only_sections',
+    'reorder_collection_items',
+    'add_string_list_entry',
+    'remove_string_list_entry',
+    'update_portfolio_references',
+    'update_project_metadata',
+    'bulk_upsert_skills',
+    'set_portfolio_image_label',
+    'clear_portfolio_gallery',
+    'update_cv_document_template',
+    'mark_all_messages_read',
   ]) {
     assert.ok(names.includes(required), `Missing tool: ${required}`);
   }
@@ -1242,6 +1274,162 @@ test('MCP navbar, analytics, and messages tools enforce scopes and persist clean
   assert.equal(delRes.deleted, true);
   assert.equal(messages.length, 0);
 });
+
+test('all 30 extended modification tools enforce write scope and perform safe mutations', async () => {
+  const { store, rows } = makeFixtureStore();
+  const extendedWriteNames = [
+    'update_portfolio_contact_links',
+    'update_portfolio_summary',
+    'update_portfolio_social_links',
+    'update_portfolio_values_ticker',
+    'update_portfolio_slug_and_title',
+    'set_portfolio_palette',
+    'set_portfolio_accent_color',
+    'set_portfolio_typography',
+    'set_portfolio_color_mode',
+    'set_portfolio_layout_style',
+    'apply_section_animation',
+    'reset_portfolio_animations',
+    'rename_navbar_item',
+    'toggle_navbar_item_visibility',
+    'reorder_navbar_items',
+    'update_section_title_subtitle',
+    'update_section_visual_style',
+    'update_section_layout',
+    'move_section_to_position',
+    'enable_only_sections',
+    'reorder_collection_items',
+    'add_string_list_entry',
+    'remove_string_list_entry',
+    'update_portfolio_references',
+    'update_project_metadata',
+    'bulk_upsert_skills',
+    'set_portfolio_image_label',
+    'clear_portfolio_gallery',
+    'update_cv_document_template',
+    'mark_all_messages_read',
+  ];
+  assert.equal(extendedWriteNames.length, 30);
+
+  // Every extended tool must reject read-only tokens
+  for (const name of extendedWriteNames) {
+    const def = MCP_TOOL_DEFINITIONS.find((t) => t.name === name);
+    assert.equal(def?.requiredScope, 'portfolio:write', `${name} must require portfolio:write`);
+    await assert.rejects(
+      () => executeMcpTool(name, { portfolioId: 'jean-benoise' }, roAuth, store),
+      (err: unknown) => err instanceof McpToolError && err.code === -32003
+    );
+  }
+
+  // Identity / Contact / Social / Ticker / Slug
+  await executeMcpTool(
+    'update_portfolio_contact_links',
+    { portfolioId: 'jean-benoise', email: 'new@example.com', phone: '+22911111111', linkedin: 'linkedin.com/in/jb' },
+    rwAuth,
+    store
+  );
+  assert.equal(rows[0].snapshot.personal.email, 'new@example.com');
+  await assert.rejects(
+    () => executeMcpTool('update_portfolio_social_links', { portfolioId: 'jean-benoise', github: 'javascript:alert(1)' }, rwAuth, store),
+    McpToolError
+  );
+  await executeMcpTool('update_portfolio_social_links', { portfolioId: 'jean-benoise', github: 'github.com/jb' }, rwAuth, store);
+  assert.equal(rows[0].snapshot.portfolioData?.socialLinks?.github, 'https://github.com/jb');
+
+  await executeMcpTool('update_portfolio_summary', { portfolioId: 'jean-benoise', summary: 'Expert Cloud.' }, rwAuth, store);
+  assert.equal(rows[0].snapshot.personal.summary, 'Expert Cloud.');
+
+  await executeMcpTool('update_portfolio_values_ticker', { portfolioId: 'jean-benoise', mode: 'replace', items: ['Rigueur', 'Vitesse'] }, rwAuth, store);
+  await executeMcpTool('update_portfolio_values_ticker', { portfolioId: 'jean-benoise', mode: 'add', items: ['Qualité', 'rigueur'] }, rwAuth, store);
+  assert.deepEqual(rows[0].snapshot.portfolioData?.valuesTicker, ['Rigueur', 'Vitesse', 'Qualité']);
+  await executeMcpTool('update_portfolio_values_ticker', { portfolioId: 'jean-benoise', mode: 'remove', items: ['vitesse'] }, rwAuth, store);
+  assert.deepEqual(rows[0].snapshot.portfolioData?.valuesTicker, ['Rigueur', 'Qualité']);
+
+  await executeMcpTool('update_portfolio_slug_and_title', { portfolioId: 'jean-benoise', title: 'Jean Pro', slug: 'Jean Pro 2026' }, rwAuth, store);
+  assert.equal(rows[0].slug, 'jean-pro-2026');
+  assert.equal(rows[0].title, 'Jean Pro');
+
+  // Design & style tools
+  await executeMcpTool('set_portfolio_palette', { portfolioId: 'jean-pro-2026', paletteId: 'cobalt' }, rwAuth, store);
+  assert.equal(rows[0].snapshot.portfolioData?.style?.paletteId, 'cobalt');
+  await executeMcpTool('set_portfolio_accent_color', { portfolioId: 'jean-pro-2026', accentColor: '#1d4ed8' }, rwAuth, store);
+  assert.equal(rows[0].snapshot.portfolioData?.style?.accentColor, '#1D4ED8');
+  await executeMcpTool('set_portfolio_typography', { portfolioId: 'jean-pro-2026', fontPairing: 'tech-mono', density: 'compact' }, rwAuth, store);
+  assert.equal(rows[0].snapshot.portfolioData?.style?.fontPairing, 'tech-mono');
+  await executeMcpTool('set_portfolio_color_mode', { portfolioId: 'jean-pro-2026', colorMode: 'dark' }, rwAuth, store);
+  assert.equal(rows[0].snapshot.portfolioData?.style?.colorMode, 'dark');
+  await executeMcpTool('set_portfolio_layout_style', { portfolioId: 'jean-pro-2026', radius: 'sharp', gridColumns: 3, projectLayout: 'bento' }, rwAuth, store);
+  assert.equal(rows[0].snapshot.portfolioData?.style?.gridColumns, 3);
+
+  // Sections & animations & navbar
+  const secA = (await executeMcpTool('add_portfolio_section', { portfolioId: 'jean-pro-2026', type: 'faq', title: 'FAQ' }, rwAuth, store)).section as { id: string };
+  const secB = (await executeMcpTool('add_portfolio_section', { portfolioId: 'jean-pro-2026', type: 'cta', title: 'Contact' }, rwAuth, store)).section as { id: string };
+
+  await executeMcpTool('apply_section_animation', { portfolioId: 'jean-pro-2026', applyToAll: true, animation: { entrance: 'blur-in', durationMs: 650 } }, rwAuth, store);
+  await executeMcpTool('reset_portfolio_animations', { portfolioId: 'jean-pro-2026' }, rwAuth, store);
+  assert.equal(rows[0].snapshot.portfolioData?.motion?.preset, 'none');
+
+  await executeMcpTool('rename_navbar_item', { portfolioId: 'jean-pro-2026', sectionId: secA.id, label: 'Aide' }, rwAuth, store);
+  assert.equal(rows[0].snapshot.portfolioData?.navbar?.items.find((i) => i.sectionId === secA.id)?.label, 'Aide');
+  await executeMcpTool('toggle_navbar_item_visibility', { portfolioId: 'jean-pro-2026', sectionId: secA.id, hidden: true }, rwAuth, store);
+  assert.equal(rows[0].snapshot.portfolioData?.navbar?.items.find((i) => i.sectionId === secA.id)?.hidden, true);
+  await executeMcpTool('reorder_navbar_items', { portfolioId: 'jean-pro-2026', orderedSectionIds: [secB.id, secA.id] }, rwAuth, store);
+  assert.equal(rows[0].snapshot.portfolioData?.navbar?.items[0].sectionId, secB.id);
+
+  await executeMcpTool('update_section_title_subtitle', { portfolioId: 'jean-pro-2026', sectionId: secA.id, title: 'Questions', subtitle: 'Réponses' }, rwAuth, store);
+  await executeMcpTool('update_section_visual_style', { portfolioId: 'jean-pro-2026', sectionId: secA.id, visualStyle: { background: 'aurora', alignment: 'center' } }, rwAuth, store);
+  await executeMcpTool('update_section_layout', { portfolioId: 'jean-pro-2026', sectionId: secA.id, layout: 'bento' }, rwAuth, store);
+  await executeMcpTool('move_section_to_position', { portfolioId: 'jean-pro-2026', sectionId: secB.id, position: 0 }, rwAuth, store);
+  assert.equal(rows[0].snapshot.portfolioData?.sections?.[0].id, secB.id);
+  await executeMcpTool('enable_only_sections', { portfolioId: 'jean-pro-2026', sectionIds: [secB.id] }, rwAuth, store);
+  assert.equal(rows[0].snapshot.portfolioData?.sections?.find((s) => s.id === secA.id)?.enabled, false);
+  assert.equal(rows[0].snapshot.portfolioData?.sections?.find((s) => s.id === secB.id)?.enabled, true);
+
+  // Collections, lists, skills, project metadata, references
+  await executeMcpTool('bulk_upsert_skills', { portfolioId: 'jean-pro-2026', skills: [{ name: 'typescript', level: 4 }, { name: 'Docker', level: 5 }] }, rwAuth, store);
+  assert.equal(rows[0].snapshot.skills.length, 2);
+  const dockerId = rows[0].snapshot.skills.find((s) => s.name === 'Docker')!.id;
+  await executeMcpTool('reorder_collection_items', { portfolioId: 'jean-pro-2026', collection: 'skills', orderedIds: [dockerId] }, rwAuth, store);
+  assert.equal(rows[0].snapshot.skills[0].id, dockerId);
+
+  await executeMcpTool('add_string_list_entry', { portfolioId: 'jean-pro-2026', listName: 'interests', value: 'Robotique' }, rwAuth, store);
+  assert.deepEqual(rows[0].snapshot.interests, ['Robotique']);
+  await executeMcpTool('remove_string_list_entry', { portfolioId: 'jean-pro-2026', listName: 'interests', value: 'robotique' }, rwAuth, store);
+  assert.deepEqual(rows[0].snapshot.interests, []);
+
+  await executeMcpTool('update_portfolio_references', { portfolioId: 'jean-pro-2026', references: 'Disponibles sur demande.' }, rwAuth, store);
+  assert.equal(rows[0].snapshot.references, 'Disponibles sur demande.');
+
+  const prj = (await executeMcpTool('upsert_portfolio_item', { portfolioId: 'jean-pro-2026', collection: 'projects', item: { title: 'Atlas' } }, rwAuth, store)).item as { id: string };
+  await executeMcpTool('update_project_metadata', { portfolioId: 'jean-pro-2026', projectId: prj.id, category: 'Cloud', linkUrl: 'https://atlas.dev', tags: ['AWS'] }, rwAuth, store);
+  assert.equal(rows[0].snapshot.portfolioData?.projectMeta?.[prj.id]?.category, 'Cloud');
+
+  // Gallery label & guarded clear
+  const addedImg = await executeMcpTool('manage_portfolio_media', { portfolioId: 'jean-pro-2026', action: 'add', url: 'https://cdn.example.com/a.png', label: 'Old' }, rwAuth, store);
+  const imgId = (addedImg.galleryImages as Array<{ id: string }>)[0].id;
+  await executeMcpTool('set_portfolio_image_label', { portfolioId: 'jean-pro-2026', imageId: imgId, label: 'New Cover' }, rwAuth, store);
+  assert.equal(rows[0].snapshot.portfolioData?.galleryImages?.[0]?.label, 'New Cover');
+  await assert.rejects(() => executeMcpTool('clear_portfolio_gallery', { portfolioId: 'jean-pro-2026' }, rwAuth, store), McpToolError);
+  const cleared = await executeMcpTool('clear_portfolio_gallery', { portfolioId: 'jean-pro-2026', confirmClear: true }, rwAuth, store);
+  assert.equal(cleared.removedCount, 1);
+
+  // Paid template lock enforcement
+  store.checkTemplateAccess = async (tplId) =>
+    tplId === 'morgan-royal' ? { allowed: false, priceCredits: 50 } : { allowed: true, priceCredits: 0 };
+  await assert.rejects(
+    () => executeMcpTool('update_cv_document_template', { portfolioId: 'jean-pro-2026', templateId: 'morgan-royal' }, rwAuth, store),
+    (err: unknown) => err instanceof McpToolError && err.code === -32003
+  );
+  await executeMcpTool('update_cv_document_template', { portfolioId: 'jean-pro-2026', templateId: 'jonathan-navy', accentOverride: '#0ea5e9' }, rwAuth, store);
+  assert.equal(rows[0].snapshot.templateId, 'jonathan-navy');
+  assert.equal(rows[0].snapshot.accentOverride, '#0EA5E9');
+
+  // Mark all messages read
+  store.markAllMessagesRead = async () => 3;
+  const markedAll = await executeMcpTool('mark_all_messages_read', { portfolioId: 'jean-pro-2026' }, rwAuth, store);
+  assert.equal(markedAll.updatedCount, 3);
+});
+
 
 
 

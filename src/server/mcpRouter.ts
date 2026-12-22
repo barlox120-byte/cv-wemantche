@@ -1,6 +1,10 @@
 import crypto from 'crypto';
 import express, { type Request, type Response } from 'express';
-import { getDb, type WemantcheDatabase } from '../db/index.ts';
+import { getDb, getPool, type WemantcheDatabase } from '../db/index.ts';
+import {
+  getPublicTemplatePricesDb,
+  listUserUnlockedTemplatesDb,
+} from '../db/adminQueries.ts';
 import {
   ConflictError,
   applyPortfolioMutationWithRevisionDb,
@@ -247,6 +251,30 @@ function createDbToolStore(userId: string, tokenId: string, publicBaseUrl?: stri
       const db = getDb();
       if (!db) throw new McpToolError('Base PostgreSQL non configurée.', -32000);
       return deleteOnlineCvMessageDb(db, userId, messageId, onlineCvId);
+    },
+    async markAllMessagesRead(onlineCvId) {
+      const pool = getPool();
+      if (!pool) throw new McpToolError('Base PostgreSQL non configurée.', -32000);
+      const res = await pool.query(
+        `UPDATE online_cv_messages
+         SET is_read = true
+         WHERE user_id = $1 AND online_cv_id = $2 AND is_read = false`,
+        [userId, onlineCvId]
+      );
+      return Number(res.rowCount || 0);
+    },
+    async checkTemplateAccess(templateId) {
+      const pool = getPool();
+      if (!pool) return { allowed: true, priceCredits: 0 };
+      const prices = await getPublicTemplatePricesDb(pool);
+      const priceCredits = Math.max(0, Math.floor(Number(prices[templateId] || 0)));
+      if (priceCredits === 0) return { allowed: true, priceCredits: 0 };
+      const roleRes = await pool.query(`SELECT role FROM users WHERE id = $1 LIMIT 1`, [userId]);
+      if (roleRes.rows[0]?.role === 'administrateur') {
+        return { allowed: true, priceCredits };
+      }
+      const unlocked = await listUserUnlockedTemplatesDb(pool, userId);
+      return { allowed: unlocked.includes(templateId), priceCredits };
     },
   };
 }

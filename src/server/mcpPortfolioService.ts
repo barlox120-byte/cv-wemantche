@@ -58,6 +58,10 @@ import {
   updateSectionInList,
 } from '../utils/portfolioSchema.ts';
 import { MAX_PORTFOLIO_IMAGES, normalizePortfolioData } from '../utils/portfolioHelpers.ts';
+import {
+  MCP_EXTENDED_TOOL_DEFINITIONS,
+  executeExtendedMcpTool,
+} from './mcpExtendedTools.ts';
 
 export interface McpPortfolioRow {
   id: string;
@@ -144,6 +148,8 @@ export interface McpToolStore {
     isRead: boolean
   ) => Promise<boolean>;
   deleteMessage?: (onlineCvId: string, messageId: string) => Promise<boolean>;
+  markAllMessagesRead?: (onlineCvId: string) => Promise<number>;
+  checkTemplateAccess?: (templateId: string) => Promise<{ allowed: boolean; priceCredits: number }>;
 }
 
 export const MCP_SERVER_INSTRUCTIONS = [
@@ -910,6 +916,7 @@ export const MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
       additionalProperties: false,
     },
   },
+  ...MCP_EXTENDED_TOOL_DEFINITIONS,
 ];
 
 export class McpToolError extends Error {
@@ -3592,8 +3599,26 @@ export async function executeMcpTool(
       throw new McpToolError('Action invalide (mark_read, mark_unread ou delete).', -32602);
     }
 
-    default:
+    default: {
+      const extResult = await executeExtendedMcpTool(toolName, args, auth, store, {
+        createError: (message, code) => new McpToolError(message, code),
+        ensureScope,
+        requirePortfolioId,
+        clampString,
+        clampStringList,
+        sanitizeSlug: sanitizePortfolioSlug,
+        sanitizeSafeHttpUrl,
+        sanitizeSafeHex,
+        sanitizeSectionAnimation,
+        sanitizeSectionVisualStyle,
+        getPortfolioContextFromRow,
+        formatPortfolioSummary,
+      });
+      if (extResult !== null) {
+        return extResult;
+      }
       throw new McpToolError(`Outil MCP inconnu : ${toolName}`, -32601);
+    }
   }
 }
 
