@@ -211,8 +211,8 @@ const roAuth: McpAuthContext = {
   scopes: ['portfolio:read'],
 };
 
-test('exposes all 29 MCP portfolio tools with valid schemas', () => {
-  assert.equal(MCP_TOOL_DEFINITIONS.length, 29);
+test('exposes all 33 MCP portfolio tools with valid schemas', () => {
+  assert.equal(MCP_TOOL_DEFINITIONS.length, 33);
   const names = MCP_TOOL_DEFINITIONS.map((t) => t.name);
   for (const required of [
     'list_mcp_targets',
@@ -235,6 +235,7 @@ test('exposes all 29 MCP portfolio tools with valid schemas', () => {
     'manage_portfolio_media',
     'update_portfolio_full',
     'update_portfolio_motion',
+    'update_portfolio_navbar',
     'create_custom_section_blueprint',
     'add_portfolio_section',
     'update_portfolio_section',
@@ -244,6 +245,9 @@ test('exposes all 29 MCP portfolio tools with valid schemas', () => {
     'delete_portfolio_section',
     'list_portfolio_revisions',
     'rollback_portfolio_revision',
+    'get_portfolio_analytics',
+    'list_portfolio_messages',
+    'manage_portfolio_message',
   ]) {
     assert.ok(names.includes(required), `Missing tool: ${required}`);
   }
@@ -1079,5 +1083,165 @@ test('portfolioImageStorage validates magic bytes and blocks SSRF targets', asyn
     PortfolioImageUploadError
   );
 });
+
+test('MCP navbar, analytics, and messages tools enforce scopes and persist cleanly', async () => {
+  const { store, rows, revisions } = makeFixtureStore();
+
+  const messages = [
+    {
+      id: 'msg-1',
+      onlineCvId: 'pf-uuid-1',
+      senderName: 'Claire Martin',
+      senderEmail: 'claire@acme.com',
+      subject: 'Opportunité Lead Dev',
+      message: 'Votre profil nous intéresse.',
+      source: 'linkedin',
+      isRead: false,
+      createdAt: '2026-12-20T09:00:00.000Z',
+    },
+  ];
+
+  store.getAnalytics = async (_onlineCvId, days) => ({
+    onlineCvId: 'pf-uuid-1',
+    days,
+    totalViews: 42,
+    periodViews: 18,
+    totalClicks: 9,
+    totalMessages: messages.length,
+    unreadMessages: messages.filter((m) => !m.isRead).length,
+    viewsByDay: [{ date: '2026-12-20', views: 5, clicks: 3 }],
+    sources: [{ source: 'linkedin', count: 10 }],
+    devices: [{ device: 'desktop', count: 14 }],
+    clicksByType: [{ type: 'pdf_download', count: 4 }],
+    topTargets: [{ type: 'project_click', label: 'Atlas CRM', count: 3 }],
+  });
+  store.listMessages = async (_onlineCvId, opts) => {
+    const filtered = opts?.unreadOnly ? messages.filter((m) => !m.isRead) : messages;
+    return {
+      messages: filtered,
+      unreadCount: messages.filter((m) => !m.isRead).length,
+    };
+  };
+  store.updateMessageRead = async (onlineCvId, messageId, isRead) => {
+    const found = messages.find((m) => m.onlineCvId === onlineCvId && m.id === messageId);
+    if (!found) return false;
+    found.isRead = isRead;
+    return true;
+  };
+  store.deleteMessage = async (onlineCvId, messageId) => {
+    const idx = messages.findIndex((m) => m.onlineCvId === onlineCvId && m.id === messageId);
+    if (idx < 0) return false;
+    messages.splice(idx, 1);
+    return true;
+  };
+
+  // Ensure portfolio has sections so navbar items can reference one
+  const added = await executeMcpTool(
+    'add_portfolio_section',
+    { portfolioId: 'jean-benoise', type: 'projects', title: 'Projets' },
+    rwAuth,
+    store
+  );
+  const secId = (added.section as { id: string }).id;
+
+  // Read-only cannot edit navbar
+  await assert.rejects(
+    () =>
+      executeMcpTool(
+        'update_portfolio_navbar',
+        { portfolioId: 'jean-benoise', style: 'floating' },
+        roAuth,
+        store
+      ),
+    (err: unknown) => err instanceof McpToolError && err.code === -32003
+  );
+
+  // Update navbar to floating mode with custom label
+  const navRes = await executeMcpTool(
+    'update_portfolio_navbar',
+    {
+      portfolioId: 'jean-benoise',
+      enabled: true,
+      style: 'floating',
+      showBrand: true,
+      showContactButton: true,
+      contactLabel: 'Me contacter',
+      items: [{ sectionId: secId, label: 'Mes travaux', hidden: false }],
+    },
+    rwAuth,
+    store
+  );
+  assert.equal(navRes.updated, true);
+  assert.equal(rows[0].snapshot.portfolioData?.navbar?.style, 'floating');
+  assert.equal(rows[0].snapshot.portfolioData?.navbar?.contactLabel, 'Me contacter');
+  assert.equal(
+    rows[0].snapshot.portfolioData?.navbar?.items.find((i) => i.sectionId === secId)?.label,
+    'Mes travaux'
+  );
+  assert.ok(revisions.length >= 1);
+
+  // Analytics readable with read-only token
+  const analyticsRes = await executeMcpTool(
+    'get_portfolio_analytics',
+    { portfolioId: 'jean-benoise', days: 7 },
+    roAuth,
+    store
+  );
+  assert.equal((analyticsRes.analytics as { periodViews: number; days: number }).days, 7);
+  assert.equal((analyticsRes.analytics as { totalClicks: number }).totalClicks, 9);
+
+  // Messages readable with read-only token
+  const listMsg = await executeMcpTool(
+    'list_portfolio_messages',
+    { portfolioId: 'jean-benoise', unreadOnly: true },
+    roAuth,
+    store
+  );
+  assert.equal(listMsg.unreadCount, 1);
+
+  // Read-only token cannot mutate messages
+  await assert.rejects(
+    () =>
+      executeMcpTool(
+        'manage_portfolio_message',
+        { portfolioId: 'jean-benoise', messageId: 'msg-1', action: 'mark_read' },
+        roAuth,
+        store
+      ),
+    (err: unknown) => err instanceof McpToolError && err.code === -32003
+  );
+
+  // Mark read succeeds with write token
+  const markRes = await executeMcpTool(
+    'manage_portfolio_message',
+    { portfolioId: 'jean-benoise', messageId: 'msg-1', action: 'mark_read' },
+    rwAuth,
+    store
+  );
+  assert.equal(markRes.updated, true);
+  assert.equal(messages[0].isRead, true);
+
+  // Delete requires confirmDelete
+  await assert.rejects(
+    () =>
+      executeMcpTool(
+        'manage_portfolio_message',
+        { portfolioId: 'jean-benoise', messageId: 'msg-1', action: 'delete' },
+        rwAuth,
+        store
+      ),
+    McpToolError
+  );
+
+  const delRes = await executeMcpTool(
+    'manage_portfolio_message',
+    { portfolioId: 'jean-benoise', messageId: 'msg-1', action: 'delete', confirmDelete: true },
+    rwAuth,
+    store
+  );
+  assert.equal(delRes.deleted, true);
+  assert.equal(messages.length, 0);
+});
+
 
 

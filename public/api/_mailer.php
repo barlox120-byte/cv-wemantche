@@ -307,3 +307,41 @@ function sendCreditPurchaseEmail(string $to, string $fullName, int $creditsAdded
 
     sendSmtpMimeEmail($to, $subject, $text, $html);
 }
+
+function sendOnlineCvContactNotificationEmailPhp(
+    string $to,
+    string $ownerName,
+    string $portfolioTitle,
+    string $senderName,
+    string $senderEmail,
+    ?string $company,
+    ?string $subjectLine,
+    string $message
+): void {
+    if (!isSmtpConfigured()) {
+        return;
+    }
+    $safeOwner = escapeMailHtml(trim($ownerName) !== '' ? trim($ownerName) : 'Candidat');
+    $safeTitle = escapeMailHtml($portfolioTitle);
+    $safeSender = escapeMailHtml($senderName);
+    $safeSenderEmail = escapeMailHtml($senderEmail);
+    $safeCompany = $company !== null && $company !== '' ? escapeMailHtml($company) : '';
+    $safeSubjectLine = $subjectLine !== null && $subjectLine !== '' ? escapeMailHtml($subjectLine) : '';
+    $safeMessage = nl2br(escapeMailHtml($message), false);
+    $subject = "Nouveau message sur votre CV en ligne « {$portfolioTitle} »";
+
+    $bodyHtml = '<h1 style="margin:0 0 12px;font-size:20px;font-weight:800;color:#0B1F33;">Nouveau message recruteur</h1>'
+        . '<p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">Bonjour ' . $safeOwner . ', vous avez reçu un nouveau message depuis votre CV en ligne <strong>' . $safeTitle . '</strong>.</p>'
+        . '<div style="padding:14px 18px;background-color:#F4F8FC;border:1px solid #DCE7F0;border-radius:12px;font-size:13px;color:#0B1F33;">'
+        . '<div><strong>De :</strong> ' . $safeSender . ' (' . $safeSenderEmail . ')</div>'
+        . ($safeCompany !== '' ? '<div style="margin-top:4px;"><strong>Entreprise :</strong> ' . $safeCompany . '</div>' : '')
+        . ($safeSubjectLine !== '' ? '<div style="margin-top:4px;"><strong>Objet :</strong> ' . $safeSubjectLine . '</div>' : '')
+        . '<div style="margin-top:10px;padding-top:10px;border-top:1px solid #DCE7F0;line-height:1.6;color:#1E293B;">' . $safeMessage . '</div>'
+        . '</div>';
+
+    $html = wrapWemantcheEmailLayout($subject, "{$senderName} vous a écrit depuis votre CV en ligne.", $bodyHtml);
+    $text = "Nouveau message de {$senderName} ({$senderEmail})" . ($company ? " - {$company}" : '') . " :\n\n{$message}";
+
+    sendSmtpMimeEmail($to, $subject, $text, $html);
+}
+

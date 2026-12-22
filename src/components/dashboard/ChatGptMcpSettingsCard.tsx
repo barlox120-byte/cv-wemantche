@@ -52,7 +52,7 @@ export function ChatGptMcpSettingsCard() {
 
   const [endpointUrl, setEndpointUrl] = useState<string>('');
   const [dbConfigured, setDbConfigured] = useState<boolean>(true);
-  const [toolsCount, setToolsCount] = useState<number>(29);
+  const [toolsCount, setToolsCount] = useState<number>(33);
   const [tokens, setTokens] = useState<McpTokenRecord[]>([]);
   const [revisions, setRevisions] = useState<PortfolioRevisionRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(false);

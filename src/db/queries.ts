@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { and, desc, eq, ilike, isNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, ilike, isNull, or, sql } from 'drizzle-orm';
 import type { WemantcheDatabase } from './index.ts';
 import {
   aiUsageLogs,
@@ -11,6 +11,8 @@ import {
   fedapayPayments,
   jobApplications,
   mcpApiTokens,
+  onlineCvEvents,
+  onlineCvMessages,
   onlineCvViews,
   onlineCvs,
   portfolioRevisions,
@@ -33,11 +35,16 @@ import type {
   JobApplicationStatus,
   McpTokenRecord,
   McpTokenScope,
+  OnlineCvAnalytics,
+  OnlineCvEventType,
+  OnlineCvMessageRecord,
   OnlineCVRecord,
+  PortfolioRevisionDetailRecord,
   PortfolioRevisionRecord,
   PublicOnlineCVPayload,
   UserAccount,
 } from '../types/wemantche.ts';
+import { classifyTrafficSource } from '../utils/portfolioNavbar.ts';
 
 export class InsufficientCreditsError extends Error {
   constructor(message = 'Solde de crédits insuffisant.') {
@@ -1221,6 +1228,46 @@ export async function upsertOnlineCvDb(
       throw new ConflictError('Ce lien personnalisé est déjà utilisé. Choisissez un autre slug.');
     }
 
+    const [existingOnline] = await tx
+      .select()
+      .from(onlineCvs)
+      .where(eq(onlineCvs.cvId, input.cvId))
+      .limit(1);
+
+    if (existingOnline) {
+      try {
+        await tx.insert(portfolioRevisions).values({
+          id: crypto.randomUUID(),
+          onlineCvId: existingOnline.id,
+          userId: input.userId,
+          tokenId: null,
+          action: 'dashboard.update',
+          summary: `Mise à jour depuis le tableau de bord (${input.slug})`,
+          previousSnapshot: existingOnline.snapshot,
+          previousMeta: {
+            slug: existingOnline.slug,
+            title: existingOnline.title,
+            isPublic: existingOnline.isPublic,
+            showContact: existingOnline.showContact,
+            allowPdfDownload: existingOnline.allowPdfDownload,
+          },
+        });
+        await tx.execute(
+          sql`DELETE FROM portfolio_revisions
+              WHERE online_cv_id = ${existingOnline.id}
+                AND id NOT IN (
+                  SELECT id FROM portfolio_revisions
+                  WHERE online_cv_id = ${existingOnline.id}
+                  ORDER BY created_at DESC
+                  LIMIT 50
+                )`
+        );
+      } catch (revErr) {
+        // Ignore if portfolio_revisions table has not been initialized yet
+        console.warn('Dashboard revision record skipped:', revErr instanceof Error ? revErr.message : revErr);
+      }
+    }
+
     const [saved] = await tx
       .insert(onlineCvs)
       .values({
@@ -1268,7 +1315,7 @@ export async function deleteOnlineCvDb(
 export async function getPublicOnlineCvAndTrackViewDb(
   db: WemantcheDatabase,
   slug: string,
-  meta: { referrer?: string | null; deviceType?: string }
+  meta: { referrer?: string | null; deviceType?: string; explicitSource?: string | null }
 ): Promise<PublicOnlineCVPayload | null> {
   const [row] = await db
     .select()
@@ -1286,11 +1333,27 @@ export async function getPublicOnlineCvAndTrackViewDb(
     })
     .where(eq(onlineCvs.id, row.id));
 
-  await db.insert(onlineCvViews).values({
-    onlineCvId: row.id,
-    referrer: meta.referrer ? meta.referrer.slice(0, 300) : null,
-    deviceType: meta.deviceType || 'desktop',
-  });
+  const source = classifyTrafficSource(meta.explicitSource, meta.referrer);
+  try {
+    await db.insert(onlineCvViews).values({
+      onlineCvId: row.id,
+      referrer: meta.referrer ? meta.referrer.slice(0, 300) : null,
+      source,
+      deviceType: meta.deviceType || 'desktop',
+    });
+  } catch (err) {
+    if (getPgErrorCode(err) === '42703') {
+      await ensureOnlineCvEngagementTablesDb(db);
+      await db.insert(onlineCvViews).values({
+        onlineCvId: row.id,
+        referrer: meta.referrer ? meta.referrer.slice(0, 300) : null,
+        source,
+        deviceType: meta.deviceType || 'desktop',
+      });
+    } else {
+      console.warn('Online CV view insert warning:', err instanceof Error ? err.message : err);
+    }
+  }
 
   const snapshot = structuredClone(row.snapshot);
   if (!row.showContact && snapshot?.personal) {
@@ -2211,4 +2274,498 @@ export async function rollbackPortfolioRevisionDb(
     };
   });
 }
+
+// ============================================================================
+// Online CV Engagement: Visual History, Contact Messages & Detailed Analytics
+// ============================================================================
+
+let engagementTablesReady = false;
+
+export async function ensureOnlineCvEngagementTablesDb(db: WemantcheDatabase): Promise<void> {
+  if (engagementTablesReady) return;
+  try {
+    await db.execute(
+      sql`ALTER TABLE online_cv_views ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'direct'`
+    );
+  } catch {
+    // Ignore if table doesn't exist yet or column already exists
+  }
+
+  const onlineCvIdType = sanitizeDetectedSqlType(
+    (
+      await db.execute(sql`
+        SELECT format_type(a.atttypid, a.atttypmod) AS t
+        FROM pg_attribute a
+        JOIN pg_class c ON c.oid = a.attrelid
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = current_schema()
+          AND c.relname = 'online_cvs'
+          AND a.attname = 'id'
+          AND a.attnum > 0
+          AND NOT a.attisdropped
+        LIMIT 1
+      `)
+    ).rows?.[0]?.t,
+    'UUID'
+  );
+  const userIdType = sanitizeDetectedSqlType(
+    (
+      await db.execute(sql`
+        SELECT format_type(a.atttypid, a.atttypmod) AS t
+        FROM pg_attribute a
+        JOIN pg_class c ON c.oid = a.attrelid
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = current_schema()
+          AND c.relname = 'users'
+          AND a.attname = 'id'
+          AND a.attnum > 0
+          AND NOT a.attisdropped
+        LIMIT 1
+      `)
+    ).rows?.[0]?.t,
+    'UUID'
+  );
+
+  await db.execute(
+    sql.raw(`
+      CREATE TABLE IF NOT EXISTS online_cv_messages (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        online_cv_id ${onlineCvIdType} NOT NULL REFERENCES online_cvs(id) ON DELETE CASCADE,
+        user_id ${userIdType} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        sender_name TEXT NOT NULL,
+        sender_email TEXT NOT NULL,
+        company TEXT,
+        subject TEXT,
+        message TEXT NOT NULL,
+        is_read BOOLEAN NOT NULL DEFAULT false,
+        ip_hash TEXT,
+        source TEXT NOT NULL DEFAULT 'web',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )
+    `)
+  );
+  await db.execute(
+    sql.raw(
+      `CREATE INDEX IF NOT EXISTS online_cv_messages_user_created_idx ON online_cv_messages (user_id, created_at DESC)`
+    )
+  );
+  await db.execute(
+    sql.raw(
+      `CREATE INDEX IF NOT EXISTS online_cv_messages_cv_created_idx ON online_cv_messages (online_cv_id, created_at DESC)`
+    )
+  );
+
+  await db.execute(
+    sql.raw(`
+      CREATE TABLE IF NOT EXISTS online_cv_events (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        online_cv_id ${onlineCvIdType} NOT NULL REFERENCES online_cvs(id) ON DELETE CASCADE,
+        event_type TEXT NOT NULL,
+        target_label TEXT,
+        source TEXT NOT NULL DEFAULT 'direct',
+        device_type TEXT NOT NULL DEFAULT 'desktop',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )
+    `)
+  );
+  await db.execute(
+    sql.raw(
+      `CREATE INDEX IF NOT EXISTS online_cv_events_cv_created_idx ON online_cv_events (online_cv_id, created_at DESC)`
+    )
+  );
+  engagementTablesReady = true;
+}
+
+function isUuidLike(raw: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw);
+}
+
+export async function listPortfolioRevisionsWithSnapshotsDb(
+  db: WemantcheDatabase,
+  userId: string,
+  onlineCvId: string,
+  limit = 30
+): Promise<PortfolioRevisionDetailRecord[]> {
+  if (!isUuidLike(onlineCvId)) return [];
+  const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
+  await ensureMcpTablesDb(db);
+
+  const rows = await db
+    .select({
+      id: portfolioRevisions.id,
+      onlineCvId: portfolioRevisions.onlineCvId,
+      portfolioSlug: onlineCvs.slug,
+      portfolioTitle: onlineCvs.title,
+      action: portfolioRevisions.action,
+      summary: portfolioRevisions.summary,
+      previousSnapshot: portfolioRevisions.previousSnapshot,
+      previousMeta: portfolioRevisions.previousMeta,
+      tokenId: portfolioRevisions.tokenId,
+      createdAt: portfolioRevisions.createdAt,
+    })
+    .from(portfolioRevisions)
+    .innerJoin(onlineCvs, eq(portfolioRevisions.onlineCvId, onlineCvs.id))
+    .where(and(eq(portfolioRevisions.userId, userId), eq(portfolioRevisions.onlineCvId, onlineCvId)))
+    .orderBy(desc(portfolioRevisions.createdAt))
+    .limit(safeLimit);
+
+  return rows.map((row) => ({
+    id: row.id,
+    onlineCvId: row.onlineCvId,
+    portfolioSlug: row.portfolioSlug,
+    portfolioTitle: row.portfolioTitle,
+    action: row.action,
+    summary: row.summary,
+    previousSnapshot: row.previousSnapshot,
+    previousMeta: row.previousMeta,
+    isMcp: Boolean(row.tokenId) || (!row.action.startsWith('dashboard.') && row.action !== 'rollback_portfolio_revision'),
+    createdAt: row.createdAt.toISOString(),
+  }));
+}
+
+export async function recordPublicOnlineCvEventDb(
+  db: WemantcheDatabase,
+  slug: string,
+  input: {
+    eventType: OnlineCvEventType;
+    targetLabel?: string | null;
+    referrer?: string | null;
+    explicitSource?: string | null;
+    deviceType?: string;
+  }
+): Promise<boolean> {
+  await ensureOnlineCvEngagementTablesDb(db);
+  const [row] = await db
+    .select({ id: onlineCvs.id })
+    .from(onlineCvs)
+    .where(and(eq(onlineCvs.slug, slug), eq(onlineCvs.isPublic, true)))
+    .limit(1);
+  if (!row) return false;
+
+  const source = classifyTrafficSource(input.explicitSource, input.referrer);
+  const cleanLabel = input.targetLabel ? String(input.targetLabel).trim().slice(0, 120) : null;
+  await db.insert(onlineCvEvents).values({
+    onlineCvId: row.id,
+    eventType: input.eventType,
+    targetLabel: cleanLabel || null,
+    source,
+    deviceType: input.deviceType || 'desktop',
+  });
+  return true;
+}
+
+export async function createPublicContactMessageDb(
+  db: WemantcheDatabase,
+  slug: string,
+  input: {
+    senderName: string;
+    senderEmail: string;
+    company?: string | null;
+    subject?: string | null;
+    message: string;
+    ipHash: string;
+    source?: string;
+  }
+): Promise<
+  | { ok: true; messageId: string; ownerEmail: string | null; ownerName: string; portfolioTitle: string; onlineCvId: string }
+  | { ok: false; status: number; error: string }
+> {
+  await ensureOnlineCvEngagementTablesDb(db);
+  const [cv] = await db
+    .select({
+      id: onlineCvs.id,
+      userId: onlineCvs.userId,
+      title: onlineCvs.title,
+      isPublic: onlineCvs.isPublic,
+      showContact: onlineCvs.showContact,
+      snapshot: onlineCvs.snapshot,
+    })
+    .from(onlineCvs)
+    .where(and(eq(onlineCvs.slug, slug), eq(onlineCvs.isPublic, true)))
+    .limit(1);
+
+  if (!cv) {
+    return { ok: false, status: 404, error: 'Ce CV en ligne est introuvable ou privé.' };
+  }
+  if (!cv.showContact) {
+    return { ok: false, status: 403, error: 'Le formulaire de contact est désactivé sur ce CV.' };
+  }
+
+  // Rate limit: max 5 messages per 15 minutes per IP hash on this CV
+  const windowStart = new Date(Date.now() - 15 * 60 * 1000);
+  const [recentCountRow] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(onlineCvMessages)
+    .where(
+      and(
+        eq(onlineCvMessages.onlineCvId, cv.id),
+        eq(onlineCvMessages.ipHash, input.ipHash),
+        gte(onlineCvMessages.createdAt, windowStart)
+      )
+    );
+  if ((recentCountRow?.count ?? 0) >= 5) {
+    return {
+      ok: false,
+      status: 429,
+      error: 'Trop de messages envoyés récemment. Veuillez réessayer dans quelques minutes.',
+    };
+  }
+
+  const messageId = crypto.randomUUID();
+  const cleanSource = classifyTrafficSource(input.source, null);
+  await db.insert(onlineCvMessages).values({
+    id: messageId,
+    onlineCvId: cv.id,
+    userId: cv.userId,
+    senderName: input.senderName.slice(0, 120),
+    senderEmail: input.senderEmail.slice(0, 180),
+    company: input.company ? input.company.slice(0, 120) : null,
+    subject: input.subject ? input.subject.slice(0, 160) : null,
+    message: input.message.slice(0, 3000),
+    isRead: false,
+    ipHash: input.ipHash,
+    source: cleanSource,
+  });
+
+  // Track contact_submit event for analytics
+  await db.insert(onlineCvEvents).values({
+    onlineCvId: cv.id,
+    eventType: 'contact_submit',
+    targetLabel: input.company ? input.company.slice(0, 80) : 'Formulaire de contact',
+    source: cleanSource,
+    deviceType: 'desktop',
+  });
+
+  const [owner] = await db
+    .select({ email: users.email, fullName: users.fullName })
+    .from(users)
+    .where(eq(users.id, cv.userId))
+    .limit(1);
+
+  return {
+    ok: true,
+    messageId,
+    ownerEmail: owner?.email || cv.snapshot?.personal?.email || null,
+    ownerName: owner?.fullName || cv.snapshot?.personal?.fullName || 'Candidat',
+    portfolioTitle: cv.title,
+    onlineCvId: cv.id,
+  };
+}
+
+export async function listOnlineCvMessagesDb(
+  db: WemantcheDatabase,
+  userId: string,
+  onlineCvId?: string,
+  options?: { unreadOnly?: boolean; limit?: number }
+): Promise<{ messages: OnlineCvMessageRecord[]; unreadCount: number }> {
+  await ensureOnlineCvEngagementTablesDb(db);
+  const safeLimit = Math.max(1, Math.min(100, Math.floor(options?.limit ?? 50)));
+  if (onlineCvId && !isUuidLike(onlineCvId)) {
+    return { messages: [], unreadCount: 0 };
+  }
+
+  const baseConditions = onlineCvId
+    ? and(eq(onlineCvMessages.userId, userId), eq(onlineCvMessages.onlineCvId, onlineCvId))
+    : eq(onlineCvMessages.userId, userId);
+
+  const listConditions = options?.unreadOnly
+    ? and(baseConditions, eq(onlineCvMessages.isRead, false))
+    : baseConditions;
+
+  const rows = await db
+    .select()
+    .from(onlineCvMessages)
+    .where(listConditions)
+    .orderBy(desc(onlineCvMessages.createdAt))
+    .limit(safeLimit);
+
+  const [unreadRow] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(onlineCvMessages)
+    .where(and(baseConditions, eq(onlineCvMessages.isRead, false)));
+
+  return {
+    messages: rows.map((r) => ({
+      id: r.id,
+      onlineCvId: r.onlineCvId,
+      senderName: r.senderName,
+      senderEmail: r.senderEmail,
+      company: r.company,
+      subject: r.subject,
+      message: r.message,
+      isRead: r.isRead,
+      source: r.source,
+      createdAt: r.createdAt.toISOString(),
+    })),
+    unreadCount: unreadRow?.count ?? 0,
+  };
+}
+
+export async function updateOnlineCvMessageReadDb(
+  db: WemantcheDatabase,
+  userId: string,
+  messageId: string,
+  isRead: boolean,
+  onlineCvId?: string
+): Promise<boolean> {
+  if (!isUuidLike(messageId)) return false;
+  await ensureOnlineCvEngagementTablesDb(db);
+  const conditions =
+    onlineCvId && isUuidLike(onlineCvId)
+      ? and(
+          eq(onlineCvMessages.id, messageId),
+          eq(onlineCvMessages.userId, userId),
+          eq(onlineCvMessages.onlineCvId, onlineCvId)
+        )
+      : and(eq(onlineCvMessages.id, messageId), eq(onlineCvMessages.userId, userId));
+  const updated = await db
+    .update(onlineCvMessages)
+    .set({ isRead })
+    .where(conditions)
+    .returning({ id: onlineCvMessages.id });
+  return updated.length > 0;
+}
+
+export async function deleteOnlineCvMessageDb(
+  db: WemantcheDatabase,
+  userId: string,
+  messageId: string,
+  onlineCvId?: string
+): Promise<boolean> {
+  if (!isUuidLike(messageId)) return false;
+  await ensureOnlineCvEngagementTablesDb(db);
+  const conditions =
+    onlineCvId && isUuidLike(onlineCvId)
+      ? and(
+          eq(onlineCvMessages.id, messageId),
+          eq(onlineCvMessages.userId, userId),
+          eq(onlineCvMessages.onlineCvId, onlineCvId)
+        )
+      : and(eq(onlineCvMessages.id, messageId), eq(onlineCvMessages.userId, userId));
+  const deleted = await db
+    .delete(onlineCvMessages)
+    .where(conditions)
+    .returning({ id: onlineCvMessages.id });
+  return deleted.length > 0;
+}
+
+export async function getOnlineCvAnalyticsDb(
+  db: WemantcheDatabase,
+  userId: string,
+  onlineCvId: string,
+  days = 30
+): Promise<OnlineCvAnalytics | null> {
+  if (!isUuidLike(onlineCvId)) return null;
+  await ensureOnlineCvEngagementTablesDb(db);
+
+  const safeDays = days === 7 || days === 90 ? days : 30;
+  const [ownerCv] = await db
+    .select({ id: onlineCvs.id, viewsCount: onlineCvs.viewsCount })
+    .from(onlineCvs)
+    .where(and(eq(onlineCvs.id, onlineCvId), eq(onlineCvs.userId, userId)))
+    .limit(1);
+  if (!ownerCv) return null;
+
+  const since = new Date();
+  since.setUTCHours(0, 0, 0, 0);
+  since.setUTCDate(since.getUTCDate() - (safeDays - 1));
+
+  const viewsRows = await db
+    .select({
+      viewedAt: onlineCvViews.viewedAt,
+      referrer: onlineCvViews.referrer,
+      source: onlineCvViews.source,
+      deviceType: onlineCvViews.deviceType,
+    })
+    .from(onlineCvViews)
+    .where(and(eq(onlineCvViews.onlineCvId, onlineCvId), gte(onlineCvViews.viewedAt, since)));
+
+  const eventRows = await db
+    .select({
+      eventType: onlineCvEvents.eventType,
+      targetLabel: onlineCvEvents.targetLabel,
+      createdAt: onlineCvEvents.createdAt,
+    })
+    .from(onlineCvEvents)
+    .where(and(eq(onlineCvEvents.onlineCvId, onlineCvId), gte(onlineCvEvents.createdAt, since)));
+
+  const [msgCounts] = await db
+    .select({
+      total: sql<number>`count(*)::int`,
+      unread: sql<number>`count(*) filter (where is_read = false)::int`,
+    })
+    .from(onlineCvMessages)
+    .where(eq(onlineCvMessages.onlineCvId, onlineCvId));
+
+  const dayMap = new Map<string, { views: number; clicks: number }>();
+  for (let i = 0; i < safeDays; i++) {
+    const d = new Date(since);
+    d.setUTCDate(since.getUTCDate() + i);
+    const key = d.toISOString().slice(0, 10);
+    dayMap.set(key, { views: 0, clicks: 0 });
+  }
+
+  const sourceMap = new Map<string, number>();
+  const deviceMap = new Map<string, number>();
+  for (const v of viewsRows) {
+    const dayKey = v.viewedAt.toISOString().slice(0, 10);
+    const bucket = dayMap.get(dayKey);
+    if (bucket) bucket.views += 1;
+
+    const src = v.source && v.source !== 'direct'
+      ? v.source
+      : classifyTrafficSource(null, v.referrer);
+    sourceMap.set(src, (sourceMap.get(src) || 0) + 1);
+
+    const dev = v.deviceType || 'desktop';
+    deviceMap.set(dev, (deviceMap.get(dev) || 0) + 1);
+  }
+
+  const clickTypeMap = new Map<string, number>();
+  const targetMap = new Map<string, { label: string; type: string; count: number }>();
+  for (const e of eventRows) {
+    const dayKey = e.createdAt.toISOString().slice(0, 10);
+    const bucket = dayMap.get(dayKey);
+    if (bucket) bucket.clicks += 1;
+
+    clickTypeMap.set(e.eventType, (clickTypeMap.get(e.eventType) || 0) + 1);
+    if (e.targetLabel) {
+      const key = `${e.eventType}::${e.targetLabel}`;
+      const existing = targetMap.get(key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        targetMap.set(key, { label: e.targetLabel, type: e.eventType, count: 1 });
+      }
+    }
+  }
+
+  return {
+    onlineCvId,
+    days: safeDays,
+    totalViews: ownerCv.viewsCount,
+    periodViews: viewsRows.length,
+    totalClicks: eventRows.length,
+    totalMessages: msgCounts?.total ?? 0,
+    unreadMessages: msgCounts?.unread ?? 0,
+    viewsByDay: Array.from(dayMap.entries()).map(([date, val]) => ({
+      date,
+      views: val.views,
+      clicks: val.clicks,
+    })),
+    sources: Array.from(sourceMap.entries())
+      .map(([source, count]) => ({ source, count }))
+      .sort((a, b) => b.count - a.count),
+    devices: Array.from(deviceMap.entries())
+      .map(([device, count]) => ({ device, count }))
+      .sort((a, b) => b.count - a.count),
+    clicksByType: Array.from(clickTypeMap.entries())
+      .map(([type, count]) => ({ type, count }))
+      .sort((a, b) => b.count - a.count),
+    topTargets: Array.from(targetMap.values())
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 8),
+  };
+}
+
 

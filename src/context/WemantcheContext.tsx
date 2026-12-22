@@ -12,6 +12,9 @@ import {
   JobApplicationStatus,
   McpTokenRecord,
   OnlineCVRecord,
+  OnlineCvAnalytics,
+  OnlineCvMessageRecord,
+  PortfolioRevisionDetailRecord,
   PortfolioRevisionRecord,
   StudioSubTab,
   UserAccount,
@@ -101,6 +104,27 @@ interface WemantcheContextValue {
     slugConflict?: boolean;
     warning?: string;
   }>;
+  listOnlineCvRevisions: (onlineCvId: string) => Promise<PortfolioRevisionDetailRecord[]>;
+  rollbackOnlineCvRevision: (
+    onlineCvId: string,
+    revisionId: string
+  ) => Promise<{
+    onlineCv: OnlineCVRecord;
+    snapshot: CVDocument;
+    slugConflict?: boolean;
+    requestedSlug?: string;
+  }>;
+  getOnlineCvAnalytics: (onlineCvId: string, days: number) => Promise<OnlineCvAnalytics | null>;
+  listOnlineCvMessages: (
+    onlineCvId: string,
+    unreadOnly?: boolean
+  ) => Promise<{ messages: OnlineCvMessageRecord[]; unreadCount: number }>;
+  updateOnlineCvMessageRead: (
+    onlineCvId: string,
+    messageId: string,
+    isRead: boolean
+  ) => Promise<void>;
+  deleteOnlineCvMessage: (onlineCvId: string, messageId: string) => Promise<void>;
   ensureCredits: (amount: number, actionLabel?: string) => boolean;
   spendCredits: (amount: number, label: string) => boolean;
 
@@ -1467,6 +1491,106 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     };
   };
 
+  const listOnlineCvRevisions = async (
+    onlineCvId: string
+  ): Promise<PortfolioRevisionDetailRecord[]> => {
+    const res = await dbFetch(`/api/online-cvs/${encodeURIComponent(onlineCvId)}/revisions`);
+    if (!res) return [];
+    const data = await parseApiJson<{ revisions: PortfolioRevisionDetailRecord[] }>(
+      res,
+      'Impossible de charger l’historique des versions.'
+    );
+    return Array.isArray(data.revisions) ? data.revisions : [];
+  };
+
+  const rollbackOnlineCvRevision = async (
+    onlineCvId: string,
+    revisionId: string
+  ): Promise<{
+    onlineCv: OnlineCVRecord;
+    snapshot: CVDocument;
+    slugConflict?: boolean;
+    requestedSlug?: string;
+  }> => {
+    const res = await dbFetch(
+      `/api/online-cvs/${encodeURIComponent(onlineCvId)}/revisions/${encodeURIComponent(revisionId)}/rollback`,
+      { method: 'POST' }
+    );
+    if (!res) {
+      throw new Error('Session expirée. Veuillez vous reconnecter.');
+    }
+    return parseApiJson<{
+      onlineCv: OnlineCVRecord;
+      snapshot: CVDocument;
+      slugConflict?: boolean;
+      requestedSlug?: string;
+    }>(res, 'Impossible de restaurer cette version.');
+  };
+
+  const getOnlineCvAnalytics = async (
+    onlineCvId: string,
+    days: number
+  ): Promise<OnlineCvAnalytics | null> => {
+    const res = await dbFetch(
+      `/api/online-cvs/${encodeURIComponent(onlineCvId)}/analytics?days=${encodeURIComponent(String(days))}`
+    );
+    if (!res) return null;
+    const data = await parseApiJson<{ analytics: OnlineCvAnalytics }>(
+      res,
+      'Impossible de charger les statistiques.'
+    );
+    return data.analytics ?? null;
+  };
+
+  const listOnlineCvMessages = async (
+    onlineCvId: string,
+    unreadOnly = false
+  ): Promise<{ messages: OnlineCvMessageRecord[]; unreadCount: number }> => {
+    const qs = unreadOnly ? '?unreadOnly=1' : '';
+    const res = await dbFetch(`/api/online-cvs/${encodeURIComponent(onlineCvId)}/messages${qs}`);
+    if (!res) return { messages: [], unreadCount: 0 };
+    const data = await parseApiJson<{ messages: OnlineCvMessageRecord[]; unreadCount: number }>(
+      res,
+      'Impossible de charger les messages.'
+    );
+    return {
+      messages: Array.isArray(data.messages) ? data.messages : [],
+      unreadCount: typeof data.unreadCount === 'number' ? data.unreadCount : 0,
+    };
+  };
+
+  const updateOnlineCvMessageRead = async (
+    onlineCvId: string,
+    messageId: string,
+    isRead: boolean
+  ): Promise<void> => {
+    const res = await dbFetch(
+      `/api/online-cvs/${encodeURIComponent(onlineCvId)}/messages/${encodeURIComponent(messageId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ isRead }),
+      }
+    );
+    if (!res) {
+      throw new Error('Session expirée. Veuillez vous reconnecter.');
+    }
+    await parseApiJson(res, 'Impossible de mettre à jour le message.');
+  };
+
+  const deleteOnlineCvMessage = async (
+    onlineCvId: string,
+    messageId: string
+  ): Promise<void> => {
+    const res = await dbFetch(
+      `/api/online-cvs/${encodeURIComponent(onlineCvId)}/messages/${encodeURIComponent(messageId)}`,
+      { method: 'DELETE' }
+    );
+    if (!res) {
+      throw new Error('Session expirée. Veuillez vous reconnecter.');
+    }
+    await parseApiJson(res, 'Impossible de supprimer le message.');
+  };
+
   const clearAllData = () => {
     localStorage.removeItem(STORAGE_KEY);
     savePersistedSession(null);
@@ -1519,6 +1643,12 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         revokeMcpToken,
         listPortfolioRevisions,
         rollbackPortfolioRevision,
+        listOnlineCvRevisions,
+        rollbackOnlineCvRevision,
+        getOnlineCvAnalytics,
+        listOnlineCvMessages,
+        updateOnlineCvMessageRead,
+        deleteOnlineCvMessage,
         ensureCredits,
         spendCredits,
         cvList,

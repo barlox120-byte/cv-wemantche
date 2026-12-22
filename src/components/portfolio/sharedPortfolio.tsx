@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { createContext, useContext, useMemo, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -12,14 +12,18 @@ import {
   Lightbulb,
   Mail,
   MapPin,
+  Menu,
   Palette,
   Pencil,
   Phone,
   Smartphone,
+  X,
 } from 'lucide-react';
 import {
   CVDocument,
+  OnlineCvEventType,
   PortfolioData,
+  PortfolioNavbarConfig,
   PortfolioSection,
   PortfolioServiceItem,
 } from '../../types/wemantche';
@@ -29,15 +33,27 @@ import {
   getOrderedRenderableSections,
   getUnifiedContactInfo,
   getUnifiedHeroContent,
-  getUnifiedNavItems,
   getUnifiedProjects,
   isCoreSectionType,
   UnifiedContactInfo,
   UnifiedHeroContent,
 } from '../../utils/portfolioUnified';
 import { normalizePortfolioData } from '../../utils/portfolioHelpers';
+import { normalizeNavbarConfig, resolveNavbarLinks } from '../../utils/portfolioNavbar';
 import { AnimatedPortfolioSection } from './DynamicSectionsBlock';
 import { LightboxProjectItem, PortfolioLightbox } from './PortfolioLightbox';
+import { OnlineCvContactForm } from './OnlineCvContactForm';
+
+export interface PortfolioRuntimeContextValue {
+  navbar?: PortfolioNavbarConfig;
+  publicSlug?: string;
+  trafficSource?: string;
+  editMode?: boolean;
+  showContact?: boolean;
+  onTrackEvent?: (type: OnlineCvEventType, label?: string) => void;
+}
+
+export const PortfolioRuntimeContext = createContext<PortfolioRuntimeContextValue>({});
 
 export type PortfolioDesignVariant =
   | 'agency-yellow'
@@ -126,8 +142,21 @@ export function UnifiedPortfolioHeader({
   orderedSections: PortfolioSection[];
   onScrollTo: (id: string) => void;
 }) {
+  const runtime = useContext(PortfolioRuntimeContext);
+  const [mobileOpen, setMobileOpen] = useState(false);
   const containerClass = getContainerClass(variant);
-  const navItems = useMemo(() => getUnifiedNavItems(orderedSections, 5), [orderedSections]);
+
+  const navConfig = useMemo(
+    () => normalizeNavbarConfig(runtime.navbar, orderedSections),
+    [runtime.navbar, orderedSections]
+  );
+
+  const navItems = useMemo(
+    () => resolveNavbarLinks(navConfig, orderedSections, 7),
+    [navConfig, orderedSections]
+  );
+
+  if (!navConfig.enabled) return null;
 
   const brandNode =
     variant === 'agency-yellow' || variant === 'designer-amber' ? (
@@ -139,22 +168,126 @@ export function UnifiedPortfolioHeader({
       hero.fullName
     );
 
+  const handleLinkClick = (targetId: string) => {
+    setMobileOpen(false);
+    onScrollTo(targetId);
+  };
+
+  if (navConfig.style === 'floating') {
+    return (
+      <header className="sticky top-3 z-40 w-full px-3 sm:px-5 pointer-events-none">
+        <div
+          className="max-w-4xl mx-auto rounded-full px-4 sm:px-5 h-13 flex items-center justify-between gap-4 pointer-events-auto shadow-lg backdrop-blur-md transition-all"
+          style={{
+            backgroundColor: 'color-mix(in srgb, var(--pf-bg) 82%, transparent)',
+            border: '1px solid var(--pf-border)',
+          }}
+        >
+          {navConfig.showBrand !== false ? (
+            <a
+              href="#pf-hero"
+              className="text-sm sm:text-base font-bold tracking-tight whitespace-nowrap shrink-0"
+              style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
+            >
+              {brandNode}
+            </a>
+          ) : (
+            <span />
+          )}
+
+          <nav
+            aria-label="Navigation principale"
+            className="hidden md:flex items-center gap-5 text-xs sm:text-[13px] font-medium"
+            style={{ color: 'var(--pf-muted)' }}
+          >
+            {navItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleLinkClick(item.targetId)}
+                className="hover:opacity-100 opacity-85 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {item.label}
+              </button>
+            ))}
+          </nav>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {navConfig.showContactButton !== false && (
+              <button
+                type="button"
+                onClick={() => handleLinkClick('pf-contact')}
+                className="h-8 px-4 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-opacity hover:opacity-90"
+                style={{
+                  backgroundColor: 'var(--pf-accent)',
+                  color: 'var(--pf-accent-fg)',
+                }}
+              >
+                {navConfig.contactLabel || 'Contact'}
+              </button>
+            )}
+            {navItems.length > 0 && (
+              <button
+                type="button"
+                aria-label="Menu de navigation"
+                onClick={() => setMobileOpen((v) => !v)}
+                className="md:hidden h-8 w-8 rounded-full flex items-center justify-center cursor-pointer"
+                style={{ border: '1px solid var(--pf-border)', color: 'var(--pf-text)' }}
+              >
+                {mobileOpen ? <X size={15} /> : <Menu size={15} />}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {mobileOpen && navItems.length > 0 && (
+          <div
+            className="md:hidden max-w-4xl mx-auto mt-2 p-2.5 rounded-2xl shadow-lg backdrop-blur-md pointer-events-auto flex flex-col gap-1"
+            style={{
+              backgroundColor: 'color-mix(in srgb, var(--pf-bg) 94%, transparent)',
+              border: '1px solid var(--pf-border)',
+            }}
+          >
+            {navItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleLinkClick(item.targetId)}
+                className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium cursor-pointer hover:opacity-100 opacity-90"
+                style={{ color: 'var(--pf-text)' }}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </header>
+    );
+  }
+
   return (
     <header
-      className="w-full"
+      className={navConfig.style === 'sticky' ? 'sticky top-0 z-40 w-full backdrop-blur-md' : 'w-full'}
       style={{
         borderBottom: '1px solid var(--pf-border)',
-        backgroundColor: variant === 'uiux-sunny' ? 'color-mix(in srgb, var(--pf-bg) 92%, transparent)' : 'transparent',
+        backgroundColor:
+          navConfig.style === 'sticky' || variant === 'uiux-sunny'
+            ? 'color-mix(in srgb, var(--pf-bg) 88%, transparent)'
+            : 'transparent',
       }}
     >
       <div className={`${containerClass} h-16 flex items-center justify-between gap-6`}>
-        <a
-          href="#pf-hero"
-          className={`${variant === 'dev-minimal' ? 'text-sm sm:text-base' : 'text-base sm:text-lg'} font-bold tracking-tight whitespace-nowrap shrink-0`}
-          style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
-        >
-          {brandNode}
-        </a>
+        {navConfig.showBrand !== false ? (
+          <a
+            href="#pf-hero"
+            className={`${variant === 'dev-minimal' ? 'text-sm sm:text-base' : 'text-base sm:text-lg'} font-bold tracking-tight whitespace-nowrap shrink-0`}
+            style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
+          >
+            {brandNode}
+          </a>
+        ) : (
+          <span />
+        )}
 
         <nav
           aria-label="Navigation principale"
@@ -165,7 +298,7 @@ export function UnifiedPortfolioHeader({
             <button
               key={item.id}
               type="button"
-              onClick={() => onScrollTo(item.targetId)}
+              onClick={() => handleLinkClick(item.targetId)}
               className="hover:opacity-100 opacity-85 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
             >
               {item.label}
@@ -173,19 +306,56 @@ export function UnifiedPortfolioHeader({
           ))}
         </nav>
 
-        <button
-          type="button"
-          onClick={() => onScrollTo('pf-contact')}
-          className={`h-9 px-4 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-opacity hover:opacity-90 ${variant === 'uiux-sunny' ? 'rounded-full' : ''}`}
+        <div className="flex items-center gap-2 shrink-0">
+          {navConfig.showContactButton !== false && (
+            <button
+              type="button"
+              onClick={() => handleLinkClick('pf-contact')}
+              className={`h-9 px-4 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-opacity hover:opacity-90 ${variant === 'uiux-sunny' ? 'rounded-full' : ''}`}
+              style={{
+                backgroundColor: 'var(--pf-accent)',
+                color: 'var(--pf-accent-fg)',
+                borderRadius: variant === 'uiux-sunny' ? '9999px' : 'var(--pf-radius-sm)',
+              }}
+            >
+              {navConfig.contactLabel || 'Contact'}
+            </button>
+          )}
+          {navItems.length > 0 && (
+            <button
+              type="button"
+              aria-label="Menu de navigation"
+              onClick={() => setMobileOpen((v) => !v)}
+              className="md:hidden h-9 w-9 rounded-lg flex items-center justify-center cursor-pointer"
+              style={{ border: '1px solid var(--pf-border)', color: 'var(--pf-text)' }}
+            >
+              {mobileOpen ? <X size={16} /> : <Menu size={16} />}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {mobileOpen && navItems.length > 0 && (
+        <div
+          className="md:hidden px-5 py-3 flex flex-col gap-1"
           style={{
-            backgroundColor: 'var(--pf-accent)',
-            color: 'var(--pf-accent-fg)',
-            borderRadius: variant === 'uiux-sunny' ? '9999px' : 'var(--pf-radius-sm)',
+            borderTop: '1px solid var(--pf-border)',
+            backgroundColor: 'var(--pf-bg)',
           }}
         >
-          Contact
-        </button>
-      </div>
+          {navItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => handleLinkClick(item.targetId)}
+              className="w-full text-left py-2 text-sm font-medium cursor-pointer"
+              style={{ color: 'var(--pf-text)' }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
     </header>
   );
 }
@@ -1141,8 +1311,14 @@ export function UnifiedPortfolioSections({
   editMode?: boolean;
   onSelectSection?: (sectionId: string) => void;
 }) {
+  const runtime = useContext(PortfolioRuntimeContext);
   const [lightboxItem, setLightboxItem] = useState<LightboxProjectItem | null>(null);
   const containerClass = getContainerClass(variant);
+
+  const handleOpenLightbox = (item: LightboxProjectItem) => {
+    runtime.onTrackEvent?.('project_click', item.title);
+    setLightboxItem(item);
+  };
 
   return (
     <>
@@ -1158,7 +1334,7 @@ export function UnifiedPortfolioSections({
             tokens={tokens}
             editMode={editMode}
             onSelectSection={onSelectSection}
-            onOpenLightbox={setLightboxItem}
+            onOpenLightbox={handleOpenLightbox}
           />
         ) : (
           <AnimatedPortfolioSection
@@ -1194,17 +1370,8 @@ export function UnifiedPortfolioContactFooter({
   hero: UnifiedHeroContent;
   contact: UnifiedContactInfo;
 }) {
-  const [emailDraft, setEmailDraft] = useState('');
-  const [emailSubmitted, setEmailSubmitted] = useState(false);
+  const runtime = useContext(PortfolioRuntimeContext);
   const containerClass = getContainerClass(variant);
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!emailDraft.trim()) return;
-    setEmailSubmitted(true);
-    setEmailDraft('');
-    window.setTimeout(() => setEmailSubmitted(false), 3500);
-  };
 
   const socialItems = [
     contact.linkedinUrl ? { label: 'LinkedIn', href: contact.linkedinUrl } : null,
@@ -1223,7 +1390,7 @@ export function UnifiedPortfolioContactFooter({
       }}
     >
       <div className={`${containerClass} space-y-10`}>
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <div className={hero.ctaImg && variant === 'agency-yellow' ? 'lg:col-span-7 space-y-5' : 'lg:col-span-8 space-y-5'}>
             <h2
               className={variant === 'dev-minimal' ? 'text-2xl sm:text-3xl font-bold tracking-tight' : 'text-3xl sm:text-4xl font-bold tracking-tight leading-tight'}
@@ -1240,6 +1407,7 @@ export function UnifiedPortfolioContactFooter({
               {contact.email && (
                 <a
                   href={`mailto:${contact.email}`}
+                  onClick={() => runtime.onTrackEvent?.('email_click', contact.email)}
                   className="inline-flex items-center gap-2 hover:opacity-100 opacity-90 transition-opacity"
                   style={{ color: 'var(--pf-text)' }}
                 >
@@ -1250,6 +1418,7 @@ export function UnifiedPortfolioContactFooter({
               {contact.phone && (
                 <a
                   href={`tel:${contact.phone}`}
+                  onClick={() => runtime.onTrackEvent?.('phone_click', contact.phone)}
                   className="inline-flex items-center gap-2 hover:opacity-100 opacity-90 transition-opacity"
                   style={{ color: 'var(--pf-text)' }}
                 >
@@ -1265,34 +1434,17 @@ export function UnifiedPortfolioContactFooter({
               )}
             </div>
 
-            <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-2.5 max-w-md pt-1">
-              <input
-                type="email"
-                required
-                value={emailDraft}
-                onChange={(e) => setEmailDraft(e.target.value)}
-                placeholder="Votre adresse e-mail"
-                className="flex-1 h-11 px-4 text-sm outline-none"
-                style={{
-                  backgroundColor: 'var(--pf-bg)',
-                  border: '1px solid var(--pf-border)',
-                  borderRadius: variant === 'uiux-sunny' ? '9999px' : 'var(--pf-radius-sm)',
-                  color: 'var(--pf-text)',
-                }}
-              />
-              <button
-                type="submit"
-                className="h-11 px-5 text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-opacity hover:opacity-90 whitespace-nowrap"
-                style={{
-                  backgroundColor: 'var(--pf-accent)',
-                  color: 'var(--pf-accent-fg)',
-                  borderRadius: variant === 'uiux-sunny' ? '9999px' : 'var(--pf-radius-sm)',
-                }}
-              >
-                <span>{emailSubmitted ? 'Merci !' : 'Me contacter'}</span>
-                <ArrowRight size={14} />
-              </button>
-            </form>
+            {runtime.showContact !== false && (
+              <div className="pt-2">
+                <OnlineCvContactForm
+                  slug={runtime.publicSlug}
+                  source={runtime.trafficSource}
+                  previewMode={Boolean(runtime.editMode) || !runtime.publicSlug}
+                  roundedPill={variant === 'uiux-sunny'}
+                  onTrackEvent={runtime.onTrackEvent}
+                />
+              </div>
+            )}
           </div>
 
           {hero.ctaImg && variant === 'agency-yellow' && (
@@ -1328,6 +1480,7 @@ export function UnifiedPortfolioContactFooter({
                   href={link.href}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => runtime.onTrackEvent?.('social_click', link.label)}
                   className="hover:opacity-100 opacity-85 transition-opacity inline-flex items-center gap-1"
                   style={{ color: 'var(--pf-text)' }}
                 >
@@ -1359,11 +1512,13 @@ export function ClassicA4ProjectsShowcase({
   showContact = true,
   editMode = false,
   onEditProjects,
+  onTrackEvent,
 }: {
   doc: CVDocument;
   showContact?: boolean;
   editMode?: boolean;
   onEditProjects?: () => void;
+  onTrackEvent?: (type: OnlineCvEventType, label?: string) => void;
 }) {
   const [lightboxItem, setLightboxItem] = useState<LightboxProjectItem | null>(null);
   const normalizedData = useMemo(() => normalizePortfolioData(doc, 'classic-a4'), [doc]);
@@ -1418,7 +1573,8 @@ export function ClassicA4ProjectsShowcase({
           {projects.map((proj, idx) => (
             <article
               key={proj.id || idx}
-              onClick={() =>
+              onClick={() => {
+                onTrackEvent?.('project_click', proj.title);
                 setLightboxItem({
                   title: proj.title,
                   category: proj.category,
@@ -1428,8 +1584,8 @@ export function ClassicA4ProjectsShowcase({
                   tags: proj.tags,
                   linkUrl: proj.linkUrl,
                   imageUrl: proj.imageUrl,
-                })
-              }
+                });
+              }}
               className="group rounded-xl border border-[#DCE7F0] bg-[#FAFCFF] hover:border-[#0057B8]/50 overflow-hidden flex flex-col cursor-pointer transition-all hover:-translate-y-0.5"
             >
               {proj.imageUrl && (

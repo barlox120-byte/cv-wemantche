@@ -1,14 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  Download,
   FileWarning,
   Loader2,
+  Mail,
 } from 'lucide-react';
-import { PortfolioThemeId, PublicOnlineCVPayload } from '../../types/wemantche';
+import { OnlineCvEventType, PortfolioThemeId, PublicOnlineCVPayload } from '../../types/wemantche';
 import { apiUrl, parseApiJson } from '../../utils/api';
 import { getPortfolioTemplateMeta, resolvePortfolioTheme } from '../../data/portfolioTemplates';
 import { PortfolioRenderer } from '../portfolio/PortfolioRenderer';
 import { ClassicA4ProjectsShowcase } from '../portfolio/sharedPortfolio';
+import { OnlineCvContactForm } from '../portfolio/OnlineCvContactForm';
 import { CVRenderer } from '../renderers/CVRenderer';
 import { resolveThemeTokens } from '../../utils/portfolioSchema';
 import { resolvePortfolioFavicon } from '../../data/portfolioFavicons';
@@ -23,6 +26,29 @@ export function PublicCVView({ slug }: PublicCVViewProps) {
   const [error, setError] = useState<string | null>(null);
   const [activeTheme, setActiveTheme] = useState<PortfolioThemeId>('agency-yellow');
 
+  const trafficSource = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    return (
+      params.get('src') ||
+      params.get('utm_source') ||
+      params.get('ref') ||
+      'direct'
+    ).trim();
+  }, []);
+
+  const trackEvent = useCallback(
+    (eventType: OnlineCvEventType, targetLabel?: string) => {
+      if (!slug) return;
+      void fetch(apiUrl(`/api/public/cv/${encodeURIComponent(slug)}/event`), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ eventType, targetLabel, source: trafficSource }),
+        keepalive: true,
+      }).catch(() => {});
+    },
+    [slug, trafficSource]
+  );
+
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
@@ -30,7 +56,11 @@ export function PublicCVView({ slug }: PublicCVViewProps) {
 
     void (async () => {
       try {
-        const res = await fetch(apiUrl(`/api/public/cv/${encodeURIComponent(slug)}`));
+        const qs =
+          trafficSource && trafficSource !== 'direct'
+            ? `?src=${encodeURIComponent(trafficSource)}`
+            : '';
+        const res = await fetch(apiUrl(`/api/public/cv/${encodeURIComponent(slug)}${qs}`));
         const data = await parseApiJson<PublicOnlineCVPayload>(
           res,
           'Ce portfolio en ligne est introuvable ou a été rendu privé.'
@@ -166,9 +196,12 @@ export function PublicCVView({ slug }: PublicCVViewProps) {
             doc={payload.snapshot}
             themeId={activeTheme}
             showContact={payload.showContact}
+            publicSlug={payload.slug}
+            trafficSource={trafficSource}
+            onTrackEvent={trackEvent}
           />
         ) : (
-          <div className="py-6 sm:py-10 px-2 sm:px-6 overflow-x-auto flex flex-col items-center">
+          <div className="py-6 sm:py-10 px-2 sm:px-6 overflow-x-auto flex flex-col items-center gap-6">
             <div className="mx-auto w-fit">
               <div className="shadow-xl shadow-[#0B1F33]/8 rounded-sm bg-white">
                 <CVRenderer doc={payload.snapshot} />
@@ -177,10 +210,42 @@ export function PublicCVView({ slug }: PublicCVViewProps) {
             <ClassicA4ProjectsShowcase
               doc={payload.snapshot}
               showContact={payload.showContact}
+              onTrackEvent={trackEvent}
             />
+            {payload.showContact && (
+              <section
+                id="pf-contact"
+                className="no-print w-full max-w-[210mm] mx-auto bg-white rounded-xl border border-[#DCE7F0] p-5 sm:p-7 space-y-4 shadow-md shadow-[#0B1F33]/5"
+              >
+                <div className="flex items-center gap-2 text-[#0B1F33]">
+                  <Mail size={16} className="text-[#0057B8]" />
+                  <h2 className="text-base font-bold">Envoyer un message</h2>
+                </div>
+                <OnlineCvContactForm
+                  slug={payload.slug}
+                  source={trafficSource}
+                  surface="classic"
+                  onTrackEvent={trackEvent}
+                />
+              </section>
+            )}
           </div>
         )}
       </main>
+
+      {payload.allowPdfDownload && (
+        <button
+          type="button"
+          onClick={() => {
+            trackEvent('pdf_download', payload.title || 'CV PDF');
+            window.print();
+          }}
+          className="no-print fixed bottom-5 right-5 z-40 h-10 px-4 rounded-full bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold shadow-lg inline-flex items-center gap-2 cursor-pointer transition-colors"
+        >
+          <Download size={14} />
+          <span>Télécharger PDF</span>
+        </button>
+      )}
 
       {/* Print view: Always produces a clean A4 PDF */}
       <div className="hidden print:block bg-white">

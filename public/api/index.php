@@ -184,6 +184,30 @@ try {
     if ($method === 'DELETE' && preg_match('#^online-cvs/([^/]+)$#', $route, $m)) {
         handleDeleteOnlineCv(rawurldecode($m[1]));
     }
+    if ($method === 'GET' && preg_match('#^online-cvs/([^/]+)/revisions$#', $route, $m)) {
+        handleListOnlineCvRevisions(rawurldecode($m[1]));
+    }
+    if ($method === 'POST' && preg_match('#^online-cvs/([^/]+)/revisions/([^/]+)/rollback$#', $route, $m)) {
+        handleRollbackOnlineCvRevision(rawurldecode($m[1]), rawurldecode($m[2]));
+    }
+    if ($method === 'GET' && preg_match('#^online-cvs/([^/]+)/analytics$#', $route, $m)) {
+        handleGetOnlineCvAnalytics(rawurldecode($m[1]));
+    }
+    if ($method === 'GET' && preg_match('#^online-cvs/([^/]+)/messages$#', $route, $m)) {
+        handleListOnlineCvMessages(rawurldecode($m[1]));
+    }
+    if ($method === 'PATCH' && preg_match('#^online-cvs/([^/]+)/messages/([^/]+)$#', $route, $m)) {
+        handleUpdateOnlineCvMessage(rawurldecode($m[1]), rawurldecode($m[2]));
+    }
+    if ($method === 'DELETE' && preg_match('#^online-cvs/([^/]+)/messages/([^/]+)$#', $route, $m)) {
+        handleDeleteOnlineCvMessage(rawurldecode($m[1]), rawurldecode($m[2]));
+    }
+    if ($method === 'POST' && preg_match('#^public/cv/([^/]+)/event$#', $route, $m)) {
+        handleTrackPublicOnlineCvEvent(rawurldecode($m[1]));
+    }
+    if ($method === 'POST' && preg_match('#^public/cv/([^/]+)/contact$#', $route, $m)) {
+        handleSubmitPublicOnlineCvContact(rawurldecode($m[1]));
+    }
     if ($method === 'GET' && preg_match('#^public/cv/([^/]+)$#', $route, $m)) {
         handleGetPublicOnlineCv(rawurldecode($m[1]));
     }

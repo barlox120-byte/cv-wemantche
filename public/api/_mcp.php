@@ -607,6 +607,82 @@ function getMcpToolDefinitionsPhp(): array
                 'additionalProperties' => false,
             ],
         ],
+        [
+            'name' => 'update_portfolio_navbar',
+            'description' => 'Configure la barre de navigation du CV en ligne : activation, style collant (sticky), flottant (floating) ou standard (static), marque, bouton Contact, ainsi que le renommage, le masquage ou le réordonnancement des ancres de sections.',
+            'requiredScope' => 'portfolio:write',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'portfolioId' => ['type' => 'string'],
+                    'enabled' => ['type' => 'boolean'],
+                    'style' => ['type' => 'string', 'enum' => ['sticky', 'floating', 'static']],
+                    'showBrand' => ['type' => 'boolean'],
+                    'showContactButton' => ['type' => 'boolean'],
+                    'contactLabel' => ['type' => 'string', 'maxLength' => 28],
+                    'items' => [
+                        'type' => 'array',
+                        'items' => [
+                            'type' => 'object',
+                            'properties' => [
+                                'sectionId' => ['type' => 'string'],
+                                'label' => ['type' => 'string', 'maxLength' => 32],
+                                'hidden' => ['type' => 'boolean'],
+                            ],
+                            'required' => ['sectionId'],
+                            'additionalProperties' => false,
+                        ],
+                    ],
+                ],
+                'required' => ['portfolioId'],
+                'additionalProperties' => false,
+            ],
+        ],
+        [
+            'name' => 'get_portfolio_analytics',
+            'description' => 'Consulte les statistiques détaillées d’un CV en ligne : vues par jour, sources de trafic, appareils, clics (PDF, e-mail, téléphone, projets, réseaux) et liens les plus cliqués.',
+            'requiredScope' => 'portfolio:read',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'portfolioId' => ['type' => 'string'],
+                    'days' => ['type' => 'number', 'enum' => [7, 30, 90]],
+                ],
+                'required' => ['portfolioId'],
+                'additionalProperties' => false,
+            ],
+        ],
+        [
+            'name' => 'list_portfolio_messages',
+            'description' => 'Liste les messages envoyés par les recruteurs depuis le formulaire de contact intégré du CV en ligne.',
+            'requiredScope' => 'portfolio:read',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'portfolioId' => ['type' => 'string'],
+                    'unreadOnly' => ['type' => 'boolean'],
+                    'limit' => ['type' => 'number', 'minimum' => 1, 'maximum' => 100],
+                ],
+                'required' => ['portfolioId'],
+                'additionalProperties' => false,
+            ],
+        ],
+        [
+            'name' => 'manage_portfolio_message',
+            'description' => 'Marque un message recruteur comme lu ou non lu, ou le supprime.',
+            'requiredScope' => 'portfolio:write',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'portfolioId' => ['type' => 'string'],
+                    'messageId' => ['type' => 'string'],
+                    'action' => ['type' => 'string', 'enum' => ['mark_read', 'mark_unread', 'delete']],
+                    'confirmDelete' => ['type' => 'boolean', 'description' => 'Requis à true pour confirmer action="delete".'],
+                ],
+                'required' => ['portfolioId', 'messageId', 'action'],
+                'additionalProperties' => false,
+            ],
+        ],
     ];
 }
 
@@ -4322,6 +4398,173 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
                 'section' => $savedSection,
                 'portfolio' => formatPortfolioSummaryPhp($saved['onlineCv']),
             ];
+        }
+
+        case 'update_portfolio_navbar': {
+            $id = clampStringPhp($args['portfolioId'] ?? null, 120);
+            if ($id === null || $id === '') {
+                throw new McpPhpToolError('Le paramètre portfolioId est requis. ' . MCP_SELECTION_REQUIRED_MESSAGE);
+            }
+            $row = findUserOnlineCvPhp($pdo, $userId, $id);
+            if (!$row) {
+                throw new McpPhpToolError('Portfolio introuvable dans votre espace.', -32004);
+            }
+            $ctx = getPortfolioContextPhp($row);
+            $portfolio = $ctx['portfolio'];
+            $sections = $ctx['sections'];
+            $sectionIds = [];
+            foreach ($sections as $s) {
+                if (is_array($s) && !empty($s['id'])) {
+                    $sectionIds[(string) $s['id']] = (string) ($s['title'] ?? 'Section');
+                }
+            }
+            $current = is_array($portfolio['navbar'] ?? null) ? $portfolio['navbar'] : [
+                'enabled' => true,
+                'style' => 'sticky',
+                'showBrand' => true,
+                'showContactButton' => true,
+                'contactLabel' => 'Contact',
+                'items' => [],
+            ];
+            $enabled = array_key_exists('enabled', $args) ? (bool) $args['enabled'] : (bool) ($current['enabled'] ?? true);
+            $rawStyle = is_string($args['style'] ?? null) ? strtolower(trim($args['style'])) : (string) ($current['style'] ?? 'sticky');
+            $style = in_array($rawStyle, ['sticky', 'floating', 'static'], true) ? $rawStyle : 'sticky';
+            $showBrand = array_key_exists('showBrand', $args) ? (bool) $args['showBrand'] : (bool) ($current['showBrand'] ?? true);
+            $showContact = array_key_exists('showContactButton', $args) ? (bool) $args['showContactButton'] : (bool) ($current['showContactButton'] ?? true);
+            $contactLabel = clampStringPhp($args['contactLabel'] ?? null, 28);
+            if ($contactLabel === null || $contactLabel === '') {
+                $contactLabel = (string) ($current['contactLabel'] ?? 'Contact');
+            }
+            $items = [];
+            $seen = [];
+            $sourceItems = is_array($args['items'] ?? null) ? $args['items'] : (is_array($current['items'] ?? null) ? $current['items'] : []);
+            foreach ($sourceItems as $it) {
+                if (!is_array($it)) continue;
+                $sid = trim((string) ($it['sectionId'] ?? ''));
+                if ($sid === '' || isset($seen[$sid]) || !isset($sectionIds[$sid])) continue;
+                $seen[$sid] = true;
+                $lbl = clampStringPhp($it['label'] ?? null, 32);
+                $items[] = [
+                    'sectionId' => $sid,
+                    'label' => ($lbl !== null && $lbl !== '') ? $lbl : mb_substr($sectionIds[$sid], 0, 32, 'UTF-8'),
+                    'hidden' => !empty($it['hidden']),
+                ];
+            }
+            foreach ($sectionIds as $sid => $stitle) {
+                if (isset($seen[$sid])) continue;
+                $items[] = [
+                    'sectionId' => $sid,
+                    'label' => mb_substr($stitle, 0, 32, 'UTF-8'),
+                    'hidden' => false,
+                ];
+            }
+            $nextNavbar = [
+                'enabled' => $enabled,
+                'style' => $style,
+                'showBrand' => $showBrand,
+                'showContactButton' => $showContact,
+                'contactLabel' => $contactLabel,
+                'items' => $items,
+            ];
+            $portfolio['navbar'] = $nextNavbar;
+            $snap = $ctx['snapshot'];
+            $snap['portfolioData'] = $portfolio;
+            $styleLabel = $style === 'floating' ? 'flottante' : ($style === 'sticky' ? 'collante' : 'standard');
+            $saved = applyPortfolioMutationPhp(
+                $pdo,
+                $userId,
+                (string) $row['id'],
+                $tokenId,
+                'update_portfolio_navbar',
+                $enabled ? "Barre de navigation mise à jour ({$styleLabel})" : 'Barre de navigation masquée',
+                $snap
+            );
+            return [
+                'updated' => true,
+                'revisionId' => $saved['revisionId'],
+                'navbar' => $nextNavbar,
+                'portfolio' => formatPortfolioSummaryPhp($saved['onlineCv']),
+            ];
+        }
+
+        case 'get_portfolio_analytics': {
+            $id = clampStringPhp($args['portfolioId'] ?? null, 120);
+            if ($id === null || $id === '') {
+                throw new McpPhpToolError('Le paramètre portfolioId est requis.');
+            }
+            $row = findUserOnlineCvPhp($pdo, $userId, $id);
+            if (!$row) {
+                throw new McpPhpToolError('Portfolio introuvable dans votre espace.', -32004);
+            }
+            $days = isset($args['days']) ? (int) $args['days'] : 30;
+            $analytics = getOnlineCvAnalyticsPhp($pdo, $userId, (string) $row['id'], $days);
+            if ($analytics === null) {
+                throw new McpPhpToolError('Statistiques introuvables.', -32004);
+            }
+            return [
+                'portfolioId' => (string) $row['id'],
+                'slug' => (string) $row['slug'],
+                'analytics' => $analytics,
+            ];
+        }
+
+        case 'list_portfolio_messages': {
+            $id = clampStringPhp($args['portfolioId'] ?? null, 120);
+            if ($id === null || $id === '') {
+                throw new McpPhpToolError('Le paramètre portfolioId est requis.');
+            }
+            $row = findUserOnlineCvPhp($pdo, $userId, $id);
+            if (!$row) {
+                throw new McpPhpToolError('Portfolio introuvable dans votre espace.', -32004);
+            }
+            $unreadOnly = !empty($args['unreadOnly']);
+            $limit = isset($args['limit']) ? max(1, min(100, (int) $args['limit'])) : 30;
+            $res = listOnlineCvMessagesPhp($pdo, $userId, (string) $row['id'], $unreadOnly, $limit);
+            return [
+                'portfolioId' => (string) $row['id'],
+                'slug' => (string) $row['slug'],
+                'unreadCount' => $res['unreadCount'],
+                'messages' => $res['messages'],
+            ];
+        }
+
+        case 'manage_portfolio_message': {
+            $id = clampStringPhp($args['portfolioId'] ?? null, 120);
+            $messageId = clampStringPhp($args['messageId'] ?? null, 120);
+            $action = clampStringPhp($args['action'] ?? null, 30);
+            if ($id === null || $id === '' || $messageId === null || $messageId === '') {
+                throw new McpPhpToolError('Les paramètres portfolioId et messageId sont requis.');
+            }
+            $row = findUserOnlineCvPhp($pdo, $userId, $id);
+            if (!$row) {
+                throw new McpPhpToolError('Portfolio introuvable dans votre espace.', -32004);
+            }
+            ensureOnlineCvEngagementTablesPhp($pdo);
+            if ($action === 'mark_read' || $action === 'mark_unread') {
+                $isRead = $action === 'mark_read';
+                $stmt = $pdo->prepare('UPDATE online_cv_messages SET is_read = :read WHERE CAST(id AS TEXT) = :id AND CAST(user_id AS TEXT) = :uid AND CAST(online_cv_id AS TEXT) = :oid RETURNING id');
+                $stmt->bindValue(':read', $isRead, PDO::PARAM_BOOL);
+                $stmt->bindValue(':id', $messageId, PDO::PARAM_STR);
+                $stmt->bindValue(':uid', $userId, PDO::PARAM_STR);
+                $stmt->bindValue(':oid', (string) $row['id'], PDO::PARAM_STR);
+                $stmt->execute();
+                if (!$stmt->fetch()) {
+                    throw new McpPhpToolError('Message introuvable.', -32004);
+                }
+                return ['ok' => true, 'updated' => true, 'messageId' => $messageId, 'isRead' => $isRead];
+            }
+            if ($action === 'delete') {
+                if (($args['confirmDelete'] ?? false) !== true) {
+                    throw new McpPhpToolError('Confirmation requise : passez confirmDelete=true pour supprimer ce message.');
+                }
+                $stmt = $pdo->prepare('DELETE FROM online_cv_messages WHERE CAST(id AS TEXT) = :id AND CAST(user_id AS TEXT) = :uid AND CAST(online_cv_id AS TEXT) = :oid RETURNING id');
+                $stmt->execute([':id' => $messageId, ':uid' => $userId, ':oid' => (string) $row['id']]);
+                if (!$stmt->fetch()) {
+                    throw new McpPhpToolError('Message introuvable.', -32004);
+                }
+                return ['ok' => true, 'messageId' => $messageId, 'deleted' => true];
+            }
+            throw new McpPhpToolError('Action invalide (mark_read, mark_unread ou delete).');
         }
 
         default:

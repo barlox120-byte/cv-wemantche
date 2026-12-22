@@ -20,6 +20,7 @@ import {
 } from './portfolioSchema';
 
 import { normalizeFaviconConfig } from '../data/portfolioFavicons';
+import { normalizeNavbarConfig } from './portfolioNavbar';
 
 export const MAX_PORTFOLIO_IMAGES = 8;
 export const MAX_PORTFOLIO_PROJECTS = 6;
@@ -411,6 +412,9 @@ export function normalizePortfolioData(
       : normalizeStyleConfig(resolvedThemeId, existing.style),
   };
   baseMerged.sections = normalizeSections(existing.sections, cv, baseMerged);
+  if (existing.navbar) {
+    baseMerged.navbar = normalizeNavbarConfig(existing.navbar, baseMerged.sections);
+  }
   return baseMerged;
 }
 

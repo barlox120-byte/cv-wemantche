@@ -7,19 +7,23 @@ import {
   createMcpTokenDb,
   createOnlineCvFromExistingCvDb,
   createOnlineCvWithDocumentDb,
+  deleteOnlineCvMessageDb,
   deleteUserOnlineCvByIdDb,
   ensureMcpTablesDb,
   findUserCvDocumentByIdDb,
   findUserOnlineCvByIdOrSlugDb,
   formatMcpDbErrorMessage,
+  getOnlineCvAnalyticsDb,
   getPgErrorCode,
   isMissingMcpSchemaError,
   listMcpTokensDb,
+  listOnlineCvMessagesDb,
   listPortfolioRevisionsDb,
   listUserCvDocumentsForMcpDb,
   listUserOnlineCvRowsDb,
   revokeMcpTokenDb,
   rollbackPortfolioRevisionDb,
+  updateOnlineCvMessageReadDb,
   verifyMcpApiTokenDb,
 } from '../db/queries.ts';
 import { requireSession, type AuthenticatedRequest } from '../lib/auth.ts';
@@ -223,6 +227,26 @@ function createDbToolStore(userId: string, tokenId: string, publicBaseUrl?: stri
       const db = getDb();
       if (!db) throw new McpToolError('Base PostgreSQL non configurée.', -32000);
       return rollbackPortfolioRevisionDb(db, userId, revisionId, tokenId);
+    },
+    async getAnalytics(onlineCvId, days) {
+      const db = getDb();
+      if (!db) throw new McpToolError('Base PostgreSQL non configurée.', -32000);
+      return getOnlineCvAnalyticsDb(db, userId, onlineCvId, days);
+    },
+    async listMessages(onlineCvId, options) {
+      const db = getDb();
+      if (!db) throw new McpToolError('Base PostgreSQL non configurée.', -32000);
+      return listOnlineCvMessagesDb(db, userId, onlineCvId, options);
+    },
+    async updateMessageRead(onlineCvId, messageId, isRead) {
+      const db = getDb();
+      if (!db) throw new McpToolError('Base PostgreSQL non configurée.', -32000);
+      return updateOnlineCvMessageReadDb(db, userId, messageId, isRead, onlineCvId);
+    },
+    async deleteMessage(onlineCvId, messageId) {
+      const db = getDb();
+      if (!db) throw new McpToolError('Base PostgreSQL non configurée.', -32000);
+      return deleteOnlineCvMessageDb(db, userId, messageId, onlineCvId);
     },
   };
 }

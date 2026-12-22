@@ -280,3 +280,56 @@ export async function sendCreditPurchaseEmail(input: {
     html,
   });
 }
+
+export async function sendOnlineCvContactNotificationEmail(input: {
+  to: string;
+  ownerName: string;
+  portfolioTitle: string;
+  senderName: string;
+  senderEmail: string;
+  company?: string | null;
+  subject?: string | null;
+  message: string;
+}): Promise<void> {
+  const transporter = getTransporter();
+  if (!transporter) return;
+
+  const safeOwner = escapeHtml(input.ownerName.trim() || 'Candidat');
+  const safeTitle = escapeHtml(input.portfolioTitle);
+  const safeSender = escapeHtml(input.senderName);
+  const safeSenderEmail = escapeHtml(input.senderEmail);
+  const safeCompany = input.company ? escapeHtml(input.company) : '';
+  const safeSubjectLine = input.subject ? escapeHtml(input.subject) : '';
+  const safeMessage = escapeHtml(input.message).replace(/\n/g, '<br />');
+  const mailSubject = `Nouveau message sur votre CV en ligne « ${input.portfolioTitle} »`;
+
+  const html = wrapEmailLayout({
+    title: mailSubject,
+    preheader: `${safeSender}${safeCompany ? ` (${safeCompany})` : ''} vous a écrit depuis votre CV en ligne.`,
+    bodyHtml: `
+      <h1 style="margin:0 0 12px;font-size:20px;font-weight:800;color:#0B1F33;">Nouveau message recruteur</h1>
+      <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
+        Bonjour ${safeOwner}, vous avez reçu un nouveau message depuis votre CV en ligne <strong>${safeTitle}</strong>.
+      </p>
+      <div style="padding:14px 18px;background-color:#F4F8FC;border:1px solid #DCE7F0;border-radius:12px;font-size:13px;color:#0B1F33;">
+        <div><strong>De :</strong> ${safeSender} (${safeSenderEmail})</div>
+        ${safeCompany ? `<div style="margin-top:4px;"><strong>Entreprise :</strong> ${safeCompany}</div>` : ''}
+        ${safeSubjectLine ? `<div style="margin-top:4px;"><strong>Objet :</strong> ${safeSubjectLine}</div>` : ''}
+        <div style="margin-top:10px;padding-top:10px;border-top:1px solid #DCE7F0;line-height:1.6;color:#1E293B;">${safeMessage}</div>
+      </div>
+      <p style="margin:14px 0 0;font-size:12px;color:#64748B;">
+        Connectez-vous à votre tableau de bord Wemantche CV Go pour consulter et gérer tous vos messages.
+      </p>
+    `,
+  });
+
+  await transporter.sendMail({
+    from: getSenderAddress(),
+    to: input.to,
+    replyTo: input.senderEmail,
+    subject: mailSubject,
+    text: `Nouveau message de ${input.senderName} (${input.senderEmail})${input.company ? ` - ${input.company}` : ''} :\n\n${input.message}`,
+    html,
+  });
+}
+

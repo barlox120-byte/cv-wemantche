@@ -16,23 +16,31 @@ import {
   checkRegistrationAvailability,
   createEmailOtpRecord,
   createJobApplication,
+  createPublicContactMessageDb,
   deleteCoverLetterDb,
   deleteCvDocument,
   deleteJobApplicationDb,
   deleteOnlineCvDb,
+  deleteOnlineCvMessageDb,
   findUserByEmail,
   findUserById,
+  getOnlineCvAnalyticsDb,
   getPublicOnlineCvAndTrackViewDb,
   getWorkspaceForUser,
   listFedapayPaymentsDb,
+  listOnlineCvMessagesDb,
   listOnlineCvsDb,
+  listPortfolioRevisionsWithSnapshotsDb,
   logAiUsageDb,
   recordCreditMovement,
+  recordPublicOnlineCvEventDb,
   registerUserWithWelcomeCredits,
   resetUserPasswordByEmail,
+  rollbackPortfolioRevisionDb,
   saveAtsAnalysisDb,
   searchUserCvs,
   updateJobApplicationStatusDb,
+  updateOnlineCvMessageReadDb,
   updateUserFavoritesDb,
   upsertCoverLetterDb,
   upsertCvDocument,
@@ -53,10 +61,13 @@ import {
 import {
   isSmtpConfigured,
   sendCreditPurchaseEmail,
+  sendOnlineCvContactNotificationEmail,
   sendOtpEmail,
   sendPasswordResetSuccessEmail,
   sendWelcomeEmail,
 } from './src/lib/mailer.ts';
+import { ALLOWED_ONLINE_CV_EVENT_TYPES } from './src/utils/portfolioNavbar.ts';
+import type { OnlineCvEventType } from './src/types/wemantche.ts';
 import {
   createMcpAdminRouter,
   createMcpEndpointRouter,
@@ -1979,7 +1990,19 @@ app.get('/api/public/cv/:slug', async (req, res) => {
         ? 'tablet'
         : 'desktop';
     const referrer = typeof req.headers.referer === 'string' ? req.headers.referer : null;
-    const payload = await getPublicOnlineCvAndTrackViewDb(db, slug, { referrer, deviceType });
+    const explicitSource =
+      typeof req.query.src === 'string'
+        ? req.query.src
+        : typeof req.query.utm_source === 'string'
+          ? req.query.utm_source
+          : typeof req.query.ref === 'string'
+            ? req.query.ref
+            : null;
+    const payload = await getPublicOnlineCvAndTrackViewDb(db, slug, {
+      referrer,
+      deviceType,
+      explicitSource,
+    });
     if (!payload) {
       return res.status(404).json({ error: 'Ce CV en ligne est introuvable ou a été rendu privé.' });
     }
@@ -1987,6 +2010,224 @@ app.get('/api/public/cv/:slug', async (req, res) => {
   } catch (error) {
     console.error('Public online CV error:', error);
     return res.status(500).json({ error: 'Erreur lors du chargement du CV en ligne.' });
+  }
+});
+
+// Online CV Visual Revision History (Dashboard)
+app.get('/api/online-cvs/:id/revisions', requireSession, async (req: AuthenticatedRequest, res) => {
+  const db = getDb();
+  if (!db) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const revisions = await listPortfolioRevisionsWithSnapshotsDb(db, req.session!.uid, req.params.id, 30);
+    return res.json({ revisions });
+  } catch (error) {
+    console.error('List online CV revisions error:', error);
+    return res.status(500).json({ error: 'Impossible de charger l’historique des versions.' });
+  }
+});
+
+app.post('/api/online-cvs/:id/revisions/:revisionId/rollback', requireSession, async (req: AuthenticatedRequest, res) => {
+  const db = getDb();
+  if (!db) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const result = await rollbackPortfolioRevisionDb(db, req.session!.uid, req.params.revisionId, null);
+    if (!result || result.onlineCv.id !== req.params.id) {
+      return res.status(404).json({ error: 'Version introuvable.' });
+    }
+    return res.json({
+      ok: true,
+      onlineCv: {
+        id: result.onlineCv.id,
+        cvId: result.onlineCv.cvId,
+        slug: result.onlineCv.slug,
+        title: result.onlineCv.title,
+        isPublic: result.onlineCv.isPublic,
+        showContact: result.onlineCv.showContact,
+        allowPdfDownload: result.onlineCv.allowPdfDownload,
+        viewsCount: result.onlineCv.viewsCount,
+        lastViewedAt: result.onlineCv.lastViewedAt ? result.onlineCv.lastViewedAt.toISOString() : null,
+        publishedAt: result.onlineCv.publishedAt.toISOString(),
+        updatedAt: result.onlineCv.updatedAt.toISOString(),
+      },
+      snapshot: result.onlineCv.snapshot,
+      slugConflict: result.slugConflict,
+      requestedSlug: result.requestedSlug,
+    });
+  } catch (error) {
+    console.error('Rollback online CV revision error:', error);
+    return res.status(500).json({ error: 'Impossible de restaurer cette version.' });
+  }
+});
+
+// Online CV Detailed Analytics
+app.get('/api/online-cvs/:id/analytics', requireSession, async (req: AuthenticatedRequest, res) => {
+  const db = getDb();
+  if (!db) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const rawDays = Number(req.query.days);
+    const days = rawDays === 7 || rawDays === 90 ? rawDays : 30;
+    const analytics = await getOnlineCvAnalyticsDb(db, req.session!.uid, req.params.id, days);
+    if (!analytics) {
+      return res.status(404).json({ error: 'CV en ligne introuvable.' });
+    }
+    return res.json({ analytics });
+  } catch (error) {
+    console.error('Online CV analytics error:', error);
+    return res.status(500).json({ error: 'Impossible de charger les statistiques.' });
+  }
+});
+
+// Online CV Contact Messages (Authenticated Inbox)
+app.get('/api/online-cvs/:id/messages', requireSession, async (req: AuthenticatedRequest, res) => {
+  const db = getDb();
+  if (!db) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const unreadOnly = req.query.unreadOnly === 'true' || req.query.unreadOnly === '1';
+    const data = await listOnlineCvMessagesDb(db, req.session!.uid, req.params.id, { unreadOnly, limit: 80 });
+    return res.json(data);
+  } catch (error) {
+    console.error('List online CV messages error:', error);
+    return res.status(500).json({ error: 'Impossible de charger les messages.' });
+  }
+});
+
+app.patch('/api/online-cvs/:id/messages/:messageId', requireSession, async (req: AuthenticatedRequest, res) => {
+  const db = getDb();
+  if (!db) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const isRead = Boolean(req.body?.isRead);
+    const ok = await updateOnlineCvMessageReadDb(db, req.session!.uid, req.params.messageId, isRead, req.params.id);
+    if (!ok) return res.status(404).json({ error: 'Message introuvable.' });
+    return res.json({ ok: true, isRead });
+  } catch (error) {
+    console.error('Update online CV message error:', error);
+    return res.status(500).json({ error: 'Impossible de mettre à jour le message.' });
+  }
+});
+
+app.delete('/api/online-cvs/:id/messages/:messageId', requireSession, async (req: AuthenticatedRequest, res) => {
+  const db = getDb();
+  if (!db) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const ok = await deleteOnlineCvMessageDb(db, req.session!.uid, req.params.messageId, req.params.id);
+    if (!ok) return res.status(404).json({ error: 'Message introuvable.' });
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error('Delete online CV message error:', error);
+    return res.status(500).json({ error: 'Impossible de supprimer le message.' });
+  }
+});
+
+// Public Event Tracking (PDF, Email, Phone, Project, Social clicks)
+app.post('/api/public/cv/:slug/event', async (req, res) => {
+  const db = getDb();
+  if (!db) return res.status(204).end();
+  try {
+    const slug = sanitizeOnlineSlug(req.params.slug || '');
+    const rawType = typeof req.body?.eventType === 'string' ? req.body.eventType.trim() : '';
+    if (slug.length < 3 || !ALLOWED_ONLINE_CV_EVENT_TYPES.has(rawType as OnlineCvEventType)) {
+      return res.status(400).json({ error: 'Événement invalide.' });
+    }
+    const ua = String(req.headers['user-agent'] || '').toLowerCase();
+    const deviceType = /mobile|android|iphone/.test(ua)
+      ? 'mobile'
+      : /tablet|ipad/.test(ua)
+        ? 'tablet'
+        : 'desktop';
+    const targetLabel = typeof req.body?.targetLabel === 'string' ? req.body.targetLabel : null;
+    const explicitSource = typeof req.body?.source === 'string' ? req.body.source : null;
+    const referrer = typeof req.headers.referer === 'string' ? req.headers.referer : null;
+    await recordPublicOnlineCvEventDb(db, slug, {
+      eventType: rawType as OnlineCvEventType,
+      targetLabel,
+      referrer,
+      explicitSource,
+      deviceType,
+    });
+    return res.status(200).json({ ok: true });
+  } catch (error) {
+    console.error('Track online CV event error:', error);
+    return res.status(204).end();
+  }
+});
+
+// Public Contact Form (with honeypot, timing check, validation & IP-hash rate limit)
+app.post('/api/public/cv/:slug/contact', async (req, res) => {
+  const db = getDb();
+  if (!db) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const slug = sanitizeOnlineSlug(req.params.slug || '');
+    if (slug.length < 3) {
+      return res.status(404).json({ error: 'CV en ligne introuvable.' });
+    }
+
+    // Anti-spam honeypot: bots filling hidden field receive a silent success
+    const honeypot = typeof req.body?.website_hp === 'string' ? req.body.website_hp.trim() : '';
+    if (honeypot !== '') {
+      return res.status(200).json({ ok: true });
+    }
+
+    // Anti-spam timing check: reject submissions faster than 1.2s
+    const startedAt = Number(req.body?.formStartedAt || 0);
+    if (Number.isFinite(startedAt) && startedAt > 0 && Date.now() - startedAt < 1200) {
+      return res.status(429).json({ error: 'Envoi trop rapide. Veuillez réessayer dans un instant.' });
+    }
+
+    const senderName = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    const senderEmail = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+    const company = typeof req.body?.company === 'string' ? req.body.company.trim() : '';
+    const subject = typeof req.body?.subject === 'string' ? req.body.subject.trim() : '';
+    const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+    const source = typeof req.body?.source === 'string' ? req.body.source.trim() : 'direct';
+
+    if (senderName.length < 2 || senderName.length > 120) {
+      return res.status(400).json({ error: 'Veuillez indiquer votre nom (2 à 120 caractères).' });
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(senderEmail) || senderEmail.length > 180) {
+      return res.status(400).json({ error: 'Veuillez indiquer une adresse e-mail valide.' });
+    }
+    if (message.length < 10 || message.length > 3000) {
+      return res.status(400).json({ error: 'Votre message doit contenir entre 10 et 3000 caractères.' });
+    }
+
+    const clientIp =
+      (typeof req.headers['x-forwarded-for'] === 'string'
+        ? req.headers['x-forwarded-for'].split(',')[0].trim()
+        : req.socket.remoteAddress) || 'unknown';
+    const ipHash = crypto.createHash('sha256').update(`wmcv-contact:${clientIp}`).digest('hex');
+
+    const created = await createPublicContactMessageDb(db, slug, {
+      senderName,
+      senderEmail,
+      company: company || null,
+      subject: subject || null,
+      message,
+      ipHash,
+      source,
+    });
+    if (!created.ok) {
+      return res.status(created.status).json({ error: created.error });
+    }
+
+    if (created.ownerEmail && isSmtpConfigured()) {
+      void sendOnlineCvContactNotificationEmail({
+        to: created.ownerEmail,
+        ownerName: created.ownerName,
+        portfolioTitle: created.portfolioTitle,
+        senderName,
+        senderEmail,
+        company: company || null,
+        subject: subject || null,
+        message,
+      }).catch((mailErr) => {
+        console.warn('Contact notification email failed:', mailErr instanceof Error ? mailErr.message : mailErr);
+      });
+    }
+
+    return res.status(201).json({ ok: true, id: created.messageId });
+  } catch (error) {
+    console.error('Public contact form error:', error);
+    return res.status(500).json({ error: 'Impossible d’envoyer votre message pour le moment.' });
   }
 });
 

@@ -341,6 +341,23 @@ export interface PortfolioFaviconConfig {
   customUrl?: string;
 }
 
+export type PortfolioNavbarStyle = 'sticky' | 'floating' | 'static';
+
+export interface PortfolioNavbarItem {
+  sectionId: string;
+  label: string;
+  hidden?: boolean;
+}
+
+export interface PortfolioNavbarConfig {
+  enabled: boolean;
+  style: PortfolioNavbarStyle;
+  showBrand?: boolean;
+  showContactButton?: boolean;
+  contactLabel?: string;
+  items: PortfolioNavbarItem[];
+}
+
 export interface PortfolioData {
   schemaVersion?: number;
   themeId: PortfolioThemeId;
@@ -361,6 +378,7 @@ export interface PortfolioData {
   galleryImages: PortfolioGalleryImage[];
   socialLinks: PortfolioSocialLinks;
   favicon?: PortfolioFaviconConfig;
+  navbar?: PortfolioNavbarConfig;
   style?: PortfolioStyleConfig;
   motion?: PortfolioGlobalMotion;
   sections?: PortfolioSection[];
@@ -718,5 +736,55 @@ export interface PortfolioRevisionRecord {
   action: string;
   summary: string;
   createdAt: string;
+}
+
+export interface PortfolioRevisionMetaSnapshot {
+  slug: string;
+  title: string;
+  isPublic: boolean;
+  showContact: boolean;
+  allowPdfDownload: boolean;
+}
+
+export interface PortfolioRevisionDetailRecord extends PortfolioRevisionRecord {
+  previousSnapshot: CVDocument;
+  previousMeta: PortfolioRevisionMetaSnapshot;
+  isMcp: boolean;
+}
+
+export type OnlineCvEventType =
+  | 'pdf_download'
+  | 'email_click'
+  | 'phone_click'
+  | 'project_click'
+  | 'social_click'
+  | 'contact_submit';
+
+export interface OnlineCvMessageRecord {
+  id: string;
+  onlineCvId: string;
+  senderName: string;
+  senderEmail: string;
+  company?: string | null;
+  subject?: string | null;
+  message: string;
+  isRead: boolean;
+  source: string;
+  createdAt: string;
+}
+
+export interface OnlineCvAnalytics {
+  onlineCvId: string;
+  days: number;
+  totalViews: number;
+  periodViews: number;
+  totalClicks: number;
+  totalMessages: number;
+  unreadMessages: number;
+  viewsByDay: Array<{ date: string; views: number; clicks: number }>;
+  sources: Array<{ source: string; count: number }>;
+  devices: Array<{ device: string; count: number }>;
+  clicksByType: Array<{ type: string; count: number }>;
+  topTargets: Array<{ label: string; type: string; count: number }>;
 }
 

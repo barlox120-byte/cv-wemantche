@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BarChart3,
   Check,
   Copy,
   Download,
@@ -8,6 +9,8 @@ import {
   EyeOff,
   FileEdit,
   Globe,
+  History,
+  Inbox,
   Layers,
   LayoutList,
   Link2,
@@ -46,12 +49,25 @@ import {
 } from '../../utils/portfolioUnified';
 import { PortfolioContentEditor, PortfolioEditorTab } from './PortfolioContentEditor';
 import { PortfolioFaviconPicker } from './PortfolioFaviconPicker';
+import { PortfolioNavbarEditor } from './PortfolioNavbarEditor';
+import { OnlineCvAnalyticsPanel } from './OnlineCvAnalyticsPanel';
+import { OnlineCvMessagesPanel } from './OnlineCvMessagesPanel';
+import { OnlineCvHistoryPanel } from './OnlineCvHistoryPanel';
 import { PortfolioRenderer } from '../portfolio/PortfolioRenderer';
 import { ClassicA4ProjectsShowcase } from '../portfolio/sharedPortfolio';
 import { CVRenderer } from '../renderers/CVRenderer';
 import { ResponsivePreviewFrame } from './ResponsivePreviewFrame';
 
-type OnlineStudioTab = 'modele' | 'identite' | 'sections' | 'contenu' | 'design' | 'lien';
+type OnlineStudioTab =
+  | 'modele'
+  | 'identite'
+  | 'sections'
+  | 'contenu'
+  | 'design'
+  | 'lien'
+  | 'stats'
+  | 'messages'
+  | 'historique';
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0057B8]/40';
@@ -67,6 +83,9 @@ const STUDIO_TABS: {
   { id: 'contenu', label: 'Contenu', icon: Layers },
   { id: 'design', label: 'Design', icon: SlidersHorizontal },
   { id: 'lien', label: 'Lien & Statut', icon: Link2 },
+  { id: 'stats', label: 'Stats', icon: BarChart3 },
+  { id: 'messages', label: 'Messages', icon: Inbox },
+  { id: 'historique', label: 'Historique', icon: History },
 ];
 
 function sanitizeSlugPreview(raw: string): string {
@@ -180,10 +199,17 @@ export function DashboardOnlineCVTab() {
     saveOnlineCv,
     deleteOnlineCv,
     uploadPortfolioImage,
+    listOnlineCvRevisions,
+    rollbackOnlineCvRevision,
+    getOnlineCvAnalytics,
+    listOnlineCvMessages,
+    updateOnlineCvMessageRead,
+    deleteOnlineCvMessage,
     notify,
   } = useWemantche();
 
   const [onlineCvs, setOnlineCvs] = useState<OnlineCVRecord[]>([]);
+  const [unreadMessagesCount, setUnreadMessagesCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -214,6 +240,25 @@ export function DashboardOnlineCVTab() {
   const menuRef = useRef<HTMLDivElement | null>(null);
   const listOnlineCvsRef = useRef(listOnlineCvs);
   listOnlineCvsRef.current = listOnlineCvs;
+  const listRevisionsRef = useRef(listOnlineCvRevisions);
+  listRevisionsRef.current = listOnlineCvRevisions;
+  const getAnalyticsRef = useRef(getOnlineCvAnalytics);
+  getAnalyticsRef.current = getOnlineCvAnalytics;
+  const listMessagesRef = useRef(listOnlineCvMessages);
+  listMessagesRef.current = listOnlineCvMessages;
+
+  const stableFetchRevisions = useCallback(
+    (id: string) => listRevisionsRef.current(id),
+    []
+  );
+  const stableFetchAnalytics = useCallback(
+    (id: string, days: number) => getAnalyticsRef.current(id, days),
+    []
+  );
+  const stableFetchMessages = useCallback(
+    (id: string, unreadOnly?: boolean) => listMessagesRef.current(id, unreadOnly),
+    []
+  );
 
   // Enforce strict 1 CV = 1 Online CV mapping
   const uniqueOnlineCvs = useMemo(() => dedupeOnlineCvsByCvId(onlineCvs), [onlineCvs]);
@@ -247,6 +292,25 @@ export function DashboardOnlineCVTab() {
   useEffect(() => {
     void fetchList();
   }, [fetchList]);
+
+  useEffect(() => {
+    let active = true;
+    const id = existingForSelected?.id;
+    if (!id) {
+      setUnreadMessagesCount(0);
+      return;
+    }
+    void stableFetchMessages(id, true)
+      .then((res) => {
+        if (active) setUnreadMessagesCount(res.unreadCount);
+      })
+      .catch(() => {
+        if (active) setUnreadMessagesCount(0);
+      });
+    return () => {
+      active = false;
+    };
+  }, [existingForSelected?.id, stableFetchMessages]);
 
   useEffect(() => {
     if (!selectedCv) return;
@@ -727,13 +791,23 @@ export function DashboardOnlineCVTab() {
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => handleSelectStudioTab(t.id)}
-                  className={`py-2 px-1 flex flex-col items-center justify-center gap-1 text-[10.5px] font-semibold border-b-2 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING} ${
+                  className={`relative py-2 px-1 flex flex-col items-center justify-center gap-1 text-[10.5px] font-semibold border-b-2 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING} ${
                     isActive
                       ? 'text-[#0057B8] border-[#0057B8] bg-[#EAF2F8]/80'
                       : 'text-[#5B7083] border-transparent hover:text-[#0B1F33] hover:bg-white/60'
                   }`}
                 >
-                  <Icon size={14} />
+                  <span className="relative inline-flex">
+                    <Icon size={14} />
+                    {t.id === 'messages' && unreadMessagesCount > 0 && (
+                      <span
+                        aria-label={`${unreadMessagesCount} message${unreadMessagesCount > 1 ? 's' : ''} non lu${unreadMessagesCount > 1 ? 's' : ''}`}
+                        className="absolute -top-1.5 -right-2.5 min-w-[15px] h-[15px] px-1 rounded-full bg-rose-600 text-white text-[9px] font-bold flex items-center justify-center leading-none"
+                      >
+                        {unreadMessagesCount > 99 ? '99+' : unreadMessagesCount}
+                      </span>
+                    )}
+                  </span>
                   <span>{t.label}</span>
                 </button>
               );
@@ -829,31 +903,47 @@ export function DashboardOnlineCVTab() {
             {/* TABS: Identité / Sections / Contenu / Design */}
             {isPortfolioEditorTab && (
               selectedCv && portfolioData && (selectedTheme !== 'classic-a4' || studioTab === 'contenu') ? (
-                <PortfolioContentEditor
-                  cv={selectedCv}
-                  themeId={selectedTheme}
-                  data={portfolioData}
-                  onChange={handlePortfolioDataChange}
-                  onSelectTheme={handleChooseTheme}
-                  onUploadImage={uploadPortfolioImage}
-                  onNotify={notify}
-                  canUndo={historyPast.length > 0}
-                  canRedo={historyFuture.length > 0}
-                  onUndo={handleUndo}
-                  onRedo={handleRedo}
-                  externalTab={selectedTheme === 'classic-a4' ? 'projects' : editorExternalTab}
-                  selectedSectionId={selectedSectionId}
-                  onSelectSectionId={setSelectedSectionId}
-                  embedded
-                  visibleTabs={
-                    selectedTheme === 'classic-a4'
-                      ? ['projects']
-                      : studioTab === 'contenu'
-                        ? ['projects', 'services', 'stats', 'social-proof', 'gallery']
-                        : []
-                  }
-                  hideHeroStrip={selectedTheme === 'classic-a4' || studioTab !== 'identite'}
-                />
+                <div className="space-y-5">
+                  <PortfolioContentEditor
+                    cv={selectedCv}
+                    themeId={selectedTheme}
+                    data={portfolioData}
+                    onChange={handlePortfolioDataChange}
+                    onSelectTheme={handleChooseTheme}
+                    onUploadImage={uploadPortfolioImage}
+                    onNotify={notify}
+                    canUndo={historyPast.length > 0}
+                    canRedo={historyFuture.length > 0}
+                    onUndo={handleUndo}
+                    onRedo={handleRedo}
+                    externalTab={selectedTheme === 'classic-a4' ? 'projects' : editorExternalTab}
+                    selectedSectionId={selectedSectionId}
+                    onSelectSectionId={setSelectedSectionId}
+                    embedded
+                    visibleTabs={
+                      selectedTheme === 'classic-a4'
+                        ? ['projects']
+                        : studioTab === 'contenu'
+                          ? ['projects', 'services', 'stats', 'social-proof', 'gallery']
+                          : []
+                    }
+                    hideHeroStrip={selectedTheme === 'classic-a4' || studioTab !== 'identite'}
+                  />
+                  {studioTab === 'sections' && selectedTheme !== 'classic-a4' && (
+                    <div className="pt-4 border-t border-[#E6EEF5]">
+                      <PortfolioNavbarEditor
+                        value={portfolioData.navbar}
+                        sections={portfolioData.sections || []}
+                        onChange={(nextNavbar) =>
+                          handlePortfolioDataChange({
+                            ...portfolioData,
+                            navbar: nextNavbar,
+                          })
+                        }
+                      />
+                    </div>
+                  )}
+                </div>
               ) : (
                 <div className="p-5 rounded-xl bg-[#F4F8FC] border border-[#DCE7F0] text-center space-y-2.5">
                   <div className="text-xs font-bold text-[#0B1F33]">Mode feuille A4 classique actif</div>
@@ -1070,6 +1160,110 @@ export function DashboardOnlineCVTab() {
                   </ul>
                 </div>
               </div>
+            )}
+
+            {/* TAB: Statistiques détaillées */}
+            {studioTab === 'stats' && (
+              existingForSelected ? (
+                <OnlineCvAnalyticsPanel
+                  onlineCvId={existingForSelected.id}
+                  fetchAnalytics={stableFetchAnalytics}
+                />
+              ) : (
+                <div className="p-5 rounded-xl bg-[#F4F8FC] border border-[#DCE7F0] text-center space-y-2.5">
+                  <BarChart3 size={22} className="mx-auto text-[#0057B8]" />
+                  <div className="text-xs font-bold text-[#0B1F33]">Statistiques indisponibles</div>
+                  <p className="text-[11px] text-[#5B7083] leading-relaxed">
+                    Publiez d’abord ce CV en ligne pour suivre les vues par jour, les sources de trafic et les clics.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setStudioTab('lien')}
+                    className="h-8 px-3 rounded-lg bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Configurer et publier
+                  </button>
+                </div>
+              )
+            )}
+
+            {/* TAB: Messages reçus */}
+            {studioTab === 'messages' && (
+              existingForSelected ? (
+                <OnlineCvMessagesPanel
+                  onlineCvId={existingForSelected.id}
+                  fetchMessages={stableFetchMessages}
+                  onToggleRead={updateOnlineCvMessageRead}
+                  onDelete={deleteOnlineCvMessage}
+                  onUnreadCountChange={setUnreadMessagesCount}
+                  onNotify={notify}
+                />
+              ) : (
+                <div className="p-5 rounded-xl bg-[#F4F8FC] border border-[#DCE7F0] text-center space-y-2.5">
+                  <Inbox size={22} className="mx-auto text-[#0057B8]" />
+                  <div className="text-xs font-bold text-[#0B1F33]">Boîte de réception inactive</div>
+                  <p className="text-[11px] text-[#5B7083] leading-relaxed">
+                    Publiez ce CV en ligne pour recevoir directement les messages des recruteurs dans votre tableau de bord.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setStudioTab('lien')}
+                    className="h-8 px-3 rounded-lg bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Configurer et publier
+                  </button>
+                </div>
+              )
+            )}
+
+            {/* TAB: Historique & restauration visuelle */}
+            {studioTab === 'historique' && (
+              existingForSelected ? (
+                <OnlineCvHistoryPanel
+                  onlineCvId={existingForSelected.id}
+                  fetchRevisions={stableFetchRevisions}
+                  onRollback={rollbackOnlineCvRevision}
+                  onRestored={(result) => {
+                    setOnlineCvs((prev) =>
+                      dedupeOnlineCvsByCvId([
+                        result.onlineCv,
+                        ...prev.filter((item) => item.cvId !== result.onlineCv.cvId),
+                      ])
+                    );
+                    setSlugInput(result.onlineCv.slug);
+                    setIsPublic(result.onlineCv.isPublic);
+                    setShowContact(result.onlineCv.showContact);
+                    setAllowPdfDownload(result.onlineCv.allowPdfDownload);
+                    const nextTheme = resolvePortfolioTheme(result.snapshot);
+                    setSelectedTheme(nextTheme);
+                    if (selectedCv) {
+                      updateCvById(selectedCv.id, {
+                        ...result.snapshot,
+                        id: selectedCv.id,
+                        portfolioTheme: nextTheme,
+                      });
+                    }
+                    setHistoryPast([]);
+                    setHistoryFuture([]);
+                  }}
+                  onNotify={notify}
+                />
+              ) : (
+                <div className="p-5 rounded-xl bg-[#F4F8FC] border border-[#DCE7F0] text-center space-y-2.5">
+                  <History size={22} className="mx-auto text-[#0057B8]" />
+                  <div className="text-xs font-bold text-[#0B1F33]">Aucun historique enregistré</div>
+                  <p className="text-[11px] text-[#5B7083] leading-relaxed">
+                    Publiez ce CV en ligne pour enregistrer automatiquement chaque version et pouvoir la prévisualiser ou la restaurer.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setStudioTab('lien')}
+                    className="h-8 px-3 rounded-lg bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Configurer et publier
+                  </button>
+                </div>
+              )
             )}
           </div>
         </aside>

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CVDocument, PortfolioThemeId } from '../../types/wemantche';
+import { CVDocument, OnlineCvEventType, PortfolioThemeId } from '../../types/wemantche';
 import { resolvePortfolioTheme } from '../../data/portfolioTemplates';
 import { normalizePortfolioData } from '../../utils/portfolioHelpers';
 import { resolveThemeTokens } from '../../utils/portfolioSchema';
@@ -8,12 +8,16 @@ import { DesignerAmberPortfolio } from './DesignerAmberPortfolio';
 import { DevMinimalPortfolio } from './DevMinimalPortfolio';
 import { UiUxSunnyPortfolio } from './UiUxSunnyPortfolio';
 import { PortfolioAmbientLayer } from './DynamicSectionsBlock';
+import { PortfolioRuntimeContext } from './sharedPortfolio';
 
 interface PortfolioRendererProps {
   doc: CVDocument;
   themeId?: PortfolioThemeId;
   showContact?: boolean;
   editMode?: boolean;
+  publicSlug?: string;
+  trafficSource?: string;
+  onTrackEvent?: (type: OnlineCvEventType, label?: string) => void;
   onSelectSection?: (sectionId: string) => void;
   onUploadHeroFile?: (file: File) => void;
   heroUploading?: boolean;
@@ -45,6 +49,9 @@ export function PortfolioRenderer({
   themeId,
   showContact = true,
   editMode = false,
+  publicSlug,
+  trafficSource = 'direct',
+  onTrackEvent,
   onSelectSection,
   onUploadHeroFile,
   heroUploading = false,
@@ -58,6 +65,18 @@ export function PortfolioRenderer({
   const tokens = useMemo(
     () => resolveThemeTokens(resolvedTheme, data.style),
     [resolvedTheme, data.style]
+  );
+
+  const runtimeValue = useMemo(
+    () => ({
+      navbar: data.navbar,
+      publicSlug,
+      trafficSource,
+      editMode,
+      showContact,
+      onTrackEvent,
+    }),
+    [data.navbar, publicSlug, trafficSource, editMode, showContact, onTrackEvent]
   );
 
   const sharedProps = {
@@ -88,23 +107,25 @@ export function PortfolioRenderer({
   const motion = data.motion;
 
   return (
-    <div
-      className="min-h-screen w-full transition-colors duration-200 relative overflow-x-clip"
-      style={{
-        ...(tokens.cssVars as React.CSSProperties),
-        backgroundColor: 'var(--pf-bg)',
-        color: 'var(--pf-text)',
-        fontFamily: 'var(--pf-font-body)',
-      }}
-      data-portfolio-theme={resolvedTheme}
-      data-portfolio-mode={tokens.isDark ? 'dark' : 'light'}
-      data-portfolio-motion={motion?.preset || 'none'}
-    >
-      {motion?.scrollProgressBar && !editMode && <ScrollProgressBar />}
-      {motion?.ambientBackground && motion.ambientBackground !== 'none' && (
-        <PortfolioAmbientLayer effect={motion.ambientBackground} />
-      )}
-      <div className="relative z-10">{content}</div>
-    </div>
+    <PortfolioRuntimeContext.Provider value={runtimeValue}>
+      <div
+        className="min-h-screen w-full transition-colors duration-200 relative overflow-x-clip"
+        style={{
+          ...(tokens.cssVars as React.CSSProperties),
+          backgroundColor: 'var(--pf-bg)',
+          color: 'var(--pf-text)',
+          fontFamily: 'var(--pf-font-body)',
+        }}
+        data-portfolio-theme={resolvedTheme}
+        data-portfolio-mode={tokens.isDark ? 'dark' : 'light'}
+        data-portfolio-motion={motion?.preset || 'none'}
+      >
+        {motion?.scrollProgressBar && !editMode && <ScrollProgressBar />}
+        {motion?.ambientBackground && motion.ambientBackground !== 'none' && (
+          <PortfolioAmbientLayer effect={motion.ambientBackground} />
+        )}
+        <div className="relative z-10">{content}</div>
+      </div>
+    </PortfolioRuntimeContext.Provider>
   );
 }

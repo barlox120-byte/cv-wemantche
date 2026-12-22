@@ -282,10 +282,53 @@ export const onlineCvViews = pgTable(
       .references(() => onlineCvs.id, { onDelete: 'cascade' })
       .notNull(),
     referrer: text('referrer'),
+    source: text('source').notNull().default('direct'),
     deviceType: text('device_type').notNull().default('desktop'),
     viewedAt: timestamp('viewed_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [index('online_cv_views_cv_viewed_idx').on(table.onlineCvId, table.viewedAt)]
+);
+
+export const onlineCvMessages = pgTable(
+  'online_cv_messages',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    onlineCvId: uuid('online_cv_id')
+      .references(() => onlineCvs.id, { onDelete: 'cascade' })
+      .notNull(),
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    senderName: text('sender_name').notNull(),
+    senderEmail: text('sender_email').notNull(),
+    company: text('company'),
+    subject: text('subject'),
+    message: text('message').notNull(),
+    isRead: boolean('is_read').notNull().default(false),
+    ipHash: text('ip_hash'),
+    source: text('source').notNull().default('web'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('online_cv_messages_user_created_idx').on(table.userId, table.createdAt),
+    index('online_cv_messages_cv_created_idx').on(table.onlineCvId, table.createdAt),
+  ]
+);
+
+export const onlineCvEvents = pgTable(
+  'online_cv_events',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    onlineCvId: uuid('online_cv_id')
+      .references(() => onlineCvs.id, { onDelete: 'cascade' })
+      .notNull(),
+    eventType: text('event_type').notNull(),
+    targetLabel: text('target_label'),
+    source: text('source').notNull().default('direct'),
+    deviceType: text('device_type').notNull().default('desktop'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index('online_cv_events_cv_created_idx').on(table.onlineCvId, table.createdAt)]
 );
 
 export type McpTokenScope = 'portfolio:read' | 'portfolio:write';
@@ -415,5 +458,7 @@ export type FedapayPaymentRow = typeof fedapayPayments.$inferSelect;
 export type AiUsageLogRow = typeof aiUsageLogs.$inferSelect;
 export type OnlineCvRow = typeof onlineCvs.$inferSelect;
 export type OnlineCvViewRow = typeof onlineCvViews.$inferSelect;
+export type OnlineCvMessageRow = typeof onlineCvMessages.$inferSelect;
+export type OnlineCvEventRow = typeof onlineCvEvents.$inferSelect;
 export type McpApiTokenRow = typeof mcpApiTokens.$inferSelect;
 export type PortfolioRevisionRow = typeof portfolioRevisions.$inferSelect;

@@ -232,6 +232,54 @@ function handleUpsertOnlineCv(): never
                 throw new ConflictException('Ce lien personnalisé est déjà utilisé. Choisissez un autre slug.');
             }
 
+            $existingStmt = $pdo->prepare('SELECT * FROM online_cvs WHERE CAST(cv_id AS TEXT) = :cv_id LIMIT 1');
+            $existingStmt->execute([':cv_id' => $cvId]);
+            $existingRow = $existingStmt->fetch();
+            if ($existingRow && function_exists('ensureMcpTablesPhp')) {
+                try {
+                    ensureMcpTablesPhp($pdo);
+                    $revId = function_exists('generateUuidV4Php') ? generateUuidV4Php() : '';
+                    if ($revId !== '') {
+                        $prevMeta = json_encode([
+                            'slug' => (string) ($existingRow['slug'] ?? ''),
+                            'title' => (string) ($existingRow['title'] ?? 'CV en ligne'),
+                            'isPublic' => (bool) ($existingRow['is_public'] ?? true),
+                            'showContact' => (bool) ($existingRow['show_contact'] ?? true),
+                            'allowPdfDownload' => (bool) ($existingRow['allow_pdf_download'] ?? true),
+                        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}';
+                        $prevSnap = is_string($existingRow['snapshot'] ?? null)
+                            ? (string) $existingRow['snapshot']
+                            : (json_encode($existingRow['snapshot'] ?? [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}');
+                        $revIns = $pdo->prepare(
+                            'INSERT INTO portfolio_revisions (id, online_cv_id, user_id, token_id, action, summary, previous_snapshot, previous_meta)
+                             VALUES (:id, :oid, :uid, NULL, :action, :summary, CAST(:snap AS jsonb), CAST(:meta AS jsonb))'
+                        );
+                        $revIns->execute([
+                            ':id' => $revId,
+                            ':oid' => (string) $existingRow['id'],
+                            ':uid' => $userId,
+                            ':action' => 'dashboard.update',
+                            ':summary' => "Mise à jour depuis le tableau de bord ({$slug})",
+                            ':snap' => $prevSnap,
+                            ':meta' => $prevMeta,
+                        ]);
+                        $prune = $pdo->prepare(
+                            'DELETE FROM portfolio_revisions
+                             WHERE CAST(online_cv_id AS TEXT) = :oid
+                               AND id NOT IN (
+                                 SELECT id FROM portfolio_revisions
+                                 WHERE CAST(online_cv_id AS TEXT) = :oid2
+                                 ORDER BY created_at DESC
+                                 LIMIT 50
+                               )'
+                        );
+                        $prune->execute([':oid' => (string) $existingRow['id'], ':oid2' => (string) $existingRow['id']]);
+                    }
+                } catch (Throwable $revErr) {
+                    error_log('Dashboard PHP revision warning: ' . $revErr->getMessage());
+                }
+            }
+
             $snapshot = $snapshotOverride ?? mapRowToCvDocument($cvRow);
             $title = is_string($snapshot['docTitle'] ?? null) && trim($snapshot['docTitle']) !== ''
                 ? trim($snapshot['docTitle'])
@@ -358,12 +406,31 @@ function handleGetPublicOnlineCv(string $rawSlug): never
             ? mb_substr($_SERVER['HTTP_REFERER'], 0, 300, 'UTF-8')
             : null;
 
+        $explicitSource = null;
+        foreach (['src', 'utm_source', 'ref'] as $param) {
+            if (isset($_GET[$param]) && is_string($_GET[$param]) && trim($_GET[$param]) !== '') {
+                $explicitSource = trim($_GET[$param]);
+                break;
+            }
+        }
+        $source = classifyTrafficSourcePhp($explicitSource, $referrer);
+
         try {
             $upd = $pdo->prepare('UPDATE online_cvs SET views_count = views_count + 1, last_viewed_at = now() WHERE CAST(id AS TEXT) = :id');
             $upd->execute([':id' => (string) $row['id']]);
 
-            $viewIns = $pdo->prepare('INSERT INTO online_cv_views (online_cv_id, referrer, device_type) VALUES (:oid, :ref, :dev)');
-            $viewIns->execute([':oid' => (string) $row['id'], ':ref' => $referrer, ':dev' => $deviceType]);
+            try {
+                $viewIns = $pdo->prepare('INSERT INTO online_cv_views (online_cv_id, referrer, source, device_type) VALUES (:oid, :ref, :src, :dev)');
+                $viewIns->execute([':oid' => (string) $row['id'], ':ref' => $referrer, ':src' => $source, ':dev' => $deviceType]);
+            } catch (PDOException $vErr) {
+                if ((string) $vErr->getCode() === '42703') {
+                    ensureOnlineCvEngagementTablesPhp($pdo);
+                    $viewIns = $pdo->prepare('INSERT INTO online_cv_views (online_cv_id, referrer, source, device_type) VALUES (:oid, :ref, :src, :dev)');
+                    $viewIns->execute([':oid' => (string) $row['id'], ':ref' => $referrer, ':src' => $source, ':dev' => $deviceType]);
+                } else {
+                    throw $vErr;
+                }
+            }
         } catch (Throwable $e) {
             error_log('Online CV view tracking error: ' . $e->getMessage());
         }
@@ -396,3 +463,554 @@ function handleGetPublicOnlineCv(string $rawSlug): never
         sendJson(500, ['error' => formatOnlineCvDbError($e)]);
     }
 }
+
+// ============================================================================
+// Online CV Engagement: Visual History, Contact Messages & Detailed Analytics
+// ============================================================================
+
+function classifyTrafficSourcePhp(?string $explicitSource, ?string $referrer): string
+{
+    $clean = strtolower(trim((string) $explicitSource));
+    if ($clean !== '') {
+        if ($clean === 'qr' || str_contains($clean, 'qrcode') || str_contains($clean, 'qr-code')) return 'qr';
+        if (str_contains($clean, 'linkedin')) return 'linkedin';
+        if (str_contains($clean, 'mail') || str_contains($clean, 'newsletter')) return 'email';
+        if (str_contains($clean, 'whatsapp') || $clean === 'wa') return 'whatsapp';
+        if (str_contains($clean, 'twitter') || $clean === 'x' || str_contains($clean, 'x.com')) return 'twitter';
+        if (str_contains($clean, 'facebook') || $clean === 'fb') return 'facebook';
+        if (str_contains($clean, 'instagram') || $clean === 'ig') return 'instagram';
+        if (str_contains($clean, 'github')) return 'github';
+        if (str_contains($clean, 'google') || str_contains($clean, 'bing') || str_contains($clean, 'duckduckgo')) return 'google';
+        if ($clean === 'direct') return 'direct';
+        return 'other';
+    }
+    $ref = strtolower(trim((string) $referrer));
+    if ($ref === '') return 'direct';
+    if (str_contains($ref, 'linkedin.com') || str_contains($ref, 'lnkd.in')) return 'linkedin';
+    if (str_contains($ref, 'google.') || str_contains($ref, 'bing.com') || str_contains($ref, 'duckduckgo.com')) return 'google';
+    if (str_contains($ref, 't.co/') || str_contains($ref, 'twitter.com') || str_contains($ref, 'x.com')) return 'twitter';
+    if (str_contains($ref, 'whatsapp.com') || str_contains($ref, 'wa.me')) return 'whatsapp';
+    if (str_contains($ref, 'facebook.com') || str_contains($ref, 'fb.com')) return 'facebook';
+    if (str_contains($ref, 'instagram.com')) return 'instagram';
+    if (str_contains($ref, 'github.com')) return 'github';
+    if (str_contains($ref, 'mail.') || str_contains($ref, 'outlook.') || str_contains($ref, 'gmail.')) return 'email';
+    return 'other';
+}
+
+function ensureOnlineCvEngagementTablesPhp(PDO $pdo): void
+{
+    static $ready = false;
+    if ($ready) return;
+
+    try {
+        $pdo->exec("ALTER TABLE online_cv_views ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'direct'");
+    } catch (Throwable) {
+        // Ignore if table doesn't exist yet
+    }
+
+    $onlineCvIdType = detectOnlineCvColumnType($pdo, 'online_cvs', 'id', 'UUID');
+    $userIdType = detectOnlineCvColumnType($pdo, 'users', 'id', 'UUID');
+
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS online_cv_messages (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            online_cv_id {$onlineCvIdType} NOT NULL REFERENCES online_cvs(id) ON DELETE CASCADE,
+            user_id {$userIdType} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            sender_name TEXT NOT NULL,
+            sender_email TEXT NOT NULL,
+            company TEXT,
+            subject TEXT,
+            message TEXT NOT NULL,
+            is_read BOOLEAN NOT NULL DEFAULT false,
+            ip_hash TEXT,
+            source TEXT NOT NULL DEFAULT 'web',
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+    ");
+    try {
+        $pdo->exec("CREATE INDEX IF NOT EXISTS online_cv_messages_user_created_idx ON online_cv_messages (user_id, created_at DESC)");
+        $pdo->exec("CREATE INDEX IF NOT EXISTS online_cv_messages_cv_created_idx ON online_cv_messages (online_cv_id, created_at DESC)");
+    } catch (Throwable) {}
+
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS online_cv_events (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            online_cv_id {$onlineCvIdType} NOT NULL REFERENCES online_cvs(id) ON DELETE CASCADE,
+            event_type TEXT NOT NULL,
+            target_label TEXT,
+            source TEXT NOT NULL DEFAULT 'direct',
+            device_type TEXT NOT NULL DEFAULT 'desktop',
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+    ");
+    try {
+        $pdo->exec("CREATE INDEX IF NOT EXISTS online_cv_events_cv_created_idx ON online_cv_events (online_cv_id, created_at DESC)");
+    } catch (Throwable) {}
+
+    $ready = true;
+}
+
+function getOnlineCvAnalyticsPhp(PDO $pdo, string $userId, string $onlineCvId, int $days = 30): ?array
+{
+    ensureOnlineCvEngagementTablesPhp($pdo);
+    $safeDays = ($days === 7 || $days === 90) ? $days : 30;
+
+    $stmt = $pdo->prepare('SELECT id, views_count FROM online_cvs WHERE CAST(id AS TEXT) = :id AND CAST(user_id AS TEXT) = :uid LIMIT 1');
+    $stmt->execute([':id' => $onlineCvId, ':uid' => $userId]);
+    $ownerCv = $stmt->fetch();
+    if (!$ownerCv) {
+        return null;
+    }
+
+    $since = (new DateTimeImmutable('today UTC'))->modify('-' . ($safeDays - 1) . ' days');
+    $sinceIso = $since->format('Y-m-d\TH:i:s\Z');
+
+    $vStmt = $pdo->prepare('SELECT viewed_at, referrer, source, device_type FROM online_cv_views WHERE CAST(online_cv_id AS TEXT) = :oid AND viewed_at >= :since');
+    $vStmt->execute([':oid' => $onlineCvId, ':since' => $sinceIso]);
+    $viewsRows = $vStmt->fetchAll();
+
+    $eStmt = $pdo->prepare('SELECT event_type, target_label, created_at FROM online_cv_events WHERE CAST(online_cv_id AS TEXT) = :oid AND created_at >= :since');
+    $eStmt->execute([':oid' => $onlineCvId, ':since' => $sinceIso]);
+    $eventRows = $eStmt->fetchAll();
+
+    $mStmt = $pdo->prepare('SELECT count(*)::int AS total, count(*) FILTER (WHERE is_read = false)::int AS unread FROM online_cv_messages WHERE CAST(online_cv_id AS TEXT) = :oid');
+    $mStmt->execute([':oid' => $onlineCvId]);
+    $msgCounts = $mStmt->fetch() ?: ['total' => 0, 'unread' => 0];
+
+    $dayMap = [];
+    for ($i = 0; $i < $safeDays; $i++) {
+        $key = $since->modify("+{$i} days")->format('Y-m-d');
+        $dayMap[$key] = ['views' => 0, 'clicks' => 0];
+    }
+
+    $sourceMap = [];
+    $deviceMap = [];
+    foreach ($viewsRows as $v) {
+        $dKey = substr(toIsoString((string) ($v['viewed_at'] ?? '')), 0, 10);
+        if (isset($dayMap[$dKey])) {
+            $dayMap[$dKey]['views']++;
+        }
+        $rawSrc = (string) ($v['source'] ?? 'direct');
+        $src = ($rawSrc !== '' && $rawSrc !== 'direct')
+            ? $rawSrc
+            : classifyTrafficSourcePhp(null, isset($v['referrer']) ? (string) $v['referrer'] : null);
+        $sourceMap[$src] = ($sourceMap[$src] ?? 0) + 1;
+        $dev = (string) ($v['device_type'] ?? 'desktop');
+        $deviceMap[$dev] = ($deviceMap[$dev] ?? 0) + 1;
+    }
+
+    $clickTypeMap = [];
+    $targetMap = [];
+    foreach ($eventRows as $e) {
+        $dKey = substr(toIsoString((string) ($e['created_at'] ?? '')), 0, 10);
+        if (isset($dayMap[$dKey])) {
+            $dayMap[$dKey]['clicks']++;
+        }
+        $type = (string) ($e['event_type'] ?? 'other');
+        $clickTypeMap[$type] = ($clickTypeMap[$type] ?? 0) + 1;
+        $label = isset($e['target_label']) ? trim((string) $e['target_label']) : '';
+        if ($label !== '') {
+            $tk = $type . '::' . $label;
+            if (!isset($targetMap[$tk])) {
+                $targetMap[$tk] = ['label' => $label, 'type' => $type, 'count' => 0];
+            }
+            $targetMap[$tk]['count']++;
+        }
+    }
+
+    $viewsByDay = [];
+    foreach ($dayMap as $date => $val) {
+        $viewsByDay[] = ['date' => $date, 'views' => $val['views'], 'clicks' => $val['clicks']];
+    }
+    arsort($sourceMap);
+    $sources = [];
+    foreach ($sourceMap as $src => $cnt) {
+        $sources[] = ['source' => $src, 'count' => $cnt];
+    }
+    arsort($deviceMap);
+    $devices = [];
+    foreach ($deviceMap as $dev => $cnt) {
+        $devices[] = ['device' => $dev, 'count' => $cnt];
+    }
+    arsort($clickTypeMap);
+    $clicksByType = [];
+    foreach ($clickTypeMap as $type => $cnt) {
+        $clicksByType[] = ['type' => $type, 'count' => $cnt];
+    }
+    $topTargets = array_values($targetMap);
+    usort($topTargets, static fn(array $a, array $b): int => $b['count'] <=> $a['count']);
+    $topTargets = array_slice($topTargets, 0, 8);
+
+    return [
+        'onlineCvId' => $onlineCvId,
+        'days' => $safeDays,
+        'totalViews' => (int) ($ownerCv['views_count'] ?? 0),
+        'periodViews' => count($viewsRows),
+        'totalClicks' => count($eventRows),
+        'totalMessages' => (int) ($msgCounts['total'] ?? 0),
+        'unreadMessages' => (int) ($msgCounts['unread'] ?? 0),
+        'viewsByDay' => $viewsByDay,
+        'sources' => $sources,
+        'devices' => $devices,
+        'clicksByType' => $clicksByType,
+        'topTargets' => $topTargets,
+    ];
+}
+
+function listOnlineCvMessagesPhp(PDO $pdo, string $userId, string $onlineCvId, bool $unreadOnly = false, int $limit = 80): array
+{
+    ensureOnlineCvEngagementTablesPhp($pdo);
+    $safeLimit = max(1, min(100, $limit));
+    $sql = 'SELECT * FROM online_cv_messages WHERE CAST(user_id AS TEXT) = :uid AND CAST(online_cv_id AS TEXT) = :oid';
+    if ($unreadOnly) {
+        $sql .= ' AND is_read = false';
+    }
+    $sql .= ' ORDER BY created_at DESC LIMIT ' . $safeLimit;
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute([':uid' => $userId, ':oid' => $onlineCvId]);
+    $rows = $stmt->fetchAll();
+
+    $uStmt = $pdo->prepare('SELECT count(*)::int FROM online_cv_messages WHERE CAST(user_id AS TEXT) = :uid AND CAST(online_cv_id AS TEXT) = :oid AND is_read = false');
+    $uStmt->execute([':uid' => $userId, ':oid' => $onlineCvId]);
+    $unreadCount = (int) $uStmt->fetchColumn();
+
+    $messages = array_map(static fn(array $r): array => [
+        'id' => (string) $r['id'],
+        'onlineCvId' => (string) $r['online_cv_id'],
+        'senderName' => (string) $r['sender_name'],
+        'senderEmail' => (string) $r['sender_email'],
+        'company' => $r['company'] !== null ? (string) $r['company'] : null,
+        'subject' => $r['subject'] !== null ? (string) $r['subject'] : null,
+        'message' => (string) $r['message'],
+        'isRead' => (bool) $r['is_read'],
+        'source' => (string) ($r['source'] ?? 'web'),
+        'createdAt' => toIsoString((string) ($r['created_at'] ?? '')),
+    ], $rows);
+
+    return ['messages' => $messages, 'unreadCount' => $unreadCount];
+}
+
+function handleListOnlineCvRevisions(string $onlineCvId): never
+{
+    $session = requireSession();
+    $pdo = requireDatabase();
+    $userId = (string) ($session['uid'] ?? '');
+    try {
+        if (function_exists('ensureMcpTablesPhp')) {
+            ensureMcpTablesPhp($pdo);
+        }
+        $stmt = $pdo->prepare(
+            'SELECT r.id, r.online_cv_id, o.slug AS portfolio_slug, o.title AS portfolio_title,
+                    r.action, r.summary, r.previous_snapshot, r.previous_meta, r.token_id, r.created_at
+             FROM portfolio_revisions r
+             INNER JOIN online_cvs o ON o.id = r.online_cv_id
+             WHERE CAST(r.user_id AS TEXT) = :uid AND CAST(r.online_cv_id AS TEXT) = :oid
+             ORDER BY r.created_at DESC
+             LIMIT 30'
+        );
+        $stmt->execute([':uid' => $userId, ':oid' => $onlineCvId]);
+        $rows = $stmt->fetchAll();
+        $revisions = array_map(static function (array $r): array {
+            $snap = decodeJsonColumn($r['previous_snapshot'] ?? null, []);
+            $meta = decodeJsonColumn($r['previous_meta'] ?? null, []);
+            $action = (string) ($r['action'] ?? '');
+            $tokenId = $r['token_id'] ?? null;
+            return [
+                'id' => (string) $r['id'],
+                'onlineCvId' => (string) $r['online_cv_id'],
+                'portfolioSlug' => (string) ($r['portfolio_slug'] ?? ''),
+                'portfolioTitle' => (string) ($r['portfolio_title'] ?? ''),
+                'action' => $action,
+                'summary' => (string) ($r['summary'] ?? ''),
+                'previousSnapshot' => $snap,
+                'previousMeta' => [
+                    'slug' => (string) ($meta['slug'] ?? ''),
+                    'title' => (string) ($meta['title'] ?? 'CV en ligne'),
+                    'isPublic' => (bool) ($meta['isPublic'] ?? true),
+                    'showContact' => (bool) ($meta['showContact'] ?? true),
+                    'allowPdfDownload' => (bool) ($meta['allowPdfDownload'] ?? true),
+                ],
+                'isMcp' => ($tokenId !== null && $tokenId !== '') || (!str_starts_with($action, 'dashboard.') && $action !== 'rollback_portfolio_revision'),
+                'createdAt' => toIsoString((string) ($r['created_at'] ?? '')),
+            ];
+        }, $rows);
+        sendJson(200, ['revisions' => $revisions]);
+    } catch (Throwable $e) {
+        error_log('List online CV revisions error: ' . $e->getMessage());
+        sendJson(500, ['error' => 'Impossible de charger l’historique des versions.']);
+    }
+}
+
+function handleRollbackOnlineCvRevision(string $onlineCvId, string $revisionId): never
+{
+    $session = requireSession();
+    $pdo = requireDatabase();
+    $userId = (string) ($session['uid'] ?? '');
+    try {
+        if (!function_exists('rollbackPortfolioRevisionPhp')) {
+            sendJson(503, ['error' => 'Restauration indisponible.']);
+        }
+        $result = rollbackPortfolioRevisionPhp($pdo, $userId, $revisionId, null);
+        if (!$result || (string) ($result['onlineCv']['id'] ?? '') !== $onlineCvId) {
+            sendJson(404, ['error' => 'Version introuvable.']);
+        }
+        $saved = $result['onlineCv'];
+        $snapshot = decodeJsonColumn($saved['snapshot'] ?? null, []);
+        sendJson(200, [
+            'ok' => true,
+            'onlineCv' => mapRowToOnlineCv($saved),
+            'snapshot' => $snapshot,
+            'slugConflict' => (bool) ($result['slugConflict'] ?? false),
+            'requestedSlug' => (string) ($result['requestedSlug'] ?? ''),
+        ]);
+    } catch (Throwable $e) {
+        error_log('Rollback online CV revision error: ' . $e->getMessage());
+        sendJson(500, ['error' => 'Impossible de restaurer cette version.']);
+    }
+}
+
+function handleGetOnlineCvAnalytics(string $onlineCvId): never
+{
+    $session = requireSession();
+    $pdo = requireDatabase();
+    $userId = (string) ($session['uid'] ?? '');
+    $days = isset($_GET['days']) ? (int) $_GET['days'] : 30;
+    try {
+        $analytics = getOnlineCvAnalyticsPhp($pdo, $userId, $onlineCvId, $days);
+        if ($analytics === null) {
+            sendJson(404, ['error' => 'CV en ligne introuvable.']);
+        }
+        sendJson(200, ['analytics' => $analytics]);
+    } catch (Throwable $e) {
+        error_log('Online CV analytics error: ' . $e->getMessage());
+        sendJson(500, ['error' => 'Impossible de charger les statistiques.']);
+    }
+}
+
+function handleListOnlineCvMessages(string $onlineCvId): never
+{
+    $session = requireSession();
+    $pdo = requireDatabase();
+    $userId = (string) ($session['uid'] ?? '');
+    $unreadOnly = isset($_GET['unreadOnly']) && in_array((string) $_GET['unreadOnly'], ['1', 'true'], true);
+    try {
+        $data = listOnlineCvMessagesPhp($pdo, $userId, $onlineCvId, $unreadOnly, 80);
+        sendJson(200, $data);
+    } catch (Throwable $e) {
+        error_log('List online CV messages error: ' . $e->getMessage());
+        sendJson(500, ['error' => 'Impossible de charger les messages.']);
+    }
+}
+
+function handleUpdateOnlineCvMessage(string $onlineCvId, string $messageId): never
+{
+    $session = requireSession();
+    $pdo = requireDatabase();
+    $userId = (string) ($session['uid'] ?? '');
+    $body = readJsonBody();
+    $isRead = !empty($body['isRead']);
+    try {
+        ensureOnlineCvEngagementTablesPhp($pdo);
+        $stmt = $pdo->prepare('UPDATE online_cv_messages SET is_read = :read WHERE CAST(id AS TEXT) = :id AND CAST(user_id AS TEXT) = :uid AND CAST(online_cv_id AS TEXT) = :oid RETURNING id');
+        $stmt->bindValue(':read', $isRead, PDO::PARAM_BOOL);
+        $stmt->bindValue(':id', $messageId, PDO::PARAM_STR);
+        $stmt->bindValue(':uid', $userId, PDO::PARAM_STR);
+        $stmt->bindValue(':oid', $onlineCvId, PDO::PARAM_STR);
+        $stmt->execute();
+        if (!$stmt->fetch()) {
+            sendJson(404, ['error' => 'Message introuvable.']);
+        }
+        sendJson(200, ['ok' => true, 'isRead' => $isRead]);
+    } catch (Throwable $e) {
+        error_log('Update online CV message error: ' . $e->getMessage());
+        sendJson(500, ['error' => 'Impossible de mettre à jour le message.']);
+    }
+}
+
+function handleDeleteOnlineCvMessage(string $onlineCvId, string $messageId): never
+{
+    $session = requireSession();
+    $pdo = requireDatabase();
+    $userId = (string) ($session['uid'] ?? '');
+    try {
+        ensureOnlineCvEngagementTablesPhp($pdo);
+        $stmt = $pdo->prepare('DELETE FROM online_cv_messages WHERE CAST(id AS TEXT) = :id AND CAST(user_id AS TEXT) = :uid AND CAST(online_cv_id AS TEXT) = :oid RETURNING id');
+        $stmt->execute([':id' => $messageId, ':uid' => $userId, ':oid' => $onlineCvId]);
+        if (!$stmt->fetch()) {
+            sendJson(404, ['error' => 'Message introuvable.']);
+        }
+        sendJson(200, ['ok' => true]);
+    } catch (Throwable $e) {
+        error_log('Delete online CV message error: ' . $e->getMessage());
+        sendJson(500, ['error' => 'Impossible de supprimer le message.']);
+    }
+}
+
+function handleTrackPublicOnlineCvEvent(string $rawSlug): never
+{
+    $pdo = requireDatabase();
+    $slug = sanitizeOnlineCvSlug($rawSlug);
+    $body = readJsonBody();
+    $eventType = is_string($body['eventType'] ?? null) ? trim($body['eventType']) : '';
+    $allowed = ['pdf_download', 'email_click', 'phone_click', 'project_click', 'social_click', 'contact_submit'];
+    if (strlen($slug) < 3 || !in_array($eventType, $allowed, true)) {
+        sendJson(400, ['error' => 'Événement invalide.']);
+    }
+    try {
+        ensureOnlineCvEngagementTablesPhp($pdo);
+        $stmt = $pdo->prepare('SELECT id FROM online_cvs WHERE slug = :slug AND is_public = true LIMIT 1');
+        $stmt->execute([':slug' => $slug]);
+        $row = $stmt->fetch();
+        if (!$row) {
+            sendJson(200, ['ok' => true]);
+        }
+        $ua = strtolower((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''));
+        $deviceType = str_contains($ua, 'mobile') || str_contains($ua, 'android') || str_contains($ua, 'iphone')
+            ? 'mobile'
+            : (str_contains($ua, 'tablet') || str_contains($ua, 'ipad') ? 'tablet' : 'desktop');
+        $explicitSource = is_string($body['source'] ?? null) ? $body['source'] : null;
+        $referrer = isset($_SERVER['HTTP_REFERER']) && is_string($_SERVER['HTTP_REFERER']) ? $_SERVER['HTTP_REFERER'] : null;
+        $source = classifyTrafficSourcePhp($explicitSource, $referrer);
+        $targetLabel = is_string($body['targetLabel'] ?? null) ? mb_substr(trim($body['targetLabel']), 0, 120, 'UTF-8') : null;
+
+        $ins = $pdo->prepare('INSERT INTO online_cv_events (online_cv_id, event_type, target_label, source, device_type) VALUES (:oid, :type, :label, :src, :dev)');
+        $ins->execute([
+            ':oid' => (string) $row['id'],
+            ':type' => $eventType,
+            ':label' => $targetLabel !== '' ? $targetLabel : null,
+            ':src' => $source,
+            ':dev' => $deviceType,
+        ]);
+        sendJson(200, ['ok' => true]);
+    } catch (Throwable $e) {
+        error_log('Track public event error: ' . $e->getMessage());
+        sendJson(200, ['ok' => true]);
+    }
+}
+
+function handleSubmitPublicOnlineCvContact(string $rawSlug): never
+{
+    $pdo = requireDatabase();
+    $slug = sanitizeOnlineCvSlug($rawSlug);
+    if (strlen($slug) < 3) {
+        sendJson(404, ['error' => 'CV en ligne introuvable.']);
+    }
+    $body = readJsonBody();
+
+    // Anti-spam honeypot
+    $hp = is_string($body['website_hp'] ?? null) ? trim($body['website_hp']) : '';
+    if ($hp !== '') {
+        sendJson(200, ['ok' => true]);
+    }
+    // Anti-spam timing check
+    $startedAtMs = isset($body['formStartedAt']) ? (float) $body['formStartedAt'] : 0.0;
+    if ($startedAtMs > 0 && ((microtime(true) * 1000) - $startedAtMs) < 1200) {
+        sendJson(429, ['error' => 'Envoi trop rapide. Veuillez réessayer dans un instant.']);
+    }
+
+    $senderName = is_string($body['name'] ?? null) ? trim($body['name']) : '';
+    $senderEmail = is_string($body['email'] ?? null) ? trim($body['email']) : '';
+    $company = is_string($body['company'] ?? null) ? trim($body['company']) : '';
+    $subject = is_string($body['subject'] ?? null) ? trim($body['subject']) : '';
+    $message = is_string($body['message'] ?? null) ? trim($body['message']) : '';
+    $source = classifyTrafficSourcePhp(is_string($body['source'] ?? null) ? $body['source'] : 'direct', null);
+
+    if (mb_strlen($senderName, 'UTF-8') < 2 || mb_strlen($senderName, 'UTF-8') > 120) {
+        sendJson(400, ['error' => 'Veuillez indiquer votre nom (2 à 120 caractères).']);
+    }
+    if (!filter_var($senderEmail, FILTER_VALIDATE_EMAIL) || mb_strlen($senderEmail, 'UTF-8') > 180) {
+        sendJson(400, ['error' => 'Veuillez indiquer une adresse e-mail valide.']);
+    }
+    if (mb_strlen($message, 'UTF-8') < 10 || mb_strlen($message, 'UTF-8') > 3000) {
+        sendJson(400, ['error' => 'Votre message doit contenir entre 10 et 3000 caractères.']);
+    }
+
+    try {
+        ensureOnlineCvEngagementTablesPhp($pdo);
+        $stmt = $pdo->prepare('SELECT id, user_id, title, is_public, show_contact, snapshot FROM online_cvs WHERE slug = :slug AND is_public = true LIMIT 1');
+        $stmt->execute([':slug' => $slug]);
+        $cv = $stmt->fetch();
+        if (!$cv) {
+            sendJson(404, ['error' => 'Ce CV en ligne est introuvable ou privé.']);
+        }
+        if (!(bool) ($cv['show_contact'] ?? true)) {
+            sendJson(403, ['error' => 'Le formulaire de contact est désactivé sur ce CV.']);
+        }
+
+        $clientIp = '';
+        if (isset($_SERVER['HTTP_X_FORWARDED_FOR']) && is_string($_SERVER['HTTP_X_FORWARDED_FOR'])) {
+            $clientIp = trim(explode(',', $_SERVER['HTTP_X_FORWARDED_FOR'])[0]);
+        } else {
+            $clientIp = (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+        }
+        $ipHash = hash('sha256', 'wmcv-contact:' . $clientIp);
+
+        $sinceWindow = gmdate('Y-m-d\TH:i:s\Z', time() - 900);
+        $rStmt = $pdo->prepare('SELECT count(*)::int FROM online_cv_messages WHERE CAST(online_cv_id AS TEXT) = :oid AND ip_hash = :iph AND created_at >= :since');
+        $rStmt->execute([':oid' => (string) $cv['id'], ':iph' => $ipHash, ':since' => $sinceWindow]);
+        if ((int) $rStmt->fetchColumn() >= 5) {
+            sendJson(429, ['error' => 'Trop de messages envoyés récemment. Veuillez réessayer dans quelques minutes.']);
+        }
+
+        $ins = $pdo->prepare(
+            'INSERT INTO online_cv_messages (online_cv_id, user_id, sender_name, sender_email, company, subject, message, is_read, ip_hash, source)
+             VALUES (:oid, :uid, :name, :email, :company, :subject, :msg, false, :iph, :src)
+             RETURNING id'
+        );
+        $ins->execute([
+            ':oid' => (string) $cv['id'],
+            ':uid' => (string) $cv['user_id'],
+            ':name' => mb_substr($senderName, 0, 120, 'UTF-8'),
+            ':email' => mb_substr($senderEmail, 0, 180, 'UTF-8'),
+            ':company' => $company !== '' ? mb_substr($company, 0, 120, 'UTF-8') : null,
+            ':subject' => $subject !== '' ? mb_substr($subject, 0, 160, 'UTF-8') : null,
+            ':msg' => mb_substr($message, 0, 3000, 'UTF-8'),
+            ':iph' => $ipHash,
+            ':src' => $source,
+        ]);
+        $msgId = (string) $ins->fetchColumn();
+
+        $ev = $pdo->prepare('INSERT INTO online_cv_events (online_cv_id, event_type, target_label, source, device_type) VALUES (:oid, :type, :label, :src, :dev)');
+        $ev->execute([
+            ':oid' => (string) $cv['id'],
+            ':type' => 'contact_submit',
+            ':label' => $company !== '' ? mb_substr($company, 0, 80, 'UTF-8') : 'Formulaire de contact',
+            ':src' => $source,
+            ':dev' => 'desktop',
+        ]);
+
+        // Best-effort SMTP email notification
+        try {
+            $ownerStmt = $pdo->prepare('SELECT email, full_name FROM users WHERE CAST(id AS TEXT) = :uid LIMIT 1');
+            $ownerStmt->execute([':uid' => (string) $cv['user_id']]);
+            $owner = $ownerStmt->fetch();
+            $snap = decodeJsonColumn($cv['snapshot'] ?? null, []);
+            $ownerEmail = (is_array($owner) && !empty($owner['email']))
+                ? (string) $owner['email']
+                : (string) ($snap['personal']['email'] ?? '');
+            $ownerName = (is_array($owner) && !empty($owner['full_name']))
+                ? (string) $owner['full_name']
+                : (string) ($snap['personal']['fullName'] ?? 'Candidat');
+            if ($ownerEmail !== '' && function_exists('sendOnlineCvContactNotificationEmailPhp')) {
+                sendOnlineCvContactNotificationEmailPhp(
+                    $ownerEmail,
+                    $ownerName,
+                    (string) ($cv['title'] ?? 'CV en ligne'),
+                    $senderName,
+                    $senderEmail,
+                    $company !== '' ? $company : null,
+                    $subject !== '' ? $subject : null,
+                    $message
+                );
+            }
+        } catch (Throwable $mailErr) {
+            error_log('PHP contact notification email warning: ' . $mailErr->getMessage());
+        }
+
+        sendJson(201, ['ok' => true, 'id' => $msgId]);
+    } catch (Throwable $e) {
+        error_log('Submit public contact error: ' . $e->getMessage());
+        sendJson(500, ['error' => 'Impossible d’envoyer votre message pour le moment.']);
+    }
+}
+

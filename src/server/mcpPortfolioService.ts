@@ -8,6 +8,8 @@ import type {
   CVProject,
   CVSkill,
   McpTokenScope,
+  OnlineCvAnalytics,
+  OnlineCvMessageRecord,
   PortfolioColorMode,
   PortfolioData,
   PortfolioDensity,
@@ -16,6 +18,7 @@ import type {
   PortfolioGalleryImage,
   PortfolioGridStyle,
   PortfolioImageSlot,
+  PortfolioNavbarConfig,
   PortfolioProjectMeta,
   PortfolioRadiusStyle,
   PortfolioSection,
@@ -29,6 +32,7 @@ import type {
   PortfolioTestimonialItem,
   PortfolioThemeId,
 } from '../types/wemantche.ts';
+import { normalizeNavbarConfig } from '../utils/portfolioNavbar.ts';
 import {
   PORTFOLIO_AMBIENT_EFFECTS,
   PORTFOLIO_ANIMATION_TYPES,
@@ -129,6 +133,17 @@ export interface McpToolStore {
     slugConflict?: boolean;
     requestedSlug?: string;
   } | null>;
+  getAnalytics?: (onlineCvId: string, days: number) => Promise<OnlineCvAnalytics | null>;
+  listMessages?: (
+    onlineCvId: string,
+    options?: { unreadOnly?: boolean; limit?: number }
+  ) => Promise<{ messages: OnlineCvMessageRecord[]; unreadCount: number }>;
+  updateMessageRead?: (
+    onlineCvId: string,
+    messageId: string,
+    isRead: boolean
+  ) => Promise<boolean>;
+  deleteMessage?: (onlineCvId: string, messageId: string) => Promise<boolean>;
 }
 
 export const MCP_SERVER_INSTRUCTIONS = [
@@ -812,6 +827,86 @@ export const MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
         videoUrl: { type: 'string', maxLength: 400 },
       },
       required: ['portfolioId', 'title'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'update_portfolio_navbar',
+    description:
+      'Configure la barre de navigation du CV en ligne : activation, style collant (sticky), flottant (floating) ou standard (static), affichage de la marque et du bouton Contact, libellé du bouton, ainsi que le renommage, le masquage ou le réordonnancement des ancres de sections.',
+    requiredScope: 'portfolio:write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        portfolioId: { type: 'string' },
+        enabled: { type: 'boolean' },
+        style: { type: 'string', enum: ['sticky', 'floating', 'static'] },
+        showBrand: { type: 'boolean' },
+        showContactButton: { type: 'boolean' },
+        contactLabel: { type: 'string', maxLength: 28 },
+        items: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              sectionId: { type: 'string' },
+              label: { type: 'string', maxLength: 32 },
+              hidden: { type: 'boolean' },
+            },
+            required: ['sectionId'],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ['portfolioId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'get_portfolio_analytics',
+    description:
+      'Consulte les statistiques détaillées d’un CV en ligne : vues par jour, sources de trafic (LinkedIn, QR code, e-mail, direct, etc.), appareils, clics (PDF, e-mail, téléphone, projets, réseaux sociaux) et liens les plus cliqués.',
+    requiredScope: 'portfolio:read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        portfolioId: { type: 'string' },
+        days: { type: 'number', enum: [7, 30, 90] },
+      },
+      required: ['portfolioId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'list_portfolio_messages',
+    description:
+      'Liste les messages envoyés par les recruteurs depuis le formulaire de contact intégré du CV en ligne (avec filtre optionnel sur les messages non lus).',
+    requiredScope: 'portfolio:read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        portfolioId: { type: 'string' },
+        unreadOnly: { type: 'boolean' },
+        limit: { type: 'number', minimum: 1, maximum: 100 },
+      },
+      required: ['portfolioId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'manage_portfolio_message',
+    description:
+      'Marque un message recruteur comme lu ou non lu, ou le supprime de la boîte de réception du CV en ligne.',
+    requiredScope: 'portfolio:write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        portfolioId: { type: 'string' },
+        messageId: { type: 'string' },
+        action: { type: 'string', enum: ['mark_read', 'mark_unread', 'delete'] },
+        confirmDelete: { type: 'boolean', description: 'Requis à true pour confirmer action="delete".' },
+      },
+      required: ['portfolioId', 'messageId', 'action'],
       additionalProperties: false,
     },
   },
@@ -3369,6 +3464,132 @@ export async function executeMcpTool(
         section: savedSection,
         portfolio: formatPortfolioSummary(onlineCv, store.publicBaseUrl),
       };
+    }
+
+    case 'update_portfolio_navbar': {
+      ensureScope(auth.scopes, 'portfolio:write');
+      const id = requirePortfolioId(args);
+      const row = await store.getPortfolio(id);
+      if (!row) throw new McpToolError('Portfolio introuvable.', -32004);
+      const ctx = getPortfolioContextFromRow(row);
+
+      const currentNavbar = normalizeNavbarConfig(ctx.portfolio.navbar, ctx.sections);
+      const nextRaw: PortfolioNavbarConfig = {
+        enabled: typeof args.enabled === 'boolean' ? args.enabled : currentNavbar.enabled,
+        style:
+          args.style === 'sticky' || args.style === 'floating' || args.style === 'static'
+            ? args.style
+            : currentNavbar.style,
+        showBrand: typeof args.showBrand === 'boolean' ? args.showBrand : currentNavbar.showBrand,
+        showContactButton:
+          typeof args.showContactButton === 'boolean'
+            ? args.showContactButton
+            : currentNavbar.showContactButton,
+        contactLabel:
+          typeof args.contactLabel === 'string' && args.contactLabel.trim()
+            ? args.contactLabel.trim().slice(0, 28)
+            : currentNavbar.contactLabel,
+        items: Array.isArray(args.items)
+          ? (args.items as PortfolioNavbarConfig['items'])
+          : currentNavbar.items,
+      };
+      const nextNavbar = normalizeNavbarConfig(nextRaw, ctx.sections);
+      const nextPortfolio: PortfolioData = { ...ctx.portfolio, navbar: nextNavbar };
+
+      const styleLabel =
+        nextNavbar.style === 'floating'
+          ? 'flottante'
+          : nextNavbar.style === 'sticky'
+            ? 'collante'
+            : 'standard';
+      const { onlineCv, revisionId } = await store.applyMutation({
+        onlineCvId: row.id,
+        action: 'update_portfolio_navbar',
+        summary: nextNavbar.enabled
+          ? `Barre de navigation mise à jour (${styleLabel})`
+          : 'Barre de navigation masquée',
+        nextSnapshot: { ...ctx.snapshot, portfolioData: nextPortfolio },
+      });
+
+      return {
+        updated: true,
+        revisionId,
+        navbar: nextNavbar,
+        portfolio: formatPortfolioSummary(onlineCv, store.publicBaseUrl),
+      };
+    }
+
+    case 'get_portfolio_analytics': {
+      ensureScope(auth.scopes, 'portfolio:read');
+      const id = requirePortfolioId(args);
+      const row = await store.getPortfolio(id);
+      if (!row) throw new McpToolError('Portfolio introuvable.', -32004);
+      if (!store.getAnalytics) {
+        throw new McpToolError('Les statistiques détaillées ne sont pas disponibles sur cet environnement.', -32000);
+      }
+      const rawDays = Number(args.days);
+      const days = rawDays === 7 || rawDays === 90 ? rawDays : 30;
+      const analytics = await store.getAnalytics(row.id, days);
+      if (!analytics) {
+        throw new McpToolError('Statistiques introuvables pour ce portfolio.', -32004);
+      }
+      return {
+        portfolioId: row.id,
+        slug: row.slug,
+        analytics,
+      };
+    }
+
+    case 'list_portfolio_messages': {
+      ensureScope(auth.scopes, 'portfolio:read');
+      const id = requirePortfolioId(args);
+      const row = await store.getPortfolio(id);
+      if (!row) throw new McpToolError('Portfolio introuvable.', -32004);
+      if (!store.listMessages) {
+        throw new McpToolError('La messagerie de contact n’est pas disponible sur cet environnement.', -32000);
+      }
+      const unreadOnly = Boolean(args.unreadOnly);
+      const limit =
+        typeof args.limit === 'number' && Number.isFinite(args.limit)
+          ? Math.max(1, Math.min(100, Math.floor(args.limit)))
+          : 30;
+      const result = await store.listMessages(row.id, { unreadOnly, limit });
+      return {
+        portfolioId: row.id,
+        slug: row.slug,
+        unreadCount: result.unreadCount,
+        messages: result.messages,
+      };
+    }
+
+    case 'manage_portfolio_message': {
+      ensureScope(auth.scopes, 'portfolio:write');
+      const id = requirePortfolioId(args);
+      const row = await store.getPortfolio(id);
+      if (!row) throw new McpToolError('Portfolio introuvable.', -32004);
+      const messageId = typeof args.messageId === 'string' ? args.messageId.trim() : '';
+      const action = typeof args.action === 'string' ? args.action.trim() : '';
+      if (!messageId) throw new McpToolError('Identifiant messageId requis.', -32602);
+      if (action === 'mark_read' || action === 'mark_unread') {
+        if (!store.updateMessageRead) {
+          throw new McpToolError('La gestion des messages n’est pas disponible.', -32000);
+        }
+        const ok = await store.updateMessageRead(row.id, messageId, action === 'mark_read');
+        if (!ok) throw new McpToolError('Message introuvable.', -32004);
+        return { ok: true, updated: true, messageId, isRead: action === 'mark_read' };
+      }
+      if (action === 'delete') {
+        if (args.confirmDelete !== true) {
+          throw new McpToolError('Confirmation requise : passez confirmDelete=true pour supprimer ce message.', -32602);
+        }
+        if (!store.deleteMessage) {
+          throw new McpToolError('La suppression des messages n’est pas disponible.', -32000);
+        }
+        const ok = await store.deleteMessage(row.id, messageId);
+        if (!ok) throw new McpToolError('Message introuvable.', -32004);
+        return { ok: true, messageId, deleted: true };
+      }
+      throw new McpToolError('Action invalide (mark_read, mark_unread ou delete).', -32602);
     }
 
     default:
