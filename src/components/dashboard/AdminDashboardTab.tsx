@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowUpRight,
+  Coins,
   CreditCard,
   Download,
   FileText,
@@ -18,8 +19,9 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useWemantche } from '../../context/WemantcheContext';
-import type { AdminOverviewPayload } from '../../types/wemantche';
+import type { AdminOverviewPayload, AdminUserRow } from '../../types/wemantche';
 import { AdminUsersPanel } from './admin/AdminUsersPanel';
+import { GrantCreditsModal } from './admin/GrantCreditsModal';
 import {
   AdminAuditPanel,
   AdminMessagesPanel,
@@ -86,6 +88,9 @@ export function AdminDashboardTab() {
   const [exporting, setExporting] = useState(false);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
   const [error, setError] = useState('');
+  const [grantModalOpen, setGrantModalOpen] = useState(false);
+  const [grantTargetUser, setGrantTargetUser] = useState<AdminUserRow | null>(null);
+  const [usersRefreshKey, setUsersRefreshKey] = useState(0);
 
   const loadOverview = async () => {
     setLoading(true);
@@ -411,6 +416,18 @@ export function AdminDashboardTab() {
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
+              onClick={() => {
+                setGrantTargetUser(null);
+                setGrantModalOpen(true);
+              }}
+              className={`h-8 px-3 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${FOCUS_RING}`}
+            >
+              <Coins size={13} />
+              <span>Créditer un compte</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => void loadOverview()}
               aria-label="Actualiser les données"
               className={`h-8 px-3 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-xs font-medium text-[#0F172A] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${FOCUS_RING}`}
@@ -698,8 +715,18 @@ export function AdminDashboardTab() {
                                     <td className="py-2.5 px-3 text-[#475569] whitespace-nowrap">
                                       {u.role === 'administrateur' ? 'Admin' : 'Utilisateur'}
                                     </td>
-                                    <td className="py-2.5 px-3 text-right font-mono font-semibold text-[#0F172A] tabular-nums">
-                                      {u.creditsBalance}
+                                    <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setGrantTargetUser(u);
+                                          setGrantModalOpen(true);
+                                        }}
+                                        title={`Créditer ${u.fullName}`}
+                                        className={`font-mono font-semibold text-[#1D4ED8] hover:underline tabular-nums cursor-pointer ${FOCUS_RING}`}
+                                      >
+                                        {u.creditsBalance} cr
+                                      </button>
                                     </td>
                                     <td className="py-2.5 px-5 text-right font-mono text-[#64748B] tabular-nums whitespace-nowrap">
                                       {fmtShortDate(u.createdAt)}
@@ -760,13 +787,31 @@ export function AdminDashboardTab() {
             </div>
           )}
 
-          {section === 'users' && <AdminUsersPanel onChanged={() => void loadOverview()} />}
+          {section === 'users' && (
+            <AdminUsersPanel refreshKey={usersRefreshKey} onChanged={() => void loadOverview()} />
+          )}
           {section === 'online-cvs' && <AdminOnlineCvsPanel onChanged={() => void loadOverview()} />}
           {section === 'payments' && <AdminPaymentsPanel />}
           {section === 'messages' && <AdminMessagesPanel onChanged={() => void loadOverview()} />}
           {section === 'audit' && <AdminAuditPanel />}
         </main>
       </div>
+
+      {grantModalOpen && (
+        <GrantCreditsModal
+          targetUser={grantTargetUser}
+          onClose={() => {
+            setGrantModalOpen(false);
+            setGrantTargetUser(null);
+          }}
+          onSuccess={() => {
+            setGrantModalOpen(false);
+            setGrantTargetUser(null);
+            setUsersRefreshKey((k) => k + 1);
+            void loadOverview();
+          }}
+        />
+      )}
     </div>
   );
 }

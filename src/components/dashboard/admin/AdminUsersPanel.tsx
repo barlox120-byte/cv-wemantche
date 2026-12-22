@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useWemantche } from '../../../context/WemantcheContext';
 import type { AdminUserDetailPayload, AdminUserRow } from '../../../types/wemantche';
+import { GrantCreditsModal } from './GrantCreditsModal';
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]/40 focus-visible:ring-offset-1';
@@ -26,14 +27,19 @@ function formatDateFr(iso?: string | null): string {
   return d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
-export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
+export function AdminUsersPanel({
+  onChanged,
+  refreshKey = 0,
+}: {
+  onChanged?: () => void;
+  refreshKey?: number;
+}) {
   const {
     user: currentAdmin,
     listAdminUsers,
     getAdminUserDetails,
     createAdminUser,
     updateAdminUser,
-    adjustAdminUserCredits,
     deleteAdminUser,
     notify,
   } = useWemantche();
@@ -56,8 +62,6 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
   const [saving, setSaving] = useState(false);
 
   const [creditTarget, setCreditTarget] = useState<AdminUserRow | null>(null);
-  const [creditAmount, setCreditAmount] = useState('100');
-  const [creditLabel, setCreditLabel] = useState('Bonus administrateur');
 
   const [pwdTarget, setPwdTarget] = useState<AdminUserRow | null>(null);
   const [newPassword, setNewPassword] = useState('');
@@ -88,7 +92,7 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
       void loadUsers();
     }, 180);
     return () => window.clearTimeout(timer);
-  }, [search, roleFilter, statusFilter]);
+  }, [search, roleFilter, statusFilter, refreshKey]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -136,24 +140,6 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
       onChanged?.();
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Impossible de modifier le statut.', 'error');
-    }
-  };
-
-  const handleAdjustCredits = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!creditTarget) return;
-    setSaving(true);
-    try {
-      const amount = Number(creditAmount);
-      const res = await adjustAdminUserCredits(creditTarget.id, amount, creditLabel);
-      notify(`Nouveau solde : ${res.balanceAfter} crédits.`, 'success');
-      setCreditTarget(null);
-      await loadUsers();
-      onChanged?.();
-    } catch (err) {
-      notify(err instanceof Error ? err.message : 'Ajustement impossible.', 'error');
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -352,16 +338,13 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
                           </button>
                           <button
                             type="button"
-                            onClick={() => {
-                              setCreditTarget(row);
-                              setCreditAmount('100');
-                              setCreditLabel('Ajustement administrateur');
-                            }}
-                            title="Ajuster les crédits"
-                            aria-label={`Ajuster les crédits de ${row.fullName}`}
-                            className={`w-8 h-8 rounded-lg hover:bg-[#EFF6FF] text-[#1D4ED8] flex items-center justify-center cursor-pointer ${FOCUS_RING}`}
+                            onClick={() => setCreditTarget(row)}
+                            title="Attribuer ou retirer des crédits / somme FCFA"
+                            aria-label={`Créditer le compte de ${row.fullName}`}
+                            className={`h-8 px-2.5 mr-1 rounded-lg bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#1D4ED8] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${FOCUS_RING}`}
                           >
-                            <Coins size={14} />
+                            <Coins size={13} />
+                            <span>Créditer</span>
                           </button>
                           <button
                             type="button"
@@ -529,74 +512,20 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
         </div>
       )}
 
-      {/* Adjust Credits Modal */}
+      {/* Grant / Remove Credits Modal */}
       {creditTarget && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Ajuster les crédits"
-          className="fixed inset-0 z-50 bg-[#020617]/55 flex items-center justify-center p-4"
-        >
-          <form
-            onSubmit={handleAdjustCredits}
-            className="bg-white border border-[#E2E8F0] rounded-xl w-full max-w-sm p-6 space-y-4 shadow-xl"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="font-display text-lg font-bold text-[#0F172A]">
-                Ajuster les crédits
-              </h3>
-              <button
-                type="button"
-                onClick={() => setCreditTarget(null)}
-                aria-label="Fermer"
-                className="w-8 h-8 rounded-lg hover:bg-[#F1F5F9] flex items-center justify-center cursor-pointer"
-              >
-                <X size={16} />
-              </button>
-            </div>
-            <p className="text-xs text-[#64748B]">
-              {creditTarget.fullName} · solde actuel :{' '}
-              <strong className="font-mono text-[#0F172A]">{creditTarget.creditsBalance}</strong>
-            </p>
-            <div className="space-y-3 text-xs">
-              <label className="block space-y-1">
-                <span className="font-semibold text-[#334155]">Montant (+ ajout / - retrait)</span>
-                <input
-                  required
-                  type="number"
-                  value={creditAmount}
-                  onChange={(e) => setCreditAmount(e.target.value)}
-                  className="w-full h-10 px-3 rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] font-mono outline-none"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="font-semibold text-[#334155]">Motif (journalisé)</span>
-                <input
-                  required
-                  value={creditLabel}
-                  onChange={(e) => setCreditLabel(e.target.value)}
-                  className="w-full h-10 px-3 rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] outline-none"
-                />
-              </label>
-            </div>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setCreditTarget(null)}
-                className="h-9 px-4 rounded-lg border border-[#CBD5E1] text-xs font-semibold cursor-pointer"
-              >
-                Annuler
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="h-9 px-4 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold cursor-pointer"
-              >
-                Appliquer
-              </button>
-            </div>
-          </form>
-        </div>
+        <GrantCreditsModal
+          targetUser={creditTarget}
+          onClose={() => setCreditTarget(null)}
+          onSuccess={(updated) => {
+            setCreditTarget(null);
+            if (detailData?.user.id === updated.user.id) {
+              setDetailData((prev) => (prev ? { ...prev, user: updated.user } : prev));
+            }
+            void loadUsers();
+            onChanged?.();
+          }}
+        />
       )}
 
       {/* Reset Password Modal */}
@@ -710,17 +639,29 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
                 </h3>
                 <p className="text-xs text-[#64748B]">{detailData?.user.email}</p>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setDetailData(null);
-                  setDetailLoading(false);
-                }}
-                aria-label="Fermer"
-                className="w-8 h-8 rounded-lg hover:bg-[#F1F5F9] flex items-center justify-center cursor-pointer"
-              >
-                <X size={16} />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                {detailData && (
+                  <button
+                    type="button"
+                    onClick={() => setCreditTarget(detailData.user)}
+                    className={`h-8 px-3 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${FOCUS_RING}`}
+                  >
+                    <Coins size={13} />
+                    <span>Créditer ce compte</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDetailData(null);
+                    setDetailLoading(false);
+                  }}
+                  aria-label="Fermer"
+                  className="w-8 h-8 rounded-lg hover:bg-[#F1F5F9] flex items-center justify-center cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
             </div>
 
             {detailLoading && !detailData ? (
