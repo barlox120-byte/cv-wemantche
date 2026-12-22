@@ -88,9 +88,11 @@ import {
   exportAdminSnapshotDb,
   getAdminOverviewDb,
   getAdminUserDetailsDb,
+  getPublicAiActionCostsDb,
   getPublicTemplatePricesDb,
   isValidAdminRole,
   isUserSuspendedSafeDb,
+  listAdminAiActionCostsDb,
   listAdminAiUsageDb,
   listAdminAuditLogsDb,
   listAdminMessagesDb,
@@ -106,8 +108,10 @@ import {
   updateAdminMessageReadDb,
   updateAdminOnlineCvDb,
   updateAdminUserDb,
+  upsertAdminAiActionCostsDb,
   upsertAdminTemplatePricesDb,
 } from './src/db/adminQueries.ts';
+import { isValidAiActionKey } from './src/utils/aiCreditPricing.ts';
 import type { AdminPlatformStatus } from './src/types/wemantche.ts';
 
 dotenv.config();
@@ -1367,20 +1371,54 @@ app.post('/api/db/credits/move', requireSession, async (req: AuthenticatedReques
 
   try {
     const type = req.body?.type;
-    const amount = Number(req.body?.amount);
+    let amount = Number(req.body?.amount);
     const label = typeof req.body?.label === 'string' ? req.body.label.trim() : '';
+    const rawActionKey = req.body?.actionKey;
+    const validActionKey = isValidAiActionKey(rawActionKey) ? rawActionKey : null;
 
     if (type === 'credit.purchase') {
       return res.status(403).json({
         error: 'Les recharges de crédits doivent passer par le paiement sécurisé FedaPay.',
       });
     }
-    if (
-      !['credit.spend', 'credit.refund'].includes(type) ||
-      !Number.isInteger(amount) ||
-      amount === 0 ||
-      !label
-    ) {
+    if (!['credit.spend', 'credit.refund'].includes(type) || !label) {
+      return res.status(400).json({ error: 'Paramètres de transaction invalides.' });
+    }
+
+    const studio = label.includes('Studio AI')
+      ? 'Studio AI'
+      : label.includes('Lettre')
+        ? 'Studio Lettre'
+        : label.includes('ATS')
+          ? 'Analyseur ATS'
+          : 'Studio simple';
+
+    // When spending credits for a known AI action, enforce the authoritative DB cost
+    if (type === 'credit.spend' && validActionKey) {
+      const pool = getPool();
+      if (pool) {
+        const costsMap = await getPublicAiActionCostsDb(pool);
+        const authoritativeCost = costsMap[validActionKey];
+        if (authoritativeCost === 0) {
+          const balRes = await pool.query(
+            `SELECT COALESCE(SUM(amount), 0)::int AS total FROM credit_transactions WHERE user_id = $1`,
+            [req.session!.uid]
+          );
+          const balanceAfter = Number(balRes.rows[0]?.total ?? 0);
+          void logAiUsageDb(db, {
+            userId: req.session!.uid,
+            actionType: validActionKey,
+            studio,
+            creditsSpent: 0,
+            label,
+          }).catch(() => {});
+          return res.json({ free: true, transaction: null, balanceAfter });
+        }
+        amount = -authoritativeCost;
+      }
+    }
+
+    if (!Number.isInteger(amount) || amount === 0) {
       return res.status(400).json({ error: 'Paramètres de transaction invalides.' });
     }
     if (type === 'credit.spend' && amount > 0) {
@@ -1398,16 +1436,9 @@ app.post('/api/db/credits/move', requireSession, async (req: AuthenticatedReques
     });
 
     if (type === 'credit.spend') {
-      const studio = label.includes('Studio AI')
-        ? 'Studio AI'
-        : label.includes('Lettre')
-          ? 'Studio Lettre'
-          : label.includes('ATS')
-            ? 'Analyseur ATS'
-            : 'Studio simple';
       void logAiUsageDb(db, {
         userId: req.session!.uid,
-        actionType: 'ai_task',
+        actionType: validActionKey || 'ai_task',
         studio,
         creditsSpent: Math.abs(amount),
         label,
@@ -2734,6 +2765,70 @@ app.put('/api/admin/template-prices/:templateId', requireAdmin, async (req: Auth
     }
     console.error('Admin template price update error:', error);
     return res.status(500).json({ error: 'Impossible d’enregistrer ce tarif CV.' });
+  }
+});
+
+// -----------------------------------------------------------------------------
+// AI Feature Credit Pricing (public read, admin write)
+// -----------------------------------------------------------------------------
+app.get('/api/public/ai-credit-costs', async (_req, res) => {
+  const pool = getPool();
+  if (!pool) {
+    const { DEFAULT_AI_ACTION_COSTS } = await import('./src/utils/aiCreditPricing.ts');
+    return res.json({ costs: DEFAULT_AI_ACTION_COSTS });
+  }
+  try {
+    const costs = await getPublicAiActionCostsDb(pool);
+    return res.json({ costs });
+  } catch (error) {
+    console.error('Public AI credit costs error:', error);
+    const { DEFAULT_AI_ACTION_COSTS } = await import('./src/utils/aiCreditPricing.ts');
+    return res.json({ costs: DEFAULT_AI_ACTION_COSTS });
+  }
+});
+
+app.get('/api/admin/ai-credit-costs', requireAdmin, async (_req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const costs = await listAdminAiActionCostsDb(pool);
+    return res.json({ costs });
+  } catch (error) {
+    console.error('Admin AI credit costs error:', error);
+    return res.status(500).json({ error: 'Impossible de charger les tarifs IA.' });
+  }
+});
+
+app.put('/api/admin/ai-credit-costs', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
+    const costs = await upsertAdminAiActionCostsDb(pool, req.session!.uid, rawItems);
+    return res.json({ costs });
+  } catch (error) {
+    if (error instanceof AdminGuardError) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Admin bulk AI credit costs update error:', error);
+    return res.status(500).json({ error: 'Impossible d’enregistrer les tarifs IA.' });
+  }
+});
+
+app.put('/api/admin/ai-credit-costs/:actionKey', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const costs = await upsertAdminAiActionCostsDb(pool, req.session!.uid, [
+      { actionKey: req.params.actionKey, priceCredits: Number(req.body?.priceCredits) },
+    ]);
+    return res.json({ costs });
+  } catch (error) {
+    if (error instanceof AdminGuardError) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Admin AI credit cost update error:', error);
+    return res.status(500).json({ error: 'Impossible d’enregistrer ce tarif IA.' });
   }
 });
 

@@ -1279,3 +1279,179 @@ function handleAdminUpdateTemplatePricePhp(PDO $pdo, string $templateId): never
     sendJson(200, ['prices' => (object) fetchAdminTemplatePricesMapPhp($pdo)]);
 }
 
+/**
+ * Default AI action credit costs (kept in sync with src/utils/aiCreditPricing.ts).
+ */
+function defaultAiActionCostsPhp(): array
+{
+    return [
+        'ai_bullet_enhance' => 2,
+        'ai_studio_refine' => 4,
+        'ai_cv_import' => 5,
+        'ai_cover_letter' => 5,
+        'ai_ats_analysis' => 5,
+        'ai_interview_prep' => 5,
+        'ai_studio_generate' => 10,
+    ];
+}
+
+function isValidAiActionKeyPhp(mixed $key): bool
+{
+    return is_string($key) && array_key_exists($key, defaultAiActionCostsPhp());
+}
+
+function ensureAiActionPricingSchemaPhp(PDO $pdo): void
+{
+    static $ready = false;
+    if ($ready) {
+        return;
+    }
+    try {
+        $pdo->exec('CREATE TABLE IF NOT EXISTS ai_action_prices (
+            action_key TEXT PRIMARY KEY,
+            price_credits INTEGER NOT NULL DEFAULT 0 CHECK (price_credits >= 0 AND price_credits <= 100000),
+            updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )');
+        $seedStmt = $pdo->prepare('INSERT INTO ai_action_prices (action_key, price_credits)
+            VALUES (:key, :price)
+            ON CONFLICT (action_key) DO NOTHING');
+        foreach (defaultAiActionCostsPhp() as $k => $v) {
+            $seedStmt->execute([':key' => $k, ':price' => $v]);
+        }
+        $ready = true;
+    } catch (Throwable) {
+        // Ignore DDL privilege issues if migration was already run by DB owner
+    }
+}
+
+function fetchPublicAiActionCostsPhp(PDO $pdo): array
+{
+    ensureAiActionPricingSchemaPhp($pdo);
+    $costs = defaultAiActionCostsPhp();
+    try {
+        $rows = $pdo->query('SELECT action_key, price_credits FROM ai_action_prices')->fetchAll();
+        foreach ($rows as $row) {
+            $k = trim((string) ($row['action_key'] ?? ''));
+            if (isValidAiActionKeyPhp($k)) {
+                $costs[$k] = max(0, (int) ($row['price_credits'] ?? 0));
+            }
+        }
+    } catch (Throwable) {}
+    return $costs;
+}
+
+function fetchAdminAiActionCostsMapPhp(PDO $pdo): array
+{
+    ensureAiActionPricingSchemaPhp($pdo);
+    $out = [];
+    foreach (defaultAiActionCostsPhp() as $k => $defaultVal) {
+        $out[$k] = ['priceCredits' => $defaultVal, 'updatedAt' => null];
+    }
+    try {
+        $rows = $pdo->query('SELECT action_key, price_credits, updated_at FROM ai_action_prices')->fetchAll();
+        foreach ($rows as $row) {
+            $k = trim((string) ($row['action_key'] ?? ''));
+            if (!isValidAiActionKeyPhp($k)) {
+                continue;
+            }
+            $out[$k] = [
+                'priceCredits' => max(0, (int) ($row['price_credits'] ?? 0)),
+                'updatedAt' => !empty($row['updated_at']) ? toIsoString($row['updated_at']) : null,
+            ];
+        }
+    } catch (Throwable) {}
+    return $out;
+}
+
+function handleGetPublicAiActionCostsPhp(PDO $pdo): never
+{
+    sendJson(200, ['costs' => (object) fetchPublicAiActionCostsPhp($pdo)]);
+}
+
+function handleAdminListAiActionCostsPhp(PDO $pdo): never
+{
+    requireAdminPhp($pdo);
+    sendJson(200, ['costs' => (object) fetchAdminAiActionCostsMapPhp($pdo)]);
+}
+
+function upsertAdminAiActionCostsPhp(PDO $pdo, string $actorId, array $items): void
+{
+    $valid = [];
+    foreach ($items as $item) {
+        if (!is_array($item)) {
+            continue;
+        }
+        $key = trim((string) ($item['actionKey'] ?? ''));
+        if (!isValidAiActionKeyPhp($key)) {
+            continue;
+        }
+        $raw = $item['priceCredits'] ?? null;
+        if (!is_numeric($raw) || (float) $raw !== (float) (int) $raw) {
+            sendJson(400, ['error' => "Tarif invalide pour \"{$key}\"."]);
+        }
+        $price = (int) $raw;
+        if ($price < 0 || $price > 100000) {
+            sendJson(400, ['error' => "Tarif hors limites pour \"{$key}\" (0 à 100 000 crédits)."]);
+        }
+        $valid[] = ['actionKey' => $key, 'priceCredits' => $price];
+    }
+
+    if (!$valid) {
+        sendJson(400, ['error' => 'Aucune fonctionnalité IA valide fournie.']);
+    }
+
+    ensureAiActionPricingSchemaPhp($pdo);
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare('INSERT INTO ai_action_prices (action_key, price_credits, updated_by, updated_at)
+            VALUES (:key, :price, :uid, now())
+            ON CONFLICT (action_key) DO UPDATE SET
+              price_credits = EXCLUDED.price_credits,
+              updated_by = EXCLUDED.updated_by,
+              updated_at = now()');
+        foreach ($valid as $v) {
+            $stmt->execute([
+                ':key' => $v['actionKey'],
+                ':price' => $v['priceCredits'],
+                ':uid' => $actorId,
+            ]);
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+
+    logAdminAuditPhp(
+        $pdo,
+        $actorId,
+        count($valid) === 1 ? 'ai_cost.update' : 'ai_cost.bulk_update',
+        'ai_action_price',
+        count($valid) === 1 ? $valid[0]['actionKey'] : 'bulk:' . count($valid),
+        count($valid) === 1 ? $valid[0] : ['count' => count($valid)]
+    );
+}
+
+function handleAdminBulkUpdateAiActionCostsPhp(PDO $pdo): never
+{
+    $session = requireAdminPhp($pdo);
+    $body = readJsonBody();
+    $items = is_array($body['items'] ?? null) ? $body['items'] : [];
+    upsertAdminAiActionCostsPhp($pdo, (string) $session['uid'], $items);
+    sendJson(200, ['costs' => (object) fetchAdminAiActionCostsMapPhp($pdo)]);
+}
+
+function handleAdminUpdateAiActionCostPhp(PDO $pdo, string $actionKey): never
+{
+    $session = requireAdminPhp($pdo);
+    $body = readJsonBody();
+    upsertAdminAiActionCostsPhp($pdo, (string) $session['uid'], [
+        ['actionKey' => $actionKey, 'priceCredits' => $body['priceCredits'] ?? null],
+    ]);
+    sendJson(200, ['costs' => (object) fetchAdminAiActionCostsMapPhp($pdo)]);
+}
+
+

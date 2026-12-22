@@ -34,7 +34,7 @@ import { CV_TEMPLATES } from '../../data/cvTemplates';
 import { apiUrl, parseApiJson, withUserGroqHeaders } from '../../utils/api';
 import { StudioStructureManager } from './StudioStructureManager';
 import { useWemantche } from '../../context/WemantcheContext';
-import { CREDIT_COSTS } from '../../data/defaultData';
+import { formatAiActionDelta } from '../../utils/aiCreditPricing';
 import {
   formatTemplatePriceShort,
   getTemplatePriceCredits,
@@ -184,6 +184,7 @@ export function StudioWorkbenchTabs({
   const {
     ensureCredits,
     spendCredits,
+    getAiActionCost,
     user,
     templatePrices,
     unlockedTemplateIds,
@@ -243,7 +244,8 @@ export function StudioWorkbenchTabs({
       notify('Écrivez quelques lignes de présentation avant de lancer l’IA.', 'error');
       return;
     }
-    if (!ensureCredits(CREDIT_COSTS.ai_bullet_enhance, 'Reformulation résumé IA')) {
+    const bulletCost = getAiActionCost('ai_bullet_enhance');
+    if (!ensureCredits(bulletCost, 'Reformulation résumé IA')) {
       return;
     }
     setEnhancingKey('summary');
@@ -261,12 +263,12 @@ export function StudioWorkbenchTabs({
         'Erreur serveur'
       );
       if (data.enhancedText) {
-        spendCredits(CREDIT_COSTS.ai_bullet_enhance, 'Studio simple · Reformulation résumé IA');
+        spendCredits(bulletCost, 'Studio simple · Reformulation résumé IA', 'ai_bullet_enhance');
         setActiveCv((prev) => ({
           ...prev,
           personal: { ...prev.personal, summary: data.enhancedText || text },
         }));
-        notify('Résumé professionnel reformulé par IA (-2 cr.).', 'success');
+        notify(`Résumé professionnel reformulé par IA (${formatAiActionDelta(bulletCost)}).`, 'success');
       }
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Erreur IA', 'error');
@@ -283,7 +285,8 @@ export function StudioWorkbenchTabs({
       notify('Saisissez une description avant de lancer l’amélioration.', 'error');
       return;
     }
-    if (!ensureCredits(CREDIT_COSTS.ai_bullet_enhance, 'Reformulation expérience IA')) {
+    const bulletCost = getAiActionCost('ai_bullet_enhance');
+    if (!ensureCredits(bulletCost, 'Reformulation expérience IA')) {
       return;
     }
     const token = `${listKey}:${item.id}`;
@@ -299,14 +302,14 @@ export function StudioWorkbenchTabs({
         'Erreur serveur'
       );
       if (data.enhancedText) {
-        spendCredits(CREDIT_COSTS.ai_bullet_enhance, 'Studio simple · Reformulation expérience IA');
+        spendCredits(bulletCost, 'Studio simple · Reformulation expérience IA', 'ai_bullet_enhance');
         setActiveCv((prev) => ({
           ...prev,
           [listKey]: prev[listKey].map((x) =>
             x.id === item.id ? { ...x, description: data.enhancedText } : x
           ),
         }));
-        notify('Description reformulée avec verbes d’action (-2 cr.).', 'success');
+        notify(`Description reformulée avec verbes d’action (${formatAiActionDelta(bulletCost)}).`, 'success');
       }
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Erreur IA', 'error');

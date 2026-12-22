@@ -215,6 +215,9 @@ try {
     if ($method === 'GET' && $route === 'public/template-prices') {
         handleGetPublicTemplatePricesPhp(requireDatabase());
     }
+    if ($method === 'GET' && $route === 'public/ai-credit-costs') {
+        handleGetPublicAiActionCostsPhp(requireDatabase());
+    }
     if ($method === 'GET' && $route === 'db/unlocked-templates') {
         handleListUserUnlockedTemplatesPhp(requireDatabase());
     }
@@ -665,6 +668,8 @@ try {
         $type = isset($body['type']) && is_string($body['type']) ? $body['type'] : '';
         $rawAmount = $body['amount'] ?? null;
         $label = isset($body['label']) && is_string($body['label']) ? trim($body['label']) : '';
+        $rawActionKey = $body['actionKey'] ?? null;
+        $validActionKey = isValidAiActionKeyPhp($rawActionKey) ? (string) $rawActionKey : null;
 
         $amount = is_int($rawAmount) || (is_numeric($rawAmount) && (int) $rawAmount == $rawAmount)
             ? (int) $rawAmount
@@ -673,11 +678,31 @@ try {
         if ($type === 'credit.purchase') {
             sendJson(403, ['error' => 'Les recharges de crédits doivent passer par le paiement sécurisé FedaPay.']);
         }
-        if (
-            !in_array($type, ['credit.spend', 'credit.refund'], true) ||
-            $amount === 0 ||
-            $label === ''
-        ) {
+        if (!in_array($type, ['credit.spend', 'credit.refund'], true) || $label === '') {
+            sendJson(400, ['error' => 'Paramètres de transaction invalides.']);
+        }
+
+        $studioName = str_contains($label, 'Studio AI')
+            ? 'Studio AI'
+            : (str_contains($label, 'Lettre')
+                ? 'Studio Lettre'
+                : (str_contains($label, 'ATS') ? 'Analyseur ATS' : 'Studio simple'));
+
+        // Enforce authoritative DB cost for known AI actions
+        if ($type === 'credit.spend' && $validActionKey !== null) {
+            $costsMap = fetchPublicAiActionCostsPhp($pdo);
+            $authoritativeCost = (int) ($costsMap[$validActionKey] ?? 0);
+            if ($authoritativeCost === 0) {
+                $balStmt = $pdo->prepare('SELECT coalesce(sum(amount), 0)::int AS total FROM credit_transactions WHERE user_id = :uid');
+                $balStmt->execute([':uid' => (string) $session['uid']]);
+                $balanceAfter = (int) ($balStmt->fetch()['total'] ?? 0);
+                logAiUsageDb($pdo, (string) $session['uid'], $validActionKey, $studioName, 0, $label, null);
+                sendJson(200, ['free' => true, 'transaction' => null, 'balanceAfter' => $balanceAfter]);
+            }
+            $amount = -$authoritativeCost;
+        }
+
+        if ($amount === 0) {
             sendJson(400, ['error' => 'Paramètres de transaction invalides.']);
         }
         if ($type === 'credit.spend' && $amount > 0) {
@@ -690,12 +715,7 @@ try {
         try {
             $result = recordCreditMovement($pdo, (string) $session['uid'], $type, $amount, $label);
             if ($type === 'credit.spend') {
-                $studioName = str_contains($label, 'Studio AI')
-                    ? 'Studio AI'
-                    : (str_contains($label, 'Lettre')
-                        ? 'Studio Lettre'
-                        : (str_contains($label, 'ATS') ? 'Analyseur ATS' : 'Studio simple'));
-                logAiUsageDb($pdo, (string) $session['uid'], 'ai_task', $studioName, abs($amount), $label, null);
+                logAiUsageDb($pdo, (string) $session['uid'], $validActionKey ?? 'ai_task', $studioName, abs($amount), $label, null);
             }
             sendJson(200, $result);
         } catch (InsufficientCreditsException $e) {
@@ -858,6 +878,15 @@ try {
     }
     if ($method === 'PUT' && preg_match('#^admin/template-prices/([^/]+)$#', $route, $m)) {
         handleAdminUpdateTemplatePricePhp(requireDatabase(), rawurldecode($m[1]));
+    }
+    if ($method === 'GET' && $route === 'admin/ai-credit-costs') {
+        handleAdminListAiActionCostsPhp(requireDatabase());
+    }
+    if ($method === 'PUT' && $route === 'admin/ai-credit-costs') {
+        handleAdminBulkUpdateAiActionCostsPhp(requireDatabase());
+    }
+    if ($method === 'PUT' && preg_match('#^admin/ai-credit-costs/([^/]+)$#', $route, $m)) {
+        handleAdminUpdateAiActionCostPhp(requireDatabase(), rawurldecode($m[1]));
     }
 
     sendJson(404, ['error' => 'Route API introuvable.']);

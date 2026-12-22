@@ -40,6 +40,14 @@ import {
   getTemplatePriceCredits,
   isTemplateUnlockedForUser,
 } from '../utils/templatePricing';
+import {
+  DEFAULT_AI_ACTION_COSTS,
+  getAiActionCostCredits,
+  mergeAiActionCosts,
+  type AiActionCostMap,
+  type AiActionKey,
+  type AiActionPriceMetaMap,
+} from '../utils/aiCreditPricing';
 
 const DEFAULT_TEMPLATE_ID = DEFAULT_CV_TEMPLATE.id;
 const VALID_TEMPLATE_IDS = new Set(CV_TEMPLATES.map((t) => t.id));
@@ -214,8 +222,19 @@ interface WemantcheContextValue {
   bulkUpdateAdminTemplatePrices: (
     items: Array<{ templateId: string; priceCredits: number }>
   ) => Promise<Record<string, { priceCredits: number; updatedAt: string | null }>>;
+  aiCreditCosts: AiActionCostMap;
+  getAiActionCost: (actionKey: AiActionKey) => number;
+  refreshAiCreditCosts: () => Promise<void>;
+  listAdminAiCreditCosts: () => Promise<AiActionPriceMetaMap>;
+  updateAdminAiCreditCost: (
+    actionKey: AiActionKey,
+    priceCredits: number
+  ) => Promise<AiActionPriceMetaMap>;
+  bulkUpdateAdminAiCreditCosts: (
+    items: Array<{ actionKey: AiActionKey; priceCredits: number }>
+  ) => Promise<AiActionPriceMetaMap>;
   ensureCredits: (amount: number, actionLabel?: string) => boolean;
-  spendCredits: (amount: number, label: string) => boolean;
+  spendCredits: (amount: number, label: string, actionKey?: AiActionKey) => boolean;
 
   // CV Studio
   cvList: CVDocument[];
@@ -410,6 +429,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       : ['mathew-gold', 'jonathan-navy', 'crimson-tabs']
   );
   const [templatePrices, setTemplatePrices] = useState<Record<string, number>>({});
+  const [aiCreditCosts, setAiCreditCosts] = useState<AiActionCostMap>(DEFAULT_AI_ACTION_COSTS);
   const [unlockedTemplateIds, setUnlockedTemplateIds] = useState<string[]>([]);
   const LEGACY_DEMO_APP_IDS = new Set(['app-1', 'app-2', 'app-3']);
   const [applications, setApplications] = useState<JobApplication[]>(
@@ -501,8 +521,24 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const refreshAiCreditCosts = async () => {
+    try {
+      const res = await fetch(apiUrl('/api/public/ai-credit-costs'));
+      if (!res.ok) return;
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) return;
+      const data = (await res.json()) as { costs?: Record<string, unknown> };
+      if (data?.costs && typeof data.costs === 'object') {
+        setAiCreditCosts(mergeAiActionCosts(data.costs));
+      }
+    } catch {
+      // keep existing cost map on transient errors
+    }
+  };
+
   useEffect(() => {
     void refreshTemplatePrices();
+    void refreshAiCreditCosts();
   }, []);
 
   useEffect(() => {
@@ -1059,21 +1095,41 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     return true;
   };
 
-  const spendCredits = (amount: number, label: string): boolean => {
-    if (amount <= 0) return true;
+  const getAiActionCost = (actionKey: AiActionKey): number =>
+    getAiActionCostCredits(actionKey, aiCreditCosts);
+
+  const spendCredits = (amount: number, label: string, actionKey?: AiActionKey): boolean => {
+    const resolvedAmount = actionKey ? getAiActionCost(actionKey) : amount;
+    if (resolvedAmount <= 0) {
+      if (sessionToken && actionKey) {
+        void dbFetch('/api/db/credits/move', {
+          method: 'POST',
+          body: JSON.stringify({
+            type: 'credit.spend',
+            amount: 0,
+            label,
+            actionKey,
+          }),
+        }).catch(() => {});
+      }
+      return true;
+    }
     if (!user) {
       notify('Connectez-vous depuis le Dashboard pour utiliser vos crédits.', 'error');
       return false;
     }
-    if (creditsBalance < amount) {
-      notify(`Solde insuffisant (${creditsBalance} crédits disponibles, ${amount} requis).`, 'error');
+    if (creditsBalance < resolvedAmount) {
+      notify(
+        `Solde insuffisant (${creditsBalance} crédits disponibles, ${resolvedAmount} requis).`,
+        'error'
+      );
       return false;
     }
-    const nextBalance = creditsBalance - amount;
+    const nextBalance = creditsBalance - resolvedAmount;
     const tx: CreditTransaction = {
       id: `tx_${Date.now().toString(36)}`,
       type: 'credit.spend',
-      amount: -amount,
+      amount: -resolvedAmount,
       label,
       createdAt: new Date().toISOString(),
       balanceAfter: nextBalance,
@@ -1085,8 +1141,9 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         method: 'POST',
         body: JSON.stringify({
           type: 'credit.spend',
-          amount: -amount,
+          amount: -resolvedAmount,
           label,
+          ...(actionKey ? { actionKey } : {}),
         }),
       })
         .then(async (res) => {
@@ -1095,6 +1152,19 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
             const payload = await res.json().catch(() => ({} as { error?: string }));
             setTransactions((prev) => prev.filter((item) => item.id !== tx.id));
             if (payload?.error) notify(payload.error, 'error');
+            return;
+          }
+          const payload = (await res.json().catch(() => null)) as {
+            free?: boolean;
+            transaction?: CreditTransaction | null;
+          } | null;
+          if (payload?.free) {
+            setTransactions((prev) => prev.filter((item) => item.id !== tx.id));
+            void refreshAiCreditCosts();
+          } else if (payload?.transaction) {
+            setTransactions((prev) =>
+              prev.map((item) => (item.id === tx.id ? payload.transaction! : item))
+            );
           }
         })
         .catch(() => {});
@@ -2117,6 +2187,46 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     return mapAdminPricesResponse(data.prices);
   };
 
+  const mapAdminAiCostsResponse = (raw: AiActionPriceMetaMap) => {
+    const nextPublic: Record<string, number> = {};
+    for (const [k, v] of Object.entries(raw || {})) {
+      if (v && typeof v.priceCredits === 'number') {
+        nextPublic[k] = Math.max(0, Math.floor(v.priceCredits));
+      }
+    }
+    setAiCreditCosts(mergeAiActionCosts(nextPublic));
+    return raw || {};
+  };
+
+  const listAdminAiCreditCosts = async () => {
+    const data = await adminRequest<{ costs: AiActionPriceMetaMap }>(
+      '/api/admin/ai-credit-costs',
+      undefined,
+      'Impossible de charger les tarifs IA.'
+    );
+    return mapAdminAiCostsResponse(data.costs);
+  };
+
+  const updateAdminAiCreditCost = async (actionKey: AiActionKey, priceCredits: number) => {
+    const data = await adminRequest<{ costs: AiActionPriceMetaMap }>(
+      `/api/admin/ai-credit-costs/${encodeURIComponent(actionKey)}`,
+      { method: 'PUT', body: JSON.stringify({ priceCredits }) },
+      'Impossible d’enregistrer ce tarif IA.'
+    );
+    return mapAdminAiCostsResponse(data.costs);
+  };
+
+  const bulkUpdateAdminAiCreditCosts = async (
+    items: Array<{ actionKey: AiActionKey; priceCredits: number }>
+  ) => {
+    const data = await adminRequest<{ costs: AiActionPriceMetaMap }>(
+      '/api/admin/ai-credit-costs',
+      { method: 'PUT', body: JSON.stringify({ items }) },
+      'Impossible d’enregistrer les tarifs IA.'
+    );
+    return mapAdminAiCostsResponse(data.costs);
+  };
+
   const clearAllData = () => {
     localStorage.removeItem(STORAGE_KEY);
     savePersistedSession(null);
@@ -2199,6 +2309,12 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         listAdminTemplatePrices,
         updateAdminTemplatePrice,
         bulkUpdateAdminTemplatePrices,
+        aiCreditCosts,
+        getAiActionCost,
+        refreshAiCreditCosts,
+        listAdminAiCreditCosts,
+        updateAdminAiCreditCost,
+        bulkUpdateAdminAiCreditCosts,
         ensureCredits,
         spendCredits,
         cvList,

@@ -14,6 +14,14 @@ import type {
   AdminUserDetailPayload,
   AdminUserRow,
 } from '../types/wemantche.ts';
+import {
+  AI_ACTION_KEYS,
+  DEFAULT_AI_ACTION_COSTS,
+  isValidAiActionKey,
+  mergeAiActionCosts,
+  type AiActionCostMap,
+  type AiActionKey,
+} from '../utils/aiCreditPricing.ts';
 
 export class AdminGuardError extends Error {
   statusCode: number;
@@ -200,6 +208,22 @@ export async function ensureAdminSchemaDb(pool: Pool): Promise<void> {
     await pool.query(
       `CREATE INDEX IF NOT EXISTS user_unlocked_templates_user_idx ON user_unlocked_templates (user_id, unlocked_at DESC)`
     );
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS ai_action_prices (
+        action_key TEXT PRIMARY KEY,
+        price_credits INTEGER NOT NULL DEFAULT 0 CHECK (price_credits >= 0 AND price_credits <= 100000),
+        updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )
+    `);
+    for (const actionKey of AI_ACTION_KEYS) {
+      await pool.query(
+        `INSERT INTO ai_action_prices (action_key, price_credits)
+         VALUES ($1, $2)
+         ON CONFLICT (action_key) DO NOTHING`,
+        [actionKey, DEFAULT_AI_ACTION_COSTS[actionKey]]
+      );
+    }
     adminSchemaReady = true;
   } catch (err) {
     // Do not hard-crash if app DB role lacks DDL privilege after migration was already applied by owner
@@ -1363,6 +1387,107 @@ export async function unlockTemplateForUserDb(
   } finally {
     client.release();
   }
+}
+
+export async function getPublicAiActionCostsDb(pool: Pool): Promise<AiActionCostMap> {
+  await ensureAdminSchemaDb(pool);
+  try {
+    const res = await pool.query(`SELECT action_key, price_credits FROM ai_action_prices`);
+    const raw: Record<string, number> = {};
+    for (const row of res.rows) {
+      const key = String(row.action_key || '').trim();
+      if (isValidAiActionKey(key)) {
+        raw[key] = Math.max(0, Math.floor(Number(row.price_credits) || 0));
+      }
+    }
+    return mergeAiActionCosts(raw);
+  } catch {
+    return { ...DEFAULT_AI_ACTION_COSTS };
+  }
+}
+
+export async function listAdminAiActionCostsDb(
+  pool: Pool
+): Promise<Record<AiActionKey, { priceCredits: number; updatedAt: string | null }>> {
+  await ensureAdminSchemaDb(pool);
+  const out = {} as Record<AiActionKey, { priceCredits: number; updatedAt: string | null }>;
+  for (const key of AI_ACTION_KEYS) {
+    out[key] = { priceCredits: DEFAULT_AI_ACTION_COSTS[key], updatedAt: null };
+  }
+  try {
+    const res = await pool.query(`SELECT action_key, price_credits, updated_at FROM ai_action_prices`);
+    for (const row of res.rows) {
+      const key = String(row.action_key || '').trim();
+      if (!isValidAiActionKey(key)) continue;
+      out[key] = {
+        priceCredits: Math.max(0, Math.floor(Number(row.price_credits) || 0)),
+        updatedAt: toIsoOrNull(row.updated_at),
+      };
+    }
+  } catch {
+    // Fallback cleanly to defaults if table is not created yet
+  }
+  return out;
+}
+
+export async function upsertAdminAiActionCostsDb(
+  pool: Pool,
+  actorId: string,
+  items: Array<{ actionKey: string; priceCredits: number }>
+): Promise<Record<AiActionKey, { priceCredits: number; updatedAt: string | null }>> {
+  await ensureAdminSchemaDb(pool);
+  const validItems: Array<{ actionKey: AiActionKey; priceCredits: number }> = [];
+  for (const item of items) {
+    const rawKey = String(item?.actionKey || '').trim();
+    if (!isValidAiActionKey(rawKey)) continue;
+    const price = Number(item?.priceCredits);
+    if (!Number.isInteger(price) || price < 0 || price > 100000) {
+      throw new AdminGuardError(
+        `Tarif invalide pour "${rawKey}" (entier entre 0 et 100 000 crédits).`,
+        400
+      );
+    }
+    validItems.push({ actionKey: rawKey, priceCredits: price });
+  }
+
+  if (validItems.length === 0) {
+    throw new AdminGuardError('Aucune fonctionnalité IA valide fournie.', 400);
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    for (const item of validItems) {
+      await client.query(
+        `INSERT INTO ai_action_prices (action_key, price_credits, updated_by, updated_at)
+         VALUES ($1, $2, $3, now())
+         ON CONFLICT (action_key) DO UPDATE SET
+           price_credits = EXCLUDED.price_credits,
+           updated_by = EXCLUDED.updated_by,
+           updated_at = now()`,
+        [item.actionKey, item.priceCredits, actorId]
+      );
+    }
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  await logAdminAuditDb(pool, {
+    adminUserId: actorId,
+    action: validItems.length === 1 ? 'ai_cost.update' : 'ai_cost.bulk_update',
+    targetType: 'ai_action_price',
+    targetId: validItems.length === 1 ? validItems[0].actionKey : `bulk:${validItems.length}`,
+    details:
+      validItems.length === 1
+        ? { actionKey: validItems[0].actionKey, priceCredits: validItems[0].priceCredits }
+        : { count: validItems.length, items: validItems },
+  });
+
+  return listAdminAiActionCostsDb(pool);
 }
 
 // Keep unused Drizzle type import avoided cleanly

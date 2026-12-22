@@ -7,7 +7,8 @@ import {
   Trash2,
 } from 'lucide-react';
 import { CVDocument, CVExperience, CVSectionKey } from '../../types/wemantche';
-import { CREDIT_COSTS, CV_SECTION_META } from '../../data/defaultData';
+import { CV_SECTION_META } from '../../data/defaultData';
+import { formatAiActionDelta } from '../../utils/aiCreditPricing';
 import { apiUrl, parseApiJson, withUserGroqHeaders } from '../../utils/api';
 import { useWemantche } from '../../context/WemantcheContext';
 
@@ -28,7 +29,7 @@ export function StudioSectionsEditor({
   onSelectSection,
   notify,
 }: StudioSectionsEditorProps) {
-  const { ensureCredits, spendCredits } = useWemantche();
+  const { ensureCredits, spendCredits, getAiActionCost } = useWemantche();
   const [enhancingKey, setEnhancingKey] = useState<string | null>(null);
   const [newSkill, setNewSkill] = useState('');
   const [newAchievement, setNewAchievement] = useState('');
@@ -80,7 +81,8 @@ export function StudioSectionsEditor({
       notify('Saisissez une description avant de lancer l’amélioration.', 'error');
       return;
     }
-    if (!ensureCredits(CREDIT_COSTS.ai_bullet_enhance, 'Reformulation mission IA')) {
+    const bulletCost = getAiActionCost('ai_bullet_enhance');
+    if (!ensureCredits(bulletCost, 'Reformulation mission IA')) {
       return;
     }
     const token = `${listKey}:${item.id}`;
@@ -93,14 +95,14 @@ export function StudioSectionsEditor({
       });
       const data = await parseApiJson<{ enhancedText?: string }>(res, 'Erreur serveur');
       if (data.enhancedText) {
-        spendCredits(CREDIT_COSTS.ai_bullet_enhance, 'Studio simple · Reformulation mission IA');
+        spendCredits(bulletCost, 'Studio simple · Reformulation mission IA', 'ai_bullet_enhance');
         setActiveCv((prev) => ({
           ...prev,
           [listKey]: prev[listKey].map((x) =>
             x.id === item.id ? { ...x, description: data.enhancedText } : x
           ),
         }));
-        notify('Mission reformulée avec verbes d’action (-2 cr.).', 'success');
+        notify(`Mission reformulée avec verbes d’action (${formatAiActionDelta(bulletCost)}).`, 'success');
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Erreur IA';

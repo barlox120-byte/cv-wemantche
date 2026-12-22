@@ -14,6 +14,7 @@ import {
   RefreshCw,
   ScrollText,
   ShieldCheck,
+  Sparkles,
   Tag,
   Users,
   X,
@@ -23,6 +24,7 @@ import { useWemantche } from '../../context/WemantcheContext';
 import type { AdminOverviewPayload, AdminUserRow } from '../../types/wemantche';
 import { AdminUsersPanel } from './admin/AdminUsersPanel';
 import { AdminPricingPanel } from './admin/AdminPricingPanel';
+import { AdminAiPricingPanel } from './admin/AdminAiPricingPanel';
 import { GrantCreditsModal } from './admin/GrantCreditsModal';
 import {
   AdminAuditPanel,
@@ -31,7 +33,15 @@ import {
   AdminPaymentsPanel,
 } from './admin/AdminContentPanels';
 
-type AdminSection = 'overview' | 'users' | 'pricing' | 'online-cvs' | 'payments' | 'messages' | 'audit';
+type AdminSection =
+  | 'overview'
+  | 'users'
+  | 'pricing'
+  | 'ai-pricing'
+  | 'online-cvs'
+  | 'payments'
+  | 'messages'
+  | 'audit';
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]/40 focus-visible:ring-offset-1';
@@ -51,6 +61,10 @@ const SECTION_META: Record<AdminSection, { label: string; subtitle: string }> = 
   pricing: {
     label: 'Tarifs CV',
     subtitle: 'Définissez un prix fixe par modèle de CV ou un tarif unique pour tout le catalogue.',
+  },
+  'ai-pricing': {
+    label: 'Crédits IA',
+    subtitle: 'Définissez et modifiez le nombre de crédits consommés par chaque fonctionnalité IA (CV, lettres, ATS).',
   },
   'online-cvs': {
     label: 'CV en ligne',
@@ -166,6 +180,11 @@ export function AdminDashboardTab() {
           id: 'pricing',
           label: 'Tarifs CV',
           icon: Tag,
+        },
+        {
+          id: 'ai-pricing',
+          label: 'Crédits IA',
+          icon: Sparkles,
         },
         {
           id: 'online-cvs',
@@ -802,6 +821,7 @@ export function AdminDashboardTab() {
             <AdminUsersPanel refreshKey={usersRefreshKey} onChanged={() => void loadOverview()} />
           )}
           {section === 'pricing' && <AdminPricingPanel />}
+          {section === 'ai-pricing' && <AdminAiPricingPanel />}
           {section === 'online-cvs' && <AdminOnlineCvsPanel onChanged={() => void loadOverview()} />}
           {section === 'payments' && <AdminPaymentsPanel />}
           {section === 'messages' && <AdminMessagesPanel onChanged={() => void loadOverview()} />}

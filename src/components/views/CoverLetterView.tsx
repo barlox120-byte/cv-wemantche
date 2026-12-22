@@ -21,7 +21,7 @@ import {
   User,
 } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
-import { CREDIT_COSTS } from '../../data/defaultData';
+import { formatAiActionDelta } from '../../utils/aiCreditPricing';
 import { CV_TEMPLATES } from '../../data/cvTemplates';
 import {
   CoverLetterPresetId,
@@ -113,6 +113,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
     selectCv,
     ensureCredits,
     spendCredits,
+    getAiActionCost,
     notify,
   } = useWemantche();
 
@@ -251,7 +252,8 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
       return;
     }
 
-    if (!ensureCredits(CREDIT_COSTS.ai_cover_letter, 'Rédaction lettre de motivation IA')) {
+    const coverLetterCost = getAiActionCost('ai_cover_letter');
+    if (!ensureCredits(coverLetterCost, 'Rédaction lettre de motivation IA')) {
       return;
     }
 
@@ -278,7 +280,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
         closing?: string;
       }>(res, 'Impossible de rédiger la lettre par IA');
 
-      spendCredits(CREDIT_COSTS.ai_cover_letter, 'Studio Lettre · Rédaction IA');
+      spendCredits(coverLetterCost, 'Studio Lettre · Rédaction IA', 'ai_cover_letter');
       setActiveLetter((prev) => ({
         ...prev,
         recipient: {
@@ -298,7 +300,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
           closing: data.closing?.trim() || prev.content.closing,
         },
       }));
-      notify('Lettre rédigée à partir de votre CV (-5 cr.).', 'success');
+      notify(`Lettre rédigée à partir de votre CV (${formatAiActionDelta(coverLetterCost)}).`, 'success');
     } catch (err: unknown) {
       const msg =
         err instanceof Error

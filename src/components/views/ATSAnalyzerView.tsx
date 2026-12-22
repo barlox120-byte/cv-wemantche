@@ -12,7 +12,7 @@ import {
   Target,
 } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
-import { CREDIT_COSTS } from '../../data/defaultData';
+import { formatAiActionDelta } from '../../utils/aiCreditPricing';
 import { AtsAnalysisResult, CoverLetterTone } from '../../types/wemantche';
 import { computeCvCompleteness } from '../../utils/cvJsonHelpers';
 import { apiUrl, parseApiJson, withUserGroqHeaders } from '../../utils/api';
@@ -44,6 +44,7 @@ export function ATSAnalyzerView() {
     openStudioTab,
     ensureCredits,
     spendCredits,
+    getAiActionCost,
     notify,
   } = useWemantche();
 
@@ -135,7 +136,8 @@ export function ATSAnalyzerView() {
       return;
     }
 
-    if (!ensureCredits(CREDIT_COSTS.ai_ats_analysis, 'Analyse ATS CV + Lettre')) {
+    const atsCost = getAiActionCost('ai_ats_analysis');
+    if (!ensureCredits(atsCost, 'Analyse ATS CV + Lettre')) {
       return;
     }
 
@@ -156,9 +158,9 @@ export function ATSAnalyzerView() {
         res,
         'Erreur lors de l’analyse ATS'
       );
-      spendCredits(CREDIT_COSTS.ai_ats_analysis, 'Analyseur ATS · Audit CV + Lettre');
+      spendCredits(atsCost, 'Analyseur ATS · Audit CV + Lettre', 'ai_ats_analysis');
       setResult(data);
-      notify('Analyse conjointe CV + Lettre terminée (-5 cr.).', 'success');
+      notify(`Analyse conjointe CV + Lettre terminée (${formatAiActionDelta(atsCost)}).`, 'success');
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : 'Erreur lors de l’analyse ATS';
@@ -174,7 +176,8 @@ export function ATSAnalyzerView() {
       return;
     }
 
-    if (!ensureCredits(CREDIT_COSTS.ai_cover_letter, 'Rédaction lettre adaptée IA')) {
+    const letterCost = getAiActionCost('ai_cover_letter');
+    if (!ensureCredits(letterCost, 'Rédaction lettre adaptée IA')) {
       return;
     }
 
@@ -212,7 +215,7 @@ export function ATSAnalyzerView() {
         closing?: string;
       }>(res, 'Erreur lors de la rédaction IA de la lettre');
 
-      spendCredits(CREDIT_COSTS.ai_cover_letter, 'Analyseur ATS · Rédaction lettre IA');
+      spendCredits(letterCost, 'Analyseur ATS · Rédaction lettre IA', 'ai_cover_letter');
       updateLetterById(targetLetter.id, (prev) => ({
         ...prev,
         linkedCvId: selectedCv.id,

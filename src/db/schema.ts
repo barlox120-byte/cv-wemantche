@@ -506,6 +506,14 @@ export const userUnlockedTemplates = pgTable(
   ]
 );
 
+export const aiActionPrices = pgTable('ai_action_prices', {
+  actionKey: text('action_key').primaryKey(),
+  priceCredits: integer('price_credits').notNull().default(0),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
 export type AdminAuditLogRow = typeof adminAuditLogs.$inferSelect;
 export type CvTemplatePriceRow = typeof cvTemplatePrices.$inferSelect;
 export type UserUnlockedTemplateRow = typeof userUnlockedTemplates.$inferSelect;
+export type AiActionPriceRow = typeof aiActionPrices.$inferSelect;

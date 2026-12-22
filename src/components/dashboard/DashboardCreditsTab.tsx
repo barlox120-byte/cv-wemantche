@@ -10,7 +10,11 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
-import { CREDIT_COST_ITEMS, CREDIT_PACKS } from '../../data/defaultData';
+import { CREDIT_PACKS } from '../../data/defaultData';
+import {
+  AI_ACTION_DEFINITIONS,
+  formatAiActionCostShort,
+} from '../../utils/aiCreditPricing';
 import { FedapayPaymentRecord } from '../../types/wemantche';
 
 const FOCUS_RING =
@@ -46,6 +50,7 @@ export function DashboardCreditsTab() {
     verifyFedapayTransaction,
     listFedapayPayments,
     pendingFedapayTxId,
+    getAiActionCost,
     notify,
   } = useWemantche();
   const [filterType, setFilterType] = useState<TxFilter>('all');
@@ -264,20 +269,27 @@ export function DashboardCreditsTab() {
               <span>Barème des tâches IA</span>
             </h2>
             <ul className="divide-y divide-[#F1F5F9] text-xs">
-              {CREDIT_COST_ITEMS.map((item) => (
-                <li
-                  key={item.id}
-                  className="py-2 flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <div className="font-medium text-[#050A38] truncate">{item.label}</div>
-                    <div className="text-[11px] text-[#64748B]">{item.studio}</div>
-                  </div>
-                  <span className="font-mono font-semibold text-[#0B56A4] tabular-nums whitespace-nowrap shrink-0">
-                    {item.cost} cr.
-                  </span>
-                </li>
-              ))}
+              {AI_ACTION_DEFINITIONS.map((item) => {
+                const cost = getAiActionCost(item.id);
+                return (
+                  <li
+                    key={item.id}
+                    className="py-2 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-medium text-[#050A38] truncate">{item.label}</div>
+                      <div className="text-[11px] text-[#64748B]">{item.studio}</div>
+                    </div>
+                    <span
+                      className={`font-mono font-semibold tabular-nums whitespace-nowrap shrink-0 ${
+                        cost > 0 ? 'text-[#0B56A4]' : 'text-[#64748B]'
+                      }`}
+                    >
+                      {formatAiActionCostShort(cost)}
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
             <div className="pt-1 flex items-start gap-1.5 text-[11px] text-[#64748B]">
               <CheckCircle2 size={13} className="text-[#0B56A4] shrink-0 mt-0.5" />
