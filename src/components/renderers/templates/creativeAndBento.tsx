@@ -1005,13 +1005,6 @@ export function renderCreativeAndBentoTemplate(
                       '#FFFFFF'
                     )}
                   </div>
-                  <span
-                    aria-hidden="true"
-                    className="absolute -top-1.5 -right-2 w-7 h-7 rounded-full border border-dashed flex items-center justify-center text-[6px] font-black uppercase bg-[#FCFCE0]"
-                    style={{ borderColor: accent, color: accent }}
-                  >
-                    PRO
-                  </span>
                 </div>
               </header>
             ) : (

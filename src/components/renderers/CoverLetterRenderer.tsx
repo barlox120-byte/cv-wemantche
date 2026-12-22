@@ -8,12 +8,10 @@ import { A4PageSheet, getFontFamily } from './cvShared';
 import {
   LetterheadBackgroundSvg,
   LetterheadContactsRow,
-  LetterheadEmblem,
   LetterheadSideContacts,
   LetterSignatureBlock,
   contrastRatio,
   getAccentTextOnWhite,
-  getInitials,
   getReadableOn,
   relativeLuminance,
   splitTwoToneName,
@@ -146,7 +144,6 @@ function CorporateLetterheadPage({
   const style = letter.layoutStyle;
   const config = getLetterLayoutConfig(style);
   const accentText = getAccentTextOnWhite(primary);
-  const initials = getInitials(letter.sender.fullName);
   const twoTone = splitTwoToneName(letter.sender.fullName);
   const useCursive =
     letter.content.showCursiveSignature !== undefined
@@ -218,16 +215,9 @@ function CorporateLetterheadPage({
       {style === 'forest-capsule' && (
         <div className="absolute inset-x-0 top-[20px] h-[64px] flex items-center justify-between z-10">
           <div
-            className="w-[196px] pl-6 pr-5 flex items-center gap-2.5 min-w-0"
+            className="w-[196px] pl-6 pr-5 flex items-center min-w-0"
             style={{ color: getReadableOn(secondary) }}
           >
-            <LetterheadEmblem
-              style={style}
-              primary={primary}
-              secondary={secondary}
-              initials={initials}
-              size={28}
-            />
             <div className="min-w-0">
               <div className="text-[11px] font-extrabold uppercase tracking-wide leading-tight truncate">
                 {letter.sender.fullName || 'Nom Prénom'}
@@ -283,15 +273,8 @@ function CorporateLetterheadPage({
                     className="flex-1 h-[1.5px] max-w-[92px] -ml-10"
                     style={{ backgroundColor: primary }}
                   />
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <LetterheadEmblem
-                      style={style}
-                      primary={primary}
-                      secondary={secondary}
-                      initials={initials}
-                      size={30}
-                    />
-                    <div className="text-left min-w-0">
+                  <div className="flex items-center min-w-0">
+                    <div className="text-center min-w-0">
                       <div className="text-[12.5px] font-extrabold tracking-tight text-[#0B1F33] leading-tight truncate">
                         {letter.sender.fullName || 'Nom Prénom'}
                       </div>
@@ -306,16 +289,9 @@ function CorporateLetterheadPage({
                 </header>
               )}
 
-              {/* Azure-frame left emblem + hairline rule */}
+              {/* Azure-frame clean header + hairline rule */}
               {style === 'azure-frame' && (
-                <header className="flex items-center gap-2.5 pb-3.5 mb-3.5 border-b border-[#DCE7F0]">
-                  <LetterheadEmblem
-                    style={style}
-                    primary={primary}
-                    secondary={secondary}
-                    initials={initials}
-                    size={30}
-                  />
+                <header className="flex items-center pb-3.5 mb-3.5 border-b border-[#DCE7F0]">
                   <div className="min-w-0">
                     <div className="text-[12.5px] font-extrabold tracking-tight text-[#0B1F33] leading-tight truncate">
                       {letter.sender.fullName || 'Nom Prénom'}
@@ -332,14 +308,7 @@ function CorporateLetterheadPage({
               {/* Crimson-chevron clean top identity (contacts rendered cleanly in footer bar) */}
               {style === 'crimson-chevron' && (
                 <header className="flex items-center justify-between gap-4 pb-3 mb-4 border-b border-[#E2E8F0] shrink-0">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <LetterheadEmblem
-                      style={style}
-                      primary={primary}
-                      secondary={secondary}
-                      initials={initials}
-                      size={28}
-                    />
+                  <div className="flex items-center min-w-0">
                     <div className="min-w-0">
                       <div className="text-[13px] font-extrabold tracking-tight text-[#0B1F33] leading-tight truncate">
                         {letter.sender.fullName || 'Nom Prénom'}
@@ -362,14 +331,7 @@ function CorporateLetterheadPage({
               {/* Apex-sunset split header: brand left + FROM block right */}
               {style === 'apex-sunset' && (
                 <header className="flex items-start justify-between gap-4 pb-5 mb-2">
-                  <div className="flex items-center gap-2.5 min-w-0 pt-1">
-                    <LetterheadEmblem
-                      style={style}
-                      primary={primary}
-                      secondary={secondary}
-                      initials={initials}
-                      size={32}
-                    />
+                  <div className="flex items-center min-w-0 pt-1">
                     <div className="min-w-0">
                       <div className="text-[12.5px] font-extrabold tracking-tight text-[#0B1F33] leading-tight truncate">
                         {twoTone.first}{' '}
@@ -396,16 +358,9 @@ function CorporateLetterheadPage({
                 </header>
               )}
 
-              {/* Lime-diagonal top-left emblem lockup */}
+              {/* Lime-diagonal top-left lockup */}
               {style === 'lime-diagonal' && (
-                <header className="flex items-center gap-2.5 pb-4 mb-2">
-                  <LetterheadEmblem
-                    style={style}
-                    primary={primary}
-                    secondary={secondary}
-                    initials={initials}
-                    size={30}
-                  />
+                <header className="flex items-center pb-4 mb-2">
                   <div className="min-w-0">
                     <div className="text-[13px] font-extrabold tracking-tight text-[#0B1F33] leading-tight truncate">
                       {twoTone.first}{' '}
@@ -420,16 +375,9 @@ function CorporateLetterheadPage({
                 </header>
               )}
 
-              {/* Emerald-origami left badge emblem */}
+              {/* Emerald-origami clean header */}
               {style === 'emerald-origami' && (
-                <header className="flex items-center gap-2.5 pb-4 mb-2">
-                  <LetterheadEmblem
-                    style={style}
-                    primary={primary}
-                    secondary={secondary}
-                    initials={initials}
-                    size={30}
-                  />
+                <header className="flex items-center pb-4 mb-2">
                   <div className="min-w-0">
                     <div className="text-[12.5px] font-extrabold tracking-tight text-[#0B1F33] leading-tight truncate">
                       {letter.sender.fullName || 'Nom Prénom'}
@@ -445,15 +393,8 @@ function CorporateLetterheadPage({
 
               {/* Cyan-ribbon top-right two-tone identity */}
               {style === 'cyan-ribbon' && (
-                <header className="flex items-center justify-end gap-2.5 pb-4 mb-2">
-                  <LetterheadEmblem
-                    style={style}
-                    primary={primary}
-                    secondary={secondary}
-                    initials={initials}
-                    size={30}
-                  />
-                  <div className="min-w-0 text-left">
+                <header className="flex items-center justify-end pb-4 mb-2">
+                  <div className="min-w-0 text-right">
                     <div className="text-[12.5px] font-extrabold tracking-tight leading-tight truncate">
                       <span style={{ color: accentText }}>{twoTone.first}</span>
                       {twoTone.rest && (
