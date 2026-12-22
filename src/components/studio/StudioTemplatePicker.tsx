@@ -1,8 +1,14 @@
 import React from 'react';
-import { Check, Palette, RotateCcw } from 'lucide-react';
+import { Check, Lock, Palette, RotateCcw } from 'lucide-react';
 import { CVDocument, CVTemplate } from '../../types/wemantche';
 import { CV_TEMPLATES } from '../../data/cvTemplates';
 import { CV_SECTION_META } from '../../data/defaultData';
+import { useWemantche } from '../../context/WemantcheContext';
+import {
+  formatTemplatePriceShort,
+  getTemplatePriceCredits,
+  isTemplateUnlockedForUser,
+} from '../../utils/templatePricing';
 
 interface StudioTemplatePickerProps {
   activeCv: CVDocument;
@@ -36,10 +42,28 @@ export function StudioTemplatePicker({
   setActiveCv,
   notify,
 }: StudioTemplatePickerProps) {
+  const { user, templatePrices, unlockedTemplateIds, setRoute } = useWemantche();
+  const isAdmin = user?.role === 'administrateur';
   const currentTemplate: CVTemplate =
     CV_TEMPLATES.find((t) => t.id === activeCv.templateId) || CV_TEMPLATES[0];
 
   const handleSelectTemplate = (tpl: CVTemplate) => {
+    const priceCredits = getTemplatePriceCredits(tpl.id, templatePrices);
+    const unlocked = isTemplateUnlockedForUser({
+      templateId: tpl.id,
+      priceCredits,
+      unlockedIds: unlockedTemplateIds,
+      isAdmin,
+    });
+    if (!unlocked) {
+      notify(
+        `« ${tpl.name} » coûte ${formatTemplatePriceShort(priceCredits)} (${priceCredits} cr). Débloquez-le depuis la galerie.`,
+        'info'
+      );
+      setRoute('templates');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     setActiveCv((prev) => ({
       ...prev,
       templateId: tpl.id,
@@ -138,7 +162,7 @@ export function StudioTemplatePicker({
       <div className="space-y-3">
         <div className="flex items-center justify-between text-xs">
           <span className="font-bold text-[#0B1F33]">
-            Les {CV_TEMPLATES.length} modèles disponibles (100 % gratuits)
+            Les {CV_TEMPLATES.length} modèles disponibles
           </span>
           <span className="text-[#5B7083] font-mono tabular-nums">
             Actif : {currentTemplate.name}
@@ -148,6 +172,19 @@ export function StudioTemplatePicker({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {CV_TEMPLATES.map((tpl) => {
             const isSelected = activeCv.templateId === tpl.id;
+            const priceCredits = getTemplatePriceCredits(tpl.id, templatePrices);
+            const unlocked = isTemplateUnlockedForUser({
+              templateId: tpl.id,
+              priceCredits,
+              unlockedIds: unlockedTemplateIds,
+              isAdmin,
+            });
+            const priceLabel =
+              priceCredits === 0
+                ? 'Gratuit'
+                : unlocked && !isAdmin
+                  ? 'Débloqué'
+                  : formatTemplatePriceShort(priceCredits);
             return (
               <button
                 key={tpl.id}
@@ -170,15 +207,17 @@ export function StudioTemplatePicker({
                         {tpl.name}
                       </span>
                     </div>
-                    {isSelected && (
+                    {isSelected ? (
                       <span className="w-5 h-5 rounded-full bg-[#0057B8] text-white flex items-center justify-center shrink-0">
                         <Check size={12} />
                       </span>
-                    )}
+                    ) : !unlocked ? (
+                      <Lock size={14} className="text-[#5B7083] shrink-0" />
+                    ) : null}
                   </div>
 
                   <div className="text-[11px] text-[#5B7083] font-mono tabular-nums">
-                    {tpl.style} · 13 rubriques max · Gratuit
+                    {tpl.style} · 13 rubriques max · {priceLabel}
                   </div>
 
                   <p className="text-xs text-[#5B7083] leading-relaxed">

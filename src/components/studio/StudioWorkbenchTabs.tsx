@@ -12,6 +12,7 @@ import {
   Heart,
   Layers,
   Languages,
+  Lock,
   Palette,
   Plus,
   RefreshCw,
@@ -34,6 +35,11 @@ import { apiUrl, parseApiJson, withUserGroqHeaders } from '../../utils/api';
 import { StudioStructureManager } from './StudioStructureManager';
 import { useWemantche } from '../../context/WemantcheContext';
 import { CREDIT_COSTS } from '../../data/defaultData';
+import {
+  formatTemplatePriceShort,
+  getTemplatePriceCredits,
+  isTemplateUnlockedForUser,
+} from '../../utils/templatePricing';
 
 export type WorkbenchTab =
   | 'profil'
@@ -175,7 +181,15 @@ export function StudioWorkbenchTabs({
     | 'achievements'
     | 'publications'
   >('references');
-  const { ensureCredits, spendCredits } = useWemantche();
+  const {
+    ensureCredits,
+    spendCredits,
+    user,
+    templatePrices,
+    unlockedTemplateIds,
+    setRoute,
+  } = useWemantche();
+  const isAdmin = user?.role === 'administrateur';
   const [showStructure, setShowStructure] = useState(false);
 
   const photoInputRef = useRef<HTMLInputElement | null>(null);
@@ -1638,21 +1652,50 @@ export function StudioWorkbenchTabs({
         <div className="grid grid-cols-3 gap-2">
           {CV_TEMPLATES.map((tpl) => {
             const isSelected = activeCv.templateId === tpl.id;
+            const priceCredits = getTemplatePriceCredits(tpl.id, templatePrices);
+            const isUnlocked = isTemplateUnlockedForUser({
+              templateId: tpl.id,
+              priceCredits,
+              unlockedIds: unlockedTemplateIds,
+              isAdmin,
+            });
             return (
               <button
                 key={tpl.id}
                 type="button"
                 onClick={() => {
+                  if (!isUnlocked) {
+                    notify(
+                      `« ${tpl.name} » coûte ${formatTemplatePriceShort(priceCredits)} (${priceCredits} cr). Débloquez-le depuis la galerie.`,
+                      'info'
+                    );
+                    setRoute('templates');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    return;
+                  }
                   setActiveCv((prev) => ({ ...prev, templateId: tpl.id }));
                   notify(`Modèle « ${tpl.name} » appliqué.`, 'success');
                 }}
-                className={`group rounded-lg overflow-hidden border-2 text-left cursor-pointer transition-all bg-white ${FOCUS_RING} ${
+                className={`group relative rounded-lg overflow-hidden border-2 text-left cursor-pointer transition-all bg-white ${FOCUS_RING} ${
                   isSelected
                     ? 'border-[#0057B8] shadow-[0_0_0_2px_rgba(0,87,184,0.18)]'
-                    : 'border-[#DCE7F0] hover:border-[#0057B8]/45'
+                    : !isUnlocked
+                      ? 'border-[#DCE7F0] hover:border-[#0B1F33]/50'
+                      : 'border-[#DCE7F0] hover:border-[#0057B8]/45'
                 }`}
               >
-                <TemplateMiniPreview tpl={tpl} />
+                <div className="relative">
+                  <TemplateMiniPreview tpl={tpl} />
+                  {!isUnlocked && (
+                    <span
+                      title={`Modèle payant : ${formatTemplatePriceShort(priceCredits)}`}
+                      className="absolute top-1 right-1 inline-flex items-center gap-0.5 rounded bg-[#0B1F33]/90 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-white tabular-nums"
+                    >
+                      <Lock size={9} />
+                      <span>{formatTemplatePriceShort(priceCredits).replace(' FCFA', 'F')}</span>
+                    </span>
+                  )}
+                </div>
                 <div
                   className={`px-1 py-1.5 text-[10px] font-semibold text-center truncate ${
                     isSelected
@@ -1668,7 +1711,7 @@ export function StudioWorkbenchTabs({
         </div>
 
         <p className="text-[10.5px] text-[#5B7083] text-center">
-          Tous les modèles sont gratuits et compatibles PDF A4 multi-pages.
+          Tarifs fixés par l&apos;administration · Compatible PDF A4 multi-pages.
         </p>
       </div>
 

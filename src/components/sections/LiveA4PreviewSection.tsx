@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowDown, ArrowRight, Check, ChevronLeft, ChevronRight, LayoutGrid } from 'lucide-react';
+import { ArrowDown, ArrowRight, Check, ChevronLeft, ChevronRight, LayoutGrid, Lock } from 'lucide-react';
 import {
   AnimatePresence,
   motion,
@@ -16,6 +16,11 @@ import { CVRenderer } from '../renderers/CVRenderer';
 import { BlurText } from '../bits/BlurText';
 import { SpotlightCard } from '../bits/SpotlightCard';
 import { TiltedA4Stage } from '../bits/TiltedA4Stage';
+import {
+  formatTemplatePriceShort,
+  getTemplatePriceCredits,
+  isTemplateUnlockedForUser,
+} from '../../utils/templatePricing';
 
 const PREVIEW_ACCENTS = [
   { label: 'Cobalt', hex: '#0057B8' },
@@ -49,7 +54,17 @@ export function LiveA4PreviewSection({
   handoffProgress,
   onSendToDossier,
 }: LiveA4PreviewSectionProps) {
-  const { openStudioTab, activeCv, setActiveCv, setRoute, notify } = useWemantche();
+  const {
+    user,
+    openStudioTab,
+    activeCv,
+    setActiveCv,
+    setRoute,
+    notify,
+    templatePrices,
+    unlockedTemplateIds,
+  } = useWemantche();
+  const isAdmin = user?.role === 'administrateur';
   const shouldReduceMotion = useReducedMotion();
   const fallbackProgress = useMotionValue(0);
   const rawProgress = handoffProgress || fallbackProgress;
@@ -107,7 +122,24 @@ export function LiveA4PreviewSection({
   const currentPreviewTpl =
     CV_TEMPLATES.find((t) => t.id === selectedTemplateId) || DEFAULT_CV_TEMPLATE;
 
+  const previewPriceCredits = getTemplatePriceCredits(currentPreviewTpl.id, templatePrices);
+  const isPreviewUnlocked = isTemplateUnlockedForUser({
+    templateId: currentPreviewTpl.id,
+    priceCredits: previewPriceCredits,
+    unlockedIds: unlockedTemplateIds,
+    isAdmin,
+  });
+
   const handleOpenPreviewedInStudio = () => {
+    if (!isPreviewUnlocked) {
+      notify(
+        `« ${currentPreviewTpl.name} » coûte ${formatTemplatePriceShort(previewPriceCredits)} (${previewPriceCredits} cr). Débloquez-le depuis la galerie.`,
+        'info'
+      );
+      setRoute('templates');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     setActiveCv((prev) => ({
       ...prev,
       templateId: currentPreviewTpl.id,
@@ -124,7 +156,7 @@ export function LiveA4PreviewSection({
         <div className="lg:col-span-5 order-1 lg:order-2 space-y-5">
           <div className="space-y-3">
             <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#0057B8]">
-              Moteur A4 en direct · {CV_TEMPLATES.length} modèles gratuits
+              Moteur A4 en direct · {CV_TEMPLATES.length} modèles
             </p>
             <h2 className="text-2xl sm:text-4xl font-extrabold text-[#0B1F33] leading-[1.15] tracking-tight text-balance">
               <BlurText text={`Testez les ${CV_TEMPLATES.length} modèles`} />{' '}
@@ -133,7 +165,7 @@ export function LiveA4PreviewSection({
               </span>
             </h2>
             <p className="text-sm text-[#5B7083] leading-relaxed">
-              Changez de mise en page ou ajustez la couleur d&apos;accent en direct : chaque modèle reproduit fidèlement sa structure et son fond d&apos;origine, 100 % gratuit.
+              Changez de mise en page ou ajustez la couleur d&apos;accent en direct : chaque modèle reproduit fidèlement sa structure et son fond d&apos;origine.
             </p>
           </div>
 
@@ -157,6 +189,13 @@ export function LiveA4PreviewSection({
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-[268px] overflow-y-auto pr-1">
               {CV_TEMPLATES.map((tpl) => {
                 const isSelected = tpl.id === currentPreviewTpl.id;
+                const priceCredits = getTemplatePriceCredits(tpl.id, templatePrices);
+                const unlocked = isTemplateUnlockedForUser({
+                  templateId: tpl.id,
+                  priceCredits,
+                  unlockedIds: unlockedTemplateIds,
+                  isAdmin,
+                });
                 return (
                   <SpotlightCard
                     key={tpl.id}
@@ -178,12 +217,19 @@ export function LiveA4PreviewSection({
                           {tpl.name}
                         </span>
                       </div>
-                      {isSelected && (
+                      {isSelected ? (
                         <Check size={12} className="text-[#0057B8] shrink-0" />
-                      )}
+                      ) : !unlocked ? (
+                        <Lock size={11} className="text-[#5B7083] shrink-0" />
+                      ) : null}
                     </div>
                     <div className="mt-0.5 flex items-center justify-between gap-1 text-[9.5px] text-[#5B7083]">
                       <span className="truncate">{tpl.style}</span>
+                      {priceCredits > 0 && !unlocked && (
+                        <span className="font-mono font-semibold text-[#0B1F33] shrink-0 tabular-nums">
+                          {formatTemplatePriceShort(priceCredits).replace(' FCFA', 'F')}
+                        </span>
+                      )}
                     </div>
                   </SpotlightCard>
                 );
@@ -244,8 +290,19 @@ export function LiveA4PreviewSection({
               onClick={handleOpenPreviewedInStudio}
               className="px-5 py-3 bg-gradient-to-r from-[#0057B8] to-[#063B73] hover:from-[#063B73] hover:to-[#0B1F33] text-white text-xs sm:text-sm font-semibold rounded-xl shadow-[0_10px_24px_rgba(0,87,184,0.22)] hover:-translate-y-0.5 transition-all flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0057B8]"
             >
-              <span>Personnaliser « {currentPreviewTpl.name} »</span>
-              <ArrowRight size={15} />
+              {isPreviewUnlocked ? (
+                <>
+                  <span>Personnaliser « {currentPreviewTpl.name} »</span>
+                  <ArrowRight size={15} />
+                </>
+              ) : (
+                <>
+                  <Lock size={14} />
+                  <span>
+                    Débloquer « {currentPreviewTpl.name} » · {formatTemplatePriceShort(previewPriceCredits)}
+                  </span>
+                </>
+              )}
             </button>
             {onSendToDossier && (
               <button
