@@ -1,25 +1,45 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, Check, Eye, Heart, Sparkles, X } from 'lucide-react';
+import { ArrowRight, Check, Coins, Eye, Heart, Lock, Sparkles, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useWemantche } from '../../context/WemantcheContext';
 import { CV_GALLERY_GROUPS, CV_TEMPLATES } from '../../data/cvTemplates';
 import { CV_SECTION_META, INITIAL_CV_DOCUMENT } from '../../data/defaultData';
 import { CVTemplate } from '../../types/wemantche';
+import { CREDIT_VALUE_XOF } from '../../utils/adminCredits';
+import {
+  formatTemplatePriceLabel,
+  formatTemplatePriceShort,
+  getTemplatePriceCredits,
+  isTemplateUnlockedForUser,
+} from '../../utils/templatePricing';
 import { CVRenderer } from '../renderers/CVRenderer';
 
 export function TemplatesGalleryView() {
   const {
+    user,
+    creditsBalance,
     activeCv,
     favoriteTemplateIds,
+    templatePrices,
+    unlockedTemplateIds,
     toggleFavoriteTemplate,
     openTemplateInStudio,
     openImportModal,
+    unlockTemplate,
+    setDashboardTab,
+    setRoute,
+    notify,
   } = useWemantche();
 
   const [selectedGroup, setSelectedGroup] = useState<string>('all');
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [previewSource, setPreviewSource] = useState<'active' | 'sample'>('sample');
   const [modalTemplate, setModalTemplate] = useState<CVTemplate | null>(null);
+  const [unlockTarget, setUnlockTarget] = useState<CVTemplate | null>(null);
+  const [unlocking, setUnlocking] = useState(false);
+  const [unlockError, setUnlockError] = useState('');
+
+  const isAdmin = user?.role === 'administrateur';
 
   const filteredTemplates = useMemo(() => {
     return CV_TEMPLATES.filter((tpl) => {
@@ -29,7 +49,76 @@ export function TemplatesGalleryView() {
     });
   }, [selectedGroup, onlyFavorites, favoriteTemplateIds]);
 
+  const paidTemplatesCount = useMemo(
+    () =>
+      CV_TEMPLATES.filter((tpl) => getTemplatePriceCredits(tpl.id, templatePrices) > 0).length,
+    [templatePrices]
+  );
+
   const baseDoc = previewSource === 'active' ? activeCv : INITIAL_CV_DOCUMENT;
+
+  const getTemplateAccess = (tpl: CVTemplate) => {
+    const priceCredits = getTemplatePriceCredits(tpl.id, templatePrices);
+    const unlocked = isTemplateUnlockedForUser({
+      templateId: tpl.id,
+      priceCredits,
+      unlockedIds: unlockedTemplateIds,
+      isAdmin,
+    });
+    const ownedPaid = priceCredits > 0 && unlockedTemplateIds.includes(tpl.id);
+    return { priceCredits, unlocked, ownedPaid };
+  };
+
+  const handleUseTemplate = (tpl: CVTemplate) => {
+    const { priceCredits, unlocked } = getTemplateAccess(tpl);
+    if (unlocked) {
+      openTemplateInStudio(tpl.id);
+      return;
+    }
+    if (!user) {
+      notify(
+        `Connectez-vous pour débloquer « ${tpl.name} » (${formatTemplatePriceShort(priceCredits)}).`,
+        'info'
+      );
+      setRoute('login');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    setUnlockError('');
+    setUnlockTarget(tpl);
+  };
+
+  const handleConfirmUnlock = async () => {
+    if (!unlockTarget) return;
+    setUnlocking(true);
+    setUnlockError('');
+    const result = await unlockTemplate(unlockTarget.id, unlockTarget.name);
+    setUnlocking(false);
+
+    if (!result.ok) {
+      setUnlockError(result.error || 'Impossible de débloquer ce modèle.');
+      return;
+    }
+
+    const targetId = unlockTarget.id;
+    const targetName = unlockTarget.name;
+    setUnlockTarget(null);
+    setModalTemplate(null);
+    notify(
+      result.alreadyUnlocked
+        ? `« ${targetName} » est déjà disponible dans votre compte.`
+        : `« ${targetName} » débloqué définitivement !`,
+      'success'
+    );
+    openTemplateInStudio(targetId);
+  };
+
+  const unlockTargetPrice = unlockTarget
+    ? getTemplatePriceCredits(unlockTarget.id, templatePrices)
+    : 0;
+  const unlockTargetInsufficient = unlockTarget
+    ? creditsBalance < unlockTargetPrice
+    : false;
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 pb-16 space-y-8">
@@ -44,7 +133,9 @@ export function TemplatesGalleryView() {
               Choisissez votre architecture CV A4
             </h1>
             <p className="text-sm sm:text-base text-[#5B7083] leading-relaxed">
-              Chaque modèle reproduit fidèlement sa mise en page d&apos;origine et reste 100 % gratuit, personnalisable en couleur d&apos;accent et prêt pour l&apos;export PDF.
+              {paidTemplatesCount > 0
+                ? 'Chaque modèle affiche son tarif fixe défini par l’administration. Tout modèle payant débloqué reste acquis à vie pour votre compte.'
+                : 'Chaque modèle reproduit fidèlement sa mise en page d’origine, personnalisable en couleur d’accent et prêt pour l’export PDF.'}
             </p>
           </div>
 
@@ -147,6 +238,13 @@ export function TemplatesGalleryView() {
           {filteredTemplates.map((tpl) => {
             const isActive = activeCv.templateId === tpl.id;
             const isFav = favoriteTemplateIds.includes(tpl.id);
+            const { priceCredits, unlocked, ownedPaid } = getTemplateAccess(tpl);
+            const priceLabel =
+              priceCredits === 0
+                ? 'Gratuit'
+                : ownedPaid
+                  ? 'Débloqué'
+                  : formatTemplatePriceLabel(priceCredits);
 
             return (
               <article
@@ -223,7 +321,17 @@ export function TemplatesGalleryView() {
                       <span aria-hidden="true">·</span>
                       <span>Jusqu&apos;à 13 rubriques</span>
                       <span aria-hidden="true">·</span>
-                      <span>Gratuit</span>
+                      <span
+                        className={
+                          priceCredits > 0 && !ownedPaid && !isAdmin
+                            ? 'font-semibold text-[#0B1F33]'
+                            : ownedPaid
+                              ? 'font-semibold text-[#0F766E]'
+                              : ''
+                        }
+                      >
+                        {priceLabel}
+                      </span>
                     </div>
 
                     <p className="text-xs text-[#5B7083] leading-relaxed pt-1">
@@ -234,11 +342,24 @@ export function TemplatesGalleryView() {
                   <div className="flex items-center gap-2 pt-1">
                     <button
                       type="button"
-                      onClick={() => openTemplateInStudio(tpl.id)}
-                      className="flex-1 py-2.5 px-4 bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+                      onClick={() => handleUseTemplate(tpl)}
+                      className={`flex-1 py-2.5 px-4 text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
+                        unlocked
+                          ? 'bg-[#0057B8] hover:bg-[#063B73] text-white'
+                          : 'bg-[#0B1F33] hover:bg-[#163452] text-white'
+                      }`}
                     >
-                      <span>Utiliser ce modèle</span>
-                      <ArrowRight size={14} />
+                      {unlocked ? (
+                        <>
+                          <span>Utiliser ce modèle</span>
+                          <ArrowRight size={14} />
+                        </>
+                      ) : (
+                        <>
+                          <Lock size={13} />
+                          <span>Débloquer · {formatTemplatePriceShort(priceCredits)}</span>
+                        </>
+                      )}
                     </button>
                     <button
                       type="button"
@@ -257,107 +378,276 @@ export function TemplatesGalleryView() {
 
       {/* Fullscreen A4 Lightbox Modal */}
       <AnimatePresence>
-        {modalTemplate && (
+        {modalTemplate && (() => {
+          const { priceCredits, unlocked, ownedPaid } = getTemplateAccess(modalTemplate);
+          const modalPriceText =
+            priceCredits === 0
+              ? 'Format A4 gratuit'
+              : ownedPaid
+                ? 'Débloqué pour votre compte'
+                : isAdmin
+                  ? `Tarif fixé : ${formatTemplatePriceLabel(priceCredits)} (accès admin)`
+                  : `Tarif fixe : ${formatTemplatePriceLabel(priceCredits)}`;
+
+          return (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setModalTemplate(null)}
+              className="fixed inset-0 z-50 bg-[#0B1F33]/65 backdrop-blur-xs flex items-center justify-center p-4"
+            >
+              <motion.div
+                role="dialog"
+                aria-modal="true"
+                aria-label={`Aperçu de ${modalTemplate.name}`}
+                initial={{ scale: 0.96, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.96, opacity: 0 }}
+                transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                onClick={(e) => e.stopPropagation()}
+                className="bg-white rounded-2xl border border-[#DCE7F0] max-w-4xl w-full max-h-[92vh] overflow-hidden shadow-2xl flex flex-col"
+              >
+                <div className="px-5 py-4 border-b border-[#DCE7F0] bg-[#F4F8FC] flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span
+                      className="w-3.5 h-3.5 rounded-full shrink-0 ring-1 ring-black/10"
+                      style={{ backgroundColor: modalTemplate.color.hex }}
+                    />
+                    <div className="min-w-0">
+                      <h3 className="text-sm sm:text-base font-bold text-[#0B1F33] truncate">
+                        {modalTemplate.name}
+                      </h3>
+                      <div className="text-xs text-[#5B7083] truncate font-mono tabular-nums">
+                        {modalTemplate.style} · {modalTemplate.color.name} · {modalPriceText}
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setModalTemplate(null)}
+                    aria-label="Fermer l'aperçu"
+                    className="p-2 rounded-xl text-[#5B7083] hover:text-[#0B1F33] hover:bg-white cursor-pointer"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+
+                <div className="flex-1 overflow-y-auto p-5 sm:p-6 bg-[#EAF2F8] grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                  <div className="lg:col-span-8 flex justify-center">
+                    <div className="w-full max-w-[520px]">
+                      <CVRenderer
+                        doc={{
+                          ...baseDoc,
+                          templateId: modalTemplate.id,
+                          accentOverride: undefined,
+                        }}
+                        templateOverride={modalTemplate}
+                        className="rounded-xl shadow-[0_20px_50px_rgba(11,31,51,0.18)]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="lg:col-span-4 bg-white rounded-2xl border border-[#DCE7F0] p-5 space-y-4">
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-bold text-[#0B1F33]">
+                        Architecture &amp; blocs affichés
+                      </div>
+                      <p className="text-xs text-[#5B7083] leading-relaxed">
+                        {modalTemplate.desc}
+                      </p>
+                    </div>
+
+                    {priceCredits > 0 && (
+                      <div className="pt-2 border-t border-[#DCE7F0] space-y-1">
+                        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5B7083]">
+                          Tarif fixe
+                        </div>
+                        <div className="font-mono text-sm font-bold text-[#0B1F33] tabular-nums">
+                          {formatTemplatePriceLabel(priceCredits)}
+                        </div>
+                        <p className="text-[11px] text-[#5B7083]">
+                          {ownedPaid
+                            ? 'Déjà débloqué pour votre compte.'
+                            : isAdmin
+                              ? 'Accès gratuit inclus pour votre rôle administrateur.'
+                              : 'Achat unique : réutilisable à volonté sur tous vos CV.'}
+                        </p>
+                      </div>
+                    )}
+
+                    {modalTemplate.supportedSections && (
+                      <div className="space-y-1.5 pt-2 border-t border-[#DCE7F0]">
+                        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5B7083]">
+                          13 rubriques adaptatives (optionnelles)
+                        </div>
+                        <p className="text-[11px] text-[#5B7083] leading-relaxed pb-1">
+                          Seules les rubriques que vous renseignez apparaissent sur le CV.
+                        </p>
+                        <ul className="space-y-1 text-xs text-[#0B1F33] columns-2 gap-2">
+                          {modalTemplate.supportedSections.map((key) => (
+                            <li key={key} className="flex items-center gap-1.5 break-inside-avoid">
+                              <Check size={11} className="text-[#0057B8] shrink-0" />
+                              <span className="truncate">{CV_SECTION_META[key]?.short || key}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    <div className="pt-2 space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const target = modalTemplate;
+                          if (unlocked) {
+                            setModalTemplate(null);
+                            openTemplateInStudio(target.id);
+                          } else {
+                            handleUseTemplate(target);
+                          }
+                        }}
+                        className={`w-full py-2.5 px-4 text-white text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                          unlocked
+                            ? 'bg-[#0057B8] hover:bg-[#063B73]'
+                            : 'bg-[#0B1F33] hover:bg-[#163452]'
+                        }`}
+                      >
+                        {unlocked ? (
+                          <>
+                            <Sparkles size={14} />
+                            <span>Ouvrir dans le Studio CV</span>
+                          </>
+                        ) : (
+                          <>
+                            <Lock size={13} />
+                            <span>Débloquer · {formatTemplatePriceShort(priceCredits)}</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </motion.div>
+            </motion.div>
+          );
+        })()}
+      </AnimatePresence>
+
+      {/* Permanent Unlock Confirmation Modal */}
+      <AnimatePresence>
+        {unlockTarget && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => setModalTemplate(null)}
-            className="fixed inset-0 z-50 bg-[#0B1F33]/65 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => !unlocking && setUnlockTarget(null)}
+            className="fixed inset-0 z-[60] bg-[#0B1F33]/65 backdrop-blur-xs flex items-center justify-center p-4"
           >
             <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="unlock-modal-title"
               initial={{ scale: 0.96, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.96, opacity: 0 }}
-              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
               onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-2xl border border-[#DCE7F0] max-w-4xl w-full max-h-[92vh] overflow-hidden shadow-2xl flex flex-col"
+              className="bg-white border border-[#DCE7F0] rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-5"
             >
-              <div className="px-5 py-4 border-b border-[#DCE7F0] bg-[#F4F8FC] flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3 min-w-0">
-                  <span
-                    className="w-3.5 h-3.5 rounded-full shrink-0 ring-1 ring-black/10"
-                    style={{ backgroundColor: modalTemplate.color.hex }}
-                  />
-                  <div className="min-w-0">
-                    <h3 className="text-sm sm:text-base font-bold text-[#0B1F33] truncate">
-                      {modalTemplate.name}
-                    </h3>
-                    <div className="text-xs text-[#5B7083] truncate">
-                      {modalTemplate.style} · {modalTemplate.color.name} · Format A4 gratuit
-                    </div>
-                  </div>
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <h2
+                    id="unlock-modal-title"
+                    className="text-base font-bold text-[#0B1F33]"
+                  >
+                    Débloquer « {unlockTarget.name} »
+                  </h2>
+                  <p className="text-xs text-[#5B7083] leading-relaxed">
+                    Ce paiement unique débloque définitivement ce modèle pour votre compte.
+                  </p>
                 </div>
-
                 <button
                   type="button"
-                  onClick={() => setModalTemplate(null)}
-                  aria-label="Fermer l'aperçu"
-                  className="p-2 rounded-xl text-[#5B7083] hover:text-[#0B1F33] hover:bg-white cursor-pointer"
+                  disabled={unlocking}
+                  onClick={() => setUnlockTarget(null)}
+                  aria-label="Fermer"
+                  className="p-1.5 rounded-lg text-[#5B7083] hover:text-[#0B1F33] hover:bg-[#F4F8FC] cursor-pointer disabled:opacity-50"
                 >
-                  <X size={18} />
+                  <X size={16} />
                 </button>
               </div>
 
-              <div className="flex-1 overflow-y-auto p-5 sm:p-6 bg-[#EAF2F8] grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                <div className="lg:col-span-8 flex justify-center">
-                  <div className="w-full max-w-[520px]">
-                    <CVRenderer
-                      doc={{
-                        ...baseDoc,
-                        templateId: modalTemplate.id,
-                        accentOverride: undefined,
-                      }}
-                      templateOverride={modalTemplate}
-                      className="rounded-xl shadow-[0_20px_50px_rgba(11,31,51,0.18)]"
-                    />
-                  </div>
+              <dl className="divide-y divide-[#EEF3F7] border border-[#DCE7F0] rounded-xl text-xs">
+                <div className="px-4 py-3 flex items-center justify-between gap-2">
+                  <dt className="text-[#5B7083]">Prix fixe</dt>
+                  <dd className="font-mono font-bold text-[#0B1F33] tabular-nums">
+                    {formatTemplatePriceLabel(unlockTargetPrice)}
+                  </dd>
                 </div>
-
-                <div className="lg:col-span-4 bg-white rounded-2xl border border-[#DCE7F0] p-5 space-y-4">
-                  <div className="space-y-1.5">
-                    <div className="text-xs font-bold text-[#0B1F33]">
-                      Architecture &amp; blocs affichés
-                    </div>
-                    <p className="text-xs text-[#5B7083] leading-relaxed">
-                      {modalTemplate.desc}
-                    </p>
-                  </div>
-
-                  {modalTemplate.supportedSections && (
-                    <div className="space-y-1.5 pt-2 border-t border-[#DCE7F0]">
-                      <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5B7083]">
-                        13 rubriques adaptatives (optionnelles)
-                      </div>
-                      <p className="text-[11px] text-[#5B7083] leading-relaxed pb-1">
-                        Seules les rubriques que vous renseignez apparaissent sur le CV.
-                      </p>
-                      <ul className="space-y-1 text-xs text-[#0B1F33] columns-2 gap-2">
-                        {modalTemplate.supportedSections.map((key) => (
-                          <li key={key} className="flex items-center gap-1.5 break-inside-avoid">
-                            <Check size={11} className="text-[#0057B8] shrink-0" />
-                            <span className="truncate">{CV_SECTION_META[key]?.short || key}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  <div className="pt-2 space-y-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const id = modalTemplate.id;
-                        setModalTemplate(null);
-                        openTemplateInStudio(id);
-                      }}
-                      className="w-full py-2.5 px-4 bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-                    >
-                      <Sparkles size={14} />
-                      <span>Ouvrir dans le Studio CV</span>
-                    </button>
-                  </div>
+                <div className="px-4 py-3 flex items-center justify-between gap-2">
+                  <dt className="text-[#5B7083]">Votre solde actuel</dt>
+                  <dd className="font-mono font-semibold text-[#0B1F33] tabular-nums">
+                    {(creditsBalance * CREDIT_VALUE_XOF).toLocaleString('fr-FR')} FCFA ({creditsBalance} cr)
+                  </dd>
                 </div>
+                <div className="px-4 py-3 flex items-center justify-between gap-2">
+                  <dt className="text-[#5B7083]">Solde après déblocage</dt>
+                  <dd
+                    className={`font-mono font-semibold tabular-nums ${
+                      unlockTargetInsufficient ? 'text-[#B91C1C]' : 'text-[#0F766E]'
+                    }`}
+                  >
+                    {unlockTargetInsufficient
+                      ? 'Solde insuffisant'
+                      : `${((creditsBalance - unlockTargetPrice) * CREDIT_VALUE_XOF).toLocaleString('fr-FR')} FCFA (${creditsBalance - unlockTargetPrice} cr)`}
+                  </dd>
+                </div>
+              </dl>
+
+              {unlockError && (
+                <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#B91C1C]">
+                  {unlockError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={unlocking}
+                  onClick={() => setUnlockTarget(null)}
+                  className="h-9 px-4 rounded-xl border border-[#DCE7F0] bg-white hover:bg-[#F4F8FC] text-xs font-semibold text-[#0B1F33] cursor-pointer disabled:opacity-50"
+                >
+                  Annuler
+                </button>
+
+                {unlockTargetInsufficient ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUnlockTarget(null);
+                      setModalTemplate(null);
+                      setDashboardTab('credits');
+                      setRoute('workspace');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="h-9 px-4 rounded-xl bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Coins size={14} />
+                    <span>Recharger des crédits</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={unlocking}
+                    onClick={() => void handleConfirmUnlock()}
+                    className="h-9 px-4 rounded-xl bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    <Lock size={13} />
+                    <span>{unlocking ? 'Déblocage...' : 'Confirmer et débloquer'}</span>
+                  </button>
+                )}
               </div>
             </motion.div>
           </motion.div>

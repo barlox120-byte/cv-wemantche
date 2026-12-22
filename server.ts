@@ -88,6 +88,7 @@ import {
   exportAdminSnapshotDb,
   getAdminOverviewDb,
   getAdminUserDetailsDb,
+  getPublicTemplatePricesDb,
   isValidAdminRole,
   isUserSuspendedSafeDb,
   listAdminAiUsageDb,
@@ -95,13 +96,17 @@ import {
   listAdminMessagesDb,
   listAdminOnlineCvsDb,
   listAdminPaymentsDb,
+  listAdminTemplatePricesDb,
   listAdminUsersDb,
+  listUserUnlockedTemplatesDb,
   logAdminAuditDb,
   seedInitialAdminIfConfiguredDb,
   touchUserLastLoginDb,
+  unlockTemplateForUserDb,
   updateAdminMessageReadDb,
   updateAdminOnlineCvDb,
   updateAdminUserDb,
+  upsertAdminTemplatePricesDb,
 } from './src/db/adminQueries.ts';
 import type { AdminPlatformStatus } from './src/types/wemantche.ts';
 
@@ -2640,6 +2645,95 @@ app.get('/api/admin/export', requireAdmin, async (req: AuthenticatedRequest, res
   } catch (error) {
     console.error('Admin export error:', error);
     return res.status(500).json({ error: 'Impossible de générer l’export.' });
+  }
+});
+
+// -----------------------------------------------------------------------------
+// CV Template Fixed Pricing (public read, admin write, user atomic unlock)
+// -----------------------------------------------------------------------------
+app.get('/api/public/template-prices', async (_req, res) => {
+  const pool = getPool();
+  if (!pool) return res.json({ prices: {} });
+  try {
+    const prices = await getPublicTemplatePricesDb(pool);
+    return res.json({ prices });
+  } catch (error) {
+    console.error('Public template prices error:', error);
+    return res.json({ prices: {} });
+  }
+});
+
+app.get('/api/db/unlocked-templates', requireSession, async (req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.json({ unlockedTemplateIds: [] });
+  try {
+    const unlockedTemplateIds = await listUserUnlockedTemplatesDb(pool, req.session!.uid);
+    return res.json({ unlockedTemplateIds });
+  } catch (error) {
+    console.error('Unlocked templates list error:', error);
+    return res.json({ unlockedTemplateIds: [] });
+  }
+});
+
+app.post('/api/templates/:templateId/unlock', requireSession, async (req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const templateLabel =
+      typeof req.body?.templateName === 'string' ? req.body.templateName.trim().slice(0, 80) : undefined;
+    const result = await unlockTemplateForUserDb(pool, req.session!.uid, req.params.templateId, templateLabel);
+    return res.json(result);
+  } catch (error) {
+    if (error instanceof AdminGuardError) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Unlock template error:', error);
+    return res.status(500).json({ error: 'Impossible de débloquer ce modèle CV.' });
+  }
+});
+
+app.get('/api/admin/template-prices', requireAdmin, async (_req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const prices = await listAdminTemplatePricesDb(pool);
+    return res.json({ prices });
+  } catch (error) {
+    console.error('Admin template prices error:', error);
+    return res.status(500).json({ error: 'Impossible de charger les tarifs CV.' });
+  }
+});
+
+app.put('/api/admin/template-prices', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
+    const prices = await upsertAdminTemplatePricesDb(pool, req.session!.uid, rawItems);
+    return res.json({ prices });
+  } catch (error) {
+    if (error instanceof AdminGuardError) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Admin bulk template price update error:', error);
+    return res.status(500).json({ error: 'Impossible d’enregistrer les tarifs CV.' });
+  }
+});
+
+app.put('/api/admin/template-prices/:templateId', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const prices = await upsertAdminTemplatePricesDb(pool, req.session!.uid, [
+      { templateId: req.params.templateId, priceCredits: Number(req.body?.priceCredits) },
+    ]);
+    return res.json({ prices });
+  } catch (error) {
+    if (error instanceof AdminGuardError) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Admin template price update error:', error);
+    return res.status(500).json({ error: 'Impossible d’enregistrer ce tarif CV.' });
   }
 });
 

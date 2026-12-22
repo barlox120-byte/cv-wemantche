@@ -14,6 +14,7 @@ import {
   RefreshCw,
   ScrollText,
   ShieldCheck,
+  Tag,
   Users,
   X,
 } from 'lucide-react';
@@ -21,6 +22,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useWemantche } from '../../context/WemantcheContext';
 import type { AdminOverviewPayload, AdminUserRow } from '../../types/wemantche';
 import { AdminUsersPanel } from './admin/AdminUsersPanel';
+import { AdminPricingPanel } from './admin/AdminPricingPanel';
 import { GrantCreditsModal } from './admin/GrantCreditsModal';
 import {
   AdminAuditPanel,
@@ -29,7 +31,7 @@ import {
   AdminPaymentsPanel,
 } from './admin/AdminContentPanels';
 
-type AdminSection = 'overview' | 'users' | 'online-cvs' | 'payments' | 'messages' | 'audit';
+type AdminSection = 'overview' | 'users' | 'pricing' | 'online-cvs' | 'payments' | 'messages' | 'audit';
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]/40 focus-visible:ring-offset-1';
@@ -45,6 +47,10 @@ const SECTION_META: Record<AdminSection, { label: string; subtitle: string }> = 
   users: {
     label: 'Utilisateurs',
     subtitle: 'Création, modération, crédits, rôles et réinitialisation de mots de passe.',
+  },
+  pricing: {
+    label: 'Tarifs CV',
+    subtitle: 'Définissez un prix fixe par modèle de CV ou un tarif unique pour tout le catalogue.',
   },
   'online-cvs': {
     label: 'CV en ligne',
@@ -156,6 +162,11 @@ export function AdminDashboardTab() {
     {
       title: 'Contenu & Flux',
       items: [
+        {
+          id: 'pricing',
+          label: 'Tarifs CV',
+          icon: Tag,
+        },
         {
           id: 'online-cvs',
           label: 'CV en ligne',
@@ -790,6 +801,7 @@ export function AdminDashboardTab() {
           {section === 'users' && (
             <AdminUsersPanel refreshKey={usersRefreshKey} onChanged={() => void loadOverview()} />
           )}
+          {section === 'pricing' && <AdminPricingPanel />}
           {section === 'online-cvs' && <AdminOnlineCvsPanel onChanged={() => void loadOverview()} />}
           {section === 'payments' && <AdminPaymentsPanel />}
           {section === 'messages' && <AdminMessagesPanel onChanged={() => void loadOverview()} />}

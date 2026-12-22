@@ -179,6 +179,27 @@ export async function ensureAdminSchemaDb(pool: Pool): Promise<void> {
     await pool.query(
       `CREATE INDEX IF NOT EXISTS admin_audit_logs_admin_idx ON admin_audit_logs (admin_user_id, created_at DESC)`
     );
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS cv_template_prices (
+        template_id TEXT PRIMARY KEY,
+        price_credits INTEGER NOT NULL DEFAULT 0 CHECK (price_credits >= 0 AND price_credits <= 100000),
+        updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )
+    `);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS user_unlocked_templates (
+        user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        template_id TEXT NOT NULL,
+        price_credits INTEGER NOT NULL DEFAULT 0,
+        transaction_id TEXT,
+        unlocked_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        PRIMARY KEY (user_id, template_id)
+      )
+    `);
+    await pool.query(
+      `CREATE INDEX IF NOT EXISTS user_unlocked_templates_user_idx ON user_unlocked_templates (user_id, unlocked_at DESC)`
+    );
     adminSchemaReady = true;
   } catch (err) {
     // Do not hard-crash if app DB role lacks DDL privilege after migration was already applied by owner
@@ -1138,6 +1159,210 @@ export async function exportAdminSnapshotDb(
     auditLogs,
     aiUsage,
   });
+}
+
+export async function getPublicTemplatePricesDb(pool: Pool): Promise<Record<string, number>> {
+  await ensureAdminSchemaDb(pool);
+  try {
+    const res = await pool.query(`SELECT template_id, price_credits FROM cv_template_prices`);
+    const out: Record<string, number> = {};
+    for (const row of res.rows) {
+      const id = String(row.template_id || '').trim();
+      const val = Math.max(0, Math.floor(Number(row.price_credits) || 0));
+      if (id) out[id] = val;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export async function listAdminTemplatePricesDb(
+  pool: Pool
+): Promise<Record<string, { priceCredits: number; updatedAt: string | null }>> {
+  await ensureAdminSchemaDb(pool);
+  const res = await pool.query(`SELECT template_id, price_credits, updated_at FROM cv_template_prices`);
+  const out: Record<string, { priceCredits: number; updatedAt: string | null }> = {};
+  for (const row of res.rows) {
+    const id = String(row.template_id || '').trim();
+    if (!id) continue;
+    out[id] = {
+      priceCredits: Math.max(0, Math.floor(Number(row.price_credits) || 0)),
+      updatedAt: toIsoOrNull(row.updated_at),
+    };
+  }
+  return out;
+}
+
+export async function upsertAdminTemplatePricesDb(
+  pool: Pool,
+  actorId: string,
+  items: Array<{ templateId: string; priceCredits: number }>
+): Promise<Record<string, { priceCredits: number; updatedAt: string | null }>> {
+  await ensureAdminSchemaDb(pool);
+  const validItems = items
+    .map((item) => ({
+      templateId: String(item.templateId || '').trim().slice(0, 80),
+      priceCredits: Number(item.priceCredits),
+    }))
+    .filter((item) => item.templateId.length > 0 && /^[a-z0-9-]+$/i.test(item.templateId));
+
+  if (validItems.length === 0) {
+    throw new AdminGuardError('Aucun modèle valide fourni.', 400);
+  }
+  for (const item of validItems) {
+    if (!Number.isInteger(item.priceCredits) || item.priceCredits < 0 || item.priceCredits > 100000) {
+      throw new AdminGuardError(
+        `Tarif invalide pour "${item.templateId}" (entier entre 0 et 100 000 crédits).`,
+        400
+      );
+    }
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    for (const item of validItems) {
+      await client.query(
+        `INSERT INTO cv_template_prices (template_id, price_credits, updated_by, updated_at)
+         VALUES ($1, $2, $3, now())
+         ON CONFLICT (template_id) DO UPDATE SET
+           price_credits = EXCLUDED.price_credits,
+           updated_by = EXCLUDED.updated_by,
+           updated_at = now()`,
+        [item.templateId, item.priceCredits, actorId]
+      );
+    }
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  await logAdminAuditDb(pool, {
+    adminUserId: actorId,
+    action: validItems.length === 1 ? 'template.price_update' : 'template.prices_bulk_update',
+    targetType: 'template_price',
+    targetId: validItems.length === 1 ? validItems[0].templateId : `bulk:${validItems.length}`,
+    details:
+      validItems.length === 1
+        ? { templateId: validItems[0].templateId, priceCredits: validItems[0].priceCredits }
+        : { count: validItems.length, items: validItems.slice(0, 30) },
+  });
+
+  return listAdminTemplatePricesDb(pool);
+}
+
+export async function listUserUnlockedTemplatesDb(pool: Pool, userId: string): Promise<string[]> {
+  await ensureAdminSchemaDb(pool);
+  try {
+    const res = await pool.query(
+      `SELECT template_id FROM user_unlocked_templates WHERE user_id = $1 ORDER BY unlocked_at DESC`,
+      [userId]
+    );
+    return res.rows.map((r) => String(r.template_id));
+  } catch {
+    return [];
+  }
+}
+
+export async function unlockTemplateForUserDb(
+  pool: Pool,
+  userId: string,
+  templateId: string,
+  templateLabel?: string
+): Promise<{
+  alreadyUnlocked: boolean;
+  priceCredits: number;
+  balanceAfter: number;
+  transactionId: string | null;
+  unlockedTemplateIds: string[];
+}> {
+  await ensureAdminSchemaDb(pool);
+  const cleanId = String(templateId || '').trim().slice(0, 80);
+  if (!cleanId || !/^[a-z0-9-]+$/i.test(cleanId)) {
+    throw new AdminGuardError('Identifiant de modèle invalide.', 400);
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const userRes = await client.query(`SELECT id, role FROM users WHERE id = $1 FOR UPDATE`, [userId]);
+    const userRow = userRes.rows[0];
+    if (!userRow) {
+      throw new AdminGuardError('Utilisateur introuvable.', 404);
+    }
+
+    const balRes = await client.query(
+      `SELECT balance_after FROM credit_transactions WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1`,
+      [userId]
+    );
+    const currentBalance = Number(balRes.rows[0]?.balance_after || 0);
+
+    const priceRes = await client.query(
+      `SELECT price_credits FROM cv_template_prices WHERE template_id = $1 LIMIT 1`,
+      [cleanId]
+    );
+    const priceCredits = Math.max(0, Math.floor(Number(priceRes.rows[0]?.price_credits || 0)));
+
+    const existingRes = await client.query(
+      `SELECT template_id FROM user_unlocked_templates WHERE user_id = $1 AND template_id = $2 LIMIT 1`,
+      [userId, cleanId]
+    );
+    const isAdmin = userRow.role === 'administrateur';
+
+    if (existingRes.rows[0] || isAdmin || priceCredits === 0) {
+      await client.query('COMMIT');
+      const unlockedTemplateIds = await listUserUnlockedTemplatesDb(pool, userId);
+      return {
+        alreadyUnlocked: true,
+        priceCredits,
+        balanceAfter: currentBalance,
+        transactionId: null,
+        unlockedTemplateIds,
+      };
+    }
+
+    if (currentBalance < priceCredits) {
+      throw new AdminGuardError(
+        `Solde insuffisant : ${priceCredits} crédits (${priceCredits * 10} FCFA) requis, solde actuel ${currentBalance} crédits.`,
+        402
+      );
+    }
+
+    const nextBalance = currentBalance - priceCredits;
+    const txId = `tx-tpl-${crypto.randomUUID().slice(0, 14)}`;
+    const txLabel = `Déblocage modèle CV : ${templateLabel || cleanId} (${priceCredits * 10} FCFA)`.slice(0, 140);
+
+    await client.query(
+      `INSERT INTO credit_transactions (id, user_id, type, amount, label, balance_after, created_at)
+       VALUES ($1, $2, 'credit.spend', $3, $4, $5, now())`,
+      [txId, userId, -priceCredits, txLabel, nextBalance]
+    );
+    await client.query(
+      `INSERT INTO user_unlocked_templates (user_id, template_id, price_credits, transaction_id, unlocked_at)
+       VALUES ($1, $2, $3, $4, now())
+       ON CONFLICT (user_id, template_id) DO NOTHING`,
+      [userId, cleanId, priceCredits, txId]
+    );
+    await client.query('COMMIT');
+
+    const unlockedTemplateIds = await listUserUnlockedTemplatesDb(pool, userId);
+    return {
+      alreadyUnlocked: false,
+      priceCredits,
+      balanceAfter: nextBalance,
+      transactionId: txId,
+      unlockedTemplateIds,
+    };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 // Keep unused Drizzle type import avoided cleanly

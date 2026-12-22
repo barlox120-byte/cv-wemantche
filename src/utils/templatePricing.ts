@@ -1,0 +1,85 @@
+import { CREDIT_VALUE_XOF, MAX_ADMIN_CREDIT_ADJUSTMENT } from './adminCredits';
+
+export type TemplatePriceMap = Record<string, number>;
+
+export interface TemplatePriceEntry {
+  templateId: string;
+  priceCredits: number;
+  updatedAt: string | null;
+}
+
+export function getTemplatePriceCredits(
+  templateId: string,
+  priceMap: TemplatePriceMap | null | undefined
+): number {
+  if (!priceMap || !templateId) return 0;
+  const raw = priceMap[templateId];
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) return 0;
+  return Math.floor(raw);
+}
+
+export function formatTemplatePriceLabel(priceCredits: number): string {
+  const safe = Number.isFinite(priceCredits) && priceCredits > 0 ? Math.floor(priceCredits) : 0;
+  if (safe === 0) return 'Gratuit';
+  const xof = safe * CREDIT_VALUE_XOF;
+  return `${xof.toLocaleString('fr-FR')} FCFA (${safe} cr)`;
+}
+
+export function formatTemplatePriceShort(priceCredits: number): string {
+  const safe = Number.isFinite(priceCredits) && priceCredits > 0 ? Math.floor(priceCredits) : 0;
+  if (safe === 0) return 'Gratuit';
+  return `${(safe * CREDIT_VALUE_XOF).toLocaleString('fr-FR')} FCFA`;
+}
+
+export function isTemplateUnlockedForUser(input: {
+  templateId: string;
+  priceCredits: number;
+  unlockedIds: string[];
+  isAdmin?: boolean;
+}): boolean {
+  if (input.isAdmin) return true;
+  if (input.priceCredits <= 0) return true;
+  return input.unlockedIds.includes(input.templateId);
+}
+
+export function validateTemplatePriceInput(input: {
+  unit: 'credits' | 'xof';
+  rawValue: string | number;
+}): { ok: true; priceCredits: number } | { ok: false; error: string } {
+  const cleaned =
+    typeof input.rawValue === 'number'
+      ? input.rawValue
+      : Number(String(input.rawValue).replace(/\s+/g, '').replace(',', '.'));
+
+  if (!Number.isFinite(cleaned) || cleaned < 0) {
+    return { ok: false, error: 'Le tarif doit être supérieur ou égal à 0.' };
+  }
+  if (cleaned === 0) {
+    return { ok: true, priceCredits: 0 };
+  }
+
+  let credits: number;
+  if (input.unit === 'xof') {
+    if (cleaned < CREDIT_VALUE_XOF) {
+      return {
+        ok: false,
+        error: `Saisissez 0 (gratuit) ou au moins ${CREDIT_VALUE_XOF} FCFA (1 crédit).`,
+      };
+    }
+    credits = Math.floor(Math.round(cleaned) / CREDIT_VALUE_XOF);
+  } else {
+    if (!Number.isInteger(cleaned)) {
+      return { ok: false, error: 'Le prix en crédits doit être un nombre entier.' };
+    }
+    credits = cleaned;
+  }
+
+  if (credits > MAX_ADMIN_CREDIT_ADJUSTMENT) {
+    return {
+      ok: false,
+      error: `Le tarif maximal est de ${MAX_ADMIN_CREDIT_ADJUSTMENT.toLocaleString('fr-FR')} crédits.`,
+    };
+  }
+
+  return { ok: true, priceCredits: credits };
+}

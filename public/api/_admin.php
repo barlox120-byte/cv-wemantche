@@ -1020,3 +1020,262 @@ function handleAdminExportPhp(PDO $pdo): never
     ]);
     sendJson(200, $snapshot);
 }
+
+function ensureTemplatePricingSchemaPhp(PDO $pdo): void
+{
+    static $ready = false;
+    if ($ready) {
+        return;
+    }
+    try {
+        $pdo->exec('CREATE TABLE IF NOT EXISTS cv_template_prices (
+            template_id TEXT PRIMARY KEY,
+            price_credits INTEGER NOT NULL DEFAULT 0 CHECK (price_credits >= 0 AND price_credits <= 100000),
+            updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )');
+        $pdo->exec('CREATE TABLE IF NOT EXISTS user_unlocked_templates (
+            user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            template_id TEXT NOT NULL,
+            price_credits INTEGER NOT NULL DEFAULT 0,
+            transaction_id TEXT,
+            unlocked_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            PRIMARY KEY (user_id, template_id)
+        )');
+        $ready = true;
+    } catch (Throwable) {
+        // Ignore DDL privilege issues if migration was already run by DB owner
+    }
+}
+
+function fetchAdminTemplatePricesMapPhp(PDO $pdo): array
+{
+    ensureTemplatePricingSchemaPhp($pdo);
+    $out = [];
+    try {
+        $rows = $pdo->query('SELECT template_id, price_credits, updated_at FROM cv_template_prices')->fetchAll();
+        foreach ($rows as $row) {
+            $id = trim((string) ($row['template_id'] ?? ''));
+            if ($id === '') {
+                continue;
+            }
+            $out[$id] = [
+                'priceCredits' => max(0, (int) ($row['price_credits'] ?? 0)),
+                'updatedAt' => !empty($row['updated_at']) ? toIsoString($row['updated_at']) : null,
+            ];
+        }
+    } catch (Throwable) {}
+    return $out;
+}
+
+function fetchUserUnlockedTemplatesPhp(PDO $pdo, string $userId): array
+{
+    ensureTemplatePricingSchemaPhp($pdo);
+    try {
+        $stmt = $pdo->prepare('SELECT template_id FROM user_unlocked_templates WHERE user_id = :uid ORDER BY unlocked_at DESC');
+        $stmt->execute([':uid' => $userId]);
+        return array_map(static fn(array $r): string => (string) $r['template_id'], $stmt->fetchAll());
+    } catch (Throwable) {
+        return [];
+    }
+}
+
+function handleGetPublicTemplatePricesPhp(PDO $pdo): never
+{
+    ensureTemplatePricingSchemaPhp($pdo);
+    $prices = [];
+    try {
+        $rows = $pdo->query('SELECT template_id, price_credits FROM cv_template_prices')->fetchAll();
+        foreach ($rows as $row) {
+            $id = trim((string) ($row['template_id'] ?? ''));
+            if ($id !== '') {
+                $prices[$id] = max(0, (int) ($row['price_credits'] ?? 0));
+            }
+        }
+    } catch (Throwable) {}
+    sendJson(200, ['prices' => (object) $prices]);
+}
+
+function handleListUserUnlockedTemplatesPhp(PDO $pdo): never
+{
+    $session = requireSession();
+    sendJson(200, ['unlockedTemplateIds' => fetchUserUnlockedTemplatesPhp($pdo, (string) $session['uid'])]);
+}
+
+function handleUnlockTemplatePhp(PDO $pdo, string $templateId): never
+{
+    $session = requireSession();
+    $userId = (string) $session['uid'];
+    $cleanId = substr(trim($templateId), 0, 80);
+    if ($cleanId === '' || !preg_match('/^[a-z0-9-]+$/i', $cleanId)) {
+        sendJson(400, ['error' => 'Identifiant de modèle invalide.']);
+    }
+    $body = readJsonBody();
+    $templateName = isset($body['templateName']) && is_string($body['templateName'])
+        ? substr(trim($body['templateName']), 0, 80)
+        : $cleanId;
+
+    ensureTemplatePricingSchemaPhp($pdo);
+    $pdo->beginTransaction();
+    try {
+        $uStmt = $pdo->prepare('SELECT id, role FROM users WHERE id = :id FOR UPDATE');
+        $uStmt->execute([':id' => $userId]);
+        $userRow = $uStmt->fetch();
+        if (!$userRow) {
+            $pdo->rollBack();
+            sendJson(404, ['error' => 'Utilisateur introuvable.']);
+        }
+
+        $balStmt = $pdo->prepare('SELECT balance_after FROM credit_transactions WHERE user_id = :id ORDER BY created_at DESC, id DESC LIMIT 1');
+        $balStmt->execute([':id' => $userId]);
+        $currentBalance = (int) (($balStmt->fetch() ?: [])['balance_after'] ?? 0);
+
+        $pStmt = $pdo->prepare('SELECT price_credits FROM cv_template_prices WHERE template_id = :tid LIMIT 1');
+        $pStmt->execute([':tid' => $cleanId]);
+        $priceCredits = max(0, (int) (($pStmt->fetch() ?: [])['price_credits'] ?? 0));
+
+        $eStmt = $pdo->prepare('SELECT template_id FROM user_unlocked_templates WHERE user_id = :uid AND template_id = :tid LIMIT 1');
+        $eStmt->execute([':uid' => $userId, ':tid' => $cleanId]);
+        $alreadyOwned = (bool) $eStmt->fetch();
+        $isAdmin = (($userRow['role'] ?? 'utilisateur') === 'administrateur');
+
+        if ($alreadyOwned || $isAdmin || $priceCredits === 0) {
+            $pdo->commit();
+            sendJson(200, [
+                'alreadyUnlocked' => true,
+                'priceCredits' => $priceCredits,
+                'balanceAfter' => $currentBalance,
+                'transactionId' => null,
+                'unlockedTemplateIds' => fetchUserUnlockedTemplatesPhp($pdo, $userId),
+            ]);
+        }
+
+        if ($currentBalance < $priceCredits) {
+            $pdo->rollBack();
+            $fcfa = $priceCredits * 10;
+            sendJson(402, ['error' => "Solde insuffisant : {$priceCredits} crédits ({$fcfa} FCFA) requis, solde actuel {$currentBalance} crédits."]);
+        }
+
+        $nextBalance = $currentBalance - $priceCredits;
+        $txId = 'tx-tpl-' . bin2hex(random_bytes(7));
+        $txLabel = mb_substr('Déblocage modèle CV : ' . $templateName . ' (' . ($priceCredits * 10) . ' FCFA)', 0, 140, 'UTF-8');
+
+        $insTx = $pdo->prepare('INSERT INTO credit_transactions (id, user_id, type, amount, label, balance_after, created_at) VALUES (:id, :uid, :type, :amount, :label, :bal, now())');
+        $insTx->execute([
+            ':id' => $txId,
+            ':uid' => $userId,
+            ':type' => 'credit.spend',
+            ':amount' => -$priceCredits,
+            ':label' => $txLabel,
+            ':bal' => $nextBalance,
+        ]);
+
+        $insUnlock = $pdo->prepare('INSERT INTO user_unlocked_templates (user_id, template_id, price_credits, transaction_id, unlocked_at) VALUES (:uid, :tid, :price, :tx, now()) ON CONFLICT (user_id, template_id) DO NOTHING');
+        $insUnlock->execute([
+            ':uid' => $userId,
+            ':tid' => $cleanId,
+            ':price' => $priceCredits,
+            ':tx' => $txId,
+        ]);
+
+        $pdo->commit();
+        sendJson(200, [
+            'alreadyUnlocked' => false,
+            'priceCredits' => $priceCredits,
+            'balanceAfter' => $nextBalance,
+            'transactionId' => $txId,
+            'unlockedTemplateIds' => fetchUserUnlockedTemplatesPhp($pdo, $userId),
+        ]);
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
+function handleAdminListTemplatePricesPhp(PDO $pdo): never
+{
+    requireAdminPhp($pdo);
+    sendJson(200, ['prices' => (object) fetchAdminTemplatePricesMapPhp($pdo)]);
+}
+
+function upsertAdminTemplatePricesPhp(PDO $pdo, string $actorId, array $items): void
+{
+    $valid = [];
+    foreach ($items as $item) {
+        if (!is_array($item)) {
+            continue;
+        }
+        $tid = substr(trim((string) ($item['templateId'] ?? '')), 0, 80);
+        if ($tid === '' || !preg_match('/^[a-z0-9-]+$/i', $tid)) {
+            continue;
+        }
+        $raw = $item['priceCredits'] ?? null;
+        if (!is_numeric($raw) || (float) $raw !== (float) (int) $raw) {
+            sendJson(400, ['error' => "Tarif invalide pour \"{$tid}\"."]);
+        }
+        $price = (int) $raw;
+        if ($price < 0 || $price > 100000) {
+            sendJson(400, ['error' => "Tarif hors limites pour \"{$tid}\" (0 à 100 000 crédits)."]);
+        }
+        $valid[] = ['templateId' => $tid, 'priceCredits' => $price];
+    }
+
+    if (!$valid) {
+        sendJson(400, ['error' => 'Aucun modèle valide fourni.']);
+    }
+
+    ensureTemplatePricingSchemaPhp($pdo);
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare('INSERT INTO cv_template_prices (template_id, price_credits, updated_by, updated_at)
+            VALUES (:tid, :price, :uid, now())
+            ON CONFLICT (template_id) DO UPDATE SET
+              price_credits = EXCLUDED.price_credits,
+              updated_by = EXCLUDED.updated_by,
+              updated_at = now()');
+        foreach ($valid as $v) {
+            $stmt->execute([
+                ':tid' => $v['templateId'],
+                ':price' => $v['priceCredits'],
+                ':uid' => $actorId,
+            ]);
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+
+    logAdminAuditPhp(
+        $pdo,
+        $actorId,
+        count($valid) === 1 ? 'template.price_update' : 'template.prices_bulk_update',
+        'template_price',
+        count($valid) === 1 ? $valid[0]['templateId'] : 'bulk:' . count($valid),
+        count($valid) === 1 ? $valid[0] : ['count' => count($valid)]
+    );
+}
+
+function handleAdminBulkUpdateTemplatePricesPhp(PDO $pdo): never
+{
+    $session = requireAdminPhp($pdo);
+    $body = readJsonBody();
+    $items = is_array($body['items'] ?? null) ? $body['items'] : [];
+    upsertAdminTemplatePricesPhp($pdo, (string) $session['uid'], $items);
+    sendJson(200, ['prices' => (object) fetchAdminTemplatePricesMapPhp($pdo)]);
+}
+
+function handleAdminUpdateTemplatePricePhp(PDO $pdo, string $templateId): never
+{
+    $session = requireAdminPhp($pdo);
+    $body = readJsonBody();
+    upsertAdminTemplatePricesPhp($pdo, (string) $session['uid'], [
+        ['templateId' => $templateId, 'priceCredits' => $body['priceCredits'] ?? null],
+    ]);
+    sendJson(200, ['prices' => (object) fetchAdminTemplatePricesMapPhp($pdo)]);
+}
+

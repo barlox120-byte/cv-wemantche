@@ -5,6 +5,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -481,4 +482,30 @@ export type OnlineCvMessageRow = typeof onlineCvMessages.$inferSelect;
 export type OnlineCvEventRow = typeof onlineCvEvents.$inferSelect;
 export type McpApiTokenRow = typeof mcpApiTokens.$inferSelect;
 export type PortfolioRevisionRow = typeof portfolioRevisions.$inferSelect;
+export const cvTemplatePrices = pgTable('cv_template_prices', {
+  templateId: text('template_id').primaryKey(),
+  priceCredits: integer('price_credits').notNull().default(0),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const userUnlockedTemplates = pgTable(
+  'user_unlocked_templates',
+  {
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    templateId: text('template_id').notNull(),
+    priceCredits: integer('price_credits').notNull().default(0),
+    transactionId: text('transaction_id'),
+    unlockedAt: timestamp('unlocked_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.templateId] }),
+    index('user_unlocked_templates_user_idx').on(table.userId, table.unlockedAt),
+  ]
+);
+
 export type AdminAuditLogRow = typeof adminAuditLogs.$inferSelect;
+export type CvTemplatePriceRow = typeof cvTemplatePrices.$inferSelect;
+export type UserUnlockedTemplateRow = typeof userUnlockedTemplates.$inferSelect;

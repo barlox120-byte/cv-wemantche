@@ -212,6 +212,15 @@ try {
     if ($method === 'GET' && preg_match('#^public/cv/([^/]+)$#', $route, $m)) {
         handleGetPublicOnlineCv(rawurldecode($m[1]));
     }
+    if ($method === 'GET' && $route === 'public/template-prices') {
+        handleGetPublicTemplatePricesPhp(requireDatabase());
+    }
+    if ($method === 'GET' && $route === 'db/unlocked-templates') {
+        handleListUserUnlockedTemplatesPhp(requireDatabase());
+    }
+    if ($method === 'POST' && preg_match('#^templates/([^/]+)/unlock$#', $route, $m)) {
+        handleUnlockTemplatePhp(requireDatabase(), rawurldecode($m[1]));
+    }
     if ($method === 'POST' && $route === 'uploads/portfolio-image') {
         handleUploadPortfolioImage();
     }
@@ -840,6 +849,15 @@ try {
     }
     if ($method === 'GET' && $route === 'admin/export') {
         handleAdminExportPhp(requireDatabase());
+    }
+    if ($method === 'GET' && $route === 'admin/template-prices') {
+        handleAdminListTemplatePricesPhp(requireDatabase());
+    }
+    if ($method === 'PUT' && $route === 'admin/template-prices') {
+        handleAdminBulkUpdateTemplatePricesPhp(requireDatabase());
+    }
+    if ($method === 'PUT' && preg_match('#^admin/template-prices/([^/]+)$#', $route, $m)) {
+        handleAdminUpdateTemplatePricePhp(requireDatabase(), rawurldecode($m[1]));
     }
 
     sendJson(404, ['error' => 'Route API introuvable.']);

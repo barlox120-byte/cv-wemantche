@@ -36,6 +36,10 @@ import {
 import { CV_TEMPLATES, DEFAULT_CV_TEMPLATE } from '../data/cvTemplates';
 import { buildDefaultCoverLetter } from '../utils/coverLetterHelpers';
 import { apiUrl, parseApiJson } from '../utils/api';
+import {
+  getTemplatePriceCredits,
+  isTemplateUnlockedForUser,
+} from '../utils/templatePricing';
 
 const DEFAULT_TEMPLATE_ID = DEFAULT_CV_TEMPLATE.id;
 const VALID_TEMPLATE_IDS = new Set(CV_TEMPLATES.map((t) => t.id));
@@ -184,6 +188,29 @@ interface WemantcheContextValue {
     platformStatus: AdminPlatformStatus;
   }>;
   exportAdminSnapshot: () => Promise<Record<string, unknown>>;
+  templatePrices: Record<string, number>;
+  unlockedTemplateIds: string[];
+  refreshTemplatePrices: () => Promise<void>;
+  unlockTemplate: (
+    templateId: string,
+    templateName?: string
+  ) => Promise<{
+    ok: boolean;
+    balanceAfter?: number;
+    alreadyUnlocked?: boolean;
+    error?: string;
+    insufficient?: boolean;
+  }>;
+  listAdminTemplatePrices: () => Promise<
+    Record<string, { priceCredits: number; updatedAt: string | null }>
+  >;
+  updateAdminTemplatePrice: (
+    templateId: string,
+    priceCredits: number
+  ) => Promise<Record<string, { priceCredits: number; updatedAt: string | null }>>;
+  bulkUpdateAdminTemplatePrices: (
+    items: Array<{ templateId: string; priceCredits: number }>
+  ) => Promise<Record<string, { priceCredits: number; updatedAt: string | null }>>;
   ensureCredits: (amount: number, actionLabel?: string) => boolean;
   spendCredits: (amount: number, label: string) => boolean;
 
@@ -374,6 +401,8 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       ? persistedFavorites
       : ['mathew-gold', 'jonathan-navy', 'crimson-tabs']
   );
+  const [templatePrices, setTemplatePrices] = useState<Record<string, number>>({});
+  const [unlockedTemplateIds, setUnlockedTemplateIds] = useState<string[]>([]);
   const LEGACY_DEMO_APP_IDS = new Set(['app-1', 'app-2', 'app-3']);
   const [applications, setApplications] = useState<JobApplication[]>(
     Array.isArray(persisted?.applications)
@@ -448,6 +477,52 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener('storage', handleStorage);
     return () => window.removeEventListener('storage', handleStorage);
   }, []);
+
+  const refreshTemplatePrices = async () => {
+    try {
+      const res = await fetch(apiUrl('/api/public/template-prices'));
+      if (!res.ok) return;
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) return;
+      const data = (await res.json()) as { prices?: Record<string, number> };
+      if (data?.prices && typeof data.prices === 'object') {
+        setTemplatePrices(data.prices);
+      }
+    } catch {
+      // keep existing price map on transient errors
+    }
+  };
+
+  useEffect(() => {
+    void refreshTemplatePrices();
+  }, []);
+
+  useEffect(() => {
+    if (!sessionToken) {
+      setUnlockedTemplateIds([]);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch(apiUrl('/api/db/unlocked-templates'), {
+          headers: { Authorization: `Bearer ${sessionToken}` },
+        });
+        if (cancelled || !res.ok) return;
+        const contentType = res.headers.get('content-type') || '';
+        if (!contentType.includes('application/json')) return;
+        const data = (await res.json()) as { unlockedTemplateIds?: string[] };
+        if (!cancelled && Array.isArray(data.unlockedTemplateIds)) {
+          setUnlockedTemplateIds(data.unlockedTemplateIds);
+        }
+      } catch {
+        // ignore transient network errors
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionToken]);
 
   useEffect(() => {
     if (!sessionToken) return;
@@ -752,6 +827,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     setSessionToken(null);
     userRef.current = null;
     setUser(null);
+    setUnlockedTemplateIds([]);
     setRouteState('login');
     notify('Session fermée.', 'info');
   };
@@ -1177,6 +1253,22 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
 
   const openTemplateInStudio = (templateId: string) => {
     const safeId = VALID_TEMPLATE_IDS.has(templateId) ? templateId : DEFAULT_TEMPLATE_ID;
+    const priceCredits = getTemplatePriceCredits(safeId, templatePrices);
+    const unlocked = isTemplateUnlockedForUser({
+      templateId: safeId,
+      priceCredits,
+      unlockedIds: unlockedTemplateIds,
+      isAdmin: userRef.current?.role === 'administrateur',
+    });
+    if (!unlocked) {
+      setRouteState('templates');
+      notify(
+        `Ce modèle coûte ${priceCredits * 10} FCFA (${priceCredits} cr). Débloquez-le depuis la galerie.`,
+        'info'
+      );
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     setActiveCv((prev) => ({ ...prev, templateId: safeId }));
     setStudioSubTab('editor');
     setDashboardTab('studio');
@@ -1817,12 +1909,138 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       'Impossible de générer l’export plateforme.'
     );
 
+  const unlockTemplate = async (
+    templateId: string,
+    templateName?: string
+  ): Promise<{
+    ok: boolean;
+    balanceAfter?: number;
+    alreadyUnlocked?: boolean;
+    error?: string;
+    insufficient?: boolean;
+  }> => {
+    if (!sessionToken || !userRef.current) {
+      return { ok: false, error: 'Connectez-vous pour débloquer ce modèle CV.' };
+    }
+    try {
+      const res = await dbFetch(`/api/templates/${encodeURIComponent(templateId)}/unlock`, {
+        method: 'POST',
+        body: JSON.stringify({ templateName }),
+      });
+      if (!res) {
+        return { ok: false, error: 'Session expirée. Veuillez vous reconnecter.' };
+      }
+      const payload = (await res.json().catch(() => ({}))) as {
+        alreadyUnlocked?: boolean;
+        priceCredits?: number;
+        balanceAfter?: number;
+        transactionId?: string | null;
+        unlockedTemplateIds?: string[];
+        error?: string;
+      };
+      if (res.status === 402) {
+        return {
+          ok: false,
+          insufficient: true,
+          error: payload.error || 'Solde de crédits insuffisant.',
+        };
+      }
+      if (!res.ok) {
+        return {
+          ok: false,
+          error: payload.error || 'Impossible de débloquer ce modèle CV.',
+        };
+      }
+      if (Array.isArray(payload.unlockedTemplateIds)) {
+        setUnlockedTemplateIds(payload.unlockedTemplateIds);
+      } else {
+        setUnlockedTemplateIds((prev) =>
+          prev.includes(templateId) ? prev : [...prev, templateId]
+        );
+      }
+      if (
+        !payload.alreadyUnlocked &&
+        typeof payload.priceCredits === 'number' &&
+        payload.priceCredits > 0 &&
+        payload.transactionId
+      ) {
+        const spentTx: CreditTransaction = {
+          id: payload.transactionId,
+          type: 'credit.spend',
+          amount: -payload.priceCredits,
+          label: `Déblocage modèle CV : ${templateName || templateId} (${payload.priceCredits * 10} FCFA)`,
+          createdAt: new Date().toISOString(),
+          balanceAfter:
+            typeof payload.balanceAfter === 'number'
+              ? payload.balanceAfter
+              : Math.max(0, creditsBalance - payload.priceCredits),
+        };
+        setTransactions((prev) =>
+          prev.some((t) => t.id === spentTx.id) ? prev : [spentTx, ...prev]
+        );
+      }
+      return {
+        ok: true,
+        alreadyUnlocked: Boolean(payload.alreadyUnlocked),
+        balanceAfter: payload.balanceAfter,
+      };
+    } catch {
+      return { ok: false, error: 'Erreur réseau lors du déblocage du modèle.' };
+    }
+  };
+
+  const mapAdminPricesResponse = (
+    raw: Record<string, { priceCredits: number; updatedAt: string | null }> | undefined
+  ) => {
+    const safe = raw && typeof raw === 'object' ? raw : {};
+    const nextPublic: Record<string, number> = {};
+    for (const [id, entry] of Object.entries(safe)) {
+      if (entry && typeof entry.priceCredits === 'number' && entry.priceCredits > 0) {
+        nextPublic[id] = Math.floor(entry.priceCredits);
+      }
+    }
+    setTemplatePrices(nextPublic);
+    return safe;
+  };
+
+  const listAdminTemplatePrices = async () => {
+    const data = await adminRequest<{
+      prices: Record<string, { priceCredits: number; updatedAt: string | null }>;
+    }>('/api/admin/template-prices', undefined, 'Impossible de charger les tarifs CV.');
+    return mapAdminPricesResponse(data.prices);
+  };
+
+  const updateAdminTemplatePrice = async (templateId: string, priceCredits: number) => {
+    const data = await adminRequest<{
+      prices: Record<string, { priceCredits: number; updatedAt: string | null }>;
+    }>(
+      `/api/admin/template-prices/${encodeURIComponent(templateId)}`,
+      { method: 'PUT', body: JSON.stringify({ priceCredits }) },
+      'Impossible d’enregistrer ce tarif CV.'
+    );
+    return mapAdminPricesResponse(data.prices);
+  };
+
+  const bulkUpdateAdminTemplatePrices = async (
+    items: Array<{ templateId: string; priceCredits: number }>
+  ) => {
+    const data = await adminRequest<{
+      prices: Record<string, { priceCredits: number; updatedAt: string | null }>;
+    }>(
+      '/api/admin/template-prices',
+      { method: 'PUT', body: JSON.stringify({ items }) },
+      'Impossible d’enregistrer les tarifs CV.'
+    );
+    return mapAdminPricesResponse(data.prices);
+  };
+
   const clearAllData = () => {
     localStorage.removeItem(STORAGE_KEY);
     savePersistedSession(null);
     setSessionToken(null);
     userRef.current = null;
     setUser(null);
+    setUnlockedTemplateIds([]);
     setTransactions([]);
     setCvList([INITIAL_CV_DOCUMENT]);
     setActiveCvId(INITIAL_CV_DOCUMENT.id);
@@ -1891,6 +2109,13 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         deleteAdminMessage,
         getAdminAuditLogs,
         exportAdminSnapshot,
+        templatePrices,
+        unlockedTemplateIds,
+        refreshTemplatePrices,
+        unlockTemplate,
+        listAdminTemplatePrices,
+        updateAdminTemplatePrice,
+        bulkUpdateAdminTemplatePrices,
         ensureCredits,
         spendCredits,
         cvList,
