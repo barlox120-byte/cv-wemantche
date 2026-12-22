@@ -52,10 +52,10 @@ export interface SubscriptionEntitlements {
 export const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
   {
     planKey: 'ai_monthly',
-    name: 'Pack IA Mensuel',
+    name: 'Pass Sprint 30j',
     description:
-      'Modifications IA illimitées : Studio AI, reformulation, import IA, lettres de motivation, analyse ATS et préparation d’entretien.',
-    priceXof: 2000,
+      'Tous les modèles de CV et lettres débloqués + export PDF illimité + outils IA illimités pendant 30 jours. Paiement unique, sans prélèvement automatique.',
+    priceXof: 3000,
     durationDays: 30,
     includesAi: true,
     includesOnlineCv: false,
@@ -64,10 +64,10 @@ export const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
   },
   {
     planKey: 'online_cv_monthly',
-    name: 'CV en ligne Mensuel',
+    name: 'Portfolio 30j',
     description:
-      'Publication et mise à jour de votre CV en ligne public (portfolio, lien personnalisé, contact recruteur et statistiques).',
-    priceXof: 1500,
+      'Publication et mise à jour de votre CV en ligne public (lien personnalisé, formulaire recruteur et statistiques) pendant 30 jours. Paiement unique.',
+    priceXof: 1000,
     durationDays: 30,
     includesAi: false,
     includesOnlineCv: true,
@@ -76,11 +76,11 @@ export const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
   },
   {
     planKey: 'pro_bundle_monthly',
-    name: 'Pack Complet Mensuel',
+    name: 'Pass Recherche 90j',
     description:
-      'Tout inclus chaque mois : modifications IA illimitées + publication et hébergement de votre CV en ligne public.',
-    priceXof: 3000,
-    durationDays: 30,
+      'Tout inclus pendant 90 jours : tous les modèles, export PDF illimité, IA illimitée et CV en ligne public hébergé. Paiement unique, sans engagement.',
+    priceXof: 6000,
+    durationDays: 90,
     includesAi: true,
     includesOnlineCv: true,
     isActive: true,
@@ -205,14 +205,15 @@ export function hasActiveOnlineCvSubscription(
   return computeSubscriptionEntitlements(subscriptions, nowMs).hasOnlineCv;
 }
 
+export function formatSubscriptionPeriodLabel(durationDays: number = 30): string {
+  if (durationDays === 1) return 'jour';
+  if (durationDays === 365) return 'an';
+  return `${durationDays} jours`;
+}
+
 export function formatSubscriptionPriceLabel(priceXof: number, durationDays: number = 30): string {
   const safePrice = Number.isFinite(priceXof) && priceXof > 0 ? Math.floor(priceXof) : 0;
-  const period =
-    durationDays === 30
-      ? 'mois'
-      : durationDays === 1
-        ? 'jour'
-        : `${durationDays} jours`;
+  const period = formatSubscriptionPeriodLabel(durationDays);
   if (safePrice === 0) return `Gratuit / ${period}`;
   return `${safePrice.toLocaleString('fr-FR')} FCFA / ${period}`;
 }

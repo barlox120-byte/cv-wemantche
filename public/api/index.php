@@ -701,10 +701,7 @@ try {
             $ent = $isAdmin
                 ? ['hasAi' => true, 'hasOnlineCv' => true]
                 : getUserActiveEntitlementsPhp($pdo, (string) $session['uid']);
-            $aiPlan = findSubscriptionPlanPhp($pdo, 'ai_monthly');
-            $freeByPlan = $aiPlan !== null && (int) ($aiPlan['priceXof'] ?? 0) === 0;
-
-            if ($isAdmin || !empty($ent['hasAi']) || $freeByPlan) {
+            if ($isAdmin || !empty($ent['hasAi'])) {
                 $balStmt = $pdo->prepare('SELECT coalesce(sum(amount), 0)::int AS total FROM credit_transactions WHERE user_id = :uid');
                 $balStmt->execute([':uid' => (string) $session['uid']]);
                 $balanceAfter = (int) ($balStmt->fetch()['total'] ?? 0);
@@ -719,7 +716,7 @@ try {
 
             sendJson(402, [
                 'code' => 'AI_SUBSCRIPTION_REQUIRED',
-                'error' => 'Un abonnement mensuel IA actif est requis pour utiliser les modifications IA. Activez votre formule dans Mon espace → Abonnements & Crédits.',
+                'error' => 'Un Pass Sprint 30j ou Pass Recherche 90j actif est requis pour utiliser les outils IA. Activez votre Pass dans Mon espace → Pass & Achats.',
             ]);
         }
 

@@ -7,9 +7,8 @@ import { CREDIT_PACKS, CV_SECTION_META, INITIAL_CV_DOCUMENT } from '../../data/d
 import { CVTemplate } from '../../types/wemantche';
 import { CREDIT_VALUE_XOF } from '../../utils/adminCredits';
 import {
-  formatTemplatePriceLabel,
   formatTemplatePriceShort,
-  getTemplatePriceCredits,
+  getEffectiveTemplatePriceCredits,
   isTemplateUnlockedForUser,
   recommendCreditPackForShortfall,
 } from '../../utils/templatePricing';
@@ -23,6 +22,7 @@ export function TemplatesGalleryView() {
     favoriteTemplateIds,
     templatePrices,
     unlockedTemplateIds,
+    hasActivePass,
     toggleFavoriteTemplate,
     openTemplateInStudio,
     openImportModal,
@@ -53,24 +53,20 @@ export function TemplatesGalleryView() {
     });
   }, [selectedGroup, onlyFavorites, favoriteTemplateIds]);
 
-  const paidTemplatesCount = useMemo(
-    () =>
-      CV_TEMPLATES.filter((tpl) => getTemplatePriceCredits(tpl.id, templatePrices) > 0).length,
-    [templatePrices]
-  );
-
   const baseDoc = previewSource === 'active' ? activeCv : INITIAL_CV_DOCUMENT;
 
   const getTemplateAccess = (tpl: CVTemplate) => {
-    const priceCredits = getTemplatePriceCredits(tpl.id, templatePrices);
+    const priceCredits = getEffectiveTemplatePriceCredits(tpl.id, templatePrices);
     const unlocked = isTemplateUnlockedForUser({
       templateId: tpl.id,
       priceCredits,
       unlockedIds: unlockedTemplateIds,
       isAdmin,
+      hasActivePass,
     });
-    const ownedPaid = priceCredits > 0 && unlockedTemplateIds.includes(tpl.id);
-    return { priceCredits, unlocked, ownedPaid };
+    const ownedPaid = unlockedTemplateIds.includes(tpl.id);
+    const unlockedByPass = !ownedPaid && !isAdmin && hasActivePass;
+    return { priceCredits, unlocked, ownedPaid, unlockedByPass };
   };
 
   const handleUseTemplate = (tpl: CVTemplate) => {
@@ -119,7 +115,7 @@ export function TemplatesGalleryView() {
   };
 
   const unlockTargetPrice = unlockTarget
-    ? getTemplatePriceCredits(unlockTarget.id, templatePrices)
+    ? getEffectiveTemplatePriceCredits(unlockTarget.id, templatePrices)
     : 0;
   const unlockTargetInsufficient = unlockTarget
     ? creditsBalance < unlockTargetPrice
@@ -165,9 +161,7 @@ export function TemplatesGalleryView() {
               Choisissez votre architecture CV A4
             </h1>
             <p className="text-sm sm:text-base text-[#5B7083] leading-relaxed">
-              {paidTemplatesCount > 0
-                ? 'Chaque modèle affiche son tarif fixe défini par l’administration. Tout modèle payant débloqué reste acquis à vie pour votre compte.'
-                : 'Chaque modèle reproduit fidèlement sa mise en page d’origine, personnalisable en couleur d’accent et prêt pour l’export PDF.'}
+              Prévisualisez et personnalisez librement chaque modèle dans le studio, puis débloquez-le à vie (1 000 FCFA) ou accédez aux {CV_TEMPLATES.length} modèles en illimité avec un Pass Sprint 30j ou Recherche 90j.
             </p>
           </div>
 
@@ -270,13 +264,14 @@ export function TemplatesGalleryView() {
           {filteredTemplates.map((tpl) => {
             const isActive = activeCv.templateId === tpl.id;
             const isFav = favoriteTemplateIds.includes(tpl.id);
-            const { priceCredits, unlocked, ownedPaid } = getTemplateAccess(tpl);
-            const priceLabel =
-              priceCredits === 0
-                ? 'Gratuit'
-                : ownedPaid
-                  ? 'Débloqué'
-                  : formatTemplatePriceLabel(priceCredits);
+            const { priceCredits, unlocked, ownedPaid, unlockedByPass } = getTemplateAccess(tpl);
+            const priceLabel = ownedPaid
+              ? 'Acquis à vie'
+              : unlockedByPass
+                ? 'Inclus (Pass)'
+                : isAdmin
+                  ? 'Accès admin'
+                  : `${formatTemplatePriceShort(priceCredits)} · achat unique`;
 
             return (
               <article
@@ -411,15 +406,14 @@ export function TemplatesGalleryView() {
       {/* Fullscreen A4 Lightbox Modal */}
       <AnimatePresence>
         {modalTemplate && (() => {
-          const { priceCredits, unlocked, ownedPaid } = getTemplateAccess(modalTemplate);
-          const modalPriceText =
-            priceCredits === 0
-              ? 'Format A4 gratuit'
-              : ownedPaid
-                ? 'Débloqué pour votre compte'
-                : isAdmin
-                  ? `Tarif fixé : ${formatTemplatePriceLabel(priceCredits)} (accès admin)`
-                  : `Tarif fixe : ${formatTemplatePriceLabel(priceCredits)}`;
+          const { priceCredits, unlocked, ownedPaid, unlockedByPass } = getTemplateAccess(modalTemplate);
+          const modalPriceText = ownedPaid
+            ? 'Acquis à vie pour votre compte'
+            : unlockedByPass
+              ? 'Inclus avec votre Pass actif'
+              : isAdmin
+                ? `Tarif : ${formatTemplatePriceShort(priceCredits)} (accès admin)`
+                : `${formatTemplatePriceShort(priceCredits)} · achat unique`;
 
           return (
             <motion.div
@@ -491,23 +485,23 @@ export function TemplatesGalleryView() {
                       </p>
                     </div>
 
-                    {priceCredits > 0 && (
-                      <div className="pt-2 border-t border-[#DCE7F0] space-y-1">
-                        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5B7083]">
-                          Tarif fixe
-                        </div>
-                        <div className="font-mono text-sm font-bold text-[#0B1F33] tabular-nums">
-                          {formatTemplatePriceLabel(priceCredits)}
-                        </div>
-                        <p className="text-[11px] text-[#5B7083]">
-                          {ownedPaid
-                            ? 'Déjà débloqué pour votre compte.'
-                            : isAdmin
-                              ? 'Accès gratuit inclus pour votre rôle administrateur.'
-                              : 'Achat unique : réutilisable à volonté sur tous vos CV.'}
-                        </p>
+                    <div className="pt-2 border-t border-[#DCE7F0] space-y-1">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5B7083]">
+                        Tarif à l&apos;unité
                       </div>
-                    )}
+                      <div className="font-mono text-sm font-bold text-[#0B1F33] tabular-nums">
+                        {formatTemplatePriceShort(priceCredits)}
+                      </div>
+                      <p className="text-[11px] text-[#5B7083]">
+                        {ownedPaid
+                          ? 'Déjà acquis à vie pour votre compte.'
+                          : unlockedByPass
+                            ? 'Inclus pendant toute la durée de votre Pass actif.'
+                            : isAdmin
+                              ? 'Accès complet inclus pour votre rôle administrateur.'
+                              : 'Achat unique (modèle + lettre assortie) ou tout inclus via Pass 30j / 90j.'}
+                      </p>
+                    </div>
 
                     {modalTemplate.supportedSections && (
                       <div className="space-y-1.5 pt-2 border-t border-[#DCE7F0]">
@@ -613,9 +607,9 @@ export function TemplatesGalleryView() {
 
               <dl className="divide-y divide-[#EEF3F7] border border-[#DCE7F0] rounded-xl text-xs">
                 <div className="px-4 py-3 flex items-center justify-between gap-2">
-                  <dt className="text-[#5B7083]">Prix fixe</dt>
+                  <dt className="text-[#5B7083]">Prix unique</dt>
                   <dd className="font-mono font-bold text-[#0B1F33] tabular-nums">
-                    {formatTemplatePriceLabel(unlockTargetPrice)}
+                    {formatTemplatePriceShort(unlockTargetPrice)}
                   </dd>
                 </div>
                 <div className="px-4 py-3 flex items-center justify-between gap-2">

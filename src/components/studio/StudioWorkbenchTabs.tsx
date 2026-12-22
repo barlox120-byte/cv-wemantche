@@ -37,7 +37,7 @@ import { useWemantche } from '../../context/WemantcheContext';
 import { formatAiActionDelta } from '../../utils/aiCreditPricing';
 import {
   formatTemplatePriceShort,
-  getTemplatePriceCredits,
+  getEffectiveTemplatePriceCredits,
   isTemplateUnlockedForUser,
 } from '../../utils/templatePricing';
 
@@ -188,7 +188,7 @@ export function StudioWorkbenchTabs({
     user,
     templatePrices,
     unlockedTemplateIds,
-    setRoute,
+    hasActivePass,
   } = useWemantche();
   const isAdmin = user?.role === 'administrateur';
   const [showStructure, setShowStructure] = useState(false);
@@ -1655,29 +1655,28 @@ export function StudioWorkbenchTabs({
         <div className="grid grid-cols-3 gap-2">
           {CV_TEMPLATES.map((tpl) => {
             const isSelected = activeCv.templateId === tpl.id;
-            const priceCredits = getTemplatePriceCredits(tpl.id, templatePrices);
+            const priceCredits = getEffectiveTemplatePriceCredits(tpl.id, templatePrices);
             const isUnlocked = isTemplateUnlockedForUser({
               templateId: tpl.id,
               priceCredits,
               unlockedIds: unlockedTemplateIds,
               isAdmin,
+              hasActivePass,
             });
             return (
               <button
                 key={tpl.id}
                 type="button"
                 onClick={() => {
-                  if (!isUnlocked) {
+                  setActiveCv((prev) => ({ ...prev, templateId: tpl.id }));
+                  if (isUnlocked) {
+                    notify(`Modèle « ${tpl.name} » appliqué.`, 'success');
+                  } else {
                     notify(
-                      `« ${tpl.name} » coûte ${formatTemplatePriceShort(priceCredits)} (${priceCredits} cr). Débloquez-le depuis la galerie.`,
+                      `Aperçu « ${tpl.name} » activé. Export PDF à ${formatTemplatePriceShort(priceCredits)} ou inclus dans un Pass.`,
                       'info'
                     );
-                    setRoute('templates');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                    return;
                   }
-                  setActiveCv((prev) => ({ ...prev, templateId: tpl.id }));
-                  notify(`Modèle « ${tpl.name} » appliqué.`, 'success');
                 }}
                 className={`group relative rounded-lg overflow-hidden border-2 text-left cursor-pointer transition-all bg-white ${FOCUS_RING} ${
                   isSelected

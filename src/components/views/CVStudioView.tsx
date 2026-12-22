@@ -8,6 +8,7 @@ import {
   FileUp,
   GraduationCap,
   Layers,
+  Lock,
   Mail,
   MessageSquare,
   Minus,
@@ -68,7 +69,22 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
     ensureCredits,
     spendCredits,
     getAiActionCost,
+    canExportTemplate,
+    openDashboardTab,
   } = useWemantche();
+
+  const canExportCurrentCv = canExportTemplate(activeCv.templateId);
+  const handlePrintPdf = () => {
+    if (!canExportCurrentCv) {
+      notify(
+        'Débloquez ce modèle (1 000 FCFA) ou activez un Pass (30j / 90j) pour télécharger votre CV en PDF.',
+        'info'
+      );
+      openDashboardTab('credits');
+      return;
+    }
+    window.print();
+  };
 
   const [activeTab, setActiveTab] = useState<ActivePanelTab>(
     studioSubTab === 'interview' ? 'interview' : 'profil'
@@ -303,11 +319,20 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
 
             <button
               type="button"
-              onClick={() => window.print()}
-              className={`h-8 px-3 rounded-lg bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors shadow-xs ${FOCUS_RING}`}
+              onClick={handlePrintPdf}
+              title={
+                canExportCurrentCv
+                  ? 'Télécharger ce CV au format PDF A4'
+                  : 'Modèle acheté (1 000 FCFA) ou Pass actif requis pour exporter en PDF'
+              }
+              className={`h-8 px-3 rounded-lg text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors shadow-xs ${FOCUS_RING} ${
+                canExportCurrentCv
+                  ? 'bg-[#0057B8] hover:bg-[#063B73]'
+                  : 'bg-[#050A38] hover:bg-[#0B56A4]'
+              }`}
             >
-              <Printer size={13} />
-              <span>Télécharger PDF</span>
+              {canExportCurrentCv ? <Printer size={13} /> : <Lock size={13} />}
+              <span>{canExportCurrentCv ? 'Télécharger PDF' : 'Exporter PDF'}</span>
             </button>
           </div>
 

@@ -1132,14 +1132,20 @@ function handleUnlockTemplatePhp(PDO $pdo, string $templateId): never
 
         $pStmt = $pdo->prepare('SELECT price_credits FROM cv_template_prices WHERE template_id = :tid LIMIT 1');
         $pStmt->execute([':tid' => $cleanId]);
-        $priceCredits = max(0, (int) (($pStmt->fetch() ?: [])['price_credits'] ?? 0));
+        $rawPrice = (int) (($pStmt->fetch() ?: [])['price_credits'] ?? 0);
+        $priceCredits = $rawPrice > 0 ? $rawPrice : 100;
 
         $eStmt = $pdo->prepare('SELECT template_id FROM user_unlocked_templates WHERE user_id = :uid AND template_id = :tid LIMIT 1');
         $eStmt->execute([':uid' => $userId, ':tid' => $cleanId]);
         $alreadyOwned = (bool) $eStmt->fetch();
         $isAdmin = (($userRow['role'] ?? 'utilisateur') === 'administrateur');
+        $hasActivePass = false;
+        if (!$isAdmin && !$alreadyOwned && function_exists('getUserActiveEntitlementsPhp')) {
+            $ent = getUserActiveEntitlementsPhp($pdo, $userId);
+            $hasActivePass = !empty($ent['hasAi']);
+        }
 
-        if ($alreadyOwned || $isAdmin || $priceCredits === 0) {
+        if ($alreadyOwned || $isAdmin || $hasActivePass) {
             $pdo->commit();
             sendJson(200, [
                 'alreadyUnlocked' => true,
@@ -1462,9 +1468,9 @@ function defaultSubscriptionPlansPhp(): array
     return [
         [
             'planKey' => 'ai_monthly',
-            'name' => 'Pack IA Mensuel',
-            'description' => 'Modifications IA illimitées : Studio AI, reformulation, import IA, lettres de motivation, analyse ATS et préparation d’entretien.',
-            'priceXof' => 2000,
+            'name' => 'Pass Sprint 30j',
+            'description' => 'Tous les modèles de CV et lettres débloqués + export PDF illimité + outils IA illimités pendant 30 jours. Paiement unique, sans prélèvement automatique.',
+            'priceXof' => 3000,
             'durationDays' => 30,
             'includesAi' => true,
             'includesOnlineCv' => false,
@@ -1473,9 +1479,9 @@ function defaultSubscriptionPlansPhp(): array
         ],
         [
             'planKey' => 'online_cv_monthly',
-            'name' => 'CV en ligne Mensuel',
-            'description' => 'Publication et mise à jour de votre CV en ligne public (portfolio, lien personnalisé, contact recruteur et statistiques).',
-            'priceXof' => 1500,
+            'name' => 'Portfolio 30j',
+            'description' => 'Publication et mise à jour de votre CV en ligne public (lien personnalisé, formulaire recruteur et statistiques) pendant 30 jours. Paiement unique.',
+            'priceXof' => 1000,
             'durationDays' => 30,
             'includesAi' => false,
             'includesOnlineCv' => true,
@@ -1484,10 +1490,10 @@ function defaultSubscriptionPlansPhp(): array
         ],
         [
             'planKey' => 'pro_bundle_monthly',
-            'name' => 'Pack Complet Mensuel',
-            'description' => 'Tout inclus chaque mois : modifications IA illimitées + publication et hébergement de votre CV en ligne public.',
-            'priceXof' => 3000,
-            'durationDays' => 30,
+            'name' => 'Pass Recherche 90j',
+            'description' => 'Tout inclus pendant 90 jours : tous les modèles, export PDF illimité, IA illimitée et CV en ligne public hébergé. Paiement unique, sans engagement.',
+            'priceXof' => 6000,
+            'durationDays' => 90,
             'includesAi' => true,
             'includesOnlineCv' => true,
             'isActive' => true,

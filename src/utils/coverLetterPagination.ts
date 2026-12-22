@@ -171,9 +171,9 @@ function splitParagraphToFit(
  * Works identically in Node.js unit tests and React browser rendering.
  */
 export function paginateCoverLetter(letter: CoverLetterDocument): LetterPageSlice[] {
-  const config = getLetterLayoutConfig(letter.layoutStyle);
+  const config = getLetterLayoutConfig(letter.layoutStyle, letter.templateId);
   const metrics = config.metrics;
-  const indentPx = letter.layoutStyle === 'classique-francais' ? 18 : 0;
+  const indentPx = 0;
 
   const salutation = (letter.content.salutation || 'Madame, Monsieur,').trim();
   const closingText = (letter.content.closing || '').trim();

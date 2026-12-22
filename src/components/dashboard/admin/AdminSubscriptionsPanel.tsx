@@ -135,8 +135,8 @@ export function AdminSubscriptionsPanel() {
     if (!draft) return;
     const price = Number(draft.priceXof);
     const days = Number(draft.durationDays);
-    if (!Number.isInteger(price) || price < 0) {
-      notify('Le prix mensuel doit être un entier positif ou nul (FCFA).', 'error');
+    if (!Number.isInteger(price) || price <= 0) {
+      notify('Le tarif du Pass doit être un entier strictement positif (FCFA).', 'error');
       return;
     }
     if (!Number.isInteger(days) || days < 1 || days > 365) {
@@ -217,10 +217,10 @@ export function AdminSubscriptionsPanel() {
       <section className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden">
         <div className="px-5 py-4 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-bold text-[#0F172A]">Formules mensuelles</h2>
+            <h2 className="text-sm font-bold text-[#0F172A]">Pass &amp; Formules (sans prélèvement auto)</h2>
             <p className="text-xs text-[#64748B] mt-0.5">
-              Définissez les tarifs mensuels FedaPay pour les modifications IA et le CV en ligne.
-              Un tarif à <span className="font-mono font-semibold text-[#0F172A]">0 FCFA</span> rend la fonction gratuite.
+              Configurez les tarifs FedaPay et durées en jours : Pass Sprint 30j (tous modèles + IA),
+              Portfolio 30j (CV en ligne) et Pass Recherche 90j (tout inclus).
             </p>
           </div>
           <button

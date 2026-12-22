@@ -26,27 +26,35 @@ function formatXof(value: number): string {
 }
 
 export function PricingSection() {
-  const { openDashboardTab, openStudioTab, setRoute, subscriptionPlans } =
-    useWemantche();
+  const { openDashboardTab, setRoute, subscriptionPlans } = useWemantche();
   const prefersReducedMotion = useReducedMotion();
-  const [showTemplatesMode, setShowTemplatesMode] = useState(false);
+  const [showPortfolioView, setShowPortfolioView] = useState(false);
 
-  const aiPlan = subscriptionPlans.find((p) => p.planKey === 'ai_monthly');
-  const onlineCvPlan = subscriptionPlans.find(
+  const sprintPlan = subscriptionPlans.find((p) => p.planKey === 'ai_monthly');
+  const portfolioPlan = subscriptionPlans.find(
     (p) => p.planKey === 'online_cv_monthly'
   );
-  const bundlePlan = subscriptionPlans.find(
+  const researchPlan = subscriptionPlans.find(
     (p) => p.planKey === 'pro_bundle_monthly'
   );
 
-  const aiPrice = aiPlan?.priceXof ?? 2000;
-  const onlineCvPrice = onlineCvPlan?.priceXof ?? 1500;
-  const bundlePrice = bundlePlan?.priceXof ?? 3000;
-  const bundleSavings = Math.max(0, aiPrice + onlineCvPrice - bundlePrice);
+  const sprintPrice = sprintPlan?.priceXof ?? 3000;
+  const portfolioPrice = portfolioPlan?.priceXof ?? 1000;
+  const researchPrice = researchPlan?.priceXof ?? 6000;
+  const sprintDays = sprintPlan?.durationDays ?? 30;
+  const portfolioDays = portfolioPlan?.durationDays ?? 30;
+  const researchDays = researchPlan?.durationDays ?? 90;
+
+  const equivalentThreeMonths =
+    sprintDays > 0 && researchDays > sprintDays
+      ? Math.round((sprintPrice + portfolioPrice) * (researchDays / sprintDays))
+      : sprintPrice + portfolioPrice;
+  const researchSavings = Math.max(0, equivalentThreeMonths - researchPrice);
 
   const periodSuffix = (days?: number) => {
-    if (!days || days === 30) return '/m';
+    if (!days) return '/30j';
     if (days === 1) return '/j';
+    if (days === 365) return '/an';
     return `/${days}j`;
   };
 
@@ -56,140 +64,109 @@ export function PricingSection() {
   };
 
   const cards = useMemo<PricingCardData[]>(() => {
-    if (showTemplatesMode) {
+    const sprintCard: PricingCardData = {
+      id: 'pass-sprint',
+      title: sprintPlan?.name || 'Pass Sprint 30j',
+      priceLabel: formatXof(sprintPrice),
+      periodLabel: periodSuffix(sprintDays),
+      metaNote: 'paiement unique · sans prélèvement auto',
+      description:
+        'Idéal pour une campagne intensive : tous les modèles, PDF illimité et IA complète.',
+      features: [
+        'Tous les modèles de CV & lettres débloqués',
+        'Exports PDF A4 illimités sans filigrane',
+        'IA illimitée (rédaction, import, ATS)',
+        'Coach de simulation d’entretien IA',
+        `Valable ${sprintDays} jours sans renouvellement`,
+      ],
+      ctaLabel: 'Activer ce Pass',
+      tier: 'standard',
+      onSelect: () => openDashboardTab('credits'),
+    };
+
+    const researchCard: PricingCardData = {
+      id: 'pass-research',
+      title: researchPlan?.name || 'Pass Recherche 90j',
+      priceLabel: formatXof(researchPrice),
+      periodLabel: periodSuffix(researchDays),
+      metaNote:
+        researchSavings > 0
+          ? `Économisez ${formatXof(researchSavings)} · paiement unique`
+          : 'paiement unique · sans prélèvement auto',
+      description:
+        'La formule recommandée pour décrocher un poste avec CV, IA et portfolio en ligne.',
+      features: [
+        'Tous les modèles de CV & lettres débloqués',
+        'Exports PDF A4 illimités sans filigrane',
+        'IA illimitée (ATS, lettres & entretien)',
+        'CV en ligne public hébergé 24/7',
+        'Lien personnalisé, contact recruteur & stats',
+      ],
+      ctaLabel: 'Choisir ce Pass',
+      tier: 'highlighted',
+      onSelect: () => openDashboardTab('credits'),
+    };
+
+    if (showPortfolioView) {
       return [
         {
-          id: 'free-studio',
-          title: 'Studio gratuit',
-          priceLabel: 'Gratuit',
+          id: 'portfolio-only',
+          title: portfolioPlan?.name || 'Portfolio 30j',
+          priceLabel: formatXof(portfolioPrice),
+          periodLabel: periodSuffix(portfolioDays),
+          metaNote: 'paiement unique · sans prélèvement auto',
           description:
-            'Rédigez, structurez et exportez votre CV au format A4 sans carte bancaire.',
+            'Hébergez et partagez uniquement votre CV en ligne public auprès des recruteurs.',
           features: [
-            'Éditeur guidé en 13 rubriques',
-            'Aperçu A4 en temps réel',
-            'Lettre de motivation assortie',
-            'Sauvegarde locale dans le navigateur',
-            'Export PDF A4 haute fidélité',
-          ],
-          ctaLabel: 'Créer mon CV',
-          tier: 'subtle',
-          onSelect: () => openStudioTab('editor'),
-        },
-        {
-          id: 'template-fixed',
-          title: 'Modèle de CV',
-          priceLabel: 'Prix fixe',
-          metaNote: 'achat unique',
-          description:
-            'Payez une seule fois par modèle et réutilisez-le librement pour toutes vos candidatures.',
-          features: [
-            'Plus de 20 modèles A4 professionnels',
-            'Paiement unique sans renouvellement',
-            'Édition manuelle illimitée à vie',
-            'Mises en page compatibles ATS',
-            'Export net sans filigrane',
-          ],
-          ctaLabel: 'Voir les modèles',
-          tier: 'standard',
-          onSelect: goToTemplates,
-        },
-        {
-          id: 'bundle-addon',
-          title: bundlePlan?.name || 'Pack Complet',
-          priceLabel: formatXof(bundlePrice),
-          periodLabel: periodSuffix(bundlePlan?.durationDays),
-          metaNote:
-            bundleSavings > 0
-              ? `Économisez ${formatXof(bundleSavings)} / mois`
-              : undefined,
-          description:
-            'Associez vos modèles à l’IA illimitée et à votre CV en ligne public.',
-          features: [
-            'Modifications IA illimitées',
-            'Analyseur ATS ciblé par offre',
             'CV en ligne public hébergé 24/7',
-            'Lien personnalisé & formulaire recruteur',
-            'Simulation d’entretien IA',
+            'Lien personnalisé professionnel',
+            'Formulaire de contact recruteur',
+            'Statistiques de vues et visites',
+            'Mises à jour depuis votre CV existant',
           ],
-          ctaLabel: 'Choisir ce pack',
-          tier: 'highlighted',
+          ctaLabel: 'Activer mon portfolio',
+          tier: 'subtle',
           onSelect: () => openDashboardTab('credits'),
         },
+        sprintCard,
+        researchCard,
       ];
     }
 
     return [
       {
-        id: 'online-cv-monthly',
-        title: onlineCvPlan?.name || 'CV en ligne',
-        priceLabel: formatXof(onlineCvPrice),
-        periodLabel: periodSuffix(onlineCvPlan?.durationDays),
+        id: 'template-unit',
+        title: 'Modèle à l’unité',
+        priceLabel: formatXof(1000),
+        metaNote: 'achat unique · valable à vie',
         description:
-          'Publiez un portfolio professionnel accessible aux recruteurs par simple lien.',
+          'Débloquez un modèle de CV et sa lettre assortie pour vos candidatures immédiates.',
         features: [
-          'CV en ligne public hébergé 24/7',
-          'Lien personnalisé professionnel',
-          'Formulaire de contact recruteur',
-          'Statistiques de vues et visites',
-          'Mises à jour instantanées depuis le CV',
+          '1 modèle de CV A4 au choix',
+          'Lettre de motivation assortie incluse',
+          'Modifications manuelles illimitées à vie',
+          'Export PDF A4 net sans filigrane',
+          'Paiement unique sans abonnement',
         ],
-        ctaLabel: 'Choisir ce pack',
+        ctaLabel: 'Choisir un modèle',
         tier: 'subtle',
-        onSelect: () => openDashboardTab('credits'),
+        onSelect: goToTemplates,
       },
-      {
-        id: 'ai-monthly',
-        title: aiPlan?.name || 'Pack IA',
-        priceLabel: formatXof(aiPrice),
-        periodLabel: periodSuffix(aiPlan?.durationDays),
-        description:
-          'Accélérez chaque candidature grâce aux outils IA de rédaction et d’analyse ATS.',
-        features: [
-          'Modifications IA illimitées',
-          'Analyseur ATS ciblé par offre',
-          'Import intelligent PDF & Word',
-          'Lettres de motivation personnalisées',
-          'Coach de simulation d’entretien',
-        ],
-        ctaLabel: 'Choisir ce pack',
-        tier: 'standard',
-        onSelect: () => openDashboardTab('credits'),
-      },
-      {
-        id: 'pro-bundle-monthly',
-        title: bundlePlan?.name || 'Pack Complet',
-        priceLabel: formatXof(bundlePrice),
-        periodLabel: periodSuffix(bundlePlan?.durationDays),
-        metaNote:
-          bundleSavings > 0
-            ? `Économisez ${formatXof(bundleSavings)} / mois`
-            : undefined,
-        description:
-          'Toute la suite Wemantche réunie pour décrocher vos entretiens plus vite.',
-        features: [
-          'Modifications IA illimitées',
-          'Analyseur ATS & coach d’entretien',
-          'CV en ligne public hébergé 24/7',
-          'Lien personnalisé & contact recruteur',
-          'Statistiques et historique inclus',
-        ],
-        ctaLabel: 'Choisir ce pack',
-        tier: 'highlighted',
-        onSelect: () => openDashboardTab('credits'),
-      },
+      sprintCard,
+      researchCard,
     ];
   }, [
-    showTemplatesMode,
-    aiPlan?.name,
-    aiPlan?.durationDays,
-    aiPrice,
-    onlineCvPlan?.name,
-    onlineCvPlan?.durationDays,
-    onlineCvPrice,
-    bundlePlan?.name,
-    bundlePlan?.durationDays,
-    bundlePrice,
-    bundleSavings,
+    showPortfolioView,
+    sprintPlan?.name,
+    sprintPrice,
+    sprintDays,
+    portfolioPlan?.name,
+    portfolioPrice,
+    portfolioDays,
+    researchPlan?.name,
+    researchPrice,
+    researchDays,
+    researchSavings,
   ]);
 
   const getCardClasses = (tier: CardTier): string => {
@@ -335,21 +312,22 @@ export function PricingSection() {
           className="max-w-2xl mx-auto text-center space-y-3"
         >
           <p className="text-[12.5px] font-semibold tracking-[0.02em] text-[#0B56A4]">
-            Tarifs transparents · Paiement FedaPay
+            Paiement unique en FCFA · Sans prélèvement automatique
           </p>
           <h2 className="font-display text-[2rem] sm:text-[2.85rem] lg:text-[3.2rem] font-extrabold tracking-[-0.035em] leading-[1.08] text-[#050A38] text-balance">
             Un tarif clair, sans surprise
           </h2>
-          <p className="text-[14px] sm:text-[15.5px] text-[#475569] leading-relaxed max-w-[540px] mx-auto">
-            Activez l’IA illimitée et votre CV en ligne par abonnement mensuel, ou
-            choisissez vos modèles à prix fixe en achat unique.
+          <p className="text-[14px] sm:text-[15.5px] text-[#475569] leading-relaxed max-w-[560px] mx-auto">
+            Préparez et prévisualisez votre CV dans le studio, puis débloquez un modèle
+            à vie ou activez un Pass tout inclus pour exporter en PDF, utiliser l’IA et
+            publier votre portfolio.
           </p>
         </motion.div>
 
         {/* 3 Frosted Glass Pricing Cards */}
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
-            key={showTemplatesMode ? 'templates-view' : 'subscriptions-view'}
+            key={showPortfolioView ? 'portfolio-view' : 'core-pass-view'}
             initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={prefersReducedMotion ? undefined : { opacity: 0, y: -8 }}
@@ -455,11 +433,11 @@ export function PricingSection() {
             <button
               type="button"
               role="switch"
-              aria-checked={showTemplatesMode}
-              aria-label="Afficher les modèles à l'unité"
-              onClick={() => setShowTemplatesMode((prev) => !prev)}
+              aria-checked={showPortfolioView}
+              aria-label="Afficher la formule Portfolio seul"
+              onClick={() => setShowPortfolioView((prev) => !prev)}
               className={`relative w-12 h-7 rounded-full p-0.5 transition-colors duration-200 cursor-pointer shrink-0 border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B56A4] ${
-                showTemplatesMode
+                showPortfolioView
                   ? 'bg-[#0B56A4] border-[#0B56A4]'
                   : 'bg-[#E2E8F0] border-[#CBD5E1] hover:bg-[#CBD5E1]'
               }`}
@@ -467,17 +445,17 @@ export function PricingSection() {
               <span
                 aria-hidden="true"
                 className={`block w-5.5 h-5.5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
-                  showTemplatesMode ? 'translate-x-5' : 'translate-x-0'
+                  showPortfolioView ? 'translate-x-5' : 'translate-x-0'
                 }`}
               />
             </button>
             <span className="text-[13.5px] font-medium text-[#0F172A] select-none">
-              Modèles à l&apos;unité
+              Option Portfolio seul
             </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12.5px] text-[#475569]">
-            <span>Sans engagement</span>
+            <span>Sans renouvellement auto</span>
             <span aria-hidden="true" className="text-[#CBD5E1]">
               ·
             </span>

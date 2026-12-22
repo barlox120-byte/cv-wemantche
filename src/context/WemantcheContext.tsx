@@ -252,6 +252,8 @@ interface WemantcheContextValue {
   subscriptionEntitlements: SubscriptionEntitlements;
   hasActiveAiSubscription: boolean;
   hasActiveOnlineCvSubscription: boolean;
+  hasActivePass: boolean;
+  canExportTemplate: (templateId: string) => boolean;
   refreshSubscriptionPlans: () => Promise<void>;
   refreshSubscriptions: () => Promise<void>;
   startSubscriptionCheckout: (planKey: SubscriptionPlanKey) => Promise<void>;
@@ -1242,18 +1244,16 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     () => computeSubscriptionEntitlements(userSubscriptions),
     [userSubscriptions]
   );
-  const aiMonthlyPlanPrice =
-    subscriptionPlans.find((p) => p.planKey === 'ai_monthly')?.priceXof ?? 2000;
-  const onlineMonthlyPlanPrice =
-    subscriptionPlans.find((p) => p.planKey === 'online_cv_monthly')?.priceXof ?? 1500;
   const hasActiveAiSubscription =
-    user?.role === 'administrateur' ||
-    subscriptionEntitlements.hasAi ||
-    aiMonthlyPlanPrice === 0;
+    user?.role === 'administrateur' || subscriptionEntitlements.hasAi;
   const hasActiveOnlineCvSubscription =
-    user?.role === 'administrateur' ||
-    subscriptionEntitlements.hasOnlineCv ||
-    onlineMonthlyPlanPrice === 0;
+    user?.role === 'administrateur' || subscriptionEntitlements.hasOnlineCv;
+  const hasActivePass = hasActiveAiSubscription;
+
+  const canExportTemplate = (templateId: string): boolean => {
+    if (user?.role === 'administrateur' || subscriptionEntitlements.hasAi) return true;
+    return unlockedTemplateIds.includes(templateId);
+  };
 
   const purchaseCredits = (_credits: number, _priceFcfa: number, _label: string) => {
     setDashboardTab('credits');
@@ -1289,7 +1289,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       }
       if (!hasActiveAiSubscription) {
         notify(
-          'Un abonnement mensuel IA actif est requis pour utiliser les modifications IA. Rendez-vous dans Mon espace → Abonnements & Crédits.',
+          'Un Pass Sprint 30j ou Pass Recherche 90j actif est requis pour utiliser les outils IA. Rendez-vous dans Mon espace → Pass & Achats.',
           'error'
         );
         return false;
@@ -1604,27 +1604,23 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
 
   const openTemplateInStudio = (templateId: string) => {
     const safeId = VALID_TEMPLATE_IDS.has(templateId) ? templateId : DEFAULT_TEMPLATE_ID;
-    const priceCredits = getTemplatePriceCredits(safeId, templatePrices);
-    const unlocked = isTemplateUnlockedForUser({
-      templateId: safeId,
-      priceCredits,
-      unlockedIds: unlockedTemplateIds,
-      isAdmin: userRef.current?.role === 'administrateur',
-    });
-    if (!unlocked) {
-      setRouteState('templates');
-      notify(
-        `Ce modèle coûte ${priceCredits * 10} FCFA (${priceCredits} cr). Débloquez-le depuis la galerie.`,
-        'info'
-      );
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
+    const isAdmin = userRef.current?.role === 'administrateur';
+    const unlocked =
+      isAdmin ||
+      subscriptionEntitlements.hasAi ||
+      unlockedTemplateIds.includes(safeId);
     setActiveCv((prev) => ({ ...prev, templateId: safeId }));
     setStudioSubTab('editor');
     setDashboardTab('studio');
     setRoute('workspace');
-    notify('Modèle appliqué sans perte de vos données.', 'success');
+    if (unlocked) {
+      notify('Modèle appliqué sans perte de vos données.', 'success');
+    } else {
+      notify(
+        'Mode aperçu & édition activé. Débloquez ce modèle (1 000 FCFA) ou activez un Pass pour télécharger le PDF.',
+        'info'
+      );
+    }
   };
 
   const activeLetter =
@@ -2589,6 +2585,8 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         subscriptionEntitlements,
         hasActiveAiSubscription,
         hasActiveOnlineCvSubscription,
+        hasActivePass,
+        canExportTemplate,
         refreshSubscriptionPlans,
         refreshSubscriptions,
         startSubscriptionCheckout,

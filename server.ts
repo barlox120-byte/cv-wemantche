@@ -1418,10 +1418,7 @@ app.post('/api/db/credits/move', requireSession, async (req: AuthenticatedReques
         const entitlements = isAdmin
           ? { hasAi: true, hasOnlineCv: true, aiExpiresAt: null, onlineCvExpiresAt: null }
           : await getUserActiveEntitlementsDb(pool, req.session!.uid);
-        const aiPlan = await getSubscriptionPlanByKeyDb(pool, 'ai_monthly');
-        const freeByPlan = aiPlan ? aiPlan.priceXof === 0 : false;
-
-        if (isAdmin || entitlements.hasAi || freeByPlan) {
+        if (isAdmin || entitlements.hasAi) {
           const balRes = await pool.query(
             `SELECT COALESCE(SUM(amount), 0)::int AS total FROM credit_transactions WHERE user_id = $1`,
             [req.session!.uid]
@@ -1445,7 +1442,7 @@ app.post('/api/db/credits/move', requireSession, async (req: AuthenticatedReques
         return res.status(402).json({
           code: 'AI_SUBSCRIPTION_REQUIRED',
           error:
-            'Un abonnement mensuel IA actif est requis pour utiliser les modifications IA. Activez votre formule dans Mon espace → Abonnements & Crédits.',
+            'Un Pass Sprint 30j ou Pass Recherche 90j actif est requis pour utiliser les outils IA. Activez votre Pass dans Mon espace → Pass & Achats.',
         });
       }
     }
@@ -2183,17 +2180,13 @@ app.put('/api/online-cvs', requireSession, async (req: AuthenticatedRequest, res
       if (pool) {
         const userState = await isUserSuspendedSafeDb(pool, req.session!.uid);
         if (userState.role !== 'administrateur') {
-          const onlinePlan = await getSubscriptionPlanByKeyDb(pool, 'online_cv_monthly');
-          const freeByPlan = onlinePlan ? onlinePlan.priceXof === 0 : false;
-          if (!freeByPlan) {
-            const ent = await getUserActiveEntitlementsDb(pool, req.session!.uid);
-            if (!ent.hasOnlineCv) {
-              return res.status(402).json({
-                code: 'ONLINE_CV_SUBSCRIPTION_REQUIRED',
-                error:
-                  'Un abonnement mensuel CV en ligne actif est requis pour publier votre portfolio public. Activez-le dans Mon espace → Abonnements & Crédits.',
-              });
-            }
+          const ent = await getUserActiveEntitlementsDb(pool, req.session!.uid);
+          if (!ent.hasOnlineCv) {
+            return res.status(402).json({
+              code: 'ONLINE_CV_SUBSCRIPTION_REQUIRED',
+              error:
+                'Un Portfolio 30j ou Pass Recherche 90j actif est requis pour publier votre CV en ligne public. Activez-le dans Mon espace → Pass & Achats.',
+            });
           }
         }
       }

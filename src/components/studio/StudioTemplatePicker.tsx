@@ -6,7 +6,7 @@ import { CV_SECTION_META } from '../../data/defaultData';
 import { useWemantche } from '../../context/WemantcheContext';
 import {
   formatTemplatePriceShort,
-  getTemplatePriceCredits,
+  getEffectiveTemplatePriceCredits,
   isTemplateUnlockedForUser,
 } from '../../utils/templatePricing';
 
@@ -42,33 +42,32 @@ export function StudioTemplatePicker({
   setActiveCv,
   notify,
 }: StudioTemplatePickerProps) {
-  const { user, templatePrices, unlockedTemplateIds, setRoute } = useWemantche();
+  const { user, templatePrices, unlockedTemplateIds, hasActivePass } = useWemantche();
   const isAdmin = user?.role === 'administrateur';
   const currentTemplate: CVTemplate =
     CV_TEMPLATES.find((t) => t.id === activeCv.templateId) || CV_TEMPLATES[0];
 
   const handleSelectTemplate = (tpl: CVTemplate) => {
-    const priceCredits = getTemplatePriceCredits(tpl.id, templatePrices);
+    const priceCredits = getEffectiveTemplatePriceCredits(tpl.id, templatePrices);
     const unlocked = isTemplateUnlockedForUser({
       templateId: tpl.id,
       priceCredits,
       unlockedIds: unlockedTemplateIds,
       isAdmin,
+      hasActivePass,
     });
-    if (!unlocked) {
-      notify(
-        `« ${tpl.name} » coûte ${formatTemplatePriceShort(priceCredits)} (${priceCredits} cr). Débloquez-le depuis la galerie.`,
-        'info'
-      );
-      setRoute('templates');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
     setActiveCv((prev) => ({
       ...prev,
       templateId: tpl.id,
     }));
-    notify(`Modèle « ${tpl.name} » appliqué à votre CV.`, 'success');
+    if (unlocked) {
+      notify(`Modèle « ${tpl.name} » appliqué à votre CV.`, 'success');
+    } else {
+      notify(
+        `Aperçu « ${tpl.name} » appliqué. Export PDF débloqué dès achat (${formatTemplatePriceShort(priceCredits)}) ou avec un Pass actif.`,
+        'info'
+      );
+    }
   };
 
   const handleSelectAccent = (hex: string | undefined) => {
@@ -172,18 +171,20 @@ export function StudioTemplatePicker({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {CV_TEMPLATES.map((tpl) => {
             const isSelected = activeCv.templateId === tpl.id;
-            const priceCredits = getTemplatePriceCredits(tpl.id, templatePrices);
+            const priceCredits = getEffectiveTemplatePriceCredits(tpl.id, templatePrices);
             const unlocked = isTemplateUnlockedForUser({
               templateId: tpl.id,
               priceCredits,
               unlockedIds: unlockedTemplateIds,
               isAdmin,
+              hasActivePass,
             });
-            const priceLabel =
-              priceCredits === 0
-                ? 'Gratuit'
-                : unlocked && !isAdmin
-                  ? 'Débloqué'
+            const priceLabel = unlockedTemplateIds.includes(tpl.id)
+              ? 'Acquis'
+              : hasActivePass && !isAdmin
+                ? 'Inclus (Pass)'
+                : isAdmin
+                  ? 'Admin'
                   : formatTemplatePriceShort(priceCredits);
             return (
               <button

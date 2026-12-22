@@ -190,7 +190,7 @@ export const coverLetters = pgTable(
     linkedCvId: text('linked_cv_id').notNull().default(''),
     templateId: text('template_id').notNull().default('mathew-gold'),
     accentOverride: text('accent_override'),
-    layoutStyle: text('layout_style').$type<CoverLetterStyle>().notNull().default('assorti-cv'),
+    layoutStyle: text('layout_style').$type<CoverLetterStyle>().notNull().default('mathew-gold'),
     tone: text('tone').$type<CoverLetterTone>().notNull().default('moderne'),
     sender: jsonb('sender').$type<CoverLetterDocument['sender']>().notNull(),
     recipient: jsonb('recipient').$type<CoverLetterDocument['recipient']>().notNull(),

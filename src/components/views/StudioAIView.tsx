@@ -15,6 +15,7 @@ import {
   FileUp,
   KeyRound,
   Loader2,
+  Lock,
   Minus,
   Paperclip,
   Plus,
@@ -147,6 +148,8 @@ export function StudioAIView() {
     ensureCredits,
     spendCredits,
     getAiActionCost,
+    canExportTemplate,
+    openDashboardTab,
     notify,
   } = useWemantche();
 
@@ -1036,10 +1039,29 @@ export function StudioAIView() {
 
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={() => {
+                    if (!canExportTemplate(resultCv.templateId)) {
+                      notify(
+                        'Débloquez ce modèle (1 000 FCFA) ou activez un Pass (30j / 90j) pour télécharger votre CV en PDF.',
+                        'info'
+                      );
+                      openDashboardTab('credits');
+                      return;
+                    }
+                    window.print();
+                  }}
+                  title={
+                    canExportTemplate(resultCv.templateId)
+                      ? 'Télécharger ce CV au format PDF'
+                      : 'Modèle acheté (1 000 FCFA) ou Pass actif requis pour exporter en PDF'
+                  }
                   className={`h-8 px-3 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] border border-white/[0.12] text-xs font-medium text-white inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${FOCUS_RING}`}
                 >
-                  <Printer size={13} />
+                  {canExportTemplate(resultCv.templateId) ? (
+                    <Printer size={13} />
+                  ) : (
+                    <Lock size={13} />
+                  )}
                   <span className="hidden sm:inline">PDF</span>
                 </button>
 

@@ -1,5 +1,10 @@
 import { CREDIT_VALUE_XOF, MAX_ADMIN_CREDIT_ADJUSTMENT } from './adminCredits';
 
+export const DEFAULT_TEMPLATE_PRICE_XOF = 1000;
+export const DEFAULT_TEMPLATE_PRICE_CREDITS = Math.floor(
+  DEFAULT_TEMPLATE_PRICE_XOF / CREDIT_VALUE_XOF
+);
+
 export type TemplatePriceMap = Record<string, number>;
 
 export interface TemplatePriceEntry {
@@ -16,6 +21,14 @@ export function getTemplatePriceCredits(
   const raw = priceMap[templateId];
   if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) return 0;
   return Math.floor(raw);
+}
+
+export function getEffectiveTemplatePriceCredits(
+  templateId: string,
+  priceMap: TemplatePriceMap | null | undefined
+): number {
+  const explicit = getTemplatePriceCredits(templateId, priceMap);
+  return explicit > 0 ? explicit : DEFAULT_TEMPLATE_PRICE_CREDITS;
 }
 
 export function formatTemplatePriceLabel(priceCredits: number): string {
@@ -36,8 +49,9 @@ export function isTemplateUnlockedForUser(input: {
   priceCredits: number;
   unlockedIds: string[];
   isAdmin?: boolean;
+  hasActivePass?: boolean;
 }): boolean {
-  if (input.isAdmin) return true;
+  if (input.isAdmin || input.hasActivePass) return true;
   if (input.priceCredits <= 0) return true;
   return input.unlockedIds.includes(input.templateId);
 }

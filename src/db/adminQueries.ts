@@ -1398,15 +1398,31 @@ export async function unlockTemplateForUserDb(
       `SELECT price_credits FROM cv_template_prices WHERE template_id = $1 LIMIT 1`,
       [cleanId]
     );
-    const priceCredits = Math.max(0, Math.floor(Number(priceRes.rows[0]?.price_credits || 0)));
+    const rawPrice = Math.floor(Number(priceRes.rows[0]?.price_credits || 0));
+    const priceCredits = rawPrice > 0 ? rawPrice : 100;
 
     const existingRes = await client.query(
       `SELECT template_id FROM user_unlocked_templates WHERE user_id = $1 AND template_id = $2 LIMIT 1`,
       [userId, cleanId]
     );
     const isAdmin = userRow.role === 'administrateur';
+    let hasActivePass = false;
+    if (!isAdmin && !existingRes.rows[0]) {
+      const passRes = await client.query(
+        `SELECT 1
+         FROM user_subscriptions us
+         JOIN subscription_plans sp ON sp.plan_key = us.plan_key
+         WHERE us.user_id = $1
+           AND us.status = 'active'
+           AND us.expires_at > now()
+           AND sp.includes_ai = true
+         LIMIT 1`,
+        [userId]
+      );
+      hasActivePass = Boolean(passRes.rows[0]);
+    }
 
-    if (existingRes.rows[0] || isAdmin || priceCredits === 0) {
+    if (existingRes.rows[0] || isAdmin || hasActivePass) {
       await client.query('COMMIT');
       const unlockedTemplateIds = await listUserUnlockedTemplatesDb(pool, userId);
       return {

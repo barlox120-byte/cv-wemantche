@@ -18,7 +18,7 @@ import { SpotlightCard } from '../bits/SpotlightCard';
 import { TiltedA4Stage } from '../bits/TiltedA4Stage';
 import {
   formatTemplatePriceShort,
-  getTemplatePriceCredits,
+  getEffectiveTemplatePriceCredits,
   isTemplateUnlockedForUser,
 } from '../../utils/templatePricing';
 
@@ -63,6 +63,7 @@ export function LiveA4PreviewSection({
     notify,
     templatePrices,
     unlockedTemplateIds,
+    hasActivePass,
   } = useWemantche();
   const isAdmin = user?.role === 'administrateur';
   const shouldReduceMotion = useReducedMotion();
@@ -122,30 +123,29 @@ export function LiveA4PreviewSection({
   const currentPreviewTpl =
     CV_TEMPLATES.find((t) => t.id === selectedTemplateId) || DEFAULT_CV_TEMPLATE;
 
-  const previewPriceCredits = getTemplatePriceCredits(currentPreviewTpl.id, templatePrices);
+  const previewPriceCredits = getEffectiveTemplatePriceCredits(currentPreviewTpl.id, templatePrices);
   const isPreviewUnlocked = isTemplateUnlockedForUser({
     templateId: currentPreviewTpl.id,
     priceCredits: previewPriceCredits,
     unlockedIds: unlockedTemplateIds,
     isAdmin,
+    hasActivePass,
   });
 
   const handleOpenPreviewedInStudio = () => {
-    if (!isPreviewUnlocked) {
-      notify(
-        `« ${currentPreviewTpl.name} » coûte ${formatTemplatePriceShort(previewPriceCredits)} (${previewPriceCredits} cr). Débloquez-le depuis la galerie.`,
-        'info'
-      );
-      setRoute('templates');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
     setActiveCv((prev) => ({
       ...prev,
       templateId: currentPreviewTpl.id,
       accentOverride: previewAccent || undefined,
     }));
-    notify(`Modèle « ${currentPreviewTpl.name} » chargé dans le studio.`, 'success');
+    if (isPreviewUnlocked) {
+      notify(`Modèle « ${currentPreviewTpl.name} » chargé dans le studio.`, 'success');
+    } else {
+      notify(
+        `Aperçu « ${currentPreviewTpl.name} » chargé. Export PDF dès ${formatTemplatePriceShort(previewPriceCredits)} ou avec un Pass.`,
+        'info'
+      );
+    }
     openStudioTab('editor');
   };
 
@@ -189,12 +189,13 @@ export function LiveA4PreviewSection({
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-[268px] overflow-y-auto pr-1">
               {CV_TEMPLATES.map((tpl) => {
                 const isSelected = tpl.id === currentPreviewTpl.id;
-                const priceCredits = getTemplatePriceCredits(tpl.id, templatePrices);
+                const priceCredits = getEffectiveTemplatePriceCredits(tpl.id, templatePrices);
                 const unlocked = isTemplateUnlockedForUser({
                   templateId: tpl.id,
                   priceCredits,
                   unlockedIds: unlockedTemplateIds,
                   isAdmin,
+                  hasActivePass,
                 });
                 return (
                   <SpotlightCard

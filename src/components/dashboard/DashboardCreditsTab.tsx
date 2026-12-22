@@ -164,15 +164,15 @@ export function DashboardCreditsTab() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white rounded-xl border border-[#E1EAF8] p-4 flex items-center justify-between gap-3">
           <div className="space-y-0.5 min-w-0">
-            <div className="text-xs font-medium text-[#64748B]">Solde disponible</div>
+            <div className="text-xs font-medium text-[#64748B]">Solde modèles</div>
             <div className="text-2xl font-bold text-[#050A38] font-mono tabular-nums">
-              {creditsBalance}
+              {(creditsBalance * 10).toLocaleString('fr-FR')}
               <span className="text-xs font-sans font-medium text-[#64748B] ml-1.5">
-                crédits
+                FCFA
               </span>
             </div>
             <div className="text-[11px] text-[#64748B] font-mono tabular-nums">
-              ≈ {(creditsBalance * 10).toLocaleString('fr-FR')} FCFA
+              {creditsBalance} cr. disponibles
             </div>
           </div>
           <div className="w-10 h-10 rounded-lg bg-[#E7F0FF] text-[#0B56A4] flex items-center justify-center shrink-0">
@@ -181,22 +181,22 @@ export function DashboardCreditsTab() {
         </div>
 
         <div className="bg-white rounded-xl border border-[#E1EAF8] p-4 flex flex-col justify-center space-y-0.5">
-          <div className="text-xs font-medium text-[#64748B]">Total ajouté</div>
+          <div className="text-xs font-medium text-[#64748B]">Total rechargé</div>
           <div className="text-2xl font-bold text-[#0B56A4] font-mono tabular-nums">
-            +{totalAdded}
+            +{(totalAdded * 10).toLocaleString('fr-FR')} F
           </div>
           <div className="text-[11px] text-[#64748B]">
-            Crédits de bienvenue et recharges FedaPay
+            Paiements validés via FedaPay
           </div>
         </div>
 
         <div className="bg-white rounded-xl border border-[#E1EAF8] p-4 flex flex-col justify-center space-y-0.5">
-          <div className="text-xs font-medium text-[#64748B]">Total utilisé</div>
+          <div className="text-xs font-medium text-[#64748B]">Total dépensé</div>
           <div className="text-2xl font-bold text-[#050A38] font-mono tabular-nums">
-            -{totalSpent}
+            -{(totalSpent * 10).toLocaleString('fr-FR')} F
           </div>
           <div className="text-[11px] text-[#64748B]">
-            Modèles de CV payants, Studio AI, Lettre et ATS
+            Achats de modèles à l&apos;unité
           </div>
         </div>
       </div>
@@ -224,7 +224,7 @@ export function DashboardCreditsTab() {
         </div>
       )}
 
-      {/* Monthly Subscriptions section (IA + CV en ligne) */}
+      {/* Pass & Formules (paiement unique, sans prélèvement automatique) */}
       <section
         aria-labelledby="subscriptions-heading"
         className="bg-white p-5 rounded-xl border border-[#E1EAF8] space-y-4"
@@ -236,10 +236,10 @@ export function DashboardCreditsTab() {
               className="text-sm font-bold text-[#050A38] flex items-center gap-2"
             >
               <Sparkles size={16} className="text-[#0B56A4] shrink-0" />
-              <span>Abonnements mensuels</span>
+              <span>Pass &amp; Formules (paiement unique)</span>
             </h2>
             <p className="text-xs text-[#64748B]">
-              Modèles de CV vendus à prix fixe (achat unique) · Modifications IA et CV en ligne sur abonnement mensuel.
+              Aucun prélèvement automatique. Activez un Pass pour débloquer tous les modèles, l&apos;export PDF, l&apos;IA et votre CV en ligne.
             </p>
           </div>
           {user?.role === 'administrateur' && (
@@ -344,10 +344,10 @@ export function DashboardCreditsTab() {
                     )}
                     <span>
                       {isFree
-                        ? 'Inclus gratuitement'
+                        ? 'Temporairement indisponible'
                         : isActive
                           ? 'Prolonger via FedaPay'
-                          : 'Souscrire via FedaPay'}
+                          : 'Activer ce Pass'}
                     </span>
                   </button>
                 </div>
@@ -369,11 +369,10 @@ export function DashboardCreditsTab() {
                 className="text-sm font-bold text-[#050A38] flex items-center gap-2"
               >
                 <CreditCard size={16} className="text-[#0B56A4] shrink-0" />
-                <span>Recharger via FedaPay</span>
+                <span>Acheter des modèles à l&apos;unité</span>
               </h2>
               <p className="text-xs text-[#64748B] leading-relaxed">
-                1 crédit = 10 FCFA. Rechargez par Mobile Money ou carte bancaire pour débloquer
-                vos modèles de CV à prix fixe (achat unique, valable à vie).
+                Chaque modèle (CV + lettre assortie) coûte 1 000 FCFA à vie. Rechargez votre solde via Mobile Money ou carte bancaire.
               </p>
             </div>
 
@@ -458,8 +457,8 @@ export function DashboardCreditsTab() {
               <CheckCircle2 size={13} className="text-[#0B56A4] shrink-0 mt-0.5" />
               <span>
                 {hasActiveOnlineCvSubscription
-                  ? 'Votre abonnement CV en ligne public est actif.'
-                  : 'La publication publique du CV en ligne nécessite la formule CV en ligne Mensuel ou Pack Complet.'}
+                  ? 'Votre CV en ligne public (Portfolio) est actif.'
+                  : 'La publication publique du CV en ligne nécessite Portfolio 30j ou Pass Recherche 90j.'}
               </span>
             </div>
           </section>

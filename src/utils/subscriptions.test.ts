@@ -92,7 +92,10 @@ test('validateSubscriptionPlanInput enforces integer bounds', () => {
   assert.equal(floatPrice.ok, false);
 });
 
-test('formatSubscriptionPriceLabel handles free and paid plans', () => {
-  assert.equal(formatSubscriptionPriceLabel(0, 30), 'Gratuit / mois');
-  assert.match(formatSubscriptionPriceLabel(2000, 30), /2[\s\u00a0\u202f]000 FCFA \/ mois/);
+test('formatSubscriptionPriceLabel handles 30j, 90j, and annual passes', () => {
+  assert.equal(formatSubscriptionPriceLabel(0, 30), 'Gratuit / 30 jours');
+  assert.match(formatSubscriptionPriceLabel(3000, 30), /3[\s\u00a0\u202f]000 FCFA \/ 30 jours/);
+  assert.match(formatSubscriptionPriceLabel(6000, 90), /6[\s\u00a0\u202f]000 FCFA \/ 90 jours/);
+  assert.match(formatSubscriptionPriceLabel(8000, 365), /8[\s\u00a0\u202f]000 FCFA \/ an/);
+  assert.match(formatSubscriptionPriceLabel(1000, 1), /1[\s\u00a0\u202f]000 FCFA \/ jour/);
 });

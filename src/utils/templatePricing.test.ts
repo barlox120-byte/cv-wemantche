@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_TEMPLATE_PRICE_CREDITS,
   formatTemplatePriceLabel,
   formatTemplatePriceShort,
+  getEffectiveTemplatePriceCredits,
   getTemplatePriceCredits,
   isTemplateUnlockedForUser,
   recommendCreditPackForShortfall,
@@ -23,13 +25,24 @@ test('formatTemplatePriceLabel and short label display Gratuit or FCFA equivalen
   assert.match(formatTemplatePriceShort(120), /1\s?200 FCFA/);
 });
 
-test('isTemplateUnlockedForUser handles free, admin, unlocked, and locked templates', () => {
+test('getEffectiveTemplatePriceCredits defaults to 100 credits (1000 FCFA)', () => {
+  assert.equal(DEFAULT_TEMPLATE_PRICE_CREDITS, 100);
+  assert.equal(getEffectiveTemplatePriceCredits('unknown', {}), 100);
+  assert.equal(getEffectiveTemplatePriceCredits('mathew-gold', { 'mathew-gold': 0 }), 100);
+  assert.equal(getEffectiveTemplatePriceCredits('mathew-gold', { 'mathew-gold': 150 }), 150);
+});
+
+test('isTemplateUnlockedForUser handles free, admin, active pass, unlocked, and locked templates', () => {
   assert.equal(
     isTemplateUnlockedForUser({ templateId: 'a', priceCredits: 0, unlockedIds: [] }),
     true
   );
   assert.equal(
     isTemplateUnlockedForUser({ templateId: 'a', priceCredits: 100, unlockedIds: [], isAdmin: true }),
+    true
+  );
+  assert.equal(
+    isTemplateUnlockedForUser({ templateId: 'a', priceCredits: 100, unlockedIds: [], hasActivePass: true }),
     true
   );
   assert.equal(
