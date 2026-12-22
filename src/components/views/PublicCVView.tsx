@@ -11,6 +11,7 @@ import { PortfolioRenderer } from '../portfolio/PortfolioRenderer';
 import { ClassicA4ProjectsShowcase } from '../portfolio/sharedPortfolio';
 import { CVRenderer } from '../renderers/CVRenderer';
 import { resolveThemeTokens } from '../../utils/portfolioSchema';
+import { resolvePortfolioFavicon } from '../../data/portfolioFavicons';
 
 interface PublicCVViewProps {
   slug: string;
@@ -61,6 +62,54 @@ export function PublicCVView({ slug }: PublicCVViewProps) {
       cancelled = true;
     };
   }, [slug]);
+
+  useEffect(() => {
+    const resolved = resolvePortfolioFavicon(payload?.snapshot?.portfolioData?.favicon);
+    const existingIcon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    const originalHref = existingIcon?.getAttribute('href') || '/images/wemantche-logo.jpg';
+    const originalType = existingIcon?.getAttribute('type') || 'image/jpeg';
+
+    const existingApple = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
+    const originalAppleHref = existingApple?.getAttribute('href') || null;
+    let createdApple: HTMLLinkElement | null = null;
+    let createdIcon: HTMLLinkElement | null = null;
+
+    if (resolved) {
+      const iconEl = existingIcon || (() => {
+        createdIcon = document.createElement('link');
+        createdIcon.rel = 'icon';
+        document.head.appendChild(createdIcon);
+        return createdIcon;
+      })();
+      iconEl.setAttribute('href', resolved.href);
+      iconEl.setAttribute('type', resolved.type);
+
+      const appleEl = existingApple || (() => {
+        createdApple = document.createElement('link');
+        createdApple.rel = 'apple-touch-icon';
+        document.head.appendChild(createdApple);
+        return createdApple;
+      })();
+      appleEl.setAttribute('href', resolved.href);
+    } else if (existingIcon) {
+      existingIcon.setAttribute('href', originalHref);
+      existingIcon.setAttribute('type', originalType);
+    }
+
+    return () => {
+      if (createdIcon) {
+        createdIcon.remove();
+      } else if (existingIcon) {
+        existingIcon.setAttribute('href', originalHref);
+        existingIcon.setAttribute('type', originalType);
+      }
+      if (createdApple) {
+        createdApple.remove();
+      } else if (existingApple && originalAppleHref !== null) {
+        existingApple.setAttribute('href', originalAppleHref);
+      }
+    };
+  }, [payload?.snapshot?.portfolioData?.favicon]);
 
   if (loading) {
     return (

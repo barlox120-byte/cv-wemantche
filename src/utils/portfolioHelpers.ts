@@ -19,6 +19,8 @@ import {
   PORTFOLIO_SCHEMA_VERSION,
 } from './portfolioSchema';
 
+import { normalizeFaviconConfig } from '../data/portfolioFavicons';
+
 export const MAX_PORTFOLIO_IMAGES = 8;
 export const MAX_PORTFOLIO_PROJECTS = 6;
 export const MAX_PORTFOLIO_IMAGE_BYTES = 2 * 1024 * 1024;
@@ -400,6 +402,10 @@ export function normalizePortfolioData(
       ...defaults.socialLinks,
       ...(existing.socialLinks || {}),
     },
+    ...(existing.favicon ? (() => {
+      const normalizedFavicon = normalizeFaviconConfig(existing.favicon);
+      return normalizedFavicon ? { favicon: normalizedFavicon } : {};
+    })() : {}),
     style: switchedTheme
       ? getDefaultStyleForTheme(resolvedThemeId)
       : normalizeStyleConfig(resolvedThemeId, existing.style),

@@ -45,6 +45,7 @@ import {
   mapOnlineCvsByCvId,
 } from '../../utils/portfolioUnified';
 import { PortfolioContentEditor, PortfolioEditorTab } from './PortfolioContentEditor';
+import { PortfolioFaviconPicker } from './PortfolioFaviconPicker';
 import { PortfolioRenderer } from '../portfolio/PortfolioRenderer';
 import { ClassicA4ProjectsShowcase } from '../portfolio/sharedPortfolio';
 import { CVRenderer } from '../renderers/CVRenderer';
@@ -957,6 +958,25 @@ export function DashboardOnlineCVTab() {
                     </div>
                   </label>
                 </div>
+
+                {portfolioData && (
+                  <PortfolioFaviconPicker
+                    value={portfolioData.favicon}
+                    siteTitle={
+                      selectedCv?.personal?.fullName
+                        ? `${selectedCv.personal.fullName} — Portfolio`
+                        : selectedCv?.docTitle || 'Mon CV en ligne'
+                    }
+                    onChange={(nextFavicon) =>
+                      handlePortfolioDataChange({
+                        ...portfolioData,
+                        favicon: nextFavicon,
+                      })
+                    }
+                    onUploadImage={uploadPortfolioImage}
+                    onNotify={notify}
+                  />
+                )}
 
                 {existingForSelected && (
                   <div className="flex items-center gap-2">

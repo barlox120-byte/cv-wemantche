@@ -335,6 +335,12 @@ export interface PortfolioSection {
   data: Record<string, unknown>;
 }
 
+export interface PortfolioFaviconConfig {
+  mode: 'default' | 'preset' | 'custom';
+  presetId?: string;
+  customUrl?: string;
+}
+
 export interface PortfolioData {
   schemaVersion?: number;
   themeId: PortfolioThemeId;
@@ -354,6 +360,7 @@ export interface PortfolioData {
   projectMeta: Record<string, PortfolioProjectMeta>;
   galleryImages: PortfolioGalleryImage[];
   socialLinks: PortfolioSocialLinks;
+  favicon?: PortfolioFaviconConfig;
   style?: PortfolioStyleConfig;
   motion?: PortfolioGlobalMotion;
   sections?: PortfolioSection[];
