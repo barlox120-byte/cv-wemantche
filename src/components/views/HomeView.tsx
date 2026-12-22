@@ -18,9 +18,10 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { useWemantche } from '../../context/WemantcheContext';
 import { CV_TEMPLATES } from '../../data/cvTemplates';
-import { CREDIT_PACKS, INITIAL_CV_DOCUMENT } from '../../data/defaultData';
+import { INITIAL_CV_DOCUMENT } from '../../data/defaultData';
 import { CVRenderer } from '../renderers/CVRenderer';
 import { McpEcosystemSection } from '../sections/McpEcosystemSection';
+import { PricingSection } from '../sections/PricingSection';
 import type { CVDocument, CVTemplate } from '../../types/wemantche';
 
 const AVATAR_1 = '/src/assets/images/avatar_candidat_1_1797681449391.jpg';
@@ -188,7 +189,6 @@ export function HomeView() {
     openImportModal,
     setRoute,
     openTemplateInStudio,
-    subscriptionPlans,
   } = useWemantche();
 
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
@@ -222,10 +222,6 @@ export function HomeView() {
     CV_TEMPLATES.find((t) => t.id === 'jonathan-navy') || CV_TEMPLATES[1];
   const cobaltTemplate =
     CV_TEMPLATES.find((t) => t.id === 'cobalt-studio') || CV_TEMPLATES[2];
-
-  const aiMonthlyPlan = subscriptionPlans.find((p) => p.planKey === 'ai_monthly');
-  const onlineCvMonthlyPlan = subscriptionPlans.find((p) => p.planKey === 'online_cv_monthly');
-  const bundleMonthlyPlan = subscriptionPlans.find((p) => p.planKey === 'pro_bundle_monthly');
 
   const visibleCount = 4;
   const maxOffset = Math.max(0, showcaseTemplates.length - visibleCount);
@@ -1042,208 +1038,8 @@ export function HomeView() {
         </div>
       </section>
 
-      {/* 5. PRICING / CREDITS PLANS */}
-      <section id="tarifs" className="py-12 sm:py-24 bg-white scroll-mt-16">
-        <div className="max-w-[1080px] mx-auto px-4 sm:px-6 space-y-9 sm:space-y-12">
-          <motion.div
-            initial={{ opacity: 0, y: 14 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={REVEAL_VIEWPORT}
-            transition={{ duration: 0.42, ease: PRO_EASE }}
-            className="max-w-lg mx-auto text-center space-y-2.5"
-          >
-            <h2 className="font-display text-[1.75rem] sm:text-[2.6rem] font-extrabold tracking-[-0.03em] leading-[1.12] text-[#050A38] text-balance">
-              Un Modèle Simple, Transparent Et Sans Surprise
-            </h2>
-            <p className="text-[14px] text-[#64748B]">
-              Modèles de CV à prix fixe en achat unique. Abonnement mensuel pour les modifications IA
-              et votre CV en ligne public.
-            </p>
-          </motion.div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6 items-stretch">
-            {/* Pillar 1: Modèles CV à prix fixe */}
-            <motion.article
-              initial={{ opacity: 0, y: 18 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={REVEAL_VIEWPORT}
-              transition={{ duration: 0.44, delay: 0.04, ease: PRO_EASE }}
-              className="rounded-[24px] bg-[#F4F8FF] border border-[#E1EAF8] p-5 sm:p-7 flex flex-col justify-between gap-7 sm:gap-8 hover:-translate-y-1 transition-transform duration-200"
-            >
-              <div className="space-y-5">
-                <div className="flex items-center gap-2.5">
-                  <span className="w-8 h-8 rounded-full bg-[#DBEAFE] text-[#0B56A4] flex items-center justify-center">
-                    <FileText size={15} />
-                  </span>
-                  <h3 className="text-[16px] font-bold text-[#050A38]">
-                    Modèles de CV
-                  </h3>
-                </div>
-                <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-                  <span className="font-display text-[1.85rem] sm:text-[2.2rem] font-extrabold tracking-tight tabular-nums text-[#050A38]">
-                    Prix fixe
-                  </span>
-                  <span className="text-xs text-[#64748B]">achat unique</span>
-                </div>
-                <ul className="space-y-3 text-[13px] text-[#334155]">
-                  {[
-                    '20 modèles A4 professionnels',
-                    'Payez une seule fois par modèle',
-                    'Édition manuelle illimitée à vie',
-                    'Lettre de motivation assortie',
-                    'Export PDF A4 haute fidélité',
-                  ].map((feat) => (
-                    <li key={feat} className="flex items-start gap-2.5">
-                      <Check
-                        size={15}
-                        className="text-[#0B56A4] shrink-0 mt-0.5"
-                        strokeWidth={2.5}
-                      />
-                      <span>{feat}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setRoute('templates')}
-                className="w-full h-11 rounded-full bg-white hover:bg-[#F4F8FF] border border-[#CFE1FD] text-[#050A38] text-[13px] font-semibold transition-colors cursor-pointer"
-              >
-                Voir les modèles
-              </button>
-            </motion.article>
-
-            {/* Pillar 2: Highlighted Blue Card (Pack IA Mensuel) */}
-            <motion.article
-              initial={{ opacity: 0, y: 18 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={REVEAL_VIEWPORT}
-              transition={{ duration: 0.44, delay: 0.1, ease: PRO_EASE }}
-              className="rounded-[24px] bg-gradient-to-b from-[#0B56A4] via-[#1D4ED8] to-[#082A73] text-white p-5 sm:p-7 flex flex-col justify-between gap-7 sm:gap-8 shadow-[0_24px_56px_rgba(11,86,164,0.28)] hover:-translate-y-1 transition-transform duration-200"
-            >
-              <div className="space-y-5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-8 h-8 rounded-full bg-white/20 text-white flex items-center justify-center">
-                      <Sparkles size={15} />
-                    </span>
-                    <h3 className="text-[16px] font-bold">
-                      {aiMonthlyPlan?.name || 'Pack IA Mensuel'}
-                    </h3>
-                  </div>
-                  <span className="px-2.5 py-1 rounded-full bg-white text-[#0B56A4] text-[10.5px] font-bold whitespace-nowrap">
-                    Populaire
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-                  <span className="font-display text-[1.85rem] sm:text-[2.2rem] font-extrabold tracking-tight tabular-nums text-white">
-                    {(aiMonthlyPlan?.priceXof ?? 2000).toLocaleString('fr-FR')} FCFA
-                  </span>
-                  <span className="text-xs text-white/80">/ mois</span>
-                </div>
-                <ul className="space-y-3 text-[13px] text-white/92">
-                  {[
-                    'Modifications IA illimitées',
-                    'Analyseur ATS ciblé par offre',
-                    'Réécriture IA & import intelligent',
-                    'Rédaction de lettres personnalisées',
-                    'Simulation d’entretien IA',
-                  ].map((feat) => (
-                    <li key={feat} className="flex items-start gap-2.5">
-                      <Check
-                        size={15}
-                        className="text-white shrink-0 mt-0.5"
-                        strokeWidth={2.5}
-                      />
-                      <span>{feat}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => openDashboardTab('credits')}
-                className="w-full h-11 rounded-full bg-white hover:bg-[#F4F8FF] text-[#0B56A4] text-[13px] font-bold transition-colors cursor-pointer shadow-sm"
-              >
-                Activer l&apos;abonnement IA
-              </button>
-            </motion.article>
-
-            {/* Pillar 3: CV en ligne Mensuel */}
-            <motion.article
-              initial={{ opacity: 0, y: 18 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={REVEAL_VIEWPORT}
-              transition={{ duration: 0.44, delay: 0.16, ease: PRO_EASE }}
-              className="rounded-[24px] bg-[#F4F8FF] border border-[#E1EAF8] p-5 sm:p-7 flex flex-col justify-between gap-7 sm:gap-8 hover:-translate-y-1 transition-transform duration-200"
-            >
-              <div className="space-y-5">
-                <div className="flex items-center gap-2.5">
-                  <span className="w-8 h-8 rounded-full bg-[#DBEAFE] text-[#0B56A4] flex items-center justify-center">
-                    <Layers size={15} />
-                  </span>
-                  <h3 className="text-[16px] font-bold text-[#050A38]">
-                    {onlineCvMonthlyPlan?.name || 'CV en ligne Mensuel'}
-                  </h3>
-                </div>
-                <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-                  <span className="font-display text-[1.85rem] sm:text-[2.2rem] font-extrabold tracking-tight tabular-nums text-[#050A38]">
-                    {(onlineCvMonthlyPlan?.priceXof ?? 1500).toLocaleString('fr-FR')} FCFA
-                  </span>
-                  <span className="text-xs text-[#64748B]">/ mois</span>
-                </div>
-                <ul className="space-y-3 text-[13px] text-[#334155]">
-                  {[
-                    'Portfolio public hébergé 24/7',
-                    'Lien personnalisé professionnel',
-                    'Formulaire de contact recruteur',
-                    'Statistiques de vues en temps réel',
-                    `Pack Complet dispo : ${(bundleMonthlyPlan?.priceXof ?? 3000).toLocaleString('fr-FR')} FCFA/mois`,
-                  ].map((feat) => (
-                    <li key={feat} className="flex items-start gap-2.5">
-                      <Check
-                        size={15}
-                        className="text-[#0B56A4] shrink-0 mt-0.5"
-                        strokeWidth={2.5}
-                      />
-                      <span>{feat}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => openDashboardTab('credits')}
-                className="w-full h-11 rounded-full bg-white hover:bg-[#F4F8FF] border border-[#CFE1FD] text-[#050A38] text-[13px] font-semibold transition-colors cursor-pointer"
-              >
-                Publier mon CV en ligne
-              </button>
-            </motion.article>
-          </div>
-
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={REVEAL_VIEWPORT}
-            transition={{ duration: 0.38, delay: 0.1, ease: PRO_EASE }}
-            className="flex justify-center pt-1"
-          >
-            <button
-              type="button"
-              onClick={() => openDashboardTab('credits')}
-              className="h-10 pl-5 pr-1.5 rounded-full bg-gradient-to-r from-[#0B56A4] to-[#1D4ED8] text-white text-[13px] font-semibold inline-flex items-center gap-2.5 shadow-[0_10px_24px_rgba(11,86,164,0.24)] hover:-translate-y-0.5 active:scale-[0.98] transition-all cursor-pointer"
-            >
-              <span>Voir toutes les formules</span>
-              <span className="w-7 h-7 rounded-full bg-white text-[#0B56A4] flex items-center justify-center shrink-0">
-                <ArrowRight size={13} strokeWidth={2.5} />
-              </span>
-            </button>
-          </motion.div>
-        </div>
-      </section>
+      {/* 5. PRICING / SUBSCRIPTIONS SECTION */}
+      <PricingSection />
 
       {/* 6. LUMINOUS SKY-BLUE CTA BANNER */}
       <section className="py-8 sm:py-12 bg-white">
