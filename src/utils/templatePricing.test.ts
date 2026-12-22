@@ -5,6 +5,7 @@ import {
   formatTemplatePriceShort,
   getTemplatePriceCredits,
   isTemplateUnlockedForUser,
+  recommendCreditPackForShortfall,
   validateTemplatePriceInput,
 } from './templatePricing';
 
@@ -58,4 +59,18 @@ test('validateTemplatePriceInput validates credits and FCFA sums', () => {
   assert.equal(validateTemplatePriceInput({ unit: 'credits', rawValue: 12.5 }).ok, false);
   assert.equal(validateTemplatePriceInput({ unit: 'xof', rawValue: 5 }).ok, false);
   assert.equal(validateTemplatePriceInput({ unit: 'credits', rawValue: 200000 }).ok, false);
+});
+
+test('recommendCreditPackForShortfall selects smallest covering pack or largest available', () => {
+  const packs = [
+    { id: 'p50', credits: 50, price: 500 },
+    { id: 'p100', credits: 100, price: 1000 },
+    { id: 'p200', credits: 200, price: 2000 },
+    { id: 'p500', credits: 500, price: 5000 },
+  ];
+  assert.equal(recommendCreditPackForShortfall(30, packs)?.id, 'p50');
+  assert.equal(recommendCreditPackForShortfall(50, packs)?.id, 'p50');
+  assert.equal(recommendCreditPackForShortfall(120, packs)?.id, 'p200');
+  assert.equal(recommendCreditPackForShortfall(900, packs)?.id, 'p500');
+  assert.equal(recommendCreditPackForShortfall(50, []), null);
 });

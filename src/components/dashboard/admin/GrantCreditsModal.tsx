@@ -267,7 +267,7 @@ export function GrantCreditsModal({ targetUser, onClose, onSuccess }: GrantCredi
                 onClick={() => switchMode('add')}
                 className={`h-8 rounded-md text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${FOCUS_RING} ${
                   mode === 'add'
-                    ? 'bg-white text-[#15803D] shadow-xs'
+                    ? 'bg-white text-[#1D4ED8] shadow-xs'
                     : 'text-[#475569] hover:text-[#0F172A]'
                 }`}
               >
@@ -377,7 +377,7 @@ export function GrantCreditsModal({ targetUser, onClose, onSuccess }: GrantCredi
               <ArrowRight size={13} className="text-[#94A3B8]" />
               <span
                 className={`text-sm font-bold ${
-                  mode === 'add' ? 'text-[#15803D]' : 'text-[#B91C1C]'
+                  mode === 'add' ? 'text-[#1D4ED8]' : 'text-[#B91C1C]'
                 }`}
               >
                 {projectedBalance.toLocaleString('fr-FR')} cr

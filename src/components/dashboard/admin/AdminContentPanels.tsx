@@ -161,7 +161,7 @@ export function AdminOnlineCvsPanel({ onChanged }: { onChanged?: () => void }) {
                           onClick={() => void toggleFlag(r, 'isPublic')}
                           className={`px-2.5 py-1 rounded-md border text-[11px] font-medium cursor-pointer transition-colors ${FOCUS_RING} ${
                             r.isPublic
-                              ? 'bg-[#DCFCE7] border-[#BBF7D0] text-[#15803D]'
+                              ? 'bg-[#EFF6FF] border-[#BFDBFE] text-[#1D4ED8]'
                               : 'bg-[#F8FAFC] border-[#CBD5E1] text-[#475569]'
                           }`}
                         >
@@ -325,7 +325,7 @@ export function AdminPaymentsPanel() {
                       <span
                         className={`text-[11.5px] font-semibold ${
                           p.status === 'approved'
-                            ? 'text-[#15803D]'
+                            ? 'text-[#1D4ED8]'
                             : p.status === 'pending'
                               ? 'text-[#B45309]'
                               : 'text-[#B91C1C]'
@@ -601,7 +601,7 @@ export function AdminAuditPanel() {
                   <span className="font-medium text-[#334155] truncate">{s.label}</span>
                   <span
                     className={`inline-flex items-center gap-1.5 font-semibold shrink-0 ${
-                      s.ok ? 'text-[#15803D]' : 'text-[#B91C1C]'
+                      s.ok ? 'text-[#1D4ED8]' : 'text-[#B91C1C]'
                     }`}
                   >
                     {s.ok ? <CheckCircle2 size={14} /> : <XCircle size={14} />}

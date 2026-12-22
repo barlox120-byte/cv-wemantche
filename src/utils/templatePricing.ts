@@ -83,3 +83,14 @@ export function validateTemplatePriceInput(input: {
 
   return { ok: true, priceCredits: credits };
 }
+
+export function recommendCreditPackForShortfall<T extends { credits: number; price: number }>(
+  missingCredits: number,
+  packs: T[]
+): T | null {
+  if (!Array.isArray(packs) || packs.length === 0) return null;
+  const sorted = [...packs].sort((a, b) => a.credits - b.credits);
+  const needed = Math.max(1, Math.ceil(Number.isFinite(missingCredits) ? missingCredits : 0));
+  return sorted.find((p) => p.credits >= needed) ?? sorted[sorted.length - 1];
+}
+

@@ -126,7 +126,7 @@ export function OnlineCvAnalyticsPanel({
 
             <div className="p-2.5 rounded-xl bg-[#F4F8FC] border border-[#DCE7F0]">
               <div className="text-[10px] font-semibold text-[#5B7083] flex items-center gap-1">
-                <MousePointerClick size={11} className="text-emerald-600" />
+                <MousePointerClick size={11} className="text-[#0057B8]" />
                 <span>Clics ({days}j)</span>
               </div>
               <div className="text-lg font-extrabold text-[#0B1F33] tabular-nums mt-0.5">
@@ -170,7 +170,7 @@ export function OnlineCvAnalyticsPanel({
                   Vues
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-sm bg-emerald-500" />
+                  <span className="w-2 h-2 rounded-sm bg-[#60A5FA]" />
                   Clics
                 </span>
               </div>
@@ -196,7 +196,7 @@ export function OnlineCvAnalyticsPanel({
                     />
                     {day.clicks > 0 && (
                       <div
-                        className="w-full rounded-t-[2px] bg-emerald-500"
+                        className="w-full rounded-t-[2px] bg-[#60A5FA]"
                         style={{ height: `${Math.max(8, cPct)}%` }}
                       />
                     )}

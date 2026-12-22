@@ -21,7 +21,7 @@ type TxFilter = 'all' | 'credit' | 'debit';
 function getPaymentStatusBadge(rawStatus: string): { label: string; className: string } {
   const s = (rawStatus || '').toLowerCase();
   if (s === 'approved' || s === 'transferred' || s === 'completed') {
-    return { label: 'Validé', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+    return { label: 'Validé', className: 'bg-[#EAF2F8] text-[#0057B8] border-[#BFDBFE]' };
   }
   if (s === 'pending' || s === 'created') {
     return { label: 'En attente', className: 'bg-amber-50 text-amber-700 border-amber-200' };
@@ -164,7 +164,7 @@ export function DashboardCreditsTab() {
             -{totalSpent}
           </div>
           <div className="text-[11px] text-[#64748B]">
-            Tâches Studio AI, Studio simple, Lettre et ATS
+            Modèles de CV payants, Studio AI, Lettre et ATS
           </div>
         </div>
       </div>
@@ -208,8 +208,8 @@ export function DashboardCreditsTab() {
                 <span>Recharger via FedaPay</span>
               </h2>
               <p className="text-xs text-[#5B7083] leading-relaxed">
-                1 crédit = 10 FCFA. Paiement sécurisé par Mobile Money (MTN MoMo, Moov Money) ou
-                carte bancaire.
+                1 crédit = 10 FCFA. Rechargez par Mobile Money (MTN MoMo, Moov Money) ou carte
+                bancaire pour débloquer vos modèles de CV et utiliser l&apos;IA.
               </p>
             </div>
 
@@ -246,7 +246,7 @@ export function DashboardCreditsTab() {
             </div>
 
             <div className="flex items-center gap-2 text-[11px] text-[#5B7083]">
-              <ShieldCheck size={14} className="text-emerald-600 shrink-0" />
+              <ShieldCheck size={14} className="text-[#0057B8] shrink-0" />
               <span>Crédits ajoutés automatiquement dès validation FedaPay.</span>
             </div>
           </section>
@@ -280,7 +280,7 @@ export function DashboardCreditsTab() {
               ))}
             </ul>
             <div className="pt-1 flex items-start gap-1.5 text-[11px] text-[#64748B]">
-              <CheckCircle2 size={13} className="text-emerald-600 shrink-0 mt-0.5" />
+              <CheckCircle2 size={13} className="text-[#0057B8] shrink-0 mt-0.5" />
               <span>Aucun crédit n’est débité en cas d’erreur ou de clé API invalide.</span>
             </div>
           </section>

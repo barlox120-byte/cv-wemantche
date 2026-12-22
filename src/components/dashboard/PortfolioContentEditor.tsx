@@ -779,7 +779,7 @@ export function PortfolioContentEditor({
                       <span
                         className={`absolute top-1.5 left-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${
                           img.storage === 'upload'
-                            ? 'bg-emerald-600/90 text-white'
+                            ? 'bg-[#0057B8]/90 text-white'
                             : 'bg-slate-800/80 text-white'
                         }`}
                       >

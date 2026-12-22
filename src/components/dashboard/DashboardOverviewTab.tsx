@@ -18,10 +18,10 @@ import { CV_TEMPLATES, DEFAULT_CV_TEMPLATE } from '../../data/cvTemplates';
 import { CVDocument, JobApplicationStatus } from '../../types/wemantche';
 
 const FOCUS_RING =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#175C3B]/35 focus-visible:ring-offset-1';
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0057B8]/35 focus-visible:ring-offset-1';
 
 const HATCH_PATTERN_BG =
-  'repeating-linear-gradient(-45deg, #D5DFDA 0px, #D5DFDA 2px, transparent 2px, transparent 7px)';
+  'repeating-linear-gradient(-45deg, #C9DAF0 0px, #C9DAF0 2px, transparent 2px, transparent 7px)';
 
 function getCompletenessDetails(doc: CVDocument) {
   const checks = [
@@ -62,10 +62,10 @@ const STATUS_BADGES: Record<
   JobApplicationStatus,
   { label: string; bg: string; text: string }
 > = {
-  todo: { label: 'À postuler', bg: 'bg-[#F0F4F1]', text: 'text-[#52655B]' },
+  todo: { label: 'À postuler', bg: 'bg-[#F4F8FC]', text: 'text-[#5B7083]' },
   applied: { label: 'Envoyée', bg: 'bg-[#FEF7E6]', text: 'text-[#9A6700]' },
-  interview: { label: 'Entretien', bg: 'bg-[#E6F4EC]', text: 'text-[#145335]' },
-  offer: { label: 'Offre reçue', bg: 'bg-[#145335]', text: 'text-white' },
+  interview: { label: 'Entretien', bg: 'bg-[#EAF2F8]', text: 'text-[#0057B8]' },
+  offer: { label: 'Offre reçue', bg: 'bg-[#0057B8]', text: 'text-white' },
   rejected: { label: 'Refusée', bg: 'bg-[#FDECEC]', text: 'text-[#B42318]' },
 };
 
@@ -166,7 +166,7 @@ export function DashboardOverviewTab({
     [applications]
   );
 
-  // 7-bar diagonal-hatched & emerald pill chart data
+  // 7-bar diagonal-hatched & cobalt pill chart data
   const chartBars = useMemo(() => {
     if (barMode === 'cv') {
       const profileChecks = [
@@ -244,8 +244,8 @@ export function DashboardOverviewTab({
     const appRows = filteredApps.slice(0, 3).map((app) => ({
       id: `app-${app.id}`,
       initials: getInitials(app.company || 'OF'),
-      avatarBg: '#DCEBE2',
-      avatarFg: '#0E3B25',
+      avatarBg: '#DCE7F0',
+      avatarFg: '#063B73',
       title: app.company,
       subtitle: app.role,
       badge: STATUS_BADGES[app.status],
@@ -258,7 +258,7 @@ export function DashboardOverviewTab({
       avatarFg: '#1D4ED8',
       title: l.docTitle,
       subtitle: l.recipient.company ? `Pour ${l.recipient.company}` : 'Lettre de motivation',
-      badge: { label: 'Lettre', bg: 'bg-[#EEF5F1]', text: 'text-[#145335]' },
+      badge: { label: 'Lettre', bg: 'bg-[#EAF2F8]', text: 'text-[#0057B8]' },
       onClick: () => selectLetter(l.id),
     }));
     return [...appRows, ...letterRows].slice(0, 4);
@@ -266,17 +266,17 @@ export function DashboardOverviewTab({
 
   return (
     <div className="space-y-4">
-      {/* Row 1: 4 Donezo-style KPI Cards (1st card deep forest emerald gradient) */}
+      {/* Row 1: 4 Donezo-style KPI Cards (1st card Wemantche cobalt gradient) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
-        {/* Card 1: Hero Dark Emerald Card */}
+        {/* Card 1: Hero Wemantche Cobalt Card */}
         <button
           type="button"
           onClick={() => openDashboardTab('documents')}
-          className={`relative overflow-hidden rounded-[22px] p-5 text-left text-white cursor-pointer flex flex-col justify-between gap-4 transition-transform hover:-translate-y-0.5 bg-gradient-to-br from-[#0F3F28] via-[#175C3B] to-[#278556] ${FOCUS_RING}`}
+          className={`relative overflow-hidden rounded-[22px] p-5 text-left text-white cursor-pointer flex flex-col justify-between gap-4 transition-transform hover:-translate-y-0.5 bg-gradient-to-br from-[#082A73] via-[#0057B8] to-[#1D4ED8] ${FOCUS_RING}`}
         >
           <div className="flex items-start justify-between gap-2">
             <span className="text-[14px] font-medium text-white/90">Total CV A4</span>
-            <span className="w-8 h-8 rounded-full bg-white text-[#11221A] flex items-center justify-center shrink-0">
+            <span className="w-8 h-8 rounded-full bg-white text-[#0B1F33] flex items-center justify-center shrink-0">
               <ArrowUpRight size={16} />
             </span>
           </div>
@@ -299,19 +299,19 @@ export function DashboardOverviewTab({
         <button
           type="button"
           onClick={() => openStudioTab('editor')}
-          className={`bg-white border border-[#E6ECE8] hover:border-[#175C3B]/40 rounded-[22px] p-5 text-left cursor-pointer flex flex-col justify-between gap-4 transition-all hover:-translate-y-0.5 ${FOCUS_RING}`}
+          className={`bg-white border border-[#E1EAF8] hover:border-[#0057B8]/40 rounded-[22px] p-5 text-left cursor-pointer flex flex-col justify-between gap-4 transition-all hover:-translate-y-0.5 ${FOCUS_RING}`}
         >
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[14px] font-medium text-[#2A3B32]">CV actif complété</span>
-            <span className="w-8 h-8 rounded-full border border-[#DCE5DF] text-[#11221A] flex items-center justify-center shrink-0">
+            <span className="text-[14px] font-medium text-[#334155]">CV actif complété</span>
+            <span className="w-8 h-8 rounded-full border border-[#DCE7F0] text-[#0B1F33] flex items-center justify-center shrink-0">
               <ArrowUpRight size={15} />
             </span>
           </div>
-          <div className="font-display text-4xl font-bold tabular-nums text-[#11221A] leading-none tracking-tight">
+          <div className="font-display text-4xl font-bold tabular-nums text-[#0B1F33] leading-none tracking-tight">
             {activeDetails.pct}%
           </div>
-          <div className="flex items-center gap-2 text-[11px] text-[#5C6E64]">
-            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#EEF5F1] text-[#145335] font-mono tabular-nums font-semibold">
+          <div className="flex items-center gap-2 text-[11px] text-[#5B7083]">
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#EAF2F8] text-[#0057B8] font-mono tabular-nums font-semibold">
               {activeRubricsCount}/13
             </span>
             <span className="truncate">rubriques remplies</span>
@@ -322,19 +322,19 @@ export function DashboardOverviewTab({
         <button
           type="button"
           onClick={() => openDashboardTab('applications')}
-          className={`bg-white border border-[#E6ECE8] hover:border-[#175C3B]/40 rounded-[22px] p-5 text-left cursor-pointer flex flex-col justify-between gap-4 transition-all hover:-translate-y-0.5 ${FOCUS_RING}`}
+          className={`bg-white border border-[#E1EAF8] hover:border-[#0057B8]/40 rounded-[22px] p-5 text-left cursor-pointer flex flex-col justify-between gap-4 transition-all hover:-translate-y-0.5 ${FOCUS_RING}`}
         >
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[14px] font-medium text-[#2A3B32]">Candidatures</span>
-            <span className="w-8 h-8 rounded-full border border-[#DCE5DF] text-[#11221A] flex items-center justify-center shrink-0">
+            <span className="text-[14px] font-medium text-[#334155]">Candidatures</span>
+            <span className="w-8 h-8 rounded-full border border-[#DCE7F0] text-[#0B1F33] flex items-center justify-center shrink-0">
               <ArrowUpRight size={15} />
             </span>
           </div>
-          <div className="font-display text-4xl font-bold tabular-nums text-[#11221A] leading-none tracking-tight">
+          <div className="font-display text-4xl font-bold tabular-nums text-[#0B1F33] leading-none tracking-tight">
             {applications.length}
           </div>
-          <div className="flex items-center gap-2 text-[11px] text-[#5C6E64]">
-            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#EEF5F1] text-[#145335] font-mono tabular-nums font-semibold">
+          <div className="flex items-center gap-2 text-[11px] text-[#5B7083]">
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#EAF2F8] text-[#0057B8] font-mono tabular-nums font-semibold">
               {interviewApps.length}
             </span>
             <span className="truncate">
@@ -348,18 +348,18 @@ export function DashboardOverviewTab({
         <button
           type="button"
           onClick={() => openDashboardTab('credits')}
-          className={`bg-white border border-[#E6ECE8] hover:border-[#175C3B]/40 rounded-[22px] p-5 text-left cursor-pointer flex flex-col justify-between gap-4 transition-all hover:-translate-y-0.5 ${FOCUS_RING}`}
+          className={`bg-white border border-[#E1EAF8] hover:border-[#0057B8]/40 rounded-[22px] p-5 text-left cursor-pointer flex flex-col justify-between gap-4 transition-all hover:-translate-y-0.5 ${FOCUS_RING}`}
         >
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[14px] font-medium text-[#2A3B32]">Crédits IA</span>
-            <span className="w-8 h-8 rounded-full border border-[#DCE5DF] text-[#11221A] flex items-center justify-center shrink-0">
+            <span className="text-[14px] font-medium text-[#334155]">Crédits IA</span>
+            <span className="w-8 h-8 rounded-full border border-[#DCE7F0] text-[#0B1F33] flex items-center justify-center shrink-0">
               <ArrowUpRight size={15} />
             </span>
           </div>
-          <div className="font-display text-4xl font-bold tabular-nums text-[#11221A] leading-none tracking-tight">
+          <div className="font-display text-4xl font-bold tabular-nums text-[#0B1F33] leading-none tracking-tight">
             {creditsBalance}
           </div>
-          <div className="text-[11px] text-[#6E7E75] truncate">
+          <div className="text-[11px] text-[#64748B] truncate">
             Solde disponible · 1 crédit = 10 FCFA
           </div>
         </button>
@@ -368,19 +368,19 @@ export function DashboardOverviewTab({
       {/* Row 2: Hatched Pill Analytics Chart + Reminders + Documents List */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
         {/* Analytics Bar Chart (Donezo diagonal-hatched pill style) */}
-        <section className="lg:col-span-6 bg-white border border-[#E6ECE8] rounded-[22px] p-5 flex flex-col justify-between gap-4">
+        <section className="lg:col-span-6 bg-white border border-[#E1EAF8] rounded-[22px] p-5 flex flex-col justify-between gap-4">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-[15px] font-semibold text-[#11221A]">
+            <h2 className="text-[15px] font-semibold text-[#0B1F33]">
               {barMode === 'cv' ? 'Analyse du CV actif' : 'Pipeline candidatures'}
             </h2>
-            <div className="flex items-center gap-1 p-1 bg-[#F4F6F5] rounded-full">
+            <div className="flex items-center gap-1 p-1 bg-[#F4F8FC] rounded-full">
               <button
                 type="button"
                 onClick={() => setBarMode('cv')}
                 className={`px-3 py-1 text-[11px] font-semibold rounded-full cursor-pointer transition-colors ${FOCUS_RING} ${
                   barMode === 'cv'
-                    ? 'bg-[#145335] text-white'
-                    : 'text-[#64736B] hover:text-[#11221A]'
+                    ? 'bg-[#0057B8] text-white'
+                    : 'text-[#5B7083] hover:text-[#0B1F33]'
                 }`}
               >
                 CV
@@ -390,8 +390,8 @@ export function DashboardOverviewTab({
                 onClick={() => setBarMode('apps')}
                 className={`px-3 py-1 text-[11px] font-semibold rounded-full cursor-pointer transition-colors ${FOCUS_RING} ${
                   barMode === 'apps'
-                    ? 'bg-[#145335] text-white'
-                    : 'text-[#64736B] hover:text-[#11221A]'
+                    ? 'bg-[#0057B8] text-white'
+                    : 'text-[#5B7083] hover:text-[#0B1F33]'
                 }`}
               >
                 Offres
@@ -411,7 +411,7 @@ export function DashboardOverviewTab({
                 <div key={bar.label} className="flex flex-col items-center gap-2 h-full justify-end">
                   <div className="relative w-full max-w-[44px] h-[138px] flex items-end justify-center">
                     {idx === 2 && (
-                      <span className="absolute -top-5 left-1/2 -translate-x-1/2 text-[10px] font-mono tabular-nums font-semibold text-[#145335] bg-[#EEF5F1] px-1.5 py-0.5 rounded-full whitespace-nowrap">
+                      <span className="absolute -top-5 left-1/2 -translate-x-1/2 text-[10px] font-mono tabular-nums font-semibold text-[#0057B8] bg-[#EAF2F8] px-1.5 py-0.5 rounded-full whitespace-nowrap">
                         {bar.pct}%
                       </span>
                     )}
@@ -419,12 +419,12 @@ export function DashboardOverviewTab({
                       title={`${bar.label} : ${bar.pct}%`}
                       className={`w-full rounded-full transition-all duration-300 ${
                         isDarkPeak
-                          ? 'bg-[#0E3B25]'
+                          ? 'bg-[#063B73]'
                           : isSoftHighlight
-                            ? 'bg-[#57B385]'
+                            ? 'bg-[#60A5FA]'
                             : isMidFilled
-                              ? 'bg-[#227C50]'
-                              : 'border border-[#DDE5E0]'
+                              ? 'bg-[#1D4ED8]'
+                              : 'border border-[#DCE7F0]'
                       }`}
                       style={{
                         height: `${clampedHeight}%`,
@@ -432,7 +432,7 @@ export function DashboardOverviewTab({
                       }}
                     />
                   </div>
-                  <span className="text-[11px] font-medium text-[#7C8B83] truncate max-w-full">
+                  <span className="text-[11px] font-medium text-[#64748B] truncate max-w-full">
                     {bar.label}
                   </span>
                 </div>
@@ -442,18 +442,18 @@ export function DashboardOverviewTab({
         </section>
 
         {/* Reminders Card */}
-        <section className="lg:col-span-3 bg-white border border-[#E6ECE8] rounded-[22px] p-5 flex flex-col justify-between gap-4">
-          <h2 className="text-[15px] font-semibold text-[#11221A]">Rappel</h2>
+        <section className="lg:col-span-3 bg-white border border-[#E1EAF8] rounded-[22px] p-5 flex flex-col justify-between gap-4">
+          <h2 className="text-[15px] font-semibold text-[#0B1F33]">Rappel</h2>
           <div className="space-y-1.5">
-            <div className="font-display text-lg font-bold text-[#11221A] leading-snug">
+            <div className="font-display text-lg font-bold text-[#0B1F33] leading-snug">
               {nextReminder.title}
             </div>
-            <p className="text-xs text-[#6E7E75] leading-relaxed">{nextReminder.meta}</p>
+            <p className="text-xs text-[#64748B] leading-relaxed">{nextReminder.meta}</p>
           </div>
           <button
             type="button"
             onClick={nextReminder.action}
-            className={`w-full h-11 rounded-full bg-[#145335] hover:bg-[#0E3B25] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
+            className={`w-full h-11 rounded-full bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
           >
             {interviewApps.length > 0 ? <MessageSquare size={14} /> : <Target size={14} />}
             <span>{nextReminder.cta}</span>
@@ -461,13 +461,13 @@ export function DashboardOverviewTab({
         </section>
 
         {/* Mes documents list (Donezo "Project" card) */}
-        <section className="lg:col-span-3 bg-white border border-[#E6ECE8] rounded-[22px] p-5 flex flex-col gap-3.5">
+        <section className="lg:col-span-3 bg-white border border-[#E1EAF8] rounded-[22px] p-5 flex flex-col gap-3.5">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-[15px] font-semibold text-[#11221A]">Mes CV</h2>
+            <h2 className="text-[15px] font-semibold text-[#0B1F33]">Mes CV</h2>
             <button
               type="button"
               onClick={() => createNewCv(activeCv.templateId)}
-              className={`h-7 px-2.5 rounded-full border border-[#D4DFD8] hover:bg-[#EEF5F1] text-[11px] font-semibold text-[#11221A] inline-flex items-center gap-1 cursor-pointer transition-colors ${FOCUS_RING}`}
+              className={`h-7 px-2.5 rounded-full border border-[#C9DAF0] hover:bg-[#EAF2F8] text-[11px] font-semibold text-[#0B1F33] inline-flex items-center gap-1 cursor-pointer transition-colors ${FOCUS_RING}`}
             >
               <Plus size={12} />
               <span>Nouveau</span>
@@ -476,7 +476,7 @@ export function DashboardOverviewTab({
 
           <div className="space-y-2.5">
             {filteredCvs.length === 0 ? (
-              <p className="text-xs text-[#7C8B83] py-6 text-center">Aucun CV trouvé.</p>
+              <p className="text-xs text-[#64748B] py-6 text-center">Aucun CV trouvé.</p>
             ) : (
               filteredCvs.slice(0, 4).map((doc) => {
                 const tpl =
@@ -487,7 +487,7 @@ export function DashboardOverviewTab({
                     key={doc.id}
                     type="button"
                     onClick={() => selectCv(doc.id)}
-                    className={`w-full flex items-center gap-2.5 p-1.5 -mx-1.5 rounded-xl hover:bg-[#F4F6F5] text-left cursor-pointer transition-colors ${FOCUS_RING}`}
+                    className={`w-full flex items-center gap-2.5 p-1.5 -mx-1.5 rounded-xl hover:bg-[#F4F8FC] text-left cursor-pointer transition-colors ${FOCUS_RING}`}
                   >
                     <span
                       className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 text-white"
@@ -496,10 +496,10 @@ export function DashboardOverviewTab({
                       <FileText size={14} />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="text-[12.5px] font-semibold text-[#11221A] truncate">
+                      <div className="text-[12.5px] font-semibold text-[#0B1F33] truncate">
                         {doc.docTitle || doc.personal.fullName}
                       </div>
-                      <div className="text-[11px] text-[#7C8B83] truncate font-mono tabular-nums">
+                      <div className="text-[11px] text-[#64748B] truncate font-mono tabular-nums">
                         {tpl.name} · {pct}%
                       </div>
                     </div>
@@ -514,15 +514,15 @@ export function DashboardOverviewTab({
       {/* Row 3: Candidatures & Lettres + Semi-Circular Progress Gauge + Dark Wave Chrono Card */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
         {/* Collaboration / Activity List */}
-        <section className="lg:col-span-5 bg-white border border-[#E6ECE8] rounded-[22px] p-5 flex flex-col gap-3.5">
+        <section className="lg:col-span-5 bg-white border border-[#E1EAF8] rounded-[22px] p-5 flex flex-col gap-3.5">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-[15px] font-semibold text-[#11221A]">
+            <h2 className="text-[15px] font-semibold text-[#0B1F33]">
               Candidatures & Lettres
             </h2>
             <button
               type="button"
               onClick={() => openDashboardTab('applications')}
-              className={`h-7 px-3 rounded-full border border-[#D4DFD8] hover:bg-[#EEF5F1] text-[11px] font-semibold text-[#11221A] inline-flex items-center gap-1 cursor-pointer transition-colors ${FOCUS_RING}`}
+              className={`h-7 px-3 rounded-full border border-[#C9DAF0] hover:bg-[#EAF2F8] text-[11px] font-semibold text-[#0B1F33] inline-flex items-center gap-1 cursor-pointer transition-colors ${FOCUS_RING}`}
             >
               <Plus size={12} />
               <span>Ajouter</span>
@@ -531,8 +531,8 @@ export function DashboardOverviewTab({
 
           {activityRows.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center py-6 text-center gap-2">
-              <Briefcase size={20} className="text-[#9AA8A0]" />
-              <p className="text-xs text-[#7C8B83]">
+              <Briefcase size={20} className="text-[#94A3B8]" />
+              <p className="text-xs text-[#64748B]">
                 Ajoutez vos premières candidatures pour suivre leur avancement.
               </p>
             </div>
@@ -543,7 +543,7 @@ export function DashboardOverviewTab({
                   key={row.id}
                   type="button"
                   onClick={row.onClick}
-                  className={`w-full flex items-center justify-between gap-3 p-1.5 -mx-1.5 rounded-xl hover:bg-[#F4F6F5] text-left cursor-pointer transition-colors ${FOCUS_RING}`}
+                  className={`w-full flex items-center justify-between gap-3 p-1.5 -mx-1.5 rounded-xl hover:bg-[#F4F8FC] text-left cursor-pointer transition-colors ${FOCUS_RING}`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span
@@ -553,10 +553,10 @@ export function DashboardOverviewTab({
                       {row.initials || 'WM'}
                     </span>
                     <div className="min-w-0">
-                      <div className="text-[13px] font-semibold text-[#11221A] truncate">
+                      <div className="text-[13px] font-semibold text-[#0B1F33] truncate">
                         {row.title}
                       </div>
-                      <div className="text-[11px] text-[#7C8B83] truncate">
+                      <div className="text-[11px] text-[#64748B] truncate">
                         {row.subtitle}
                       </div>
                     </div>
@@ -573,8 +573,8 @@ export function DashboardOverviewTab({
         </section>
 
         {/* Semi-circular Radial Progress Gauge */}
-        <section className="lg:col-span-4 bg-white border border-[#E6ECE8] rounded-[22px] p-5 flex flex-col justify-between gap-2">
-          <h2 className="text-[15px] font-semibold text-[#11221A]">
+        <section className="lg:col-span-4 bg-white border border-[#E1EAF8] rounded-[22px] p-5 flex flex-col justify-between gap-2">
+          <h2 className="text-[15px] font-semibold text-[#0B1F33]">
             Progression du profil
           </h2>
 
@@ -588,7 +588,7 @@ export function DashboardOverviewTab({
                   height="8"
                   patternTransform="rotate(45)"
                 >
-                  <line x1="0" y1="0" x2="0" y2="8" stroke="#CBD6D0" strokeWidth="3" />
+                  <line x1="0" y1="0" x2="0" y2="8" stroke="#C9DAF0" strokeWidth="3" />
                 </pattern>
               </defs>
               {/* Remaining Hatched Track */}
@@ -599,11 +599,11 @@ export function DashboardOverviewTab({
                 strokeWidth="22"
                 strokeLinecap="round"
               />
-              {/* Completed Emerald Arc */}
+              {/* Completed Cobalt Arc */}
               <path
                 d="M 28 110 A 82 82 0 0 1 192 110"
                 fill="none"
-                stroke="#175C3B"
+                stroke="#0057B8"
                 strokeWidth="22"
                 strokeLinecap="round"
                 strokeDasharray={gaugeCircumference}
@@ -614,7 +614,7 @@ export function DashboardOverviewTab({
               <path
                 d="M 28 110 A 82 82 0 0 1 192 110"
                 fill="none"
-                stroke="#0E3B25"
+                stroke="#063B73"
                 strokeWidth="22"
                 strokeLinecap="round"
                 strokeDasharray={gaugeCircumference}
@@ -625,25 +625,25 @@ export function DashboardOverviewTab({
               />
             </svg>
             <div className="-mt-12 text-center">
-              <div className="font-display text-4xl font-bold text-[#11221A] tabular-nums leading-none">
+              <div className="font-display text-4xl font-bold text-[#0B1F33] tabular-nums leading-none">
                 {gaugePct}%
               </div>
-              <div className="text-[11px] text-[#6E7E75] mt-1">CV actif finalisé</div>
+              <div className="text-[11px] text-[#64748B] mt-1">CV actif finalisé</div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-3 text-[11px] text-[#5C6E64]">
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-3 text-[11px] text-[#5B7083]">
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#175C3B]" />
+              <span className="w-2.5 h-2.5 rounded-full bg-[#0057B8]" />
               Complété
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#0E3B25]" />
+              <span className="w-2.5 h-2.5 rounded-full bg-[#063B73]" />
               Rubriques ({activeRubricsCount}/13)
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span
-                className="w-2.5 h-2.5 rounded-full border border-[#CBD6D0]"
+                className="w-2.5 h-2.5 rounded-full border border-[#C9DAF0]"
                 style={{ backgroundImage: HATCH_PATTERN_BG }}
               />
               Restant
@@ -651,8 +651,8 @@ export function DashboardOverviewTab({
           </div>
         </section>
 
-        {/* Dark Emerald Wave Focus Timer Card (Donezo Time Tracker) */}
-        <section className="lg:col-span-3 relative overflow-hidden rounded-[22px] bg-[#0A261A] p-5 text-white flex flex-col justify-between gap-4 min-h-[220px]">
+        {/* Dark Navy Wave Focus Timer Card (Donezo Time Tracker) */}
+        <section className="lg:col-span-3 relative overflow-hidden rounded-[22px] bg-[#050A38] p-5 text-white flex flex-col justify-between gap-4 min-h-[220px]">
           <svg
             aria-hidden="true"
             viewBox="0 0 280 220"
@@ -661,8 +661,8 @@ export function DashboardOverviewTab({
           >
             <defs>
               <linearGradient id="wm-tracker-wave" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#1E7B4F" stopOpacity="0.65" />
-                <stop offset="100%" stopColor="#082014" stopOpacity="0.15" />
+                <stop offset="0%" stopColor="#1D4ED8" stopOpacity="0.65" />
+                <stop offset="100%" stopColor="#082A73" stopOpacity="0.15" />
               </linearGradient>
             </defs>
             <path
@@ -671,14 +671,14 @@ export function DashboardOverviewTab({
             />
             <path
               d="M-10,165 C80,95 170,210 290,118"
-              stroke="#3FB47C"
+              stroke="#60A5FA"
               strokeOpacity="0.32"
               strokeWidth="1.5"
               fill="none"
             />
             <path
               d="M-10,75 C85,15 175,145 290,45"
-              stroke="#71D1A2"
+              stroke="#93C5FD"
               strokeOpacity="0.18"
               strokeWidth="1.5"
               fill="none"
@@ -693,7 +693,7 @@ export function DashboardOverviewTab({
               title="Ouvrir le Studio AI"
               className={`w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
             >
-              <Sparkles size={13} className="text-[#8CE0B4]" />
+              <Sparkles size={13} className="text-[#93C5FD]" />
             </button>
           </div>
 
@@ -706,7 +706,7 @@ export function DashboardOverviewTab({
               type="button"
               onClick={() => setTimerRunning((r) => !r)}
               aria-label={timerRunning ? 'Mettre en pause' : 'Démarrer le chrono'}
-              className={`w-11 h-11 rounded-full bg-white hover:bg-[#EEF5F1] text-[#0E3B25] flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
+              className={`w-11 h-11 rounded-full bg-white hover:bg-[#EAF2F8] text-[#063B73] flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
             >
               {timerRunning ? <Pause size={18} /> : <Play size={18} className="ml-0.5" />}
             </button>

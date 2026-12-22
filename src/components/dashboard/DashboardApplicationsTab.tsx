@@ -24,7 +24,7 @@ const STATUS_META: Record<
   },
   offer: {
     label: 'Offre reçue',
-    style: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    style: 'bg-[#EAF2F8] text-[#0057B8] border-[#BFDBFE]',
   },
   rejected: {
     label: 'Refusée',

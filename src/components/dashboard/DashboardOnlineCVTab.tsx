@@ -18,6 +18,7 @@ import {
   Lock,
   Mail,
   Maximize2,
+  Menu,
   Monitor,
   MoreHorizontal,
   Palette,
@@ -62,6 +63,7 @@ type OnlineStudioTab =
   | 'modele'
   | 'identite'
   | 'sections'
+  | 'menu'
   | 'contenu'
   | 'design'
   | 'lien'
@@ -80,9 +82,10 @@ const STUDIO_TABS: {
   { id: 'modele', label: 'Modèle', icon: Palette },
   { id: 'identite', label: 'Identité', icon: Sparkles },
   { id: 'sections', label: 'Sections', icon: LayoutList },
+  { id: 'menu', label: 'Menu', icon: Menu },
   { id: 'contenu', label: 'Contenu', icon: Layers },
   { id: 'design', label: 'Design', icon: SlidersHorizontal },
-  { id: 'lien', label: 'Lien & Statut', icon: Link2 },
+  { id: 'lien', label: 'Lien', icon: Link2 },
   { id: 'stats', label: 'Stats', icon: BarChart3 },
   { id: 'messages', label: 'Messages', icon: Inbox },
   { id: 'historique', label: 'Historique', icon: History },
@@ -775,11 +778,11 @@ export function DashboardOnlineCVTab() {
             </div>
           </div>
 
-          {/* 3. Signature 3-Column Icon+Label Tab Grid + Full-Width Status Bar */}
+          {/* 3. Balanced 5-Column Icon+Label Tab Grid + Full-Width Status Bar */}
           <div
             role="tablist"
             aria-label="Sections de l'éditeur CV en ligne"
-            className="shrink-0 grid grid-cols-3 bg-[#F4F8FC] border-b border-[#DCE7F0]"
+            className="shrink-0 grid grid-cols-5 bg-[#F4F8FC] border-b border-[#DCE7F0]"
           >
             {STUDIO_TABS.map((t) => {
               const Icon = t.icon;
@@ -823,11 +826,11 @@ export function DashboardOnlineCVTab() {
                   setStudioTab('lien');
                 }
               }}
-              className="col-span-3 py-2 px-3 border-t border-[#DCE7F0] bg-[#EAF2F8] hover:bg-[#DCE7F0]/80 text-[#0057B8] flex items-center justify-between gap-2 text-[11px] font-bold cursor-pointer transition-colors"
+              className="col-span-5 py-2 px-3 border-t border-[#DCE7F0] bg-[#EAF2F8] hover:bg-[#DCE7F0]/80 text-[#0057B8] flex items-center justify-between gap-2 text-[11px] font-bold cursor-pointer transition-colors"
             >
               <span className="inline-flex items-center gap-1.5 truncate">
                 {existingForSelected?.isPublic ? (
-                  <Eye size={12} className="text-emerald-600 shrink-0" />
+                  <Eye size={12} className="text-[#0057B8] shrink-0" />
                 ) : existingForSelected ? (
                   <Lock size={12} className="text-[#64748B] shrink-0" />
                 ) : (
@@ -841,8 +844,8 @@ export function DashboardOnlineCVTab() {
               <span className="inline-flex items-center gap-1 shrink-0 font-semibold">
                 {existingForSelected && copiedSlug === existingForSelected.slug ? (
                   <>
-                    <Check size={12} className="text-emerald-600" />
-                    <span className="text-emerald-700">Copié</span>
+                    <Check size={12} className="text-[#0057B8]" />
+                    <span className="text-[#0057B8]">Copié</span>
                   </>
                 ) : (
                   <>
@@ -931,16 +934,14 @@ export function DashboardOnlineCVTab() {
                   />
                   {studioTab === 'sections' && selectedTheme !== 'classic-a4' && (
                     <div className="pt-4 border-t border-[#E6EEF5]">
-                      <PortfolioNavbarEditor
-                        value={portfolioData.navbar}
-                        sections={portfolioData.sections || []}
-                        onChange={(nextNavbar) =>
-                          handlePortfolioDataChange({
-                            ...portfolioData,
-                            navbar: nextNavbar,
-                          })
-                        }
-                      />
+                      <button
+                        type="button"
+                        onClick={() => setStudioTab('menu')}
+                        className="w-full h-9 px-3 rounded-lg bg-[#EAF2F8] hover:bg-[#DCE7F0] text-[#0057B8] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <Menu size={13} />
+                        <span>Modifier le menu flottant & les liens</span>
+                      </button>
                     </div>
                   )}
                 </div>
@@ -969,6 +970,38 @@ export function DashboardOnlineCVTab() {
                       Changer de modèle
                     </button>
                   </div>
+                </div>
+              )
+            )}
+
+            {/* TAB: Menu flottant & Navigation */}
+            {studioTab === 'menu' && (
+              selectedCv && portfolioData && selectedTheme !== 'classic-a4' ? (
+                <PortfolioNavbarEditor
+                  value={portfolioData.navbar}
+                  sections={portfolioData.sections || []}
+                  brandFallback={selectedCv.personal.fullName || selectedCv.docTitle || 'Votre Nom'}
+                  onChange={(nextNavbar) =>
+                    handlePortfolioDataChange({
+                      ...portfolioData,
+                      navbar: nextNavbar,
+                    })
+                  }
+                />
+              ) : (
+                <div className="p-5 rounded-xl bg-[#F4F8FC] border border-[#DCE7F0] text-center space-y-2.5">
+                  <Menu size={22} className="mx-auto text-[#0057B8]" />
+                  <div className="text-xs font-bold text-[#0B1F33]">Menu flottant réservé aux modèles portfolio</div>
+                  <p className="text-[11px] text-[#5B7083] leading-relaxed">
+                    Choisissez un modèle portfolio complet (Agence, Designer, Développeur ou UI/UX) pour activer et personnaliser le menu flottant.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setStudioTab('modele')}
+                    className="h-8 px-3 rounded-lg bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Choisir un modèle
+                  </button>
                 </div>
               )
             )}
@@ -1006,7 +1039,7 @@ export function DashboardOnlineCVTab() {
                     <div className="text-xs leading-snug">
                       <div className="font-semibold text-[#0B1F33] flex items-center gap-1.5">
                         {isPublic ? (
-                          <Globe size={12} className="text-emerald-600" />
+                          <Globe size={12} className="text-[#0057B8]" />
                         ) : (
                           <Lock size={12} className="text-[#64748B]" />
                         )}
@@ -1075,7 +1108,7 @@ export function DashboardOnlineCVTab() {
                       onClick={() => void handleCopy(existingForSelected.slug)}
                       className={`flex-1 h-8 px-3 rounded-lg border border-[#DCE7F0] bg-white hover:bg-[#EAF2F8] text-[#0B1F33] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${FOCUS_RING}`}
                     >
-                      {copiedSlug === existingForSelected.slug ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
+                      {copiedSlug === existingForSelected.slug ? <Check size={13} className="text-[#0057B8]" /> : <Copy size={13} />}
                       <span>{copiedSlug === existingForSelected.slug ? 'Copié' : 'Copier'}</span>
                     </button>
                     <a
@@ -1144,7 +1177,7 @@ export function DashboardOnlineCVTab() {
                             <span
                               className={`text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 inline-flex items-center gap-1 ${
                                 online?.isPublic
-                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  ? 'bg-[#EAF2F8] text-[#0057B8] border border-[#BFDBFE]'
                                   : online
                                     ? 'bg-slate-100 text-slate-600 border border-slate-200'
                                     : 'bg-[#F4F8FC] text-[#64748B] border border-[#DCE7F0]'

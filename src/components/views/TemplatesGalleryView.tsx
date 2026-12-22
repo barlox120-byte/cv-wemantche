@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, Check, Coins, Eye, Heart, Lock, Sparkles, X } from 'lucide-react';
+import { ArrowRight, Check, Coins, Eye, Heart, Loader2, Lock, Smartphone, Sparkles, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useWemantche } from '../../context/WemantcheContext';
 import { CV_GALLERY_GROUPS, CV_TEMPLATES } from '../../data/cvTemplates';
-import { CV_SECTION_META, INITIAL_CV_DOCUMENT } from '../../data/defaultData';
+import { CREDIT_PACKS, CV_SECTION_META, INITIAL_CV_DOCUMENT } from '../../data/defaultData';
 import { CVTemplate } from '../../types/wemantche';
 import { CREDIT_VALUE_XOF } from '../../utils/adminCredits';
 import {
@@ -11,6 +11,7 @@ import {
   formatTemplatePriceShort,
   getTemplatePriceCredits,
   isTemplateUnlockedForUser,
+  recommendCreditPackForShortfall,
 } from '../../utils/templatePricing';
 import { CVRenderer } from '../renderers/CVRenderer';
 
@@ -26,6 +27,7 @@ export function TemplatesGalleryView() {
     openTemplateInStudio,
     openImportModal,
     unlockTemplate,
+    startFedapayCheckout,
     setDashboardTab,
     setRoute,
     notify,
@@ -37,6 +39,8 @@ export function TemplatesGalleryView() {
   const [modalTemplate, setModalTemplate] = useState<CVTemplate | null>(null);
   const [unlockTarget, setUnlockTarget] = useState<CVTemplate | null>(null);
   const [unlocking, setUnlocking] = useState(false);
+  const [startingFedapay, setStartingFedapay] = useState(false);
+  const [selectedPackId, setSelectedPackId] = useState<string>('');
   const [unlockError, setUnlockError] = useState('');
 
   const isAdmin = user?.role === 'administrateur';
@@ -85,6 +89,7 @@ export function TemplatesGalleryView() {
       return;
     }
     setUnlockError('');
+    setSelectedPackId('');
     setUnlockTarget(tpl);
   };
 
@@ -119,6 +124,33 @@ export function TemplatesGalleryView() {
   const unlockTargetInsufficient = unlockTarget
     ? creditsBalance < unlockTargetPrice
     : false;
+  const unlockMissingCredits = unlockTargetInsufficient
+    ? Math.max(1, unlockTargetPrice - creditsBalance)
+    : 0;
+  const recommendedPack = unlockTargetInsufficient
+    ? recommendCreditPackForShortfall(unlockMissingCredits, CREDIT_PACKS)
+    : null;
+  const activePack =
+    CREDIT_PACKS.find((p) => p.id === selectedPackId) || recommendedPack || CREDIT_PACKS[0];
+
+  const handlePayWithFedapay = async () => {
+    if (!unlockTarget || !activePack || startingFedapay) return;
+    setStartingFedapay(true);
+    setUnlockError('');
+    try {
+      await startFedapayCheckout(activePack.id, {
+        unlockTemplateId: unlockTarget.id,
+        unlockTemplateName: unlockTarget.name,
+      });
+    } catch (err: unknown) {
+      setUnlockError(
+        err instanceof Error
+          ? err.message
+          : 'Impossible d’ouvrir la page de paiement FedaPay.'
+      );
+      setStartingFedapay(false);
+    }
+  };
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 pb-16 space-y-8">
@@ -606,16 +638,83 @@ export function TemplatesGalleryView() {
                 </div>
               </dl>
 
+              {unlockTargetInsufficient && (
+                <div className="rounded-xl border border-[#DCE7F0] bg-[#F4F8FC] p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-[#0B1F33]">
+                      Recharger via FedaPay (Mobile Money / Carte)
+                    </span>
+                    <span className="font-mono text-[11px] font-semibold text-[#B91C1C] tabular-nums">
+                      Manque {unlockMissingCredits} cr ({(unlockMissingCredits * CREDIT_VALUE_XOF).toLocaleString('fr-FR')} F)
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                    {CREDIT_PACKS.map((pack) => {
+                      const isSelected = activePack?.id === pack.id;
+                      const isRecommended = recommendedPack?.id === pack.id;
+                      return (
+                        <button
+                          key={pack.id}
+                          type="button"
+                          disabled={startingFedapay}
+                          onClick={() => setSelectedPackId(pack.id)}
+                          className={`rounded-lg border px-2.5 py-2 text-left transition-colors cursor-pointer disabled:opacity-60 ${
+                            isSelected
+                              ? 'border-[#0057B8] bg-white ring-1 ring-[#0057B8]/30'
+                              : 'border-[#DCE7F0] bg-white/75 hover:bg-white'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-mono text-xs font-bold text-[#0B1F33] tabular-nums">
+                              {pack.price.toLocaleString('fr-FR')} F
+                            </span>
+                            {isRecommended && (
+                              <span className="text-[9px] font-bold text-[#0057B8]">
+                                Idéal
+                              </span>
+                            )}
+                          </div>
+                          <div className="font-mono text-[10px] text-[#5B7083] tabular-nums">
+                            {pack.credits} cr.
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[11px] text-[#5B7083] leading-relaxed">
+                    Après validation sur FedaPay, ce modèle sera débloqué et ouvert automatiquement dans votre Studio CV.
+                  </p>
+                </div>
+              )}
+
               {unlockError && (
                 <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#B91C1C]">
                   {unlockError}
                 </div>
               )}
 
-              <div className="flex items-center justify-end gap-2 pt-1">
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                {unlockTargetInsufficient && (
+                  <button
+                    type="button"
+                    disabled={startingFedapay}
+                    onClick={() => {
+                      setUnlockTarget(null);
+                      setModalTemplate(null);
+                      setDashboardTab('credits');
+                      setRoute('workspace');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="mr-auto text-[11px] font-semibold text-[#5B7083] hover:text-[#0057B8] hover:underline cursor-pointer disabled:opacity-50 inline-flex items-center gap-1"
+                  >
+                    <Coins size={12} />
+                    <span>Voir mon portefeuille</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
-                  disabled={unlocking}
+                  disabled={unlocking || startingFedapay}
                   onClick={() => setUnlockTarget(null)}
                   className="h-9 px-4 rounded-xl border border-[#DCE7F0] bg-white hover:bg-[#F4F8FC] text-xs font-semibold text-[#0B1F33] cursor-pointer disabled:opacity-50"
                 >
@@ -625,17 +724,20 @@ export function TemplatesGalleryView() {
                 {unlockTargetInsufficient ? (
                   <button
                     type="button"
-                    onClick={() => {
-                      setUnlockTarget(null);
-                      setModalTemplate(null);
-                      setDashboardTab('credits');
-                      setRoute('workspace');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    className="h-9 px-4 rounded-xl bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    disabled={startingFedapay || !activePack}
+                    onClick={() => void handlePayWithFedapay()}
+                    className="h-9 px-4 rounded-xl bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                   >
-                    <Coins size={14} />
-                    <span>Recharger des crédits</span>
+                    {startingFedapay ? (
+                      <Loader2 size={14} className="animate-spin" />
+                    ) : (
+                      <Smartphone size={14} />
+                    )}
+                    <span>
+                      {startingFedapay
+                        ? 'Redirection...'
+                        : `Payer ${activePack.price.toLocaleString('fr-FR')} FCFA via FedaPay`}
+                    </span>
                   </button>
                 ) : (
                   <button

@@ -87,7 +87,10 @@ interface WemantcheContextValue {
   updateUserProfile: (fullName: string, email: string) => void;
   logoutUser: () => void;
   purchaseCredits: (credits: number, priceFcfa: number, label: string) => void;
-  startFedapayCheckout: (packId: string) => Promise<void>;
+  startFedapayCheckout: (
+    packId: string,
+    options?: { unlockTemplateId?: string; unlockTemplateName?: string }
+  ) => Promise<void>;
   verifyFedapayTransaction: (transactionId: string) => Promise<boolean>;
   pendingFedapayTxId: string | null;
   listFedapayPayments: () => Promise<FedapayPaymentRecord[]>;
@@ -872,6 +875,48 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
           return [data.transaction!, ...prev];
         });
         clearPendingFedapayTx();
+
+        // Check if the user started FedaPay specifically to unlock a paid CV template
+        let pendingUnlock: { id: string; name?: string } | null = null;
+        try {
+          const raw = sessionStorage.getItem('wmcv.pending_unlock_template');
+          if (raw) {
+            sessionStorage.removeItem('wmcv.pending_unlock_template');
+            const parsed = JSON.parse(raw) as { id?: string; name?: string };
+            if (parsed && typeof parsed.id === 'string' && parsed.id.trim()) {
+              pendingUnlock = { id: parsed.id.trim(), name: parsed.name?.trim() };
+            }
+          }
+        } catch {
+          pendingUnlock = null;
+        }
+
+        if (pendingUnlock) {
+          const unlockRes = await unlockTemplate(pendingUnlock.id, pendingUnlock.name);
+          if (unlockRes.ok) {
+            const safeTplId = VALID_TEMPLATE_IDS.has(pendingUnlock.id)
+              ? pendingUnlock.id
+              : DEFAULT_TEMPLATE_ID;
+            setActiveCv((prev) => ({ ...prev, templateId: safeTplId }));
+            setDashboardTab('studio');
+            setStudioSubTab('editor');
+            setRouteState('workspace');
+            notify(
+              data.alreadyCredited
+                ? `Paiement confirmé — modèle « ${pendingUnlock.name || safeTplId} » débloqué !`
+                : `+${data.pack?.credits || data.transaction.amount} crédits FedaPay — « ${pendingUnlock.name || safeTplId} » débloqué et ouvert dans le Studio !`,
+              'success'
+            );
+            return true;
+          }
+          setRouteState('templates');
+          notify(
+            `+${data.pack?.credits || data.transaction.amount} crédits ajoutés via FedaPay. ${unlockRes.error || 'Complétez votre solde pour débloquer ce modèle.'}`,
+            'info'
+          );
+          return true;
+        }
+
         setDashboardTab('credits');
         setRouteState('workspace');
         notify(
@@ -885,6 +930,11 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
 
       if (['declined', 'canceled', 'refunded'].includes(data.status)) {
         clearPendingFedapayTx();
+        try {
+          sessionStorage.removeItem('wmcv.pending_unlock_template');
+        } catch {
+          // ignore storage errors
+        }
         notify('Paiement annulé ou refusé par FedaPay.', 'error');
         return false;
       }
@@ -914,7 +964,10 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     void verifyFedapayTransaction(targetTxId);
   }, [sessionToken]);
 
-  const startFedapayCheckout = async (packId: string): Promise<void> => {
+  const startFedapayCheckout = async (
+    packId: string,
+    options?: { unlockTemplateId?: string; unlockTemplateName?: string }
+  ): Promise<void> => {
     if (!sessionToken || !user) {
       setRouteState('login');
       notify('Connectez-vous pour acheter des crédits via FedaPay.', 'info');
@@ -948,6 +1001,17 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     setPendingFedapayTxId(data.transactionId);
     try {
       sessionStorage.setItem('wmcv.pending_fedapay_tx', data.transactionId);
+      if (options?.unlockTemplateId) {
+        sessionStorage.setItem(
+          'wmcv.pending_unlock_template',
+          JSON.stringify({
+            id: options.unlockTemplateId,
+            name: options.unlockTemplateName || options.unlockTemplateId,
+          })
+        );
+      } else {
+        sessionStorage.removeItem('wmcv.pending_unlock_template');
+      }
     } catch {
       // ignore storage errors
     }

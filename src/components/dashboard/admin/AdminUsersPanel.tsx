@@ -306,7 +306,7 @@ export function AdminUsersPanel({
                           </span>
                           <span
                             className={`font-semibold ${
-                              row.isSuspended ? 'text-[#B91C1C]' : 'text-[#15803D]'
+                              row.isSuspended ? 'text-[#B91C1C]' : 'text-[#1D4ED8]'
                             }`}
                           >
                             {row.isSuspended ? 'Suspendu' : 'Actif'}
@@ -730,7 +730,7 @@ export function AdminUsersPanel({
                           <span className="text-[#334155] truncate pr-2">{tx.label}</span>
                           <span
                             className={`font-mono font-semibold shrink-0 tabular-nums ${
-                              tx.amount >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'
+                              tx.amount >= 0 ? 'text-[#1D4ED8]' : 'text-[#B91C1C]'
                             }`}
                           >
                             {tx.amount >= 0 ? `+${tx.amount}` : tx.amount}
@@ -741,7 +741,7 @@ export function AdminUsersPanel({
                   </div>
 
                   <div className="flex items-center gap-2 text-[11px] text-[#64748B] pt-1">
-                    <CheckCircle2 size={13} className="text-[#15803D]" />
+                    <CheckCircle2 size={13} className="text-[#1D4ED8]" />
                     <span>
                       Dernière connexion : {formatDateFr(detailData.user.lastLoginAt)} · Inscrit le{' '}
                       {formatDateFr(detailData.user.createdAt)}
