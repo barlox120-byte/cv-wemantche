@@ -13,6 +13,7 @@ require_once __DIR__ . '/_online_cv.php';
 require_once __DIR__ . '/_uploads.php';
 require_once __DIR__ . '/_mcp.php';
 require_once __DIR__ . '/_mcp_oauth.php';
+require_once __DIR__ . '/_admin.php';
 
 applyCorsHeaders();
 
@@ -436,6 +437,12 @@ try {
             sendJson(401, ['error' => 'Identifiants incorrects.']);
         }
 
+        $state = getUserRoleAndSuspensionPhp($pdo, (string) $userRow['id']);
+        if ($state['isSuspended']) {
+            sendJson(403, ['error' => 'Ce compte a été suspendu par un administrateur. Contactez le support.']);
+        }
+        touchUserLastLoginPhp($pdo, (string) $userRow['id']);
+
         $workspace = getWorkspaceForUser($pdo, (string) $userRow['id']);
         if (!$workspace) {
             sendJson(404, ['error' => 'Compte introuvable.']);
@@ -781,6 +788,58 @@ try {
 
         $savedId = saveAtsAnalysisDb($pdo, (string) $session['uid'], $cvId, (int) round((float) $atsScoreRaw), $jobExcerpt, $result);
         sendJson(201, ['id' => $savedId]);
+    }
+
+    // -------------------------------------------------------------------------
+    // Admin Console Endpoints (strict live DB role + suspension check)
+    // -------------------------------------------------------------------------
+    if ($method === 'GET' && $route === 'admin/overview') {
+        handleAdminOverviewPhp(requireDatabase());
+    }
+    if ($method === 'GET' && $route === 'admin/users') {
+        handleAdminListUsersPhp(requireDatabase());
+    }
+    if ($method === 'POST' && $route === 'admin/users') {
+        handleAdminCreateUserPhp(requireDatabase());
+    }
+    if ($method === 'GET' && preg_match('#^admin/users/([^/]+)$#', $route, $m)) {
+        handleAdminGetUserDetailsPhp(requireDatabase(), rawurldecode($m[1]));
+    }
+    if ($method === 'PATCH' && preg_match('#^admin/users/([^/]+)$#', $route, $m)) {
+        handleAdminUpdateUserPhp(requireDatabase(), rawurldecode($m[1]));
+    }
+    if ($method === 'POST' && preg_match('#^admin/users/([^/]+)/credits$#', $route, $m)) {
+        handleAdminAdjustCreditsPhp(requireDatabase(), rawurldecode($m[1]));
+    }
+    if ($method === 'DELETE' && preg_match('#^admin/users/([^/]+)$#', $route, $m)) {
+        handleAdminDeleteUserPhp(requireDatabase(), rawurldecode($m[1]));
+    }
+    if ($method === 'GET' && $route === 'admin/online-cvs') {
+        handleAdminListOnlineCvsPhp(requireDatabase());
+    }
+    if ($method === 'PATCH' && preg_match('#^admin/online-cvs/([^/]+)$#', $route, $m)) {
+        handleAdminUpdateOnlineCvPhp(requireDatabase(), rawurldecode($m[1]));
+    }
+    if ($method === 'DELETE' && preg_match('#^admin/online-cvs/([^/]+)$#', $route, $m)) {
+        handleAdminDeleteOnlineCvPhp(requireDatabase(), rawurldecode($m[1]));
+    }
+    if ($method === 'GET' && $route === 'admin/payments') {
+        handleAdminListPaymentsPhp(requireDatabase());
+    }
+    if ($method === 'GET' && $route === 'admin/messages') {
+        handleAdminListMessagesPhp(requireDatabase());
+    }
+    if ($method === 'PATCH' && preg_match('#^admin/messages/([^/]+)$#', $route, $m)) {
+        handleAdminUpdateMessagePhp(requireDatabase(), rawurldecode($m[1]));
+    }
+    if ($method === 'DELETE' && preg_match('#^admin/messages/([^/]+)$#', $route, $m)) {
+        handleAdminDeleteMessagePhp(requireDatabase(), rawurldecode($m[1]));
+    }
+    if ($method === 'GET' && $route === 'admin/audit-logs') {
+        handleAdminAuditLogsPhp(requireDatabase());
+    }
+    if ($method === 'GET' && $route === 'admin/export') {
+        handleAdminExportPhp(requireDatabase());
     }
 
     sendJson(404, ['error' => 'Route API introuvable.']);

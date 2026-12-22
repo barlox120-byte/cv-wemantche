@@ -18,6 +18,15 @@ import {
   PortfolioRevisionRecord,
   StudioSubTab,
   UserAccount,
+  AdminAiUsageRow,
+  AdminAuditLogRow,
+  AdminMessageRow,
+  AdminOnlineCvRow,
+  AdminOverviewPayload,
+  AdminPaymentRow,
+  AdminPlatformStatus,
+  AdminUserDetailPayload,
+  AdminUserRow,
 } from '../types/wemantche';
 import {
   INITIAL_APPLICATIONS,
@@ -69,7 +78,7 @@ interface WemantcheContextValue {
     fullName?: string;
     username?: string;
     otpCode?: string;
-  }) => Promise<void>;
+  }) => Promise<UserAccount>;
   searchCvsInDb: (query: string, skill?: string) => Promise<CVDocument[] | null>;
   updateUserProfile: (fullName: string, email: string) => void;
   logoutUser: () => void;
@@ -125,6 +134,56 @@ interface WemantcheContextValue {
     isRead: boolean
   ) => Promise<void>;
   deleteOnlineCvMessage: (onlineCvId: string, messageId: string) => Promise<void>;
+  // Admin Console
+  getAdminOverview: () => Promise<AdminOverviewPayload>;
+  listAdminUsers: (filters?: {
+    search?: string;
+    role?: string;
+    status?: string;
+  }) => Promise<AdminUserRow[]>;
+  getAdminUserDetails: (userId: string) => Promise<AdminUserDetailPayload>;
+  createAdminUser: (payload: {
+    email: string;
+    fullName: string;
+    password: string;
+    role: 'utilisateur' | 'administrateur';
+    initialCredits: number;
+  }) => Promise<AdminUserRow>;
+  updateAdminUser: (
+    userId: string,
+    patch: {
+      fullName?: string;
+      role?: 'utilisateur' | 'administrateur';
+      isSuspended?: boolean;
+      emailVerified?: boolean;
+      newPassword?: string;
+    }
+  ) => Promise<AdminUserRow>;
+  adjustAdminUserCredits: (
+    userId: string,
+    amount: number,
+    label: string
+  ) => Promise<{ user: AdminUserRow; balanceAfter: number; transactionId: string }>;
+  deleteAdminUser: (userId: string) => Promise<void>;
+  listAdminOnlineCvs: (search?: string) => Promise<AdminOnlineCvRow[]>;
+  updateAdminOnlineCv: (
+    onlineCvId: string,
+    patch: { isPublic?: boolean; showContact?: boolean; allowPdfDownload?: boolean }
+  ) => Promise<void>;
+  deleteAdminOnlineCv: (onlineCvId: string) => Promise<void>;
+  listAdminPayments: (filters?: { status?: string; search?: string }) => Promise<AdminPaymentRow[]>;
+  listAdminMessages: (filters?: {
+    unreadOnly?: boolean;
+    search?: string;
+  }) => Promise<AdminMessageRow[]>;
+  updateAdminMessageRead: (messageId: string, isRead: boolean) => Promise<void>;
+  deleteAdminMessage: (messageId: string) => Promise<void>;
+  getAdminAuditLogs: () => Promise<{
+    auditLogs: AdminAuditLogRow[];
+    aiUsage: AdminAiUsageRow[];
+    platformStatus: AdminPlatformStatus;
+  }>;
+  exportAdminSnapshot: () => Promise<Record<string, unknown>>;
   ensureCredits: (amount: number, actionLabel?: string) => boolean;
   spendCredits: (amount: number, label: string) => boolean;
 
@@ -462,13 +521,15 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
   };
 
   const openDashboardTab = (tab: DashboardTab) => {
-    setDashboardTab(tab);
+    const safeTab: DashboardTab =
+      tab === 'admin' && userRef.current?.role !== 'administrateur' ? 'overview' : tab;
+    setDashboardTab(safeTab);
     if (!userRef.current) {
       setRouteState('login');
       notify(
-        tab === 'letter'
+        safeTab === 'letter'
           ? 'Connectez-vous pour rédiger votre lettre de motivation.'
-          : tab === 'ats'
+          : safeTab === 'ats'
             ? 'Connectez-vous pour utiliser l’analyseur ATS CV + Lettre.'
             : 'Connectez-vous pour accéder au dashboard.',
         'info'
@@ -672,6 +733,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         : `Bienvenue, ${data.user.fullName}. Session ouverte.`,
       'success'
     );
+    return data.user;
   };
 
   const searchCvsInDb = async (query: string, skill?: string): Promise<CVDocument[] | null> => {
@@ -1591,6 +1653,170 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     await parseApiJson(res, 'Impossible de supprimer le message.');
   };
 
+  // ============================================================================
+  // Admin Console API Client Methods
+  // ============================================================================
+  const adminRequest = async <T,>(path: string, init?: RequestInit, fallbackMsg = 'Action administrateur refusée.'): Promise<T> => {
+    const res = await dbFetch(path, init);
+    if (!res) {
+      throw new Error('Session administrateur requise.');
+    }
+    return parseApiJson<T>(res, fallbackMsg);
+  };
+
+  const getAdminOverview = async () =>
+    adminRequest<AdminOverviewPayload>('/api/admin/overview', undefined, 'Impossible de charger la vue administrateur.');
+
+  const listAdminUsers = async (filters?: { search?: string; role?: string; status?: string }) => {
+    const params = new URLSearchParams();
+    if (filters?.search?.trim()) params.set('search', filters.search.trim());
+    if (filters?.role && filters.role !== 'all') params.set('role', filters.role);
+    if (filters?.status && filters.status !== 'all') params.set('status', filters.status);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const data = await adminRequest<{ users: AdminUserRow[] }>(`/api/admin/users${qs}`, undefined, 'Impossible de charger les utilisateurs.');
+    return Array.isArray(data.users) ? data.users : [];
+  };
+
+  const getAdminUserDetails = async (userId: string) =>
+    adminRequest<AdminUserDetailPayload>(
+      `/api/admin/users/${encodeURIComponent(userId)}`,
+      undefined,
+      'Impossible de charger le dossier utilisateur.'
+    );
+
+  const createAdminUser = async (payload: {
+    email: string;
+    fullName: string;
+    password: string;
+    role: 'utilisateur' | 'administrateur';
+    initialCredits: number;
+  }) => {
+    const data = await adminRequest<{ user: AdminUserRow }>(
+      '/api/admin/users',
+      { method: 'POST', body: JSON.stringify(payload) },
+      'Impossible de créer le compte.'
+    );
+    return data.user;
+  };
+
+  const updateAdminUser = async (
+    userId: string,
+    patch: {
+      fullName?: string;
+      role?: 'utilisateur' | 'administrateur';
+      isSuspended?: boolean;
+      emailVerified?: boolean;
+      newPassword?: string;
+    }
+  ) => {
+    const data = await adminRequest<{ user: AdminUserRow }>(
+      `/api/admin/users/${encodeURIComponent(userId)}`,
+      { method: 'PATCH', body: JSON.stringify(patch) },
+      'Impossible de mettre à jour le compte.'
+    );
+    return data.user;
+  };
+
+  const adjustAdminUserCredits = async (userId: string, amount: number, label: string) =>
+    adminRequest<{ user: AdminUserRow; balanceAfter: number; transactionId: string }>(
+      `/api/admin/users/${encodeURIComponent(userId)}/credits`,
+      { method: 'POST', body: JSON.stringify({ amount, label }) },
+      'Impossible d’ajuster les crédits.'
+    );
+
+  const deleteAdminUser = async (userId: string) => {
+    await adminRequest<{ ok: boolean }>(
+      `/api/admin/users/${encodeURIComponent(userId)}`,
+      { method: 'DELETE' },
+      'Impossible de supprimer le compte.'
+    );
+  };
+
+  const listAdminOnlineCvs = async (search?: string) => {
+    const qs = search?.trim() ? `?search=${encodeURIComponent(search.trim())}` : '';
+    const data = await adminRequest<{ onlineCvs: AdminOnlineCvRow[] }>(
+      `/api/admin/online-cvs${qs}`,
+      undefined,
+      'Impossible de charger les CV en ligne.'
+    );
+    return Array.isArray(data.onlineCvs) ? data.onlineCvs : [];
+  };
+
+  const updateAdminOnlineCv = async (
+    onlineCvId: string,
+    patch: { isPublic?: boolean; showContact?: boolean; allowPdfDownload?: boolean }
+  ) => {
+    await adminRequest<{ ok: boolean }>(
+      `/api/admin/online-cvs/${encodeURIComponent(onlineCvId)}`,
+      { method: 'PATCH', body: JSON.stringify(patch) },
+      'Impossible de mettre à jour le CV en ligne.'
+    );
+  };
+
+  const deleteAdminOnlineCv = async (onlineCvId: string) => {
+    await adminRequest<{ ok: boolean }>(
+      `/api/admin/online-cvs/${encodeURIComponent(onlineCvId)}`,
+      { method: 'DELETE' },
+      'Impossible de supprimer le CV en ligne.'
+    );
+  };
+
+  const listAdminPayments = async (filters?: { status?: string; search?: string }) => {
+    const params = new URLSearchParams();
+    if (filters?.status && filters.status !== 'all') params.set('status', filters.status);
+    if (filters?.search?.trim()) params.set('search', filters.search.trim());
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const data = await adminRequest<{ payments: AdminPaymentRow[] }>(
+      `/api/admin/payments${qs}`,
+      undefined,
+      'Impossible de charger les paiements.'
+    );
+    return Array.isArray(data.payments) ? data.payments : [];
+  };
+
+  const listAdminMessages = async (filters?: { unreadOnly?: boolean; search?: string }) => {
+    const params = new URLSearchParams();
+    if (filters?.unreadOnly) params.set('unreadOnly', 'true');
+    if (filters?.search?.trim()) params.set('search', filters.search.trim());
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const data = await adminRequest<{ messages: AdminMessageRow[] }>(
+      `/api/admin/messages${qs}`,
+      undefined,
+      'Impossible de charger les messages.'
+    );
+    return Array.isArray(data.messages) ? data.messages : [];
+  };
+
+  const updateAdminMessageRead = async (messageId: string, isRead: boolean) => {
+    await adminRequest<{ ok: boolean }>(
+      `/api/admin/messages/${encodeURIComponent(messageId)}`,
+      { method: 'PATCH', body: JSON.stringify({ isRead }) },
+      'Impossible de mettre à jour le message.'
+    );
+  };
+
+  const deleteAdminMessage = async (messageId: string) => {
+    await adminRequest<{ ok: boolean }>(
+      `/api/admin/messages/${encodeURIComponent(messageId)}`,
+      { method: 'DELETE' },
+      'Impossible de supprimer le message.'
+    );
+  };
+
+  const getAdminAuditLogs = async () =>
+    adminRequest<{
+      auditLogs: AdminAuditLogRow[];
+      aiUsage: AdminAiUsageRow[];
+      platformStatus: AdminPlatformStatus;
+    }>('/api/admin/audit-logs', undefined, 'Impossible de charger le journal d’audit.');
+
+  const exportAdminSnapshot = async () =>
+    adminRequest<Record<string, unknown>>(
+      '/api/admin/export',
+      undefined,
+      'Impossible de générer l’export plateforme.'
+    );
+
   const clearAllData = () => {
     localStorage.removeItem(STORAGE_KEY);
     savePersistedSession(null);
@@ -1649,6 +1875,22 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         listOnlineCvMessages,
         updateOnlineCvMessageRead,
         deleteOnlineCvMessage,
+        getAdminOverview,
+        listAdminUsers,
+        getAdminUserDetails,
+        createAdminUser,
+        updateAdminUser,
+        adjustAdminUserCredits,
+        deleteAdminUser,
+        listAdminOnlineCvs,
+        updateAdminOnlineCv,
+        deleteAdminOnlineCv,
+        listAdminPayments,
+        listAdminMessages,
+        updateAdminMessageRead,
+        deleteAdminMessage,
+        getAdminAuditLogs,
+        exportAdminSnapshot,
         ensureCredits,
         spendCredits,
         cvList,

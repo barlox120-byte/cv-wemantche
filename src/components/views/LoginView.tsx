@@ -202,7 +202,7 @@ export function LoginView() {
 
     setSubmitting(true);
     try {
-      await authenticateWithServer({
+      const authenticatedUser = await authenticateWithServer({
         mode,
         email: trimmedEmail,
         password,
@@ -210,7 +210,7 @@ export function LoginView() {
         username: username.trim() || undefined,
         otpCode: mode === 'signup' ? otpCode.trim() : undefined,
       });
-      openDashboardTab('overview');
+      openDashboardTab(authenticatedUser.role === 'administrateur' ? 'admin' : 'overview');
     } catch (err: unknown) {
       setErrorMsg(
         err instanceof Error ? err.message : 'Erreur lors de l’authentification.'

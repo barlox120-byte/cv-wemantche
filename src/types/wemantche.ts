@@ -15,7 +15,8 @@ export type DashboardTab =
   | 'online-cv'
   | 'applications'
   | 'credits'
-  | 'settings';
+  | 'settings'
+  | 'admin';
 
 export type StudioSubTab = 'editor' | 'ats' | 'interview';
 
@@ -629,6 +630,8 @@ export interface UserAccount {
   fullName: string;
   email: string;
   role: 'utilisateur' | 'administrateur';
+  isSuspended?: boolean;
+  lastLoginAt?: string | null;
   createdAt: string;
 }
 
@@ -786,5 +789,175 @@ export interface OnlineCvAnalytics {
   devices: Array<{ device: string; count: number }>;
   clicksByType: Array<{ type: string; count: number }>;
   topTargets: Array<{ label: string; type: string; count: number }>;
+}
+
+export interface AdminPlatformStatus {
+  databaseConnected: boolean;
+  smtpConfigured: boolean;
+  fedapayConfigured: boolean;
+  fedapayEnv: string;
+  groqConfigured: boolean;
+  geminiConfigured: boolean;
+}
+
+export interface AdminOverviewStats {
+  totalUsers: number;
+  adminUsers: number;
+  suspendedUsers: number;
+  verifiedUsers: number;
+  totalCvs: number;
+  totalCoverLetters: number;
+  totalOnlineCvs: number;
+  publicOnlineCvs: number;
+  totalOnlineViews: number;
+  totalApplications: number;
+  totalMessages: number;
+  unreadMessages: number;
+  totalPaymentsApproved: number;
+  totalRevenueXof: number;
+  totalPaymentsPending: number;
+  totalCreditsInCirculation: number;
+  totalAiActions: number;
+}
+
+export interface AdminActivityPoint {
+  date: string;
+  users: number;
+  cvs: number;
+  revenueXof: number;
+}
+
+export interface AdminOverviewPayload {
+  stats: AdminOverviewStats;
+  activityByDay: AdminActivityPoint[];
+  recentUsers: AdminUserRow[];
+  recentPayments: AdminPaymentRow[];
+  recentAuditLogs: AdminAuditLogRow[];
+  platformStatus: AdminPlatformStatus;
+}
+
+export interface AdminUserRow {
+  id: string;
+  email: string;
+  username?: string | null;
+  fullName: string;
+  role: 'utilisateur' | 'administrateur';
+  emailVerified: boolean;
+  isSuspended: boolean;
+  lastLoginAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  creditsBalance: number;
+  cvsCount: number;
+  lettersCount: number;
+  onlineCvsCount: number;
+  applicationsCount: number;
+  totalSpentXof: number;
+}
+
+export interface AdminUserDetailPayload {
+  user: AdminUserRow;
+  cvs: Array<{ id: string; docTitle: string; templateId: string; updatedAt: string }>;
+  letters: Array<{ id: string; docTitle: string; layoutStyle: string; updatedAt: string }>;
+  onlineCvs: Array<{
+    id: string;
+    slug: string;
+    title: string;
+    isPublic: boolean;
+    showContact: boolean;
+    allowPdfDownload: boolean;
+    viewsCount: number;
+    updatedAt: string;
+  }>;
+  transactions: CreditTransaction[];
+  payments: AdminPaymentRow[];
+  applications: JobApplication[];
+  aiUsage: Array<{
+    id: string;
+    actionType: string;
+    studio: string;
+    creditsSpent: number;
+    label: string;
+    createdAt: string;
+  }>;
+}
+
+export interface AdminOnlineCvRow {
+  id: string;
+  cvId: string;
+  userId: string;
+  ownerName: string;
+  ownerEmail: string;
+  slug: string;
+  title: string;
+  isPublic: boolean;
+  showContact: boolean;
+  allowPdfDownload: boolean;
+  viewsCount: number;
+  messagesCount: number;
+  lastViewedAt?: string | null;
+  publishedAt: string;
+  updatedAt: string;
+}
+
+export interface AdminPaymentRow {
+  id: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  fedapayTxId: string;
+  packId: string;
+  credits: number;
+  amountXof: number;
+  currency: string;
+  status: string;
+  paymentMode?: string | null;
+  creditedTxId?: string | null;
+  failureReason?: string | null;
+  paidAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminMessageRow {
+  id: string;
+  onlineCvId: string;
+  onlineCvSlug: string;
+  ownerId: string;
+  ownerName: string;
+  ownerEmail: string;
+  senderName: string;
+  senderEmail: string;
+  company?: string | null;
+  subject?: string | null;
+  message: string;
+  isRead: boolean;
+  source: string;
+  createdAt: string;
+}
+
+export interface AdminAuditLogRow {
+  id: string;
+  adminUserId?: string | null;
+  adminName: string;
+  adminEmail: string;
+  action: string;
+  targetType: string;
+  targetId?: string | null;
+  details: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface AdminAiUsageRow {
+  id: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  actionType: string;
+  studio: string;
+  creditsSpent: number;
+  label: string;
+  cvId?: string | null;
+  createdAt: string;
 }
 

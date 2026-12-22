@@ -78,6 +78,32 @@ import {
   PortfolioImageUploadError,
   savePortfolioImageFromDataUrlOrBase64,
 } from './src/server/portfolioImageStorage.ts';
+import {
+  AdminGuardError,
+  adjustUserCreditsAdminDb,
+  createAdminUserDb,
+  deleteAdminMessageDb,
+  deleteAdminOnlineCvDb,
+  deleteAdminUserDb,
+  exportAdminSnapshotDb,
+  getAdminOverviewDb,
+  getAdminUserDetailsDb,
+  isValidAdminRole,
+  isUserSuspendedSafeDb,
+  listAdminAiUsageDb,
+  listAdminAuditLogsDb,
+  listAdminMessagesDb,
+  listAdminOnlineCvsDb,
+  listAdminPaymentsDb,
+  listAdminUsersDb,
+  logAdminAuditDb,
+  seedInitialAdminIfConfiguredDb,
+  touchUserLastLoginDb,
+  updateAdminMessageReadDb,
+  updateAdminOnlineCvDb,
+  updateAdminUserDb,
+} from './src/db/adminQueries.ts';
+import type { AdminPlatformStatus } from './src/types/wemantche.ts';
 
 dotenv.config();
 
@@ -1181,6 +1207,17 @@ app.post('/api/auth/login', async (req, res) => {
       return res.status(401).json({ error: 'Identifiants incorrects.' });
     }
 
+    const pool = getPool();
+    if (pool) {
+      const state = await isUserSuspendedSafeDb(pool, userRow.id);
+      if (state.isSuspended) {
+        return res.status(403).json({
+          error: 'Ce compte a été suspendu par un administrateur. Contactez le support.',
+        });
+      }
+      await touchUserLastLoginDb(pool, userRow.id);
+    }
+
     const workspace = await getWorkspaceForUser(db, userRow.id);
     if (!workspace) {
       return res.status(404).json({ error: 'Compte introuvable.' });
@@ -2277,7 +2314,343 @@ app.use(
   })
 );
 
+// ============================================================================
+// Admin Console Routes (Strict server-side role + live DB suspension check)
+// ============================================================================
+function getNodeAdminPlatformStatus(): AdminPlatformStatus {
+  const groqKey = (process.env.GROQ_API_KEY || process.env.GROQ_API || '').trim();
+  const fedapayKey = (process.env.FEDAPAY_SECRET_KEY || '').trim();
+  const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
+  return {
+    databaseConnected: Boolean(getPool()),
+    smtpConfigured: isSmtpConfigured(),
+    fedapayConfigured: fedapayKey.length > 0,
+    fedapayEnv: (process.env.FEDAPAY_ENV || 'live').trim() || 'live',
+    groqConfigured: groqKey.length > 0,
+    geminiConfigured: geminiKey.length > 0,
+  };
+}
+
+async function requireAdmin(
+  req: AuthenticatedRequest,
+  res: express.Response,
+  next: express.NextFunction
+): Promise<void> {
+  requireSession(req, res, async () => {
+    const pool = getPool();
+    if (!pool) {
+      res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+      return;
+    }
+    try {
+      const state = await isUserSuspendedSafeDb(pool, req.session!.uid);
+      if (!state.role) {
+        res.status(401).json({ error: 'Compte introuvable.' });
+        return;
+      }
+      if (state.isSuspended) {
+        res.status(403).json({ error: 'Ce compte administrateur est suspendu.' });
+        return;
+      }
+      if (state.role !== 'administrateur') {
+        res.status(403).json({ error: 'Accès réservé aux administrateurs.' });
+        return;
+      }
+      req.session!.role = 'administrateur';
+      next();
+    } catch (error) {
+      console.error('Admin guard error:', error);
+      res.status(500).json({ error: 'Vérification des droits administrateur impossible.' });
+    }
+  });
+}
+
+app.get('/api/admin/overview', requireAdmin, async (_req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const payload = await getAdminOverviewDb(pool, getNodeAdminPlatformStatus());
+    return res.json(payload);
+  } catch (error) {
+    console.error('Admin overview error:', error);
+    return res.status(500).json({ error: 'Impossible de charger les indicateurs administrateur.' });
+  }
+});
+
+app.get('/api/admin/users', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const search = typeof req.query.search === 'string' ? req.query.search : undefined;
+    const role = typeof req.query.role === 'string' ? req.query.role : undefined;
+    const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+    const usersList = await listAdminUsersDb(pool, { search, role, status, limit: 150 });
+    return res.json({ users: usersList });
+  } catch (error) {
+    console.error('Admin list users error:', error);
+    return res.status(500).json({ error: 'Impossible de charger les utilisateurs.' });
+  }
+});
+
+app.get('/api/admin/users/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const detail = await getAdminUserDetailsDb(pool, req.params.id);
+    if (!detail) return res.status(404).json({ error: 'Utilisateur introuvable.' });
+    return res.json(detail);
+  } catch (error) {
+    console.error('Admin user detail error:', error);
+    return res.status(500).json({ error: 'Impossible de charger le dossier utilisateur.' });
+  }
+});
+
+app.post('/api/admin/users', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName.trim() : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const role = isValidAdminRole(req.body?.role) ? req.body.role : 'utilisateur';
+    const initialCredits = Number(req.body?.initialCredits ?? 50);
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'Adresse e-mail invalide.' });
+    }
+    if (fullName.length < 2) {
+      return res.status(400).json({ error: 'Nom complet requis (2 caractères minimum).' });
+    }
+    if (password.length < 6) {
+      return res.status(400).json({ error: 'Mot de passe requis (6 caractères minimum).' });
+    }
+
+    const created = await createAdminUserDb(pool, req.session!.uid, {
+      email,
+      fullName,
+      passwordHash: hashPassword(password),
+      role,
+      initialCredits: Number.isFinite(initialCredits) ? initialCredits : 50,
+    });
+    return res.status(201).json({ user: created });
+  } catch (error) {
+    if (error instanceof AdminGuardError) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Admin create user error:', error);
+    return res.status(500).json({ error: 'Impossible de créer le compte.' });
+  }
+});
+
+app.patch('/api/admin/users/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const patch: Parameters<typeof updateAdminUserDb>[3] = {};
+    if (typeof req.body?.fullName === 'string') patch.fullName = req.body.fullName;
+    if (req.body?.role !== undefined) {
+      if (!isValidAdminRole(req.body.role)) {
+        return res.status(400).json({ error: 'Rôle invalide.' });
+      }
+      patch.role = req.body.role;
+    }
+    if (typeof req.body?.isSuspended === 'boolean') patch.isSuspended = req.body.isSuspended;
+    if (typeof req.body?.emailVerified === 'boolean') patch.emailVerified = req.body.emailVerified;
+    if (typeof req.body?.newPassword === 'string' && req.body.newPassword.length > 0) {
+      if (req.body.newPassword.length < 6) {
+        return res.status(400).json({ error: 'Le nouveau mot de passe doit contenir au moins 6 caractères.' });
+      }
+      patch.newPasswordHash = hashPassword(req.body.newPassword);
+    }
+
+    const updated = await updateAdminUserDb(pool, req.session!.uid, req.params.id, patch);
+    if (!updated) return res.status(404).json({ error: 'Utilisateur introuvable.' });
+    return res.json({ user: updated });
+  } catch (error) {
+    if (error instanceof AdminGuardError) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Admin update user error:', error);
+    return res.status(500).json({ error: 'Impossible de mettre à jour le compte.' });
+  }
+});
+
+app.post('/api/admin/users/:id/credits', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const label = typeof req.body?.label === 'string' ? req.body.label : 'Ajustement administrateur';
+    const result = await adjustUserCreditsAdminDb(pool, req.session!.uid, req.params.id, req.body?.amount, label);
+    return res.json(result);
+  } catch (error) {
+    if (error instanceof AdminGuardError) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Admin adjust credits error:', error);
+    return res.status(500).json({ error: 'Impossible d’ajuster les crédits.' });
+  }
+});
+
+app.delete('/api/admin/users/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const ok = await deleteAdminUserDb(pool, req.session!.uid, req.params.id);
+    if (!ok) return res.status(404).json({ error: 'Utilisateur introuvable.' });
+    return res.json({ ok: true });
+  } catch (error) {
+    if (error instanceof AdminGuardError) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Admin delete user error:', error);
+    return res.status(500).json({ error: 'Impossible de supprimer le compte.' });
+  }
+});
+
+app.get('/api/admin/online-cvs', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const search = typeof req.query.search === 'string' ? req.query.search : undefined;
+    const rows = await listAdminOnlineCvsDb(pool, search, 150);
+    return res.json({ onlineCvs: rows });
+  } catch (error) {
+    console.error('Admin online CVs error:', error);
+    return res.status(500).json({ error: 'Impossible de charger les CV en ligne.' });
+  }
+});
+
+app.patch('/api/admin/online-cvs/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const ok = await updateAdminOnlineCvDb(pool, req.session!.uid, req.params.id, {
+      isPublic: typeof req.body?.isPublic === 'boolean' ? req.body.isPublic : undefined,
+      showContact: typeof req.body?.showContact === 'boolean' ? req.body.showContact : undefined,
+      allowPdfDownload:
+        typeof req.body?.allowPdfDownload === 'boolean' ? req.body.allowPdfDownload : undefined,
+    });
+    if (!ok) return res.status(404).json({ error: 'CV en ligne introuvable.' });
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error('Admin update online CV error:', error);
+    return res.status(500).json({ error: 'Impossible de mettre à jour le CV en ligne.' });
+  }
+});
+
+app.delete('/api/admin/online-cvs/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const ok = await deleteAdminOnlineCvDb(pool, req.session!.uid, req.params.id);
+    if (!ok) return res.status(404).json({ error: 'CV en ligne introuvable.' });
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error('Admin delete online CV error:', error);
+    return res.status(500).json({ error: 'Impossible de supprimer ce CV en ligne.' });
+  }
+});
+
+app.get('/api/admin/payments', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const status = typeof req.query.status === 'string' ? req.query.status : 'all';
+    const search = typeof req.query.search === 'string' ? req.query.search : undefined;
+    const payments = await listAdminPaymentsDb(pool, { status, search, limit: 150 });
+    return res.json({ payments });
+  } catch (error) {
+    console.error('Admin payments error:', error);
+    return res.status(500).json({ error: 'Impossible de charger les paiements.' });
+  }
+});
+
+app.get('/api/admin/messages', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const unreadOnly = req.query.unreadOnly === 'true' || req.query.unreadOnly === '1';
+    const search = typeof req.query.search === 'string' ? req.query.search : undefined;
+    const messages = await listAdminMessagesDb(pool, { unreadOnly, search, limit: 150 });
+    return res.json({ messages });
+  } catch (error) {
+    console.error('Admin messages error:', error);
+    return res.status(500).json({ error: 'Impossible de charger les messages.' });
+  }
+});
+
+app.patch('/api/admin/messages/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const isRead = Boolean(req.body?.isRead);
+    const ok = await updateAdminMessageReadDb(pool, req.session!.uid, req.params.id, isRead);
+    if (!ok) return res.status(404).json({ error: 'Message introuvable.' });
+    return res.json({ ok: true, isRead });
+  } catch (error) {
+    console.error('Admin update message error:', error);
+    return res.status(500).json({ error: 'Impossible de mettre à jour le message.' });
+  }
+});
+
+app.delete('/api/admin/messages/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const ok = await deleteAdminMessageDb(pool, req.session!.uid, req.params.id);
+    if (!ok) return res.status(404).json({ error: 'Message introuvable.' });
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error('Admin delete message error:', error);
+    return res.status(500).json({ error: 'Impossible de supprimer le message.' });
+  }
+});
+
+app.get('/api/admin/audit-logs', requireAdmin, async (_req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const [auditLogs, aiUsage] = await Promise.all([
+      listAdminAuditLogsDb(pool, 120).catch(() => []),
+      listAdminAiUsageDb(pool, 80).catch(() => []),
+    ]);
+    return res.json({
+      auditLogs,
+      aiUsage,
+      platformStatus: getNodeAdminPlatformStatus(),
+    });
+  } catch (error) {
+    console.error('Admin audit logs error:', error);
+    return res.status(500).json({ error: 'Impossible de charger le journal d’audit.' });
+  }
+});
+
+app.get('/api/admin/export', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const snapshot = await exportAdminSnapshotDb(pool, getNodeAdminPlatformStatus());
+    await logAdminAuditDb(pool, {
+      adminUserId: req.session!.uid,
+      action: 'platform.export',
+      targetType: 'snapshot',
+      details: { usersCount: Array.isArray(snapshot.users) ? snapshot.users.length : 0 },
+    });
+    return res.json(snapshot);
+  } catch (error) {
+    console.error('Admin export error:', error);
+    return res.status(500).json({ error: 'Impossible de générer l’export.' });
+  }
+});
+
 async function startServer() {
+  const pool = getPool();
+  if (pool) {
+    await seedInitialAdminIfConfiguredDb(pool, hashPassword).catch((err) => {
+      console.warn('Initial admin bootstrap skipped:', err instanceof Error ? err.message : err);
+    });
+  }
+
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false },

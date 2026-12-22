@@ -46,6 +46,8 @@ export const users = pgTable(
     passwordHash: text('password_hash').notNull(),
     emailVerified: boolean('email_verified').notNull().default(false),
     role: text('role').$type<'utilisateur' | 'administrateur'>().notNull().default('utilisateur'),
+    isSuspended: boolean('is_suspended').notNull().default(false),
+    lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
     favoriteTemplateIds: jsonb('favorite_template_ids')
       .$type<string[]>()
       .notNull()
@@ -445,6 +447,23 @@ export const atsAnalysesRelations = relations(atsAnalyses, ({ one }) => ({
   }),
 }));
 
+export const adminAuditLogs = pgTable(
+  'admin_audit_logs',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    adminUserId: uuid('admin_user_id').references(() => users.id, { onDelete: 'set null' }),
+    action: text('action').notNull(),
+    targetType: text('target_type').notNull(),
+    targetId: text('target_id'),
+    details: jsonb('details').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('admin_audit_logs_created_idx').on(table.createdAt),
+    index('admin_audit_logs_admin_idx').on(table.adminUserId, table.createdAt),
+  ]
+);
+
 export type UserRow = typeof users.$inferSelect;
 export type NewUserRow = typeof users.$inferInsert;
 export type EmailOtpCodeRow = typeof emailOtpCodes.$inferSelect;
@@ -462,3 +481,4 @@ export type OnlineCvMessageRow = typeof onlineCvMessages.$inferSelect;
 export type OnlineCvEventRow = typeof onlineCvEvents.$inferSelect;
 export type McpApiTokenRow = typeof mcpApiTokens.$inferSelect;
 export type PortfolioRevisionRow = typeof portfolioRevisions.$inferSelect;
+export type AdminAuditLogRow = typeof adminAuditLogs.$inferSelect;

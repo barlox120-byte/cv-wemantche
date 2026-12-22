@@ -1,6 +1,7 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  Bell,
   Briefcase,
   Coins,
   FileEdit,
@@ -8,6 +9,7 @@ import {
   FileUp,
   FolderOpen,
   Globe,
+  HelpCircle,
   Home,
   LayoutDashboard,
   LayoutTemplate,
@@ -20,6 +22,7 @@ import {
   Plus,
   Search,
   Settings,
+  Shield,
   Sparkles,
   Target,
   User,
@@ -48,6 +51,9 @@ const CoverLetterView = lazyWithRetry(() =>
 const ATSAnalyzerView = lazyWithRetry(() =>
   import('./ATSAnalyzerView').then((m) => ({ default: m.ATSAnalyzerView }))
 );
+const AdminDashboardTab = lazyWithRetry(() =>
+  import('../dashboard/AdminDashboardTab').then((m) => ({ default: m.AdminDashboardTab }))
+);
 
 interface SidebarNavItem {
   id: string;
@@ -59,7 +65,7 @@ interface SidebarNavItem {
 }
 
 const FOCUS_RING =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0057B8]/40 focus-visible:ring-offset-1';
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#175C3B]/35 focus-visible:ring-offset-1';
 
 export function DashboardView() {
   const {
@@ -75,7 +81,6 @@ export function DashboardView() {
     selectCv,
     selectLetter,
     createNewCv,
-    createNewLetter,
     openImportModal,
     openStudioTab,
     logoutUser,
@@ -88,6 +93,15 @@ export function DashboardView() {
   const [searchOpen, setSearchOpen] = useState(false);
   const searchContainerRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  const isAdmin = user?.role === 'administrateur';
+
+  // Ensure non-admins cannot stay on the admin tab
+  useEffect(() => {
+    if (dashboardTab === 'admin' && !isAdmin) {
+      setDashboardTab('overview');
+    }
+  }, [dashboardTab, isAdmin, setDashboardTab]);
 
   const isEmbeddedStudio =
     dashboardTab === 'ai-studio' ||
@@ -125,10 +139,10 @@ export function DashboardView() {
 
   const closeMobile = () => setMobileMenuOpen(false);
 
-  const workspaceItems: SidebarNavItem[] = [
+  const menuItems: SidebarNavItem[] = [
     {
       id: 'overview',
-      label: "Vue d'ensemble",
+      label: 'Tableau de bord',
       icon: LayoutDashboard,
       isActive: dashboardTab === 'overview',
       onSelect: () => {
@@ -148,16 +162,6 @@ export function DashboardView() {
       },
     },
     {
-      id: 'online-cv',
-      label: 'CV en ligne',
-      icon: Globe,
-      isActive: dashboardTab === 'online-cv',
-      onSelect: () => {
-        setDashboardTab('online-cv');
-        closeMobile();
-      },
-    },
-    {
       id: 'applications',
       label: 'Candidatures',
       icon: Briefcase,
@@ -168,9 +172,16 @@ export function DashboardView() {
         closeMobile();
       },
     },
-  ];
-
-  const studioItems: SidebarNavItem[] = [
+    {
+      id: 'online-cv',
+      label: 'CV en ligne',
+      icon: Globe,
+      isActive: dashboardTab === 'online-cv',
+      onSelect: () => {
+        setDashboardTab('online-cv');
+        closeMobile();
+      },
+    },
     {
       id: 'ai-studio',
       label: 'Studio AI',
@@ -222,9 +233,23 @@ export function DashboardView() {
         closeMobile();
       },
     },
+    ...(isAdmin
+      ? [
+          {
+            id: 'admin',
+            label: 'Administration',
+            icon: Shield,
+            isActive: dashboardTab === 'admin',
+            onSelect: () => {
+              setDashboardTab('admin');
+              closeMobile();
+            },
+          } satisfies SidebarNavItem,
+        ]
+      : []),
   ];
 
-  const accountItems: SidebarNavItem[] = [
+  const generalItems: SidebarNavItem[] = [
     {
       id: 'credits',
       label: 'Crédits IA',
@@ -246,6 +271,28 @@ export function DashboardView() {
         closeMobile();
       },
     },
+    {
+      id: 'templates',
+      label: 'Modèles A4 (20)',
+      icon: LayoutTemplate,
+      isActive: false,
+      onSelect: () => {
+        closeMobile();
+        setRoute('templates');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      },
+    },
+    {
+      id: 'help',
+      label: 'Accueil',
+      icon: Home,
+      isActive: false,
+      onSelect: () => {
+        closeMobile();
+        setRoute('home');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      },
+    },
   ];
 
   const getActiveMeta = (): { title: string; subtitle: string } => {
@@ -264,12 +311,12 @@ export function DashboardView() {
 
     const map: Record<Exclude<DashboardTab, 'studio'>, { title: string; subtitle: string }> = {
       overview: {
-        title: "Vue d'ensemble",
-        subtitle: 'Retrouvez vos CV, vos lettres, vos candidatures et vos raccourcis.',
+        title: 'Tableau de bord',
+        subtitle: 'Planifiez, créez et suivez vos CV, lettres et candidatures en toute simplicité.',
       },
       'ai-studio': {
         title: 'Studio AI',
-        subtitle: 'Créez un CV par IA en important un ancien fichier ou en décrivant votre parcours (Groq Qwen 3.8 27B).',
+        subtitle: 'Créez un CV par IA en important un ancien fichier ou en décrivant votre parcours.',
       },
       letter: {
         title: 'Studio Lettre',
@@ -299,6 +346,10 @@ export function DashboardView() {
         title: 'Paramètres',
         subtitle: 'Profil, sauvegarde complète JSON et réinitialisation locale.',
       },
+      admin: {
+        title: 'Administration',
+        subtitle: 'Pilotage complet des comptes, crédits, CV en ligne, paiements et sécurité.',
+      },
     };
     return map[dashboardTab];
   };
@@ -314,11 +365,10 @@ export function DashboardView() {
         .join('')
     : '';
 
-  const handleNavigateRoute = (target: 'home' | 'templates') => {
-    closeMobile();
-    setRoute(target);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  const interviewCount = useMemo(
+    () => applications.filter((a) => a.status === 'interview').length,
+    [applications]
+  );
 
   // Unified quick-jump search results (available from every dashboard tab)
   const quickResults = useMemo(() => {
@@ -363,7 +413,7 @@ export function DashboardView() {
   ) => (
     <div className="space-y-1">
       {!collapsed && (
-        <div className="px-2.5 pb-1 text-[11px] font-medium text-[#64748B]">
+        <div className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8B9891]">
           {heading}
         </div>
       )}
@@ -377,22 +427,35 @@ export function DashboardView() {
             title={collapsed ? item.label : undefined}
             aria-label={collapsed ? item.label : undefined}
             aria-current={item.isActive ? 'page' : undefined}
-            className={`w-full flex items-center ${
-              collapsed ? 'justify-center px-0' : 'justify-between px-2.5'
-            } h-9 rounded-lg text-[13px] transition-colors cursor-pointer whitespace-nowrap ${FOCUS_RING} ${
+            className={`relative w-full flex items-center ${
+              collapsed ? 'justify-center px-0' : 'justify-between px-3'
+            } h-10 rounded-xl text-[13px] transition-all cursor-pointer whitespace-nowrap ${FOCUS_RING} ${
               item.isActive
-                ? 'bg-[#EAF2F8] text-[#0057B8] font-semibold'
-                : 'text-[#475569] hover:text-[#0B1F33] hover:bg-[#F4F8FC] font-medium'
+                ? 'bg-[#EEF5F1] text-[#11221A] font-semibold'
+                : 'text-[#64736B] hover:text-[#11221A] hover:bg-[#F4F6F5] font-medium'
             }`}
           >
+            {item.isActive && (
+              <span
+                aria-hidden="true"
+                className="absolute -left-3.5 top-2 bottom-2 w-1 rounded-r-full bg-[#145335]"
+              />
+            )}
             <span className="inline-flex items-center gap-2.5 min-w-0">
-              <Icon size={16} className="shrink-0" />
+              <Icon
+                size={16}
+                className={`shrink-0 ${
+                  item.isActive ? 'text-[#145335]' : 'text-[#7C8B83]'
+                }`}
+              />
               {!collapsed && <span className="truncate">{item.label}</span>}
             </span>
             {!collapsed && item.meta !== undefined && (
               <span
-                className={`font-mono text-[11px] tabular-nums shrink-0 ${
-                  item.isActive ? 'text-[#0057B8] font-semibold' : 'text-[#64748B]'
+                className={`font-mono text-[10px] tabular-nums shrink-0 px-1.5 py-0.5 rounded-md ${
+                  item.isActive
+                    ? 'bg-[#145335] text-white font-semibold'
+                    : 'bg-[#E9EFEC] text-[#3B5246] font-semibold'
                 }`}
               >
                 {item.meta}
@@ -404,38 +467,108 @@ export function DashboardView() {
     </div>
   );
 
+  const renderPromoCard = (collapsed: boolean) => {
+    if (collapsed) return null;
+    return (
+      <div className="relative overflow-hidden rounded-[20px] bg-[#0B2B1C] p-4 text-white">
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 240 160"
+          className="absolute inset-0 w-full h-full opacity-55 pointer-events-none"
+          preserveAspectRatio="none"
+        >
+          <defs>
+            <linearGradient id="wm-side-wave" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#1E7B4F" stopOpacity="0.6" />
+              <stop offset="100%" stopColor="#082014" stopOpacity="0.1" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M0,115 C50,70 115,155 180,95 C208,68 226,52 240,42 L240,160 L0,160 Z"
+            fill="url(#wm-side-wave)"
+          />
+          <path
+            d="M-10,145 C55,95 120,165 190,110 C215,90 232,76 250,66"
+            stroke="#36A16E"
+            strokeOpacity="0.35"
+            strokeWidth="1.5"
+            fill="none"
+          />
+          <path
+            d="M-10,92 C60,40 120,120 200,52 C222,34 236,24 252,16"
+            stroke="#59BD8B"
+            strokeOpacity="0.22"
+            strokeWidth="1.5"
+            fill="none"
+          />
+        </svg>
+
+        <div className="relative z-10 space-y-2.5">
+          <div className="w-7 h-7 rounded-full bg-white/15 border border-white/20 flex items-center justify-center">
+            <Sparkles size={13} className="text-[#8CE0B4]" />
+          </div>
+          <div>
+            <div className="text-[13px] font-bold leading-snug">
+              Boostez votre CV avec l’IA
+            </div>
+            <p className="text-[11px] text-white/70 mt-0.5 leading-relaxed">
+              Import intelligent & optimisation ATS en un clic.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setDashboardTab('ai-studio');
+              closeMobile();
+            }}
+            className={`w-full h-9 rounded-full bg-[#175C3B] hover:bg-[#1F754C] text-white text-xs font-semibold transition-colors cursor-pointer ${FOCUS_RING}`}
+          >
+            Ouvrir Studio AI
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   return (
-    <div className="min-h-screen flex bg-[#F4F8FC] text-[#0B1F33]">
-      {/* Desktop Collapsible Left Sidebar */}
+    <div className="min-h-screen flex bg-[#F4F6F5] text-[#11221A] p-0 lg:p-3 lg:gap-3">
+      {/* Desktop Collapsible Floating Sidebar */}
       <aside
         aria-label="Navigation principale de l'espace"
-        className={`no-print hidden lg:flex shrink-0 flex-col justify-between bg-white border-r border-[#DCE7F0] sticky top-0 h-screen overflow-y-auto transition-[width] duration-200 ${
-          sidebarCollapsed ? 'w-[68px] px-2.5 py-4' : 'w-[240px] px-3.5 py-4'
+        className={`no-print hidden lg:flex shrink-0 flex-col justify-between bg-white border border-[#E6ECE8] rounded-[24px] sticky top-3 h-[calc(100vh-24px)] overflow-y-auto transition-[width] duration-200 ${
+          sidebarCollapsed ? 'w-[72px] px-2.5 py-4' : 'w-[244px] px-3.5 py-5'
         }`}
       >
-        <div className="space-y-5">
+        <div className="space-y-6">
           {/* Brand + Collapse Toggle */}
           <div
             className={`flex items-center ${
-              sidebarCollapsed ? 'flex-col gap-3' : 'justify-between px-1'
+              sidebarCollapsed ? 'flex-col gap-3' : 'justify-between px-1.5'
             }`}
           >
             <button
               type="button"
-              onClick={() => handleNavigateRoute('home')}
-              title="Retour à l'accueil"
-              className={`flex items-center gap-2.5 text-left rounded-lg cursor-pointer ${FOCUS_RING}`}
+              onClick={() => setDashboardTab('overview')}
+              title="Wemantche — Tableau de bord"
+              className={`flex items-center gap-2.5 text-left rounded-xl cursor-pointer ${FOCUS_RING}`}
             >
               <img
                 src="/images/wemantche-logo.jpg"
                 alt="Wemantche"
-                className="w-8 h-8 rounded-lg object-cover border border-[#DCE7F0] shrink-0"
+                className="w-8 h-8 rounded-full object-cover border border-[#DCE5DF] shrink-0"
                 referrerPolicy="no-referrer"
               />
               {!sidebarCollapsed && (
-                <span className="font-display text-[15px] font-bold tracking-tight text-[#0B1F33] whitespace-nowrap">
-                  Wemantche
-                </span>
+                <div className="min-w-0">
+                  <span className="block font-display text-[16px] font-bold tracking-tight text-[#11221A] leading-none">
+                    Wemantche
+                  </span>
+                  {isAdmin && (
+                    <span className="block text-[10px] font-semibold text-[#175C3B] mt-0.5">
+                      Admin Mode
+                    </span>
+                  )}
+                </div>
               )}
             </button>
 
@@ -445,7 +578,7 @@ export function DashboardView() {
               title={sidebarCollapsed ? 'Déplier le menu' : 'Réduire le menu'}
               aria-label={sidebarCollapsed ? 'Déplier le menu' : 'Réduire le menu'}
               aria-expanded={!sidebarCollapsed}
-              className={`w-8 h-8 rounded-lg text-[#64748B] hover:text-[#0B1F33] hover:bg-[#F4F8FC] flex items-center justify-center cursor-pointer transition-colors shrink-0 ${FOCUS_RING}`}
+              className={`w-8 h-8 rounded-lg text-[#7C8B83] hover:text-[#11221A] hover:bg-[#F4F6F5] flex items-center justify-center cursor-pointer transition-colors shrink-0 ${FOCUS_RING}`}
             >
               {sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
             </button>
@@ -453,52 +586,26 @@ export function DashboardView() {
 
           {/* Primary Navigation Groups */}
           <nav aria-label="Sections du tableau de bord" className="space-y-5">
-            {renderNavSection('Espace', workspaceItems, sidebarCollapsed)}
-            {renderNavSection('Création & IA', studioItems, sidebarCollapsed)}
-            {renderNavSection('Compte', accountItems, sidebarCollapsed)}
+            {renderNavSection('Menu', menuItems, sidebarCollapsed)}
+            {renderNavSection('Général', generalItems, sidebarCollapsed)}
           </nav>
         </div>
 
-        {/* Quiet Bottom Links */}
-        <div className="pt-4 mt-4 border-t border-[#E2E8F0] space-y-1">
-          <button
-            type="button"
-            onClick={() => handleNavigateRoute('templates')}
-            title={sidebarCollapsed ? 'Modèles A4 (20)' : undefined}
-            aria-label={sidebarCollapsed ? 'Modèles A4 (20)' : undefined}
-            className={`w-full flex items-center ${
-              sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'
-            } h-9 rounded-lg text-[13px] font-medium text-[#475569] hover:text-[#0B1F33] hover:bg-[#F4F8FC] cursor-pointer transition-colors whitespace-nowrap ${FOCUS_RING}`}
-          >
-            <LayoutTemplate size={16} className="shrink-0" />
-            {!sidebarCollapsed && <span>Modèles A4 (20)</span>}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleNavigateRoute('home')}
-            title={sidebarCollapsed ? 'Accueil du site' : undefined}
-            aria-label={sidebarCollapsed ? 'Accueil du site' : undefined}
-            className={`w-full flex items-center ${
-              sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'
-            } h-9 rounded-lg text-[13px] font-medium text-[#475569] hover:text-[#0B1F33] hover:bg-[#F4F8FC] cursor-pointer transition-colors whitespace-nowrap ${FOCUS_RING}`}
-          >
-            <Home size={16} className="shrink-0" />
-            {!sidebarCollapsed && <span>Accueil</span>}
-          </button>
-
+        <div className="pt-4 mt-4 space-y-3">
           <button
             type="button"
             onClick={logoutUser}
             title={sidebarCollapsed ? 'Déconnexion' : undefined}
             aria-label={sidebarCollapsed ? 'Déconnexion' : undefined}
             className={`w-full flex items-center ${
-              sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'
-            } h-9 rounded-lg text-[13px] font-medium text-[#475569] hover:text-red-700 hover:bg-red-50 cursor-pointer transition-colors whitespace-nowrap ${FOCUS_RING}`}
+              sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-3'
+            } h-9 rounded-xl text-[13px] font-medium text-[#64736B] hover:text-red-700 hover:bg-red-50 cursor-pointer transition-colors whitespace-nowrap ${FOCUS_RING}`}
           >
             <LogOut size={16} className="shrink-0" />
             {!sidebarCollapsed && <span>Déconnexion</span>}
           </button>
+
+          {renderPromoCard(sidebarCollapsed)}
         </div>
       </aside>
 
@@ -512,33 +619,36 @@ export function DashboardView() {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.16 }}
               onClick={closeMobile}
-              className="fixed inset-0 bg-[#0B1F33]/35 backdrop-blur-[1px]"
+              className="fixed inset-0 bg-[#0B2B1C]/40 backdrop-blur-[1px]"
               aria-hidden="true"
             />
             <motion.aside
               role="dialog"
               aria-modal="true"
               aria-label="Menu du tableau de bord"
-              initial={{ x: -280 }}
+              initial={{ x: -290 }}
               animate={{ x: 0 }}
-              exit={{ x: -280 }}
+              exit={{ x: -290 }}
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-              className="relative z-10 w-[272px] max-w-[85vw] bg-white h-full border-r border-[#DCE7F0] flex flex-col justify-between p-4 overflow-y-auto"
+              className="relative z-10 w-[280px] max-w-[86vw] bg-white h-full border-r border-[#E6ECE8] flex flex-col justify-between p-4 overflow-y-auto"
             >
               <div className="space-y-5">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between px-1">
                   <button
                     type="button"
-                    onClick={() => handleNavigateRoute('home')}
-                    className={`flex items-center gap-2.5 rounded-lg cursor-pointer ${FOCUS_RING}`}
+                    onClick={() => {
+                      setDashboardTab('overview');
+                      closeMobile();
+                    }}
+                    className={`flex items-center gap-2.5 rounded-xl cursor-pointer ${FOCUS_RING}`}
                   >
                     <img
                       src="/images/wemantche-logo.jpg"
                       alt="Wemantche"
-                      className="w-8 h-8 rounded-lg object-cover border border-[#DCE7F0]"
+                      className="w-8 h-8 rounded-full object-cover border border-[#DCE5DF]"
                       referrerPolicy="no-referrer"
                     />
-                    <span className="font-display text-[15px] font-bold text-[#0B1F33]">
+                    <span className="font-display text-[16px] font-bold text-[#11221A]">
                       Wemantche
                     </span>
                   </button>
@@ -546,91 +656,56 @@ export function DashboardView() {
                     type="button"
                     onClick={closeMobile}
                     aria-label="Fermer le menu"
-                    className={`w-10 h-10 rounded-lg text-[#475569] hover:bg-[#F4F8FC] flex items-center justify-center cursor-pointer ${FOCUS_RING}`}
+                    className={`w-10 h-10 rounded-full text-[#64736B] hover:bg-[#F4F6F5] flex items-center justify-center cursor-pointer ${FOCUS_RING}`}
                   >
                     <X size={18} />
                   </button>
                 </div>
 
                 <nav className="space-y-5">
-                  {renderNavSection('Espace', workspaceItems, false)}
-                  {renderNavSection('Création & IA', studioItems, false)}
-                  {renderNavSection('Compte', accountItems, false)}
+                  {renderNavSection('Menu', menuItems, false)}
+                  {renderNavSection('Général', generalItems, false)}
                 </nav>
               </div>
 
-              <div className="pt-4 mt-4 border-t border-[#E2E8F0] space-y-1">
-                <button
-                  type="button"
-                  onClick={() => handleNavigateRoute('templates')}
-                  className={`w-full h-11 px-2.5 rounded-lg text-[13px] font-medium text-[#475569] hover:bg-[#F4F8FC] flex items-center gap-2.5 cursor-pointer ${FOCUS_RING}`}
-                >
-                  <LayoutTemplate size={16} />
-                  <span>Modèles A4 (20)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleNavigateRoute('home')}
-                  className={`w-full h-11 px-2.5 rounded-lg text-[13px] font-medium text-[#475569] hover:bg-[#F4F8FC] flex items-center gap-2.5 cursor-pointer ${FOCUS_RING}`}
-                >
-                  <Home size={16} />
-                  <span>Accueil</span>
-                </button>
+              <div className="pt-4 mt-4 border-t border-[#E6ECE8] space-y-3">
                 <button
                   type="button"
                   onClick={() => {
                     closeMobile();
                     logoutUser();
                   }}
-                  className={`w-full h-11 px-2.5 rounded-lg text-[13px] font-medium text-red-700 hover:bg-red-50 flex items-center gap-2.5 cursor-pointer ${FOCUS_RING}`}
+                  className={`w-full h-10 px-3 rounded-xl text-[13px] font-medium text-red-700 hover:bg-red-50 flex items-center gap-2.5 cursor-pointer ${FOCUS_RING}`}
                 >
                   <LogOut size={16} />
                   <span>Déconnexion</span>
                 </button>
+                {renderPromoCard(false)}
               </div>
             </motion.aside>
           </div>
         )}
       </AnimatePresence>
 
-      {/* Main Content Area */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        {/* Clean Single-Row Top Bar */}
-        <header className="no-print sticky top-0 z-30 h-14 px-4 sm:px-6 bg-white/95 backdrop-blur-sm border-b border-[#DCE7F0] flex items-center justify-between gap-3">
-          {/* Left: Mobile trigger + Breadcrumb */}
-          <div className="flex items-center gap-2.5 min-w-0">
+      {/* Main Content Column */}
+      <div className="flex-1 min-w-0 flex flex-col gap-3">
+        {/* Floating Rounded Single-Row Top Bar */}
+        <header className="no-print sticky top-0 lg:top-3 z-30 bg-white border-b lg:border border-[#E6ECE8] lg:rounded-[20px] px-4 sm:px-5 h-16 flex items-center justify-between gap-3">
+          {/* Left: Mobile trigger + Pill Search */}
+          <div className="flex items-center gap-2.5 min-w-0 flex-1 max-w-md">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Ouvrir le menu de navigation"
-              className={`lg:hidden w-10 h-10 -ml-1.5 rounded-lg text-[#0B1F33] hover:bg-[#F4F8FC] flex items-center justify-center shrink-0 cursor-pointer ${FOCUS_RING}`}
+              className={`lg:hidden w-10 h-10 -ml-1.5 rounded-full text-[#11221A] hover:bg-[#F4F6F5] flex items-center justify-center shrink-0 cursor-pointer ${FOCUS_RING}`}
             >
               <Menu size={19} />
             </button>
 
-            <div className="flex items-center gap-2 min-w-0 text-sm">
-              <button
-                type="button"
-                onClick={() => setDashboardTab('overview')}
-                className={`hidden sm:inline text-[#64748B] hover:text-[#0B1F33] transition-colors whitespace-nowrap shrink-0 cursor-pointer rounded ${FOCUS_RING}`}
-              >
-                Espace
-              </button>
-              <span className="hidden sm:inline text-[#CBD5E1]" aria-hidden="true">
-                /
-              </span>
-              <span className="font-semibold text-[#0B1F33] truncate">
-                {activeMeta.title}
-              </span>
-            </div>
-          </div>
-
-          {/* Right: Smart Quick Search + Primary Action + Profile */}
-          <div className="flex items-center gap-2 shrink-0">
-            <div ref={searchContainerRef} className="relative hidden md:block w-56 xl:w-72">
+            <div ref={searchContainerRef} className="relative flex-1 min-w-0">
               <Search
-                size={14}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-[#64748B] pointer-events-none"
+                size={15}
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#7C8B83] pointer-events-none"
               />
               <input
                 ref={searchInputRef}
@@ -641,21 +716,21 @@ export function DashboardView() {
                   setSearchQuery(e.target.value);
                   setSearchOpen(true);
                 }}
-                placeholder="Rechercher…"
+                placeholder="Rechercher un CV, une lettre…"
                 aria-label="Rechercher un CV, une lettre ou une candidature"
-                className={`w-full h-9 pl-8.5 pr-12 text-[13px] bg-[#F4F8FC] border border-[#DCE7F0] rounded-lg text-[#0B1F33] placeholder:text-[#64748B] focus:bg-white focus:border-[#0057B8] ${FOCUS_RING}`}
+                className={`w-full h-10 pl-10 pr-14 text-[13px] bg-[#F4F6F5] border border-transparent rounded-full text-[#11221A] placeholder:text-[#7C8B83] focus:bg-white focus:border-[#175C3B]/40 ${FOCUS_RING}`}
               />
               {searchQuery ? (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="Effacer la recherche"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0B1F33] p-1 cursor-pointer"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#7C8B83] hover:text-[#11221A] p-1 cursor-pointer"
                 >
                   <X size={13} />
                 </button>
               ) : (
-                <kbd className="absolute right-2 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[10px] font-mono text-[#64748B] bg-white border border-[#DCE7F0] rounded pointer-events-none">
+                <kbd className="hidden sm:inline-flex items-center absolute right-2.5 top-1/2 -translate-y-1/2 px-2 py-0.5 text-[10px] font-mono text-[#64736B] bg-white border border-[#E2E8E4] rounded-md pointer-events-none">
                   ⌘K
                 </kbd>
               )}
@@ -665,17 +740,17 @@ export function DashboardView() {
                 <div
                   role="region"
                   aria-label="Résultats rapides"
-                  className="absolute right-0 mt-1.5 w-80 bg-white border border-[#DCE7F0] rounded-xl shadow-lg shadow-[#0B1F33]/8 p-2 z-50 space-y-2 max-h-[380px] overflow-y-auto"
+                  className="absolute left-0 right-0 mt-2 bg-white border border-[#E6ECE8] rounded-2xl shadow-lg shadow-[#0B2B1C]/8 p-2 z-50 space-y-2 max-h-[380px] overflow-y-auto"
                 >
                   {!hasSearchResults ? (
-                    <div className="px-3 py-4 text-xs text-center text-[#64748B]">
+                    <div className="px-3 py-4 text-xs text-center text-[#7C8B83]">
                       Aucun résultat pour « {searchQuery} ».
                     </div>
                   ) : (
                     <>
                       {quickResults.matchedCvs.length > 0 && (
                         <div>
-                          <div className="px-2.5 py-1 text-[11px] font-medium text-[#64748B]">
+                          <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#8B9891]">
                             CV A4
                           </div>
                           {quickResults.matchedCvs.map((doc) => (
@@ -686,14 +761,14 @@ export function DashboardView() {
                                 selectCv(doc.id);
                                 setSearchOpen(false);
                               }}
-                              className={`w-full px-2.5 py-2 rounded-lg text-left hover:bg-[#F4F8FC] flex items-center gap-2.5 cursor-pointer ${FOCUS_RING}`}
+                              className={`w-full px-2.5 py-2 rounded-xl text-left hover:bg-[#F4F6F5] flex items-center gap-2.5 cursor-pointer ${FOCUS_RING}`}
                             >
-                              <FileText size={14} className="text-[#0057B8] shrink-0" />
+                              <FileText size={14} className="text-[#175C3B] shrink-0" />
                               <div className="min-w-0">
-                                <div className="text-xs font-semibold text-[#0B1F33] truncate">
+                                <div className="text-xs font-semibold text-[#11221A] truncate">
                                   {doc.docTitle || doc.personal.fullName}
                                 </div>
-                                <div className="text-[11px] text-[#64748B] truncate">
+                                <div className="text-[11px] text-[#7C8B83] truncate">
                                   {doc.personal.title || 'CV A4'}
                                 </div>
                               </div>
@@ -703,9 +778,9 @@ export function DashboardView() {
                       )}
 
                       {quickResults.matchedLetters.length > 0 && (
-                        <div className="pt-1 border-t border-[#F1F5F9]">
-                          <div className="px-2.5 py-1 text-[11px] font-medium text-[#64748B]">
-                            Studio Lettre
+                        <div className="pt-1 border-t border-[#F0F4F1]">
+                          <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#8B9891]">
+                            Lettres de motivation
                           </div>
                           {quickResults.matchedLetters.map((letter) => (
                             <button
@@ -715,14 +790,14 @@ export function DashboardView() {
                                 selectLetter(letter.id);
                                 setSearchOpen(false);
                               }}
-                              className={`w-full px-2.5 py-2 rounded-lg text-left hover:bg-[#F4F8FC] flex items-center gap-2.5 cursor-pointer ${FOCUS_RING}`}
+                              className={`w-full px-2.5 py-2 rounded-xl text-left hover:bg-[#F4F6F5] flex items-center gap-2.5 cursor-pointer ${FOCUS_RING}`}
                             >
-                              <Mail size={14} className="text-[#0057B8] shrink-0" />
+                              <Mail size={14} className="text-[#175C3B] shrink-0" />
                               <div className="min-w-0">
-                                <div className="text-xs font-semibold text-[#0B1F33] truncate">
+                                <div className="text-xs font-semibold text-[#11221A] truncate">
                                   {letter.docTitle}
                                 </div>
-                                <div className="text-[11px] text-[#64748B] truncate">
+                                <div className="text-[11px] text-[#7C8B83] truncate">
                                   {letter.recipient.company || letter.meta.objectLine}
                                 </div>
                               </div>
@@ -732,8 +807,8 @@ export function DashboardView() {
                       )}
 
                       {quickResults.matchedApps.length > 0 && (
-                        <div className="pt-1 border-t border-[#F1F5F9]">
-                          <div className="px-2.5 py-1 text-[11px] font-medium text-[#64748B]">
+                        <div className="pt-1 border-t border-[#F0F4F1]">
+                          <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#8B9891]">
                             Candidatures
                           </div>
                           {quickResults.matchedApps.map((app) => (
@@ -744,14 +819,14 @@ export function DashboardView() {
                                 setDashboardTab('applications');
                                 setSearchOpen(false);
                               }}
-                              className={`w-full px-2.5 py-2 rounded-lg text-left hover:bg-[#F4F8FC] flex items-center gap-2.5 cursor-pointer ${FOCUS_RING}`}
+                              className={`w-full px-2.5 py-2 rounded-xl text-left hover:bg-[#F4F6F5] flex items-center gap-2.5 cursor-pointer ${FOCUS_RING}`}
                             >
-                              <Briefcase size={14} className="text-[#64748B] shrink-0" />
+                              <Briefcase size={14} className="text-[#64736B] shrink-0" />
                               <div className="min-w-0">
-                                <div className="text-xs font-semibold text-[#0B1F33] truncate">
+                                <div className="text-xs font-semibold text-[#11221A] truncate">
                                   {app.company}
                                 </div>
-                                <div className="text-[11px] text-[#64748B] truncate">
+                                <div className="text-[11px] text-[#7C8B83] truncate">
                                   {app.role}
                                 </div>
                               </div>
@@ -764,32 +839,38 @@ export function DashboardView() {
                 </div>
               )}
             </div>
+          </div>
 
-            {!isEmbeddedStudio && (
-              <button
-                type="button"
-                onClick={openImportModal}
-                className={`hidden sm:inline-flex h-9 px-3 rounded-lg border border-[#DCE7F0] bg-white hover:bg-[#F4F8FC] text-[#0B1F33] text-xs font-semibold items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
-              >
-                <FileUp size={14} className="text-[#0057B8]" />
-                <span>Importer</span>
-              </button>
-            )}
+          {/* Right: Circular Action Buttons + User Profile Chip */}
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setDashboardTab('letter')}
+              title="Ouvrir le Studio Lettre"
+              aria-label="Ouvrir le Studio Lettre"
+              className={`w-9 h-9 rounded-full border border-[#E6ECE8] bg-white hover:bg-[#F4F6F5] text-[#495B51] flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
+            >
+              <Mail size={16} />
+            </button>
 
             <button
               type="button"
-              onClick={() =>
-                dashboardTab === 'letter'
-                  ? createNewLetter({ cvId: activeCv.id })
-                  : createNewCv(activeCv.templateId)
+              onClick={() => setDashboardTab(isAdmin ? 'admin' : 'applications')}
+              title={
+                isAdmin
+                  ? 'Console d’administration'
+                  : `Candidatures (${interviewCount} entretien${interviewCount > 1 ? 's' : ''})`
               }
-              className={`h-9 px-3.5 rounded-lg bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
+              aria-label={isAdmin ? 'Ouvrir la console d’administration' : 'Voir les candidatures'}
+              className={`relative w-9 h-9 rounded-full border border-[#E6ECE8] bg-white hover:bg-[#F4F6F5] text-[#495B51] flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
             >
-              <Plus size={14} />
-              <span className="hidden sm:inline">
-                {dashboardTab === 'letter' ? 'Nouvelle lettre' : 'Nouveau CV'}
-              </span>
-              <span className="sm:hidden">Nouveau</span>
+              <Bell size={16} />
+              {(interviewCount > 0 || isAdmin) && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-[#175C3B]"
+                />
+              )}
             </button>
 
             <button
@@ -797,40 +878,74 @@ export function DashboardView() {
               onClick={() => setDashboardTab('settings')}
               title={`${user?.fullName || 'Compte'} — Paramètres`}
               aria-label="Ouvrir les paramètres du compte"
-              className={`w-9 h-9 rounded-lg bg-[#EAF2F8] hover:bg-[#DCE7F0] text-[#0057B8] text-xs font-bold flex items-center justify-center shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
+              className={`flex items-center gap-2.5 pl-1 pr-1 sm:pr-3 py-1 rounded-full hover:bg-[#F4F6F5] transition-colors cursor-pointer ${FOCUS_RING}`}
             >
-              {userInitials || <User size={15} />}
+              <span className="w-9 h-9 rounded-full bg-[#DCEBE2] text-[#0E3B25] text-xs font-bold flex items-center justify-center shrink-0">
+                {userInitials || <User size={15} />}
+              </span>
+              <span className="hidden md:flex flex-col text-left leading-tight min-w-0 max-w-[155px]">
+                <span className="text-[13px] font-semibold text-[#11221A] truncate">
+                  {user?.fullName || 'Utilisateur'}
+                </span>
+                <span className="text-[11px] text-[#7C8B83] truncate">
+                  {user?.email || ''}
+                </span>
+              </span>
             </button>
           </div>
         </header>
 
-        {/* Main Workspace Content */}
+        {/* Main Workspace Surface */}
         <div
           className={`flex-1 min-w-0 ${
             isEmbeddedStudio
-              ? 'p-0'
-              : 'max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6'
+              ? 'bg-white lg:rounded-[24px] lg:border lg:border-[#E6ECE8] overflow-hidden'
+              : 'w-full px-4 sm:px-5 lg:px-1 py-4 lg:py-2 space-y-5'
           }`}
         >
-          {/* Quiet page header only for non-studio views so CV/Letter editors get full viewport height */}
+          {/* Page Header for non-studio tabs (with pill CTAs matching Donezo) */}
           {isEmbeddedStudio ? (
             <h1 className="sr-only">{activeMeta.title}</h1>
           ) : (
-            <div className="no-print flex flex-col sm:flex-row sm:items-end justify-between gap-2 pb-1">
+            <div className="no-print flex flex-col sm:flex-row sm:items-end justify-between gap-3 px-0.5">
               <div className="space-y-1 min-w-0">
-                <h1 className="text-xl sm:text-2xl font-bold text-[#0B1F33] tracking-tight">
+                <h1 className="font-display text-2xl sm:text-[28px] font-bold text-[#11221A] tracking-tight leading-tight">
                   {activeMeta.title}
                 </h1>
-                <p className="text-[13px] text-[#5B7083]">
-                  {activeMeta.subtitle}
-                </p>
+                <p className="text-[13px] text-[#6E7E75]">{activeMeta.subtitle}</p>
               </div>
-              {dashboardTab === 'overview' && (
-                <div className="text-xs text-[#64748B] shrink-0">
-                  Bonjour{' '}
-                  <span className="font-semibold text-[#0B1F33]">
-                    {user?.fullName?.split(' ')[0] || 'Utilisateur'}
-                  </span>
+
+              {dashboardTab === 'admin' ? (
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setDashboardTab('overview')}
+                    className={`h-10 px-4 rounded-full border border-[#145335]/25 bg-white hover:bg-[#EEF5F1] text-[#11221A] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
+                  >
+                    <LayoutDashboard size={14} className="text-[#145335]" />
+                    <span>Vue utilisateur</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => createNewCv(activeCv.templateId)}
+                    className={`h-10 px-5 rounded-full bg-[#145335] hover:bg-[#0E3B25] text-white text-xs sm:text-[13px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+                  >
+                    <Plus size={15} />
+                    <span>Nouveau CV</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={openImportModal}
+                    className={`h-10 px-4 rounded-full border border-[#D4DFD8] bg-white hover:bg-[#EEF5F1] text-[#11221A] text-xs sm:text-[13px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+                  >
+                    <FileUp size={14} className="text-[#145335]" />
+                    <span className="hidden sm:inline">Importer un CV</span>
+                    <span className="sm:hidden">Importer</span>
+                  </button>
                 </div>
               )}
             </div>
@@ -851,7 +966,7 @@ export function DashboardView() {
                 <SilentErrorBoundary>
                   <Suspense
                     fallback={
-                      <div className="min-h-[calc(100vh-56px)] bg-[#06080D] flex items-center justify-center">
+                      <div className="min-h-[calc(100vh-110px)] bg-[#06080D] flex items-center justify-center">
                         <div className="w-7 h-7 rounded-full border-2 border-white/15 border-t-[#199BE2] animate-spin" />
                       </div>
                     }
@@ -865,7 +980,7 @@ export function DashboardView() {
                   <Suspense
                     fallback={
                       <div className="min-h-[60vh] flex items-center justify-center">
-                        <div className="w-7 h-7 rounded-full border-2 border-[#DCE7F0] border-t-[#0057B8] animate-spin" />
+                        <div className="w-7 h-7 rounded-full border-2 border-[#DCE5DF] border-t-[#145335] animate-spin" />
                       </div>
                     }
                   >
@@ -878,7 +993,7 @@ export function DashboardView() {
                   <Suspense
                     fallback={
                       <div className="min-h-[60vh] flex items-center justify-center">
-                        <div className="w-7 h-7 rounded-full border-2 border-[#DCE7F0] border-t-[#0057B8] animate-spin" />
+                        <div className="w-7 h-7 rounded-full border-2 border-[#DCE5DF] border-t-[#145335] animate-spin" />
                       </div>
                     }
                   >
@@ -891,7 +1006,7 @@ export function DashboardView() {
                   <Suspense
                     fallback={
                       <div className="min-h-[60vh] flex items-center justify-center">
-                        <div className="w-7 h-7 rounded-full border-2 border-[#DCE7F0] border-t-[#0057B8] animate-spin" />
+                        <div className="w-7 h-7 rounded-full border-2 border-[#DCE5DF] border-t-[#145335] animate-spin" />
                       </div>
                     }
                   >
@@ -900,18 +1015,48 @@ export function DashboardView() {
                 </SilentErrorBoundary>
               )}
               {dashboardTab === 'documents' && (
-                <DashboardDocumentsTab searchQuery={searchQuery} />
+                <div className="bg-white border border-[#E6ECE8] rounded-[22px] p-4 sm:p-6">
+                  <DashboardDocumentsTab searchQuery={searchQuery} />
+                </div>
               )}
               {dashboardTab === 'online-cv' && <DashboardOnlineCVTab />}
               {dashboardTab === 'applications' && (
-                <DashboardApplicationsTab searchQuery={searchQuery} />
+                <div className="bg-white border border-[#E6ECE8] rounded-[22px] p-4 sm:p-6">
+                  <DashboardApplicationsTab searchQuery={searchQuery} />
+                </div>
               )}
-              {dashboardTab === 'credits' && <DashboardCreditsTab />}
-              {dashboardTab === 'settings' && <DashboardSettingsTab />}
+              {dashboardTab === 'credits' && (
+                <div className="bg-white border border-[#E6ECE8] rounded-[22px] p-4 sm:p-6">
+                  <DashboardCreditsTab />
+                </div>
+              )}
+              {dashboardTab === 'settings' && (
+                <div className="bg-white border border-[#E6ECE8] rounded-[22px] p-4 sm:p-6">
+                  <DashboardSettingsTab />
+                </div>
+              )}
+              {dashboardTab === 'admin' && isAdmin && (
+                <SilentErrorBoundary>
+                  <Suspense
+                    fallback={
+                      <div className="min-h-[60vh] bg-white border border-[#E6ECE8] rounded-[22px] flex items-center justify-center">
+                        <div className="w-7 h-7 rounded-full border-2 border-[#DCE5DF] border-t-[#145335] animate-spin" />
+                      </div>
+                    }
+                  >
+                    <AdminDashboardTab />
+                  </Suspense>
+                </SilentErrorBoundary>
+              )}
             </motion.div>
           </AnimatePresence>
         </div>
       </div>
+
+      {/* Unused icon import safeguard */}
+      <span className="sr-only" aria-hidden="true">
+        <HelpCircle size={1} />
+      </span>
     </div>
   );
 }
