@@ -35,7 +35,7 @@ import {
 } from '../data/defaultData';
 import { CV_TEMPLATES, DEFAULT_CV_TEMPLATE } from '../data/cvTemplates';
 import { buildDefaultCoverLetter } from '../utils/coverLetterHelpers';
-import { apiUrl, parseApiJson } from '../utils/api';
+import { apiUrl, fetchWithTimeout, isAbortTimeoutError, parseApiJson } from '../utils/api';
 import {
   getTemplatePriceCredits,
   isTemplateUnlockedForUser,
@@ -799,13 +799,27 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
 
     let res: Response;
     try {
-      res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(bodyPayload),
-      });
-    } catch {
-      throw new Error('Impossible de joindre le serveur d’authentification.');
+      res = await fetchWithTimeout(
+        endpoint,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(bodyPayload),
+        },
+        {
+          timeoutMs: mode === 'login' ? 12000 : 15000,
+          retries: mode === 'login' ? 1 : 0,
+        }
+      );
+    } catch (err) {
+      if (isAbortTimeoutError(err)) {
+        throw new Error(
+          'Délai de connexion dépassé. Vérifiez votre connexion internet, désactivez temporairement tout VPN/extension proxy et réessayez.'
+        );
+      }
+      throw new Error(
+        'Impossible de joindre le serveur d’authentification. Vérifiez votre réseau ou désactivez temporairement tout VPN/extension proxy.'
+      );
     }
 
     const data = await parseApiJson<{

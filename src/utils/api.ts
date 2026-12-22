@@ -44,6 +44,44 @@ export function apiUrl(path: string): string {
   return RAW_API_BASE ? `${RAW_API_BASE}${normalized}` : normalized;
 }
 
+export function isAbortTimeoutError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const err = error as { name?: string };
+  return err.name === 'AbortError' || err.name === 'TimeoutError';
+}
+
+export async function fetchWithTimeout(
+  input: string,
+  init: RequestInit = {},
+  options: { timeoutMs?: number; retries?: number; retryDelayMs?: number } = {}
+): Promise<Response> {
+  const timeoutMs = options.timeoutMs ?? 12000;
+  const retries = Math.max(0, options.retries ?? 0);
+  const retryDelayMs = options.retryDelayMs ?? 700;
+
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetch(input, {
+        ...init,
+        signal: init.signal ?? controller.signal,
+      });
+      return response;
+    } catch (error) {
+      lastError = error;
+      if (attempt < retries) {
+        await new Promise((resolve) => window.setTimeout(resolve, retryDelayMs));
+        continue;
+      }
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
+  throw lastError;
+}
+
 export async function parseApiJson<T = Record<string, unknown>>(
   res: Response,
   fallbackError: string
