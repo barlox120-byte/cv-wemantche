@@ -19,7 +19,7 @@ import { computeLetterMetrics } from '../../utils/coverLetterHelpers';
 import { paginateCoverLetter } from '../../utils/coverLetterPagination';
 
 const FOCUS_RING =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0057B8]/40 focus-visible:ring-offset-1';
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B56A4]/40 focus-visible:ring-offset-1';
 
 function computeCompleteness(doc: CVDocument): number {
   const checks = [
@@ -118,7 +118,7 @@ export function DashboardDocumentsTab({
           <div
             role="tablist"
             aria-label="Filtrer par type de document"
-            className="inline-flex items-center gap-1 p-1 bg-white border border-[#DCE7F0] rounded-lg self-start shrink-0"
+            className="inline-flex items-center gap-1 p-1 bg-white border border-[#E1EAF8] rounded-lg self-start shrink-0"
           >
             {(
               [
@@ -135,8 +135,8 @@ export function DashboardDocumentsTab({
                 onClick={() => setViewFilter(opt.id)}
                 className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING} ${
                   viewFilter === opt.id
-                    ? 'bg-[#EAF2F8] text-[#0057B8]'
-                    : 'text-[#5B7083] hover:text-[#0B1F33]'
+                    ? 'bg-[#E7F0FF] text-[#0B56A4]'
+                    : 'text-[#64748B] hover:text-[#050A38]'
                 }`}
               >
                 {opt.label}
@@ -155,7 +155,7 @@ export function DashboardDocumentsTab({
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Filtrer mes documents…"
               aria-label="Filtrer mes CV et lettres"
-              className={`w-full h-9 pl-8.5 pr-3 text-xs sm:text-[13px] bg-white border border-[#DCE7F0] rounded-lg text-[#0B1F33] focus:border-[#0057B8] ${FOCUS_RING}`}
+              className={`w-full h-9 pl-8.5 pr-3 text-xs sm:text-[13px] bg-white border border-[#E1EAF8] rounded-lg text-[#050A38] focus:border-[#0B56A4] ${FOCUS_RING}`}
             />
           </div>
         </div>
@@ -164,9 +164,9 @@ export function DashboardDocumentsTab({
           <button
             type="button"
             onClick={openImportModal}
-            className={`h-9 px-3 bg-white hover:bg-[#F4F8FC] text-[#0B1F33] border border-[#DCE7F0] text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+            className={`h-9 px-3 bg-white hover:bg-[#F4F8FF] text-[#050A38] border border-[#E1EAF8] text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
           >
-            <FileUp size={14} className="text-[#0057B8]" />
+            <FileUp size={14} className="text-[#0B56A4]" />
             <span>Importer PDF / Word</span>
           </button>
 
@@ -176,16 +176,16 @@ export function DashboardDocumentsTab({
               setRoute('templates');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            className={`h-9 px-3 bg-white hover:bg-[#F4F8FC] text-[#0B1F33] border border-[#DCE7F0] text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+            className={`h-9 px-3 bg-white hover:bg-[#F4F8FF] text-[#050A38] border border-[#E1EAF8] text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
           >
-            <LayoutGrid size={14} className="text-[#0057B8]" />
+            <LayoutGrid size={14} className="text-[#0B56A4]" />
             <span>Modèles (20)</span>
           </button>
 
           <button
             type="button"
             onClick={() => createNewLetter({ cvId: activeCv.id })}
-            className={`h-9 px-3 bg-[#EAF2F8] hover:bg-[#DCE7F0] text-[#0057B8] text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+            className={`h-9 px-3 bg-[#E7F0FF] hover:bg-[#E1EAF8] text-[#0B56A4] text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
           >
             <Plus size={14} />
             <span>Nouvelle lettre</span>
@@ -196,7 +196,7 @@ export function DashboardDocumentsTab({
       {/* Favorite Templates Quiet Row */}
       {favoriteTemplates.length > 0 && showCvs && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="inline-flex items-center gap-1.5 font-medium text-[#5B7083] pr-1">
+          <span className="inline-flex items-center gap-1.5 font-medium text-[#64748B] pr-1">
             <Heart size={13} className="text-red-500 fill-red-500" />
             <span>Favoris :</span>
           </span>
@@ -205,7 +205,7 @@ export function DashboardDocumentsTab({
               key={tpl.id}
               type="button"
               onClick={() => openTemplateInStudio(tpl.id)}
-              className={`h-8 px-2.5 rounded-lg bg-white hover:bg-[#EAF2F8] border border-[#DCE7F0] inline-flex items-center gap-2 text-xs font-medium text-[#0B1F33] cursor-pointer transition-colors ${FOCUS_RING}`}
+              className={`h-8 px-2.5 rounded-lg bg-white hover:bg-[#E7F0FF] border border-[#E1EAF8] inline-flex items-center gap-2 text-xs font-medium text-[#050A38] cursor-pointer transition-colors ${FOCUS_RING}`}
             >
               <span
                 className="w-2.5 h-2.5 rounded-full shrink-0"
@@ -221,13 +221,13 @@ export function DashboardDocumentsTab({
       {showCvs && (
         <section className="space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-[#0B1F33]">
+            <h2 className="text-sm font-semibold text-[#050A38]">
               Mes CV A4 ({filteredCvs.length})
             </h2>
             <button
               type="button"
               onClick={() => createNewCv()}
-              className={`text-xs font-semibold text-[#0057B8] hover:underline inline-flex items-center gap-1 cursor-pointer rounded ${FOCUS_RING}`}
+              className={`text-xs font-semibold text-[#0B56A4] hover:underline inline-flex items-center gap-1 cursor-pointer rounded ${FOCUS_RING}`}
             >
               <Plus size={13} />
               <span>Créer un CV</span>
@@ -235,14 +235,14 @@ export function DashboardDocumentsTab({
           </div>
 
           {filteredCvs.length === 0 ? (
-            <div className="bg-white p-8 rounded-xl border border-[#DCE7F0] text-center space-y-3">
-              <p className="text-sm font-medium text-[#0B1F33]">
+            <div className="bg-white p-8 rounded-xl border border-[#E1EAF8] text-center space-y-3">
+              <p className="text-sm font-medium text-[#050A38]">
                 Aucun CV ne correspond à votre recherche.
               </p>
               <button
                 type="button"
                 onClick={() => setQuery('')}
-                className={`h-9 px-4 text-xs font-semibold text-white bg-[#0057B8] hover:bg-[#063B73] rounded-lg cursor-pointer ${FOCUS_RING}`}
+                className={`h-9 px-4 text-xs font-semibold text-white bg-[#0B56A4] hover:bg-[#082A73] rounded-lg cursor-pointer ${FOCUS_RING}`}
               >
                 Afficher tous mes CV
               </button>
@@ -265,16 +265,16 @@ export function DashboardDocumentsTab({
                   <article
                     key={doc.id}
                     className={`bg-white p-5 rounded-xl border flex flex-col justify-between gap-4 transition-colors ${
-                      isActive ? 'border-[#0057B8]' : 'border-[#DCE7F0] hover:border-[#0057B8]/40'
+                      isActive ? 'border-[#0B56A4]' : 'border-[#E1EAF8] hover:border-[#0B56A4]/40'
                     }`}
                   >
                     <div className="space-y-3">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <h3 className="text-sm font-bold text-[#0B1F33] truncate">
+                          <h3 className="text-sm font-bold text-[#050A38] truncate">
                             {doc.docTitle || doc.personal.fullName}
                             {isActive && (
-                              <span className="ml-2 text-[11px] font-semibold text-[#0057B8]">
+                              <span className="ml-2 text-[11px] font-semibold text-[#0B56A4]">
                                 Actif
                               </span>
                             )}
@@ -292,7 +292,7 @@ export function DashboardDocumentsTab({
 
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#64748B]">
-                          <span className="font-medium text-[#0B1F33]">{tpl.name}</span>
+                          <span className="font-medium text-[#050A38]">{tpl.name}</span>
                           <span aria-hidden="true">·</span>
                           <span className="font-mono tabular-nums">{pct}%</span>
                           <span aria-hidden="true">·</span>
@@ -300,9 +300,9 @@ export function DashboardDocumentsTab({
                           <span aria-hidden="true">·</span>
                           <span className="font-mono tabular-nums">{formattedDate}</span>
                         </div>
-                        <div className="w-full h-1.5 bg-[#EAF2F8] rounded-full overflow-hidden">
+                        <div className="w-full h-1.5 bg-[#E7F0FF] rounded-full overflow-hidden">
                           <div
-                            className="h-full bg-[#0057B8] rounded-full"
+                            className="h-full bg-[#0B56A4] rounded-full"
                             style={{ width: `${pct}%` }}
                           />
                         </div>
@@ -314,7 +314,7 @@ export function DashboardDocumentsTab({
                         <button
                           type="button"
                           onClick={() => selectCv(doc.id)}
-                          className={`h-9 px-3.5 bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
+                          className={`h-9 px-3.5 bg-[#0B56A4] hover:bg-[#082A73] text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
                         >
                           <FileEdit size={13} />
                           <span>Ouvrir</span>
@@ -322,7 +322,7 @@ export function DashboardDocumentsTab({
                         <button
                           type="button"
                           onClick={() => openCoverLetterForCv(doc.id)}
-                          className={`h-9 px-3 bg-[#EAF2F8] hover:bg-[#DCE7F0] text-[#0057B8] text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
+                          className={`h-9 px-3 bg-[#E7F0FF] hover:bg-[#E1EAF8] text-[#0B56A4] text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
                         >
                           <Mail size={13} />
                           <span>Lettre</span>
@@ -335,7 +335,7 @@ export function DashboardDocumentsTab({
                           onClick={() => duplicateCv(doc.id)}
                           title="Dupliquer"
                           aria-label="Dupliquer ce CV"
-                          className={`w-9 h-9 text-[#64748B] hover:text-[#0B1F33] hover:bg-[#F4F8FC] rounded-lg flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
+                          className={`w-9 h-9 text-[#64748B] hover:text-[#050A38] hover:bg-[#F4F8FF] rounded-lg flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
                         >
                           <Copy size={14} />
                         </button>
@@ -344,7 +344,7 @@ export function DashboardDocumentsTab({
                           onClick={() => handleExportOne(doc)}
                           title="Télécharger JSON"
                           aria-label="Exporter ce CV en JSON"
-                          className={`w-9 h-9 text-[#64748B] hover:text-[#0057B8] hover:bg-[#F4F8FC] rounded-lg flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
+                          className={`w-9 h-9 text-[#64748B] hover:text-[#0B56A4] hover:bg-[#F4F8FF] rounded-lg flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
                         >
                           <Download size={14} />
                         </button>
@@ -371,13 +371,13 @@ export function DashboardDocumentsTab({
       {showLetters && (
         <section className="space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-[#0B1F33]">
+            <h2 className="text-sm font-semibold text-[#050A38]">
               Mes lettres de motivation ({filteredLetters.length})
             </h2>
             <button
               type="button"
               onClick={() => createNewLetter({ cvId: activeCv.id })}
-              className={`text-xs font-semibold text-[#0057B8] hover:underline inline-flex items-center gap-1 cursor-pointer rounded ${FOCUS_RING}`}
+              className={`text-xs font-semibold text-[#0B56A4] hover:underline inline-flex items-center gap-1 cursor-pointer rounded ${FOCUS_RING}`}
             >
               <Plus size={13} />
               <span>Nouvelle lettre</span>
@@ -385,7 +385,7 @@ export function DashboardDocumentsTab({
           </div>
 
           {filteredLetters.length === 0 ? (
-            <div className="bg-white p-8 rounded-xl border border-[#DCE7F0] text-center text-xs text-[#64748B]">
+            <div className="bg-white p-8 rounded-xl border border-[#E1EAF8] text-center text-xs text-[#64748B]">
               Aucune lettre ne correspond à votre recherche.
             </div>
           ) : (
@@ -401,16 +401,16 @@ export function DashboardDocumentsTab({
                   <article
                     key={letter.id}
                     className={`bg-white p-5 rounded-xl border flex flex-col justify-between gap-4 transition-colors ${
-                      isSelected ? 'border-[#0057B8]' : 'border-[#DCE7F0] hover:border-[#0057B8]/40'
+                      isSelected ? 'border-[#0B56A4]' : 'border-[#E1EAF8] hover:border-[#0B56A4]/40'
                     }`}
                   >
                     <div className="space-y-2">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <h3 className="text-sm font-bold text-[#0B1F33] truncate">
+                          <h3 className="text-sm font-bold text-[#050A38] truncate">
                             {letter.docTitle}
                             {isSelected && (
-                              <span className="ml-2 text-[11px] font-semibold text-[#0057B8]">
+                              <span className="ml-2 text-[11px] font-semibold text-[#0B56A4]">
                                 Active
                               </span>
                             )}
@@ -427,7 +427,7 @@ export function DashboardDocumentsTab({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#64748B]">
-                        <span className="font-medium text-[#0B1F33]">{layout.label}</span>
+                        <span className="font-medium text-[#050A38]">{layout.label}</span>
                         <span aria-hidden="true">·</span>
                         <span className="font-mono tabular-nums">{stats.wordCount} mots</span>
                         <span aria-hidden="true">·</span>
@@ -441,7 +441,7 @@ export function DashboardDocumentsTab({
                       <button
                         type="button"
                         onClick={() => selectLetter(letter.id)}
-                        className={`h-9 px-3.5 bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
+                        className={`h-9 px-3.5 bg-[#0B56A4] hover:bg-[#082A73] text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
                       >
                         <Mail size={13} />
                         <span>Éditer</span>
@@ -453,7 +453,7 @@ export function DashboardDocumentsTab({
                           onClick={() => duplicateLetter(letter.id)}
                           title="Dupliquer cette lettre"
                           aria-label="Dupliquer cette lettre"
-                          className={`w-9 h-9 text-[#64748B] hover:text-[#0B1F33] hover:bg-[#F4F8FC] rounded-lg flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
+                          className={`w-9 h-9 text-[#64748B] hover:text-[#050A38] hover:bg-[#F4F8FF] rounded-lg flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
                         >
                           <Copy size={14} />
                         </button>

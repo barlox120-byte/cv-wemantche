@@ -14,28 +14,28 @@ import { CREDIT_COST_ITEMS, CREDIT_PACKS } from '../../data/defaultData';
 import { FedapayPaymentRecord } from '../../types/wemantche';
 
 const FOCUS_RING =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0057B8]/40 focus-visible:ring-offset-1';
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B56A4]/40 focus-visible:ring-offset-1';
 
 type TxFilter = 'all' | 'credit' | 'debit';
 
 function getPaymentStatusBadge(rawStatus: string): { label: string; className: string } {
   const s = (rawStatus || '').toLowerCase();
   if (s === 'approved' || s === 'transferred' || s === 'completed') {
-    return { label: 'Validé', className: 'bg-[#EAF2F8] text-[#0057B8] border-[#BFDBFE]' };
+    return { label: 'Validé', className: 'text-[#0B56A4]' };
   }
   if (s === 'pending' || s === 'created') {
-    return { label: 'En attente', className: 'bg-amber-50 text-amber-700 border-amber-200' };
+    return { label: 'En attente', className: 'text-[#1D4ED8]' };
   }
   if (s === 'declined' || s === 'failed') {
-    return { label: 'Refusé', className: 'bg-red-50 text-red-700 border-red-200' };
+    return { label: 'Refusé', className: 'text-red-700' };
   }
   if (s === 'canceled' || s === 'cancelled') {
-    return { label: 'Annulé', className: 'bg-slate-100 text-slate-600 border-slate-200' };
+    return { label: 'Annulé', className: 'text-[#64748B]' };
   }
   if (s === 'refunded') {
-    return { label: 'Remboursé', className: 'bg-sky-50 text-sky-700 border-sky-200' };
+    return { label: 'Remboursé', className: 'text-[#082A73]' };
   }
-  return { label: rawStatus || 'Inconnu', className: 'bg-slate-100 text-slate-600 border-slate-200' };
+  return { label: rawStatus || 'Inconnu', className: 'text-[#64748B]' };
 }
 
 export function DashboardCreditsTab() {
@@ -130,10 +130,10 @@ export function DashboardCreditsTab() {
     <div className="space-y-6">
       {/* Compact flat balance summary row */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white rounded-xl border border-[#DCE7F0] p-4 flex items-center justify-between gap-3">
+        <div className="bg-white rounded-xl border border-[#E1EAF8] p-4 flex items-center justify-between gap-3">
           <div className="space-y-0.5 min-w-0">
-            <div className="text-xs font-medium text-[#5B7083]">Solde disponible</div>
-            <div className="text-2xl font-bold text-[#0B1F33] font-mono tabular-nums">
+            <div className="text-xs font-medium text-[#64748B]">Solde disponible</div>
+            <div className="text-2xl font-bold text-[#050A38] font-mono tabular-nums">
               {creditsBalance}
               <span className="text-xs font-sans font-medium text-[#64748B] ml-1.5">
                 crédits
@@ -143,14 +143,14 @@ export function DashboardCreditsTab() {
               ≈ {(creditsBalance * 10).toLocaleString('fr-FR')} FCFA
             </div>
           </div>
-          <div className="w-10 h-10 rounded-lg bg-[#EAF2F8] text-[#0057B8] flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-lg bg-[#E7F0FF] text-[#0B56A4] flex items-center justify-center shrink-0">
             <Coins size={18} />
           </div>
         </div>
 
-        <div className="bg-white rounded-xl border border-[#DCE7F0] p-4 flex flex-col justify-center space-y-0.5">
-          <div className="text-xs font-medium text-[#5B7083]">Total ajouté</div>
-          <div className="text-2xl font-bold text-[#0057B8] font-mono tabular-nums">
+        <div className="bg-white rounded-xl border border-[#E1EAF8] p-4 flex flex-col justify-center space-y-0.5">
+          <div className="text-xs font-medium text-[#64748B]">Total ajouté</div>
+          <div className="text-2xl font-bold text-[#0B56A4] font-mono tabular-nums">
             +{totalAdded}
           </div>
           <div className="text-[11px] text-[#64748B]">
@@ -158,9 +158,9 @@ export function DashboardCreditsTab() {
           </div>
         </div>
 
-        <div className="bg-white rounded-xl border border-[#DCE7F0] p-4 flex flex-col justify-center space-y-0.5">
-          <div className="text-xs font-medium text-[#5B7083]">Total utilisé</div>
-          <div className="text-2xl font-bold text-[#0B1F33] font-mono tabular-nums">
+        <div className="bg-white rounded-xl border border-[#E1EAF8] p-4 flex flex-col justify-center space-y-0.5">
+          <div className="text-xs font-medium text-[#64748B]">Total utilisé</div>
+          <div className="text-2xl font-bold text-[#050A38] font-mono tabular-nums">
             -{totalSpent}
           </div>
           <div className="text-[11px] text-[#64748B]">
@@ -170,17 +170,17 @@ export function DashboardCreditsTab() {
       </div>
 
       {pendingFedapayTxId && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#EAF2F8] border border-[#0057B8]/25 text-[#0B1F33]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#E7F0FF] border border-[#0B56A4]/25 text-[#050A38]">
           <div className="text-xs leading-relaxed">
             <span className="font-semibold">Paiement FedaPay en cours de vérification</span>{' '}
-            <span className="font-mono text-[#0057B8]">#{pendingFedapayTxId}</span>. Si vous avez
+            <span className="font-mono text-[#0B56A4]">#{pendingFedapayTxId}</span>. Si vous avez
             validé sur Mobile Money, cliquez pour actualiser votre solde.
           </div>
           <button
             type="button"
             disabled={verifyingPending}
             onClick={handleVerifyPending}
-            className={`h-8 px-3 rounded-lg bg-[#0057B8] hover:bg-[#063B73] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
+            className={`h-8 px-3 rounded-lg bg-[#0B56A4] hover:bg-[#082A73] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
           >
             {verifyingPending ? (
               <Loader2 size={13} className="animate-spin" />
@@ -197,17 +197,17 @@ export function DashboardCreditsTab() {
         <div className="lg:col-span-5 space-y-5">
           <section
             aria-labelledby="credits-packs-heading"
-            className="bg-white p-5 rounded-xl border border-[#DCE7F0] space-y-4"
+            className="bg-white p-5 rounded-xl border border-[#E1EAF8] space-y-4"
           >
             <div className="space-y-1">
               <h2
                 id="credits-packs-heading"
-                className="text-sm font-bold text-[#0B1F33] flex items-center gap-2"
+                className="text-sm font-bold text-[#050A38] flex items-center gap-2"
               >
-                <CreditCard size={16} className="text-[#0057B8] shrink-0" />
+                <CreditCard size={16} className="text-[#0B56A4] shrink-0" />
                 <span>Recharger via FedaPay</span>
               </h2>
-              <p className="text-xs text-[#5B7083] leading-relaxed">
+              <p className="text-xs text-[#64748B] leading-relaxed">
                 1 crédit = 10 FCFA. Rechargez par Mobile Money (MTN MoMo, Moov Money) ou carte
                 bancaire pour débloquer vos modèles de CV et utiliser l&apos;IA.
               </p>
@@ -222,7 +222,7 @@ export function DashboardCreditsTab() {
                     className="flex items-center justify-between gap-3 px-4 py-3 bg-white hover:bg-[#F8FAFC] transition-colors"
                   >
                     <div className="min-w-0">
-                      <div className="text-sm font-semibold text-[#0B1F33] font-mono tabular-nums">
+                      <div className="text-sm font-semibold text-[#050A38] font-mono tabular-nums">
                         {pack.credits} crédits
                       </div>
                       <div className="text-xs text-[#64748B] truncate">Pack {pack.label}</div>
@@ -231,7 +231,7 @@ export function DashboardCreditsTab() {
                       type="button"
                       disabled={Boolean(loadingPackId)}
                       onClick={() => handleBuyPack(pack.id)}
-                      className={`h-9 px-3.5 bg-[#0057B8] hover:bg-[#063B73] disabled:opacity-60 text-white text-xs font-semibold rounded-lg font-mono tabular-nums inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
+                      className={`h-9 px-3.5 bg-[#0B56A4] hover:bg-[#082A73] disabled:opacity-60 text-white text-xs font-semibold rounded-lg font-mono tabular-nums inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
                     >
                       {isBusy ? (
                         <Loader2 size={13} className="animate-spin" />
@@ -245,8 +245,8 @@ export function DashboardCreditsTab() {
               })}
             </div>
 
-            <div className="flex items-center gap-2 text-[11px] text-[#5B7083]">
-              <ShieldCheck size={14} className="text-[#0057B8] shrink-0" />
+            <div className="flex items-center gap-2 text-[11px] text-[#64748B]">
+              <ShieldCheck size={14} className="text-[#0B56A4] shrink-0" />
               <span>Crédits ajoutés automatiquement dès validation FedaPay.</span>
             </div>
           </section>
@@ -254,13 +254,13 @@ export function DashboardCreditsTab() {
           {/* Transparent credit tariff */}
           <section
             aria-labelledby="credits-tariff-heading"
-            className="bg-white p-5 rounded-xl border border-[#DCE7F0] space-y-3"
+            className="bg-white p-5 rounded-xl border border-[#E1EAF8] space-y-3"
           >
             <h2
               id="credits-tariff-heading"
-              className="text-sm font-bold text-[#0B1F33] flex items-center gap-2"
+              className="text-sm font-bold text-[#050A38] flex items-center gap-2"
             >
-              <Sparkles size={15} className="text-[#0057B8] shrink-0" />
+              <Sparkles size={15} className="text-[#0B56A4] shrink-0" />
               <span>Barème des tâches IA</span>
             </h2>
             <ul className="divide-y divide-[#F1F5F9] text-xs">
@@ -270,17 +270,17 @@ export function DashboardCreditsTab() {
                   className="py-2 flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0">
-                    <div className="font-medium text-[#0B1F33] truncate">{item.label}</div>
+                    <div className="font-medium text-[#050A38] truncate">{item.label}</div>
                     <div className="text-[11px] text-[#64748B]">{item.studio}</div>
                   </div>
-                  <span className="font-mono font-semibold text-[#0057B8] tabular-nums whitespace-nowrap shrink-0">
+                  <span className="font-mono font-semibold text-[#0B56A4] tabular-nums whitespace-nowrap shrink-0">
                     {item.cost} cr.
                   </span>
                 </li>
               ))}
             </ul>
             <div className="pt-1 flex items-start gap-1.5 text-[11px] text-[#64748B]">
-              <CheckCircle2 size={13} className="text-[#0057B8] shrink-0 mt-0.5" />
+              <CheckCircle2 size={13} className="text-[#0B56A4] shrink-0 mt-0.5" />
               <span>Aucun crédit n’est débité en cas d’erreur ou de clé API invalide.</span>
             </div>
           </section>
@@ -289,17 +289,17 @@ export function DashboardCreditsTab() {
         {/* Transaction Ledger */}
         <section
           aria-labelledby="credits-history-heading"
-          className="lg:col-span-7 bg-white p-5 rounded-xl border border-[#DCE7F0] space-y-4"
+          className="lg:col-span-7 bg-white p-5 rounded-xl border border-[#E1EAF8] space-y-4"
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="space-y-0.5">
               <h2
                 id="credits-history-heading"
-                className="text-sm font-bold text-[#0B1F33]"
+                className="text-sm font-bold text-[#050A38]"
               >
                 Historique des opérations
               </h2>
-              <p className="text-xs text-[#5B7083]">
+              <p className="text-xs text-[#64748B]">
                 {filteredTx.length} opération{filteredTx.length > 1 ? 's' : ''} affichée
                 {filteredTx.length > 1 ? 's' : ''}.
               </p>
@@ -308,7 +308,7 @@ export function DashboardCreditsTab() {
             <div
               role="tablist"
               aria-label="Filtrer les opérations"
-              className="inline-flex items-center p-1 bg-[#F4F8FC] border border-[#DCE7F0] rounded-lg self-start"
+              className="inline-flex items-center p-1 bg-[#F4F8FF] border border-[#E1EAF8] rounded-lg self-start"
             >
               {filterOptions.map((opt) => {
                 const active = filterType === opt.id;
@@ -321,8 +321,8 @@ export function DashboardCreditsTab() {
                     onClick={() => setFilterType(opt.id)}
                     className={`h-7 px-3 text-xs font-semibold rounded-md whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING} ${
                       active
-                        ? 'bg-white text-[#0B1F33] shadow-2xs'
-                        : 'text-[#5B7083] hover:text-[#0B1F33]'
+                        ? 'bg-white text-[#050A38] shadow-2xs'
+                        : 'text-[#64748B] hover:text-[#050A38]'
                     }`}
                   >
                     {opt.label}
@@ -333,7 +333,7 @@ export function DashboardCreditsTab() {
           </div>
 
           {filteredTx.length === 0 ? (
-            <div className="p-8 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-center text-xs text-[#5B7083]">
+            <div className="p-8 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-center text-xs text-[#64748B]">
               Aucune opération enregistrée dans cette catégorie pour le moment.
             </div>
           ) : (
@@ -357,7 +357,7 @@ export function DashboardCreditsTab() {
                   <tbody className="divide-y divide-[#F1F5F9] text-[13px]">
                     {filteredTx.map((tx) => (
                       <tr key={tx.id} className="hover:bg-[#F8FAFC] transition-colors">
-                        <td className="py-3 pr-3 font-medium text-[#0B1F33]">
+                        <td className="py-3 pr-3 font-medium text-[#050A38]">
                           {tx.label}
                         </td>
                         <td className="py-3 px-3 text-xs font-mono tabular-nums text-[#64748B] whitespace-nowrap">
@@ -365,7 +365,7 @@ export function DashboardCreditsTab() {
                         </td>
                         <td
                           className={`py-3 pl-3 text-right font-mono text-xs font-semibold tabular-nums whitespace-nowrap ${
-                            tx.amount >= 0 ? 'text-[#0057B8]' : 'text-[#0B1F33]'
+                            tx.amount >= 0 ? 'text-[#0B56A4]' : 'text-[#050A38]'
                           }`}
                         >
                           {tx.amount >= 0 ? `+${tx.amount}` : tx.amount} cr.
@@ -384,7 +384,7 @@ export function DashboardCreditsTab() {
                     className="px-3.5 py-3 flex items-center justify-between gap-3 bg-white"
                   >
                     <div className="min-w-0 space-y-0.5">
-                      <div className="text-[13px] font-medium text-[#0B1F33] truncate">
+                      <div className="text-[13px] font-medium text-[#050A38] truncate">
                         {tx.label}
                       </div>
                       <div className="text-[11px] font-mono tabular-nums text-[#64748B]">
@@ -393,7 +393,7 @@ export function DashboardCreditsTab() {
                     </div>
                     <span
                       className={`font-mono text-xs font-semibold tabular-nums whitespace-nowrap shrink-0 ${
-                        tx.amount >= 0 ? 'text-[#0057B8]' : 'text-[#0B1F33]'
+                        tx.amount >= 0 ? 'text-[#0B56A4]' : 'text-[#050A38]'
                       }`}
                     >
                       {tx.amount >= 0 ? `+${tx.amount}` : tx.amount} cr.
@@ -409,18 +409,18 @@ export function DashboardCreditsTab() {
       {/* FedaPay Payment History */}
       <section
         aria-labelledby="fedapay-payments-heading"
-        className="bg-white p-5 rounded-xl border border-[#DCE7F0] space-y-4"
+        className="bg-white p-5 rounded-xl border border-[#E1EAF8] space-y-4"
       >
         <div className="flex items-center justify-between gap-3">
           <div className="space-y-0.5">
             <h2
               id="fedapay-payments-heading"
-              className="text-sm font-bold text-[#0B1F33] flex items-center gap-2"
+              className="text-sm font-bold text-[#050A38] flex items-center gap-2"
             >
-              <CreditCard size={15} className="text-[#0057B8] shrink-0" />
+              <CreditCard size={15} className="text-[#0B56A4] shrink-0" />
               <span>Paiements FedaPay</span>
             </h2>
-            <p className="text-xs text-[#5B7083]">
+            <p className="text-xs text-[#64748B]">
               Suivi de vos tentatives et paiements validés ({payments.length}).
             </p>
           </div>
@@ -428,7 +428,7 @@ export function DashboardCreditsTab() {
             type="button"
             disabled={loadingPayments}
             onClick={() => void loadPayments()}
-            className={`h-8 px-2.5 rounded-lg border border-[#DCE7F0] bg-white hover:bg-[#F8FAFC] text-[#0B1F33] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-60 ${FOCUS_RING}`}
+            className={`h-8 px-2.5 rounded-lg border border-[#E1EAF8] bg-white hover:bg-[#F8FAFC] text-[#050A38] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-60 ${FOCUS_RING}`}
           >
             <RefreshCw size={13} className={loadingPayments ? 'animate-spin' : ''} />
             <span className="hidden sm:inline">Actualiser</span>
@@ -437,10 +437,10 @@ export function DashboardCreditsTab() {
 
         {loadingPayments ? (
           <div className="py-8 flex items-center justify-center">
-            <Loader2 size={20} className="text-[#0057B8] animate-spin" />
+            <Loader2 size={20} className="text-[#0B56A4] animate-spin" />
           </div>
         ) : payments.length === 0 ? (
-          <div className="p-6 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-center text-xs text-[#5B7083]">
+          <div className="p-6 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-center text-xs text-[#64748B]">
             Aucun paiement FedaPay enregistré pour le moment.
           </div>
         ) : (
@@ -461,28 +461,26 @@ export function DashboardCreditsTab() {
                   const badge = getPaymentStatusBadge(p.status);
                   return (
                     <tr key={p.id} className="hover:bg-[#F8FAFC] transition-colors">
-                      <td className="py-3 pr-3 font-mono text-[#0B1F33] whitespace-nowrap">
+                      <td className="py-3 pr-3 font-mono text-[#050A38] whitespace-nowrap">
                         #{p.fedapayTxId}
                       </td>
-                      <td className="py-3 px-3 text-[#0B1F33] whitespace-nowrap">
+                      <td className="py-3 px-3 text-[#050A38] whitespace-nowrap">
                         <span className="font-semibold font-mono tabular-nums">
                           {p.credits} cr.
                         </span>
                       </td>
-                      <td className="py-3 px-3 text-[#5B7083] whitespace-nowrap">
+                      <td className="py-3 px-3 text-[#64748B] whitespace-nowrap">
                         {p.paymentMode || 'FedaPay'}
                       </td>
                       <td className="py-3 px-3 whitespace-nowrap">
-                        <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[11px] font-semibold ${badge.className}`}
-                        >
+                        <span className={`text-[12px] font-semibold ${badge.className}`}>
                           {badge.label}
                         </span>
                       </td>
                       <td className="py-3 px-3 font-mono tabular-nums text-[#64748B] whitespace-nowrap">
                         {new Date(p.paidAt || p.createdAt).toLocaleDateString('fr-FR')}
                       </td>
-                      <td className="py-3 pl-3 text-right font-mono font-semibold tabular-nums text-[#0B1F33] whitespace-nowrap">
+                      <td className="py-3 pl-3 text-right font-mono font-semibold tabular-nums text-[#050A38] whitespace-nowrap">
                         {p.amountXof.toLocaleString('fr-FR')} {p.currency || 'XOF'}
                       </td>
                     </tr>

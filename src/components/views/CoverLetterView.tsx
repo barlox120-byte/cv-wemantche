@@ -58,12 +58,12 @@ type ActiveLetterTab = LetterWorkbenchTab | 'ia';
 const A4_BASE_PX = 794;
 
 const FOCUS_RING =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0057B8]/40';
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B56A4]/40';
 
 const INPUT_CLS =
-  'w-full px-2.5 py-2 text-[13px] bg-white border border-[#DCE7F0] rounded-lg text-[#0B1F33] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#0057B8] focus:ring-2 focus:ring-[#0057B8]/12 transition-colors';
+  'w-full px-2.5 py-2 text-[13px] bg-white border border-[#E1EAF8] rounded-lg text-[#050A38] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#0B56A4] focus:ring-2 focus:ring-[#0B56A4]/12 transition-colors';
 
-const LABEL_CLS = 'block text-[11px] font-medium text-[#5B7083] mb-1';
+const LABEL_CLS = 'block text-[11px] font-medium text-[#64748B] mb-1';
 
 const LETTERHEAD_LAYOUTS = LETTER_LAYOUT_CONFIGS.filter((l) => l.group === 'letterhead');
 const CLASSIC_LAYOUTS = LETTER_LAYOUT_CONFIGS.filter((l) => l.group === 'classic');
@@ -76,8 +76,8 @@ const LETTER_TONES: { id: CoverLetterTone; label: string }[] = [
 ];
 
 const ACCENT_PALETTE = [
-  { label: 'Cobalt Wemantche', hex: '#0057B8' },
-  { label: 'Bleu Nuit', hex: '#063B73' },
+  { label: 'Cobalt Wemantche', hex: '#0B56A4' },
+  { label: 'Bleu Nuit', hex: '#082A73' },
   { label: 'Or Bronze', hex: '#C59B27' },
   { label: 'Vert Émeraude', hex: '#0F766E' },
   { label: 'Rouge Carmin', hex: '#B91C1C' },
@@ -141,15 +141,15 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
     const el = previewScrollRef.current;
     if (!el || el.clientWidth === 0) return;
     const isNarrow = el.clientWidth < 520;
-    const horizontalPad = isNarrow ? 28 : 72;
+    const horizontalPad = isNarrow ? 28 : 64;
     const widthFit = Math.round(((el.clientWidth - horizontalPad) / A4_BASE_PX) * 100);
     if (isNarrow) {
       setAutoZoom(Math.min(100, Math.max(42, widthFit)));
       return;
     }
-    const availableHeight = Math.max(520, el.clientHeight - 92);
+    const availableHeight = Math.max(480, el.clientHeight - 56);
     const heightFit = Math.round((availableHeight / 1123) * 100);
-    setAutoZoom(Math.min(82, Math.max(48, Math.min(widthFit, heightFit + 12))));
+    setAutoZoom(Math.min(88, Math.max(48, Math.min(widthFit, heightFit + 6))));
   }, []);
 
   useEffect(() => {
@@ -339,21 +339,21 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
 
   return (
     <div
-      className={`flex flex-col overflow-hidden bg-[#F4F8FC] ${
+      className={`flex flex-col overflow-hidden bg-[#F4F8FF] ${
         embedded
-          ? 'h-[calc(100vh-56px)]'
-          : 'h-[calc(100vh-64px)] border-t border-[#DCE7F0]'
+          ? 'h-[calc(100vh-116px)] lg:h-[calc(100vh-104px)] min-h-[560px]'
+          : 'h-[calc(100vh-64px)] border-t border-[#E1EAF8]'
       }`}
     >
       {/* Mobile View Switcher (mirrors CVStudioView) */}
-      <div className="no-print lg:hidden flex items-center gap-1.5 px-3 py-2 bg-white border-b border-[#DCE7F0] shrink-0">
+      <div className="no-print lg:hidden flex items-center gap-1.5 px-3 py-2 bg-white border-b border-[#E1EAF8] shrink-0">
         <button
           type="button"
           onClick={() => setMobileView('editor')}
           className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 border cursor-pointer transition-colors ${FOCUS_RING} ${
             mobileView === 'editor'
-              ? 'bg-[#EAF2F8] border-[#0057B8]/40 text-[#0057B8]'
-              : 'bg-transparent border-[#DCE7F0] text-[#5B7083]'
+              ? 'bg-[#E7F0FF] border-[#0B56A4]/40 text-[#0B56A4]'
+              : 'bg-transparent border-[#E1EAF8] text-[#64748B]'
           }`}
         >
           <FileEdit size={13} />
@@ -364,8 +364,8 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
           onClick={() => setMobileView('preview')}
           className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 border cursor-pointer transition-colors ${FOCUS_RING} ${
             mobileView === 'preview'
-              ? 'bg-[#EAF2F8] border-[#0057B8]/40 text-[#0057B8]'
-              : 'bg-transparent border-[#DCE7F0] text-[#5B7083]'
+              ? 'bg-[#E7F0FF] border-[#0B56A4]/40 text-[#0B56A4]'
+              : 'bg-transparent border-[#E1EAF8] text-[#64748B]'
           }`}
         >
           <Eye size={13} />
@@ -378,21 +378,21 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
         {/* ──── LEFT PANEL : EDITOR ──── */}
         <aside
           aria-label="Panneau d'édition du Studio Lettre"
-          className={`no-print flex flex-col bg-white border-r border-[#DCE7F0] min-h-0 overflow-hidden ${
+          className={`no-print flex flex-col bg-white border-r border-[#E1EAF8] min-h-0 overflow-hidden ${
             mobileView === 'preview' ? 'hidden lg:flex' : 'flex'
           }`}
         >
           {/* 1. Panel Topbar (Éditeur + Télécharger PDF) */}
-          <div className="shrink-0 px-3.5 py-2.5 bg-[#F4F8FC] border-b border-[#DCE7F0] flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-2 text-[13px] font-bold text-[#0B1F33] whitespace-nowrap">
-              <SlidersHorizontal size={14} className="text-[#0057B8]" />
+          <div className="shrink-0 px-3.5 py-2.5 bg-[#F4F8FF] border-b border-[#E1EAF8] flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2 text-[13px] font-bold text-[#050A38] whitespace-nowrap">
+              <SlidersHorizontal size={14} className="text-[#0B56A4]" />
               <span>Éditeur</span>
             </span>
 
             <button
               type="button"
               onClick={() => window.print()}
-              className={`h-8 px-3 rounded-lg bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors shadow-xs ${FOCUS_RING}`}
+              className={`h-8 px-3 rounded-lg bg-[#0B56A4] hover:bg-[#082A73] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors shadow-xs ${FOCUS_RING}`}
             >
               <Printer size={13} />
               <span>Télécharger PDF</span>
@@ -405,7 +405,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
               aria-label="Sélectionner une lettre de motivation"
               value={activeLetter.id}
               onChange={(e) => selectLetter(e.target.value)}
-              className={`flex-1 min-w-0 h-8 px-2 text-xs font-semibold text-[#0B1F33] bg-[#F4F8FC] border border-[#DCE7F0] rounded-lg truncate cursor-pointer ${FOCUS_RING}`}
+              className={`flex-1 min-w-0 h-8 px-2 text-xs font-semibold text-[#050A38] bg-[#F4F8FF] border border-[#E1EAF8] rounded-lg truncate cursor-pointer ${FOCUS_RING}`}
             >
               {coverLetters.map((doc) => (
                 <option key={doc.id} value={doc.id}>
@@ -419,7 +419,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
               onClick={() => createNewLetter({ cvId: linkedCv.id })}
               title="Nouvelle lettre"
               aria-label="Nouvelle lettre"
-              className={`w-8 h-8 rounded-lg bg-[#EAF2F8] hover:bg-[#DCE7F0] text-[#0057B8] flex items-center justify-center shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
+              className={`w-8 h-8 rounded-lg bg-[#E7F0FF] hover:bg-[#E1EAF8] text-[#0B56A4] flex items-center justify-center shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
             >
               <Plus size={14} />
             </button>
@@ -430,17 +430,17 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                 onClick={() => setActionsOpen((v) => !v)}
                 aria-label="Plus d'actions sur cette lettre"
                 aria-expanded={actionsOpen}
-                className={`w-8 h-8 rounded-lg bg-[#F4F8FC] hover:bg-[#EAF2F8] border border-[#DCE7F0] text-[#5B7083] hover:text-[#0B1F33] flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
+                className={`w-8 h-8 rounded-lg bg-[#F4F8FF] hover:bg-[#E7F0FF] border border-[#E1EAF8] text-[#64748B] hover:text-[#050A38] flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
               >
                 <MoreHorizontal size={15} />
               </button>
 
               {actionsOpen && (
-                <div className="absolute right-0 mt-1.5 w-64 bg-white border border-[#DCE7F0] rounded-xl shadow-lg shadow-[#0B1F33]/10 p-2 z-40 space-y-1">
+                <div className="absolute right-0 mt-1.5 w-64 bg-white border border-[#E1EAF8] rounded-xl shadow-lg shadow-[#050A38]/10 p-2 z-40 space-y-1">
                   <div className="px-2 py-1.5 space-y-1 border-b border-[#E6EEF5] mb-1">
                     <label
                       htmlFor="letter-doc-title-input"
-                      className="block text-[10px] font-semibold text-[#5B7083]"
+                      className="block text-[10px] font-semibold text-[#64748B]"
                     >
                       Nom du fichier lettre
                     </label>
@@ -455,14 +455,14 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                         }))
                       }
                       placeholder="Titre du document"
-                      className="w-full h-7 px-2 text-xs text-[#0B1F33] bg-[#F4F8FC] border border-[#DCE7F0] rounded-md focus:outline-none focus:border-[#0057B8]"
+                      className="w-full h-7 px-2 text-xs text-[#050A38] bg-[#F4F8FF] border border-[#E1EAF8] rounded-md focus:outline-none focus:border-[#0B56A4]"
                     />
                   </div>
 
                   <div className="px-2 py-1.5 space-y-1.5 border-b border-[#E6EEF5] mb-1">
                     <label
                       htmlFor="letter-linked-cv-select"
-                      className="block text-[10px] font-semibold text-[#5B7083]"
+                      className="block text-[10px] font-semibold text-[#64748B]"
                     >
                       CV associé
                     </label>
@@ -476,7 +476,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                           notify(`CV « ${nextCv.docTitle} » associé à la lettre.`, 'info');
                         }
                       }}
-                      className="w-full h-7 px-2 text-xs font-medium text-[#0B1F33] bg-[#F4F8FC] border border-[#DCE7F0] rounded-md truncate cursor-pointer focus:outline-none focus:border-[#0057B8]"
+                      className="w-full h-7 px-2 text-xs font-medium text-[#050A38] bg-[#F4F8FF] border border-[#E1EAF8] rounded-md truncate cursor-pointer focus:outline-none focus:border-[#0B56A4]"
                     >
                       {cvList.map((doc) => (
                         <option key={doc.id} value={doc.id}>
@@ -492,9 +492,9 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                       handleSyncFromCv(linkedCv.id);
                       setActionsOpen(false);
                     }}
-                    className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[#0B1F33] hover:bg-[#F4F8FC] flex items-center gap-2 cursor-pointer"
+                    className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[#050A38] hover:bg-[#F4F8FF] flex items-center gap-2 cursor-pointer"
                   >
-                    <RefreshCw size={13} className="text-[#0057B8]" />
+                    <RefreshCw size={13} className="text-[#0B56A4]" />
                     <span>Synchroniser depuis le CV</span>
                   </button>
                   <button
@@ -503,9 +503,9 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                       selectCv(linkedCv.id);
                       setActionsOpen(false);
                     }}
-                    className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[#0B1F33] hover:bg-[#F4F8FC] flex items-center gap-2 cursor-pointer"
+                    className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[#050A38] hover:bg-[#F4F8FF] flex items-center gap-2 cursor-pointer"
                   >
-                    <FileText size={13} className="text-[#5B7083]" />
+                    <FileText size={13} className="text-[#64748B]" />
                     <span>Ouvrir le CV associé</span>
                   </button>
                   <button
@@ -514,9 +514,9 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                       duplicateLetter(activeLetter.id);
                       setActionsOpen(false);
                     }}
-                    className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[#0B1F33] hover:bg-[#F4F8FC] flex items-center gap-2 cursor-pointer"
+                    className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[#050A38] hover:bg-[#F4F8FF] flex items-center gap-2 cursor-pointer"
                   >
-                    <Copy size={13} className="text-[#5B7083]" />
+                    <Copy size={13} className="text-[#64748B]" />
                     <span>Dupliquer cette lettre</span>
                   </button>
 
@@ -527,12 +527,12 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                         handleCopyPlainText();
                         setActionsOpen(false);
                       }}
-                      className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[#0B1F33] hover:bg-[#F4F8FC] flex items-center gap-2 cursor-pointer"
+                      className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[#050A38] hover:bg-[#F4F8FF] flex items-center gap-2 cursor-pointer"
                     >
                       {copiedText ? (
-                        <Check size={13} className="text-emerald-600" />
+                        <Check size={13} className="text-[#0B56A4]" />
                       ) : (
-                        <Copy size={13} className="text-[#0057B8]" />
+                        <Copy size={13} className="text-[#0B56A4]" />
                       )}
                       <span>{copiedText ? 'Texte copié' : 'Copier le texte brut'}</span>
                     </button>
@@ -542,9 +542,9 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                         handleExportTxt();
                         setActionsOpen(false);
                       }}
-                      className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[#0B1F33] hover:bg-[#F4F8FC] flex items-center gap-2 cursor-pointer"
+                      className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[#050A38] hover:bg-[#F4F8FF] flex items-center gap-2 cursor-pointer"
                     >
-                      <Download size={13} className="text-[#5B7083]" />
+                      <Download size={13} className="text-[#64748B]" />
                       <span>Exporter en texte (.txt)</span>
                     </button>
                     {coverLetters.length > 1 && (
@@ -562,11 +562,11 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                     )}
                   </div>
 
-                  <div className="border-t border-[#E6EEF5] pt-1.5 mt-1 px-2 flex items-center justify-between text-[10.5px] text-[#5B7083]">
+                  <div className="border-t border-[#E6EEF5] pt-1.5 mt-1 px-2 flex items-center justify-between text-[10.5px] text-[#64748B]">
                     <span className="font-mono tabular-nums">
                       {metrics.wordCount} mots · ~{metrics.readingSeconds} s
                     </span>
-                    <span className="font-mono tabular-nums font-bold text-[#0057B8]">
+                    <span className="font-mono tabular-nums font-bold text-[#0B56A4]">
                       {metrics.pct}%
                     </span>
                   </div>
@@ -579,7 +579,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
           <div
             role="tablist"
             aria-label="Sections de l'éditeur Lettre"
-            className="shrink-0 grid grid-cols-3 bg-[#F4F8FC] border-b border-[#DCE7F0]"
+            className="shrink-0 grid grid-cols-3 bg-[#F4F8FF] border-b border-[#E1EAF8]"
           >
             {WORKBENCH_TABS.map((t) => {
               const Icon = t.icon;
@@ -593,8 +593,8 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                   onClick={() => selectPanelTab(t.id)}
                   className={`py-2 px-1 flex flex-col items-center justify-center gap-1 text-[10.5px] font-semibold border-b-2 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING} ${
                     isActive
-                      ? 'text-[#0057B8] border-[#0057B8] bg-[#EAF2F8]/80'
-                      : 'text-[#5B7083] border-transparent hover:text-[#0B1F33] hover:bg-white/60'
+                      ? 'text-[#0B56A4] border-[#0B56A4] bg-[#E7F0FF]/80'
+                      : 'text-[#64748B] border-transparent hover:text-[#050A38] hover:bg-white/60'
                   }`}
                 >
                   <Icon size={14} />
@@ -609,10 +609,10 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
               role="tab"
               aria-selected={activeTab === 'ia'}
               onClick={() => selectPanelTab('ia')}
-              className={`col-span-3 py-2 px-3 border-t border-[#DCE7F0] border-b-2 flex items-center justify-center gap-1.5 text-[11.5px] font-bold cursor-pointer transition-colors ${FOCUS_RING} ${
+              className={`col-span-3 py-2 px-3 border-t border-[#E1EAF8] border-b-2 flex items-center justify-center gap-1.5 text-[11.5px] font-bold cursor-pointer transition-colors ${FOCUS_RING} ${
                 activeTab === 'ia'
-                  ? 'bg-[#0057B8] text-white border-b-[#063B73]'
-                  : 'bg-[#EAF2F8] hover:bg-[#DCE7F0]/80 text-[#0057B8] border-b-transparent'
+                  ? 'bg-[#0B56A4] text-white border-b-[#082A73]'
+                  : 'bg-[#E7F0FF] hover:bg-[#E1EAF8]/80 text-[#0B56A4] border-b-transparent'
               }`}
             >
               <Sparkles size={13} />
@@ -626,16 +626,16 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
             {activeTab === 'expediteur' && (
               <div className="space-y-3">
                 {/* Linked CV Sync Card */}
-                <div className="bg-[#F4F8FC] border border-[#DCE7F0] rounded-xl p-3 space-y-2.5">
+                <div className="bg-[#F4F8FF] border border-[#E1EAF8] rounded-xl p-3 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0B1F33]">
-                      <FileText size={13} className="text-[#0057B8]" />
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#050A38]">
+                      <FileText size={13} className="text-[#0B56A4]" />
                       <span>CV associé</span>
                     </span>
                     <button
                       type="button"
                       onClick={() => selectCv(linkedCv.id)}
-                      className="text-[11px] font-semibold text-[#0057B8] hover:underline cursor-pointer"
+                      className="text-[11px] font-semibold text-[#0B56A4] hover:underline cursor-pointer"
                     >
                       Ouvrir le CV
                     </button>
@@ -661,7 +661,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                   <button
                     type="button"
                     onClick={() => handleSyncFromCv(linkedCv.id)}
-                    className={`w-full py-2 px-3 rounded-lg bg-[#EAF2F8] hover:bg-[#DCE7F0] text-[#0057B8] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
+                    className={`w-full py-2 px-3 rounded-lg bg-[#E7F0FF] hover:bg-[#E1EAF8] text-[#0B56A4] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
                   >
                     <RefreshCw size={12} />
                     <span>Synchroniser depuis le CV</span>
@@ -669,9 +669,9 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                 </div>
 
                 {/* Coordinates Card */}
-                <div className="bg-[#F4F8FC] border border-[#DCE7F0] rounded-xl p-3 space-y-2.5">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#0B1F33]">
-                    <User size={13} className="text-[#0057B8]" />
+                <div className="bg-[#F4F8FF] border border-[#E1EAF8] rounded-xl p-3 space-y-2.5">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#050A38]">
+                    <User size={13} className="text-[#0B56A4]" />
                     <span>Coordonnées de l&apos;expéditeur</span>
                   </div>
 
@@ -792,9 +792,9 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
             {/* ── TAB 2 : DESTINATAIRE & OBJET ── */}
             {activeTab === 'destinataire' && (
               <div className="space-y-3">
-                <div className="bg-[#F4F8FC] border border-[#DCE7F0] rounded-xl p-3 space-y-2.5">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#0B1F33]">
-                    <Building2 size={13} className="text-[#0057B8]" />
+                <div className="bg-[#F4F8FF] border border-[#E1EAF8] rounded-xl p-3 space-y-2.5">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#050A38]">
+                    <Building2 size={13} className="text-[#0B56A4]" />
                     <span>Entreprise &amp; destinataire</span>
                   </div>
 
@@ -882,8 +882,8 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                   </div>
                 </div>
 
-                <div className="bg-[#F4F8FC] border border-[#DCE7F0] rounded-xl p-3 space-y-2.5">
-                  <div className="text-xs font-bold text-[#0B1F33]">
+                <div className="bg-[#F4F8FF] border border-[#E1EAF8] rounded-xl p-3 space-y-2.5">
+                  <div className="text-xs font-bold text-[#050A38]">
                     Date, référence &amp; objet
                   </div>
 
@@ -892,7 +892,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                       <div className="flex items-center justify-between mb-1">
                         <label
                           htmlFor="lm-city-date"
-                          className="text-[11px] font-medium text-[#5B7083]"
+                          className="text-[11px] font-medium text-[#64748B]"
                         >
                           Lieu &amp; date
                         </label>
@@ -907,7 +907,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                               },
                             }))
                           }
-                          className="text-[10.5px] font-semibold text-[#0057B8] hover:underline cursor-pointer"
+                          className="text-[10.5px] font-semibold text-[#0B56A4] hover:underline cursor-pointer"
                         >
                           Aujourd&apos;hui
                         </button>
@@ -970,34 +970,34 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
             {activeTab === 'redaction' && (
               <div className="space-y-3">
                 {/* Compact Completeness Strip */}
-                <div className="bg-[#F4F8FC] border border-[#DCE7F0] rounded-xl p-3 space-y-1.5">
+                <div className="bg-[#F4F8FF] border border-[#E1EAF8] rounded-xl p-3 space-y-1.5">
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-semibold text-[#0B1F33]">
+                    <span className="font-semibold text-[#050A38]">
                       Complétude · {metrics.wordCount} mots
                     </span>
-                    <span className="font-mono font-bold tabular-nums text-[#0057B8]">
+                    <span className="font-mono font-bold tabular-nums text-[#0B56A4]">
                       {metrics.pct}% · ~{metrics.readingSeconds} s
                     </span>
                   </div>
                   <div className="w-full h-1.5 bg-[#E6EEF5] rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-[#0057B8] rounded-full transition-all duration-200"
+                      className="h-full bg-[#0B56A4] rounded-full transition-all duration-200"
                       style={{ width: `${metrics.pct}%` }}
                     />
                   </div>
                 </div>
 
                 {/* Body Card */}
-                <div className="bg-[#F4F8FC] border border-[#DCE7F0] rounded-xl p-3 space-y-2.5">
+                <div className="bg-[#F4F8FF] border border-[#E1EAF8] rounded-xl p-3 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0B1F33]">
-                      <FileEdit size={13} className="text-[#0057B8]" />
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#050A38]">
+                      <FileEdit size={13} className="text-[#0B56A4]" />
                       <span>Corps de la lettre</span>
                     </span>
                     <button
                       type="button"
                       onClick={() => selectPanelTab('ia')}
-                      className="px-2 py-0.5 text-[11px] font-semibold text-[#0057B8] bg-white hover:bg-[#EAF2F8] border border-[#DCE7F0] rounded-md inline-flex items-center gap-1 cursor-pointer transition-colors"
+                      className="px-2 py-0.5 text-[11px] font-semibold text-[#0B56A4] bg-white hover:bg-[#E7F0FF] border border-[#E1EAF8] rounded-md inline-flex items-center gap-1 cursor-pointer transition-colors"
                     >
                       <Sparkles size={10} />
                       <span>Rédiger IA</span>
@@ -1079,12 +1079,12 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                   {extraParagraphs.map((para, idx) => (
                     <div
                       key={idx}
-                      className="p-2.5 rounded-lg bg-white border border-[#DCE7F0] space-y-1.5"
+                      className="p-2.5 rounded-lg bg-white border border-[#E1EAF8] space-y-1.5"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <label
                           htmlFor={`lm-extra-${idx}`}
-                          className="text-[11px] font-bold text-[#0057B8]"
+                          className="text-[11px] font-bold text-[#0B56A4]"
                         >
                           Paragraphe supplémentaire {idx + 1}
                         </label>
@@ -1138,7 +1138,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                         },
                       }))
                     }
-                    className={`w-full py-2 rounded-lg border border-dashed border-[#0057B8]/40 bg-white hover:bg-[#EAF2F8] text-[#0057B8] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
+                    className={`w-full py-2 rounded-lg border border-dashed border-[#0B56A4]/40 bg-white hover:bg-[#E7F0FF] text-[#0B56A4] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
                   >
                     <Plus size={13} />
                     <span>Ajouter un paragraphe (multi-pages)</span>
@@ -1168,9 +1168,9 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
             {/* ── TAB 4 : SIGNATURE & EXPORT ── */}
             {activeTab === 'signature' && (
               <div className="space-y-3">
-                <div className="bg-[#F4F8FC] border border-[#DCE7F0] rounded-xl p-3 space-y-2.5">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#0B1F33]">
-                    <PenTool size={13} className="text-[#0057B8]" />
+                <div className="bg-[#F4F8FF] border border-[#E1EAF8] rounded-xl p-3 space-y-2.5">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#050A38]">
+                    <PenTool size={13} className="text-[#0B56A4]" />
                     <span>Signature</span>
                   </div>
 
@@ -1205,8 +1205,8 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                     }
                     className={`w-full py-2.5 px-3 rounded-lg border text-xs font-semibold flex items-center justify-between cursor-pointer transition-colors ${FOCUS_RING} ${
                       effectiveCursive
-                        ? 'bg-[#EAF2F8] border-[#0057B8] text-[#0057B8]'
-                        : 'bg-white border-[#DCE7F0] text-[#5B7083] hover:text-[#0B1F33]'
+                        ? 'bg-[#E7F0FF] border-[#0B56A4] text-[#0B56A4]'
+                        : 'bg-white border-[#E1EAF8] text-[#64748B] hover:text-[#050A38]'
                     }`}
                   >
                     <span>Signature manuscrite</span>
@@ -1217,31 +1217,31 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                 </div>
 
                 {/* Summary Metrics & Quick Export */}
-                <div className="bg-[#F4F8FC] border border-[#DCE7F0] rounded-xl p-3 space-y-3">
-                  <div className="text-xs font-bold text-[#0B1F33]">
+                <div className="bg-[#F4F8FF] border border-[#E1EAF8] rounded-xl p-3 space-y-3">
+                  <div className="text-xs font-bold text-[#050A38]">
                     Calibrage &amp; export rapide
                   </div>
 
                   <div className="grid grid-cols-3 gap-2">
-                    <div className="bg-white border border-[#DCE7F0] rounded-lg p-2.5 text-center">
-                      <div className="text-sm font-mono font-bold tabular-nums text-[#0B1F33]">
+                    <div className="bg-white border border-[#E1EAF8] rounded-lg p-2.5 text-center">
+                      <div className="text-sm font-mono font-bold tabular-nums text-[#050A38]">
                         {metrics.wordCount}
                       </div>
-                      <div className="text-[10px] text-[#5B7083]">Mots</div>
+                      <div className="text-[10px] text-[#64748B]">Mots</div>
                     </div>
-                    <div className="bg-white border border-[#DCE7F0] rounded-lg p-2.5 text-center">
-                      <div className="text-sm font-mono font-bold tabular-nums text-[#0057B8]">
+                    <div className="bg-white border border-[#E1EAF8] rounded-lg p-2.5 text-center">
+                      <div className="text-sm font-mono font-bold tabular-nums text-[#0B56A4]">
                         {pageCount}
                       </div>
-                      <div className="text-[10px] text-[#5B7083]">
+                      <div className="text-[10px] text-[#64748B]">
                         {pageCount > 1 ? 'Pages A4' : 'Page A4'}
                       </div>
                     </div>
-                    <div className="bg-white border border-[#DCE7F0] rounded-lg p-2.5 text-center">
-                      <div className="text-sm font-mono font-bold tabular-nums text-[#0B1F33]">
+                    <div className="bg-white border border-[#E1EAF8] rounded-lg p-2.5 text-center">
+                      <div className="text-sm font-mono font-bold tabular-nums text-[#050A38]">
                         ~{metrics.readingSeconds}s
                       </div>
-                      <div className="text-[10px] text-[#5B7083]">Lecture</div>
+                      <div className="text-[10px] text-[#64748B]">Lecture</div>
                     </div>
                   </div>
 
@@ -1249,21 +1249,21 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                     <button
                       type="button"
                       onClick={handleCopyPlainText}
-                      className={`h-9 px-3 rounded-lg bg-white hover:bg-[#EAF2F8] border border-[#DCE7F0] text-[#0B1F33] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
+                      className={`h-9 px-3 rounded-lg bg-white hover:bg-[#E7F0FF] border border-[#E1EAF8] text-[#050A38] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
                     >
                       {copiedText ? (
-                        <Check size={13} className="text-emerald-600" />
+                        <Check size={13} className="text-[#0B56A4]" />
                       ) : (
-                        <Copy size={13} className="text-[#0057B8]" />
+                        <Copy size={13} className="text-[#0B56A4]" />
                       )}
                       <span>{copiedText ? 'Copié' : 'Copier texte'}</span>
                     </button>
                     <button
                       type="button"
                       onClick={handleExportTxt}
-                      className={`h-9 px-3 rounded-lg bg-white hover:bg-[#EAF2F8] border border-[#DCE7F0] text-[#0B1F33] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
+                      className={`h-9 px-3 rounded-lg bg-white hover:bg-[#E7F0FF] border border-[#E1EAF8] text-[#050A38] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
                     >
-                      <Download size={13} className="text-[#0057B8]" />
+                      <Download size={13} className="text-[#0B56A4]" />
                       <span>Export .txt</span>
                     </button>
                   </div>
@@ -1274,13 +1274,13 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
             {/* ── TAB 5 : EN-TÊTES ── */}
             {activeTab === 'entetes' && (
               <div className="space-y-3">
-                <div className="bg-[#F4F8FC] border border-[#DCE7F0] rounded-xl p-3 space-y-2.5">
+                <div className="bg-[#F4F8FF] border border-[#E1EAF8] rounded-xl p-3 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0B1F33]">
-                      <LayoutTemplate size={13} className="text-[#0057B8]" />
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#050A38]">
+                      <LayoutTemplate size={13} className="text-[#0B56A4]" />
                       <span>Papiers à en-tête officiels</span>
                     </span>
-                    <span className="text-[11px] font-mono tabular-nums text-[#5B7083]">
+                    <span className="text-[11px] font-mono tabular-nums text-[#64748B]">
                       {LETTERHEAD_LAYOUTS.length}
                     </span>
                   </div>
@@ -1300,12 +1300,12 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                           }
                           className={`p-2 rounded-xl border text-left transition-all cursor-pointer flex flex-col gap-1.5 ${FOCUS_RING} ${
                             active
-                              ? 'bg-[#EAF2F8] border-[#0057B8] ring-1 ring-[#0057B8]/30'
-                              : 'bg-white border-[#DCE7F0] hover:border-[#0057B8]/40'
+                              ? 'bg-[#E7F0FF] border-[#0B56A4] ring-1 ring-[#0B56A4]/30'
+                              : 'bg-white border-[#E1EAF8] hover:border-[#0B56A4]/40'
                           }`}
                         >
                           <LetterheadThumbnail style={layout.id} />
-                          <div className="text-[11px] font-bold text-[#0B1F33] truncate">
+                          <div className="text-[11px] font-bold text-[#050A38] truncate">
                             {layout.label}
                           </div>
                         </button>
@@ -1314,12 +1314,12 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                   </div>
                 </div>
 
-                <div className="bg-[#F4F8FC] border border-[#DCE7F0] rounded-xl p-3 space-y-2.5">
+                <div className="bg-[#F4F8FF] border border-[#E1EAF8] rounded-xl p-3 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-[#0B1F33]">
+                    <span className="text-xs font-bold text-[#050A38]">
                       Mises en page classiques &amp; assorties
                     </span>
-                    <span className="text-[11px] font-mono tabular-nums text-[#5B7083]">
+                    <span className="text-[11px] font-mono tabular-nums text-[#64748B]">
                       {CLASSIC_LAYOUTS.length}
                     </span>
                   </div>
@@ -1338,8 +1338,8 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                           }
                           className={`p-2 rounded-xl border text-left transition-all cursor-pointer flex flex-col gap-1.5 ${FOCUS_RING} ${
                             active
-                              ? 'bg-[#EAF2F8] border-[#0057B8] ring-1 ring-[#0057B8]/30'
-                              : 'bg-white border-[#DCE7F0] hover:border-[#0057B8]/40'
+                              ? 'bg-[#E7F0FF] border-[#0B56A4] ring-1 ring-[#0B56A4]/30'
+                              : 'bg-white border-[#E1EAF8] hover:border-[#0B56A4]/40'
                           }`}
                         >
                           <LetterheadThumbnail
@@ -1348,7 +1348,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                               activeLetter.accentOverride || activeTemplate.vars.accent
                             }
                           />
-                          <div className="text-[11px] font-bold text-[#0B1F33] truncate">
+                          <div className="text-[11px] font-bold text-[#050A38] truncate">
                             {layout.label}
                           </div>
                         </button>
@@ -1362,9 +1362,9 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
             {/* ── TAB 6 : STYLE ── */}
             {activeTab === 'style' && (
               <div className="space-y-3">
-                <div className="bg-[#F4F8FC] border border-[#DCE7F0] rounded-xl p-3 space-y-3">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#0B1F33]">
-                    <Palette size={13} className="text-[#0057B8]" />
+                <div className="bg-[#F4F8FF] border border-[#E1EAF8] rounded-xl p-3 space-y-3">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#050A38]">
+                    <Palette size={13} className="text-[#0B56A4]" />
                     <span>Couleur principale</span>
                   </div>
 
@@ -1391,7 +1391,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                           aria-label={`Choisir la couleur ${swatch.label}`}
                           className={`w-8 h-8 rounded-full border-2 transition-transform cursor-pointer ${FOCUS_RING} ${
                             selected
-                              ? 'border-[#0B1F33] scale-110'
+                              ? 'border-[#050A38] scale-110'
                               : 'border-white shadow-xs'
                           }`}
                           style={{ backgroundColor: swatch.hex }}
@@ -1410,7 +1410,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                             accentOverride: undefined,
                           }))
                         }
-                        className="px-2.5 py-1.5 text-[11px] font-semibold text-[#0B1F33] bg-white hover:bg-[#EAF2F8] border border-[#DCE7F0] rounded-lg cursor-pointer transition-colors"
+                        className="px-2.5 py-1.5 text-[11px] font-semibold text-[#050A38] bg-white hover:bg-[#E7F0FF] border border-[#E1EAF8] rounded-lg cursor-pointer transition-colors"
                       >
                         Couleurs d&apos;origine
                       </button>
@@ -1424,19 +1424,19 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                           accentOverride: linkedCv.accentOverride,
                         }))
                       }
-                      className="px-2.5 py-1.5 text-[11px] font-semibold text-[#0057B8] bg-[#EAF2F8] hover:bg-[#DCE7F0] rounded-lg cursor-pointer transition-colors"
+                      className="px-2.5 py-1.5 text-[11px] font-semibold text-[#0B56A4] bg-[#E7F0FF] hover:bg-[#E1EAF8] rounded-lg cursor-pointer transition-colors"
                     >
                       Couleur du CV ({linkedCvTemplateName})
                     </button>
                   </div>
                 </div>
 
-                <div className="bg-[#F4F8FC] border border-[#DCE7F0] rounded-xl p-3 space-y-2.5">
+                <div className="bg-[#F4F8FF] border border-[#E1EAF8] rounded-xl p-3 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-[#0B1F33]">
+                    <span className="text-xs font-bold text-[#050A38]">
                       Assortir à un modèle CV
                     </span>
-                    <span className="text-[11px] font-mono tabular-nums text-[#5B7083]">
+                    <span className="text-[11px] font-mono tabular-nums text-[#64748B]">
                       {CV_TEMPLATES.length}
                     </span>
                   </div>
@@ -1457,15 +1457,15 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                           }
                           className={`p-2 rounded-lg border text-left flex items-center gap-2 transition-colors cursor-pointer ${FOCUS_RING} ${
                             active
-                              ? 'bg-[#EAF2F8] border-[#0057B8]'
-                              : 'bg-white border-[#DCE7F0] hover:border-[#0057B8]/40'
+                              ? 'bg-[#E7F0FF] border-[#0B56A4]'
+                              : 'bg-white border-[#E1EAF8] hover:border-[#0B56A4]/40'
                           }`}
                         >
                           <span
                             className="w-3.5 h-3.5 rounded-full shrink-0 border border-black/10"
                             style={{ backgroundColor: tpl.color.hex }}
                           />
-                          <span className="text-[11.5px] font-semibold text-[#0B1F33] truncate">
+                          <span className="text-[11.5px] font-semibold text-[#050A38] truncate">
                             {tpl.name}
                           </span>
                         </button>
@@ -1479,10 +1479,10 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
             {/* ── TAB 7 : ASSISTANT IA & STRUCTURES ── */}
             {activeTab === 'ia' && (
               <div className="space-y-3">
-                <div className="bg-[#F4F8FC] border border-[#DCE7F0] rounded-xl p-3 space-y-2.5">
+                <div className="bg-[#F4F8FF] border border-[#E1EAF8] rounded-xl p-3 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0B1F33] truncate">
-                      <Sparkles size={13} className="text-[#0057B8] shrink-0" />
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#050A38] truncate">
+                      <Sparkles size={13} className="text-[#0B56A4] shrink-0" />
                       <span className="truncate">
                         Rédaction IA · {linkedCv.docTitle}
                       </span>
@@ -1532,8 +1532,8 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                             }
                             className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${FOCUS_RING} ${
                               active
-                                ? 'bg-[#0057B8] text-white'
-                                : 'bg-white text-[#5B7083] hover:text-[#0B1F33] border border-[#DCE7F0]'
+                                ? 'bg-[#0B56A4] text-white'
+                                : 'bg-white text-[#64748B] hover:text-[#050A38] border border-[#E1EAF8]'
                             }`}
                           >
                             {t.label}
@@ -1561,7 +1561,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                     type="button"
                     onClick={handleGenerateWithAi}
                     disabled={aiLoading}
-                    className={`w-full h-9 px-4 bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold rounded-lg inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 transition-colors ${FOCUS_RING}`}
+                    className={`w-full h-9 px-4 bg-[#0B56A4] hover:bg-[#082A73] text-white text-xs font-semibold rounded-lg inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 transition-colors ${FOCUS_RING}`}
                   >
                     {aiLoading ? (
                       <RefreshCw size={14} className="animate-spin" />
@@ -1577,12 +1577,12 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                 </div>
 
                 {/* Instant Presets */}
-                <div className="bg-[#F4F8FC] border border-[#DCE7F0] rounded-xl p-3 space-y-2.5">
+                <div className="bg-[#F4F8FF] border border-[#E1EAF8] rounded-xl p-3 space-y-2.5">
                   <div>
-                    <div className="text-xs font-bold text-[#0B1F33]">
+                    <div className="text-xs font-bold text-[#050A38]">
                       Structures types instantanées
                     </div>
-                    <p className="text-[11px] text-[#5B7083] mt-0.5 leading-relaxed">
+                    <p className="text-[11px] text-[#64748B] mt-0.5 leading-relaxed">
                       Remplit les 4 paragraphes avec vos expériences du CV actif.
                     </p>
                   </div>
@@ -1593,12 +1593,12 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                         key={preset.id}
                         type="button"
                         onClick={() => handleApplyPreset(preset.id)}
-                        className={`w-full p-2.5 rounded-lg bg-white hover:bg-[#EAF2F8] border border-[#DCE7F0] hover:border-[#0057B8]/50 text-left transition-colors cursor-pointer ${FOCUS_RING}`}
+                        className={`w-full p-2.5 rounded-lg bg-white hover:bg-[#E7F0FF] border border-[#E1EAF8] hover:border-[#0B56A4]/50 text-left transition-colors cursor-pointer ${FOCUS_RING}`}
                       >
-                        <div className="text-xs font-bold text-[#0B1F33]">
+                        <div className="text-xs font-bold text-[#050A38]">
                           {preset.label}
                         </div>
-                        <p className="text-[11px] text-[#5B7083] mt-0.5 leading-relaxed">
+                        <p className="text-[11px] text-[#64748B] mt-0.5 leading-relaxed">
                           {preset.desc}
                         </p>
                       </button>
@@ -1613,73 +1613,79 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
         {/* ──── RIGHT PANEL : FULL-HEIGHT A4 DRAFTING CANVAS ──── */}
         <section
           aria-label="Aperçu A4 de la lettre de motivation"
-          className={`relative bg-[#D5E2EE] min-h-0 flex flex-col overflow-hidden ${
+          className={`bg-[#E6EEF8] min-h-0 flex flex-col overflow-hidden ${
             mobileView === 'editor' ? 'hidden lg:flex' : 'flex'
           }`}
         >
-          {/* Floating Top-Right Translucent Zoom Bar (mirrors CVStudioView) */}
-          <div
-            className="no-print absolute top-3 right-3.5 z-20 flex items-center gap-1.5 bg-[#0B1F33]/82 backdrop-blur-md text-white rounded-lg px-2 py-1 shadow-md"
-            role="group"
-            aria-label="Contrôle du zoom A4"
-          >
-            {pageCount > 1 && (
-              <>
-                <div className="flex items-center gap-0.5" role="group" aria-label="Aller à la page">
-                  {Array.from({ length: pageCount }, (_, i) => i + 1).map((p) => (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => scrollToLetterPage(p)}
-                      title={`Aller à la page ${p}`}
-                      className="w-5 h-5 text-[10px] font-mono tabular-nums rounded bg-white/12 hover:bg-white/24 flex items-center justify-center cursor-pointer transition-colors"
-                    >
-                      {p}
-                    </button>
-                  ))}
-                </div>
-                <span className="text-white/30 text-[10px]" aria-hidden="true">
-                  |
-                </span>
-              </>
-            )}
+          {/* Non-overlapping Single-Row Studio Preview Toolbar */}
+          <div className="no-print shrink-0 h-11 px-3.5 sm:px-5 bg-white border-b border-[#E1EAF8] flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0 text-xs text-[#64748B]">
+              <span className="font-semibold text-[#050A38] truncate">
+                {layoutConfig.label}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono tabular-nums whitespace-nowrap">
+                {metrics.wordCount} mots
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono tabular-nums whitespace-nowrap">
+                A4 · {pageCount} {pageCount > 1 ? 'pages' : 'page'}
+              </span>
+            </div>
 
-            <button
-              type="button"
-              onClick={() => changeZoom(-10)}
-              aria-label="Réduire le zoom"
-              className="w-6 h-6 rounded-md bg-white/12 hover:bg-white/24 flex items-center justify-center cursor-pointer transition-colors"
-            >
-              <Minus size={11} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setManualZoom(null)}
-              title="Ajuster automatiquement à la fenêtre"
-              className="min-w-[40px] px-1 text-[11px] font-mono tabular-nums text-white/90 hover:text-white cursor-pointer"
-            >
-              {effectiveZoom}%
-            </button>
-            <button
-              type="button"
-              onClick={() => changeZoom(10)}
-              aria-label="Agrandir le zoom"
-              className="w-6 h-6 rounded-md bg-white/12 hover:bg-white/24 flex items-center justify-center cursor-pointer transition-colors"
-            >
-              <Plus size={11} />
-            </button>
-            <span className="text-white/30 text-[10px]" aria-hidden="true">
-              |
-            </span>
-            <span className="text-[10.5px] font-mono tabular-nums text-white/80 pr-0.5 whitespace-nowrap">
-              A4{pageCount > 1 ? ` · ${pageCount}p` : ''}
-            </span>
+            <div className="flex items-center gap-1.5 shrink-0" role="group" aria-label="Contrôle du zoom A4">
+              {pageCount > 1 && (
+                <>
+                  <div className="hidden sm:flex items-center gap-1" role="group" aria-label="Aller à la page">
+                    {Array.from({ length: pageCount }, (_, i) => i + 1).map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => scrollToLetterPage(p)}
+                        title={`Aller à la page ${p}`}
+                        className="w-6 h-6 text-[11px] font-mono tabular-nums rounded-md bg-[#F4F8FF] hover:bg-[#E7F0FF] text-[#050A38] border border-[#E1EAF8] flex items-center justify-center cursor-pointer transition-colors"
+                      >
+                        {p}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="hidden sm:inline text-[#E1EAF8]" aria-hidden="true">
+                    |
+                  </span>
+                </>
+              )}
+
+              <button
+                type="button"
+                onClick={() => changeZoom(-10)}
+                aria-label="Réduire le zoom"
+                className="w-7 h-7 rounded-lg bg-[#F4F8FF] hover:bg-[#E7F0FF] text-[#050A38] border border-[#E1EAF8] flex items-center justify-center cursor-pointer transition-colors"
+              >
+                <Minus size={12} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setManualZoom(null)}
+                title="Ajuster automatiquement à la fenêtre"
+                className="min-w-[44px] h-7 px-1.5 rounded-lg bg-[#F4F8FF] hover:bg-[#E7F0FF] border border-[#E1EAF8] text-[11px] font-mono font-semibold tabular-nums text-[#050A38] cursor-pointer transition-colors"
+              >
+                {effectiveZoom}%
+              </button>
+              <button
+                type="button"
+                onClick={() => changeZoom(10)}
+                aria-label="Agrandir le zoom"
+                className="w-7 h-7 rounded-lg bg-[#F4F8FF] hover:bg-[#E7F0FF] text-[#050A38] border border-[#E1EAF8] flex items-center justify-center cursor-pointer transition-colors"
+              >
+                <Plus size={12} />
+              </button>
+            </div>
           </div>
 
           {/* Scrollable Centered Sheet Stage */}
           <div
             ref={previewScrollRef}
-            className="flex-1 min-h-0 overflow-auto px-3 sm:px-6 pt-14 pb-10 flex justify-center items-start"
+            className="flex-1 min-h-0 overflow-auto px-4 sm:px-8 py-6 sm:py-8 flex justify-center items-start"
           >
             <div
               className="print-reset-transform shrink-0"

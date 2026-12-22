@@ -4,7 +4,7 @@ import { useWemantche } from '../../context/WemantcheContext';
 import { JobApplicationStatus } from '../../types/wemantche';
 
 const FOCUS_RING =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0057B8]/40 focus-visible:ring-offset-1';
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B56A4]/40 focus-visible:ring-offset-1';
 
 const STATUS_META: Record<
   JobApplicationStatus,
@@ -12,19 +12,19 @@ const STATUS_META: Record<
 > = {
   todo: {
     label: 'À postuler',
-    style: 'bg-[#F8FAFC] text-[#475569] border-[#CBD5E1]',
+    style: 'bg-[#F4F8FF] text-[#64748B] border-[#E1EAF8]',
   },
   applied: {
     label: 'Envoyée',
-    style: 'bg-[#EAF2F8] text-[#0057B8] border-[#99C6FA]',
+    style: 'bg-[#E7F0FF] text-[#0B56A4] border-[#BFDBFE]',
   },
   interview: {
     label: 'Entretien',
-    style: 'bg-amber-50 text-amber-800 border-amber-200',
+    style: 'bg-[#DBEAFE] text-[#1D4ED8] border-[#93C5FD]',
   },
   offer: {
     label: 'Offre reçue',
-    style: 'bg-[#EAF2F8] text-[#0057B8] border-[#BFDBFE]',
+    style: 'bg-[#0B56A4] text-white border-[#0B56A4]',
   },
   rejected: {
     label: 'Refusée',
@@ -111,7 +111,7 @@ export function DashboardApplicationsTab({
         <div
           role="tablist"
           aria-label="Filtrer les candidatures par statut"
-          className="flex flex-wrap items-center gap-1 p-1 bg-white border border-[#DCE7F0] rounded-lg"
+          className="flex flex-wrap items-center gap-1 p-1 bg-white border border-[#E1EAF8] rounded-lg"
         >
           <button
             type="button"
@@ -120,8 +120,8 @@ export function DashboardApplicationsTab({
             onClick={() => setStatusFilter('all')}
             className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING} ${
               statusFilter === 'all'
-                ? 'bg-[#EAF2F8] text-[#0057B8]'
-                : 'text-[#5B7083] hover:text-[#0B1F33]'
+                ? 'bg-[#E7F0FF] text-[#0B56A4]'
+                : 'text-[#64748B] hover:text-[#050A38]'
             }`}
           >
             Toutes ({applications.length})
@@ -136,8 +136,8 @@ export function DashboardApplicationsTab({
                 onClick={() => setStatusFilter(st)}
                 className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING} ${
                   statusFilter === st
-                    ? 'bg-[#EAF2F8] text-[#0057B8]'
-                    : 'text-[#5B7083] hover:text-[#0B1F33]'
+                    ? 'bg-[#E7F0FF] text-[#0B56A4]'
+                    : 'text-[#64748B] hover:text-[#050A38]'
                 }`}
               >
                 {STATUS_META[st].label}{' '}
@@ -159,14 +159,14 @@ export function DashboardApplicationsTab({
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Filtrer…"
               aria-label="Filtrer les candidatures"
-              className={`w-full h-9 pl-8.5 pr-3 text-xs sm:text-[13px] bg-white border border-[#DCE7F0] rounded-lg text-[#0B1F33] focus:border-[#0057B8] ${FOCUS_RING}`}
+              className={`w-full h-9 pl-8.5 pr-3 text-xs sm:text-[13px] bg-white border border-[#E1EAF8] rounded-lg text-[#050A38] focus:border-[#0B56A4] ${FOCUS_RING}`}
             />
           </div>
 
           <button
             type="button"
             onClick={() => setShowAddForm((v) => !v)}
-            className={`h-9 px-3.5 bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
+            className={`h-9 px-3.5 bg-[#0B56A4] hover:bg-[#082A73] text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
           >
             {showAddForm ? <X size={14} /> : <Plus size={14} />}
             <span>{showAddForm ? 'Fermer' : 'Ajouter'}</span>
@@ -178,9 +178,9 @@ export function DashboardApplicationsTab({
       {showAddForm && (
         <form
           onSubmit={handleAdd}
-          className="bg-white p-5 rounded-xl border border-[#DCE7F0] space-y-4"
+          className="bg-white p-5 rounded-xl border border-[#E1EAF8] space-y-4"
         >
-          <div className="text-sm font-semibold text-[#0B1F33]">
+          <div className="text-sm font-semibold text-[#050A38]">
             Nouvelle candidature
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
@@ -195,7 +195,7 @@ export function DashboardApplicationsTab({
                 value={company}
                 onChange={(e) => setCompany(e.target.value)}
                 placeholder="Ex. AfriTech Solutions"
-                className={`w-full h-9 px-3 text-xs sm:text-[13px] bg-white border border-[#DCE7F0] rounded-lg focus:border-[#0057B8] ${FOCUS_RING}`}
+                className={`w-full h-9 px-3 text-xs sm:text-[13px] bg-white border border-[#E1EAF8] rounded-lg focus:border-[#0B56A4] ${FOCUS_RING}`}
               />
             </div>
 
@@ -210,7 +210,7 @@ export function DashboardApplicationsTab({
                 value={role}
                 onChange={(e) => setRole(e.target.value)}
                 placeholder="Ex. Développeur Full-Stack"
-                className={`w-full h-9 px-3 text-xs sm:text-[13px] bg-white border border-[#DCE7F0] rounded-lg focus:border-[#0057B8] ${FOCUS_RING}`}
+                className={`w-full h-9 px-3 text-xs sm:text-[13px] bg-white border border-[#E1EAF8] rounded-lg focus:border-[#0B56A4] ${FOCUS_RING}`}
               />
             </div>
 
@@ -224,7 +224,7 @@ export function DashboardApplicationsTab({
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
                 placeholder="Ex. Cotonou / Hybride"
-                className={`w-full h-9 px-3 text-xs sm:text-[13px] bg-white border border-[#DCE7F0] rounded-lg focus:border-[#0057B8] ${FOCUS_RING}`}
+                className={`w-full h-9 px-3 text-xs sm:text-[13px] bg-white border border-[#E1EAF8] rounded-lg focus:border-[#0B56A4] ${FOCUS_RING}`}
               />
             </div>
 
@@ -236,7 +236,7 @@ export function DashboardApplicationsTab({
                 id="app-cv"
                 value={cvId}
                 onChange={(e) => setCvId(e.target.value)}
-                className={`w-full h-9 px-2.5 text-xs sm:text-[13px] bg-white border border-[#DCE7F0] rounded-lg cursor-pointer ${FOCUS_RING}`}
+                className={`w-full h-9 px-2.5 text-xs sm:text-[13px] bg-white border border-[#E1EAF8] rounded-lg cursor-pointer ${FOCUS_RING}`}
               >
                 {cvList.map((doc) => (
                   <option key={doc.id} value={doc.id}>
@@ -254,7 +254,7 @@ export function DashboardApplicationsTab({
                 id="app-status"
                 value={status}
                 onChange={(e) => setStatus(e.target.value as JobApplicationStatus)}
-                className={`w-full h-9 px-2.5 text-xs sm:text-[13px] bg-white border border-[#DCE7F0] rounded-lg cursor-pointer ${FOCUS_RING}`}
+                className={`w-full h-9 px-2.5 text-xs sm:text-[13px] bg-white border border-[#E1EAF8] rounded-lg cursor-pointer ${FOCUS_RING}`}
               >
                 {(Object.keys(STATUS_META) as JobApplicationStatus[]).map((st) => (
                   <option key={st} value={st}>
@@ -274,7 +274,7 @@ export function DashboardApplicationsTab({
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Contact RH, relance prévue…"
-                className={`w-full h-9 px-3 text-xs sm:text-[13px] bg-white border border-[#DCE7F0] rounded-lg focus:border-[#0057B8] ${FOCUS_RING}`}
+                className={`w-full h-9 px-3 text-xs sm:text-[13px] bg-white border border-[#E1EAF8] rounded-lg focus:border-[#0B56A4] ${FOCUS_RING}`}
               />
             </div>
           </div>
@@ -283,13 +283,13 @@ export function DashboardApplicationsTab({
             <button
               type="button"
               onClick={() => setShowAddForm(false)}
-              className={`h-9 px-3.5 rounded-lg border border-[#DCE7F0] text-xs font-semibold text-[#475569] hover:bg-[#F4F8FC] cursor-pointer ${FOCUS_RING}`}
+              className={`h-9 px-3.5 rounded-lg border border-[#E1EAF8] text-xs font-semibold text-[#475569] hover:bg-[#F4F8FF] cursor-pointer ${FOCUS_RING}`}
             >
               Annuler
             </button>
             <button
               type="submit"
-              className={`h-9 px-4 rounded-lg bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold cursor-pointer transition-colors ${FOCUS_RING}`}
+              className={`h-9 px-4 rounded-lg bg-[#0B56A4] hover:bg-[#082A73] text-white text-xs font-semibold cursor-pointer transition-colors ${FOCUS_RING}`}
             >
               Enregistrer
             </button>
@@ -299,9 +299,9 @@ export function DashboardApplicationsTab({
 
       {/* Results */}
       {filtered.length === 0 ? (
-        <div className="bg-white p-10 rounded-xl border border-[#DCE7F0] text-center space-y-3">
+        <div className="bg-white p-10 rounded-xl border border-[#E1EAF8] text-center space-y-3">
           <Briefcase size={22} className="mx-auto text-[#94A3B8]" />
-          <p className="text-sm font-medium text-[#0B1F33]">
+          <p className="text-sm font-medium text-[#050A38]">
             Aucune candidature trouvée.
           </p>
           <button
@@ -311,13 +311,13 @@ export function DashboardApplicationsTab({
               setStatusFilter('all');
               setShowAddForm(true);
             }}
-            className={`h-9 px-4 text-xs font-semibold text-white bg-[#0057B8] hover:bg-[#063B73] rounded-lg cursor-pointer transition-colors ${FOCUS_RING}`}
+            className={`h-9 px-4 text-xs font-semibold text-white bg-[#0B56A4] hover:bg-[#082A73] rounded-lg cursor-pointer transition-colors ${FOCUS_RING}`}
           >
             Ajouter une candidature
           </button>
         </div>
       ) : (
-        <div className="bg-white rounded-xl border border-[#DCE7F0] overflow-hidden">
+        <div className="bg-white rounded-xl border border-[#E1EAF8] overflow-hidden">
           {/* Desktop Table */}
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
@@ -338,7 +338,7 @@ export function DashboardApplicationsTab({
                   return (
                     <tr key={app.id} className="hover:bg-[#F8FAFC] transition-colors">
                       <td className="py-3 px-4 align-middle">
-                        <div className="font-semibold text-[#0B1F33] text-[13px]">
+                        <div className="font-semibold text-[#050A38] text-[13px]">
                           {app.role}
                         </div>
                         <div className="text-[#64748B]">
@@ -390,16 +390,16 @@ export function DashboardApplicationsTab({
                               })
                             }
                             title="Créer une lettre ciblée"
-                            className={`h-8 px-2.5 text-[11px] font-semibold text-[#0B1F33] bg-[#F4F8FC] hover:bg-[#EAF2F8] border border-[#DCE7F0] rounded-lg inline-flex items-center gap-1 cursor-pointer transition-colors ${FOCUS_RING}`}
+                            className={`h-8 px-2.5 text-[11px] font-semibold text-[#050A38] bg-[#F4F8FF] hover:bg-[#E7F0FF] border border-[#E1EAF8] rounded-lg inline-flex items-center gap-1 cursor-pointer transition-colors ${FOCUS_RING}`}
                           >
-                            <Mail size={12} className="text-[#0057B8]" />
+                            <Mail size={12} className="text-[#0B56A4]" />
                             <span>Lettre</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => openDashboardTab('ats')}
                             title="Tester l'offre dans l'Analyseur ATS"
-                            className={`h-8 px-2.5 text-[11px] font-semibold text-[#0057B8] bg-[#EAF2F8] hover:bg-[#0057B8] hover:text-white rounded-lg inline-flex items-center gap-1 cursor-pointer transition-colors ${FOCUS_RING}`}
+                            className={`h-8 px-2.5 text-[11px] font-semibold text-[#0B56A4] bg-[#E7F0FF] hover:bg-[#0B56A4] hover:text-white rounded-lg inline-flex items-center gap-1 cursor-pointer transition-colors ${FOCUS_RING}`}
                           >
                             <Target size={12} />
                             <span>ATS</span>
@@ -431,7 +431,7 @@ export function DashboardApplicationsTab({
                 <div key={app.id} className="p-4 space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="text-sm font-semibold text-[#0B1F33] truncate">
+                      <div className="text-sm font-semibold text-[#050A38] truncate">
                         {app.role}
                       </div>
                       <div className="text-xs text-[#64748B]">
@@ -482,15 +482,15 @@ export function DashboardApplicationsTab({
                             location: app.location,
                           })
                         }
-                        className={`h-9 px-3 text-xs font-semibold text-[#0B1F33] bg-[#F4F8FC] border border-[#DCE7F0] rounded-lg inline-flex items-center gap-1 cursor-pointer ${FOCUS_RING}`}
+                        className={`h-9 px-3 text-xs font-semibold text-[#050A38] bg-[#F4F8FF] border border-[#E1EAF8] rounded-lg inline-flex items-center gap-1 cursor-pointer ${FOCUS_RING}`}
                       >
-                        <Mail size={13} className="text-[#0057B8]" />
+                        <Mail size={13} className="text-[#0B56A4]" />
                         <span>Lettre</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => openDashboardTab('ats')}
-                        className={`h-9 px-3 text-xs font-semibold text-[#0057B8] bg-[#EAF2F8] rounded-lg inline-flex items-center gap-1 cursor-pointer ${FOCUS_RING}`}
+                        className={`h-9 px-3 text-xs font-semibold text-[#0B56A4] bg-[#E7F0FF] rounded-lg inline-flex items-center gap-1 cursor-pointer ${FOCUS_RING}`}
                       >
                         <Target size={13} />
                         <span>ATS</span>

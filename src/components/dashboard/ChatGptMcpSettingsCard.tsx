@@ -16,7 +16,7 @@ import { useWemantche } from '../../context/WemantcheContext';
 import type { McpTokenRecord, PortfolioRevisionRecord } from '../../types/wemantche';
 
 const FOCUS_RING =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0057B8]/40 focus-visible:ring-offset-1';
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B56A4]/40 focus-visible:ring-offset-1';
 
 function formatShortDate(iso?: string | null): string {
   if (!iso) return 'Jamais';
@@ -208,41 +208,41 @@ export function ChatGptMcpSettingsCard() {
   return (
     <section
       aria-labelledby="settings-mcp-heading"
-      className="lg:col-span-12 bg-white p-5 sm:p-6 rounded-xl border border-[#DCE7F0] space-y-5"
+      className="lg:col-span-12 bg-white p-5 sm:p-6 rounded-xl border border-[#E1EAF8] space-y-5"
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-lg bg-[#EAF2F8] text-[#0057B8] flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-lg bg-[#E7F0FF] text-[#0B56A4] flex items-center justify-center shrink-0">
             <Link2 size={18} />
           </div>
           <div className="min-w-0">
             <h2
               id="settings-mcp-heading"
-              className="text-sm font-bold text-[#0B1F33]"
+              className="text-sm font-bold text-[#050A38]"
             >
               Connexion ChatGPT (MCP temps réel)
             </h2>
-            <p className="text-xs text-[#5B7083]">
+            <p className="text-xs text-[#64748B]">
               Modifiez vos portfolios en ligne depuis ChatGPT (thème, textes, sections, visibilité) sans reconstruire le site.
             </p>
           </div>
         </div>
-        <div className="text-xs font-medium text-[#5B7083] whitespace-nowrap shrink-0">
+        <div className="text-xs font-medium text-[#64748B] whitespace-nowrap shrink-0">
           {toolsCount} actions disponibles
         </div>
       </div>
 
       {!user ? (
-        <div className="p-4 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs text-[#5B7083]">
+        <div className="p-4 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs text-[#64748B]">
           Connectez-vous à votre compte Wemantche CV Go pour générer une clé d’accès personnelle ChatGPT.
         </div>
       ) : (
         <div className="space-y-5">
           {/* Fast OAuth Connect Bar */}
-          <div className="p-4 rounded-xl bg-[#EAF2F8]/70 border border-[#0057B8]/20 space-y-3">
+          <div className="p-4 rounded-xl bg-[#E7F0FF]/70 border border-[#0B56A4]/20 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-0.5 min-w-0">
-                <div className="text-xs font-bold text-[#0B1F33]">
+                <div className="text-xs font-bold text-[#050A38]">
                   Connexion rapide à ChatGPT (OAuth automatique)
                 </div>
                 <p className="text-[11px] text-[#475569]">
@@ -254,7 +254,7 @@ export function ChatGptMcpSettingsCard() {
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => void handleCopy(endpointUrl || `${window.location.origin}/mcp`, 'url')}
-                className={`h-10 px-4 bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
+                className={`h-10 px-4 bg-[#0B56A4] hover:bg-[#082A73] text-white text-xs font-semibold rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
               >
                 <ExternalLink size={14} />
                 <span>Connecter à ChatGPT</span>
@@ -264,16 +264,16 @@ export function ChatGptMcpSettingsCard() {
               <button
                 type="button"
                 onClick={() => void handleCopy('Wemantche CV', 'name')}
-                className={`h-9 px-3 bg-white hover:bg-[#F8FAFC] border border-[#DCE7F0] rounded-lg text-left flex items-center justify-between gap-2 text-xs text-[#0B1F33] cursor-pointer transition-colors ${FOCUS_RING}`}
+                className={`h-9 px-3 bg-white hover:bg-[#F8FAFC] border border-[#E1EAF8] rounded-lg text-left flex items-center justify-between gap-2 text-xs text-[#050A38] cursor-pointer transition-colors ${FOCUS_RING}`}
               >
                 <span className="truncate">
-                  <span className="font-semibold text-[#5B7083]">Nom : </span>
+                  <span className="font-semibold text-[#64748B]">Nom : </span>
                   Wemantche CV
                 </span>
                 {copiedField === 'name' ? (
-                  <Check size={13} className="text-[#0057B8] shrink-0" />
+                  <Check size={13} className="text-[#0B56A4] shrink-0" />
                 ) : (
-                  <Copy size={13} className="text-[#5B7083] shrink-0" />
+                  <Copy size={13} className="text-[#64748B] shrink-0" />
                 )}
               </button>
               <button
@@ -281,16 +281,16 @@ export function ChatGptMcpSettingsCard() {
                 onClick={() =>
                   void handleCopy('Modifier et gérer mes portfolios Wemantche en ligne', 'desc')
                 }
-                className={`h-9 px-3 bg-white hover:bg-[#F8FAFC] border border-[#DCE7F0] rounded-lg text-left flex items-center justify-between gap-2 text-xs text-[#0B1F33] cursor-pointer transition-colors ${FOCUS_RING}`}
+                className={`h-9 px-3 bg-white hover:bg-[#F8FAFC] border border-[#E1EAF8] rounded-lg text-left flex items-center justify-between gap-2 text-xs text-[#050A38] cursor-pointer transition-colors ${FOCUS_RING}`}
               >
                 <span className="truncate">
-                  <span className="font-semibold text-[#5B7083]">Description : </span>
+                  <span className="font-semibold text-[#64748B]">Description : </span>
                   Modifier et gérer mes portfolios…
                 </span>
                 {copiedField === 'desc' ? (
-                  <Check size={13} className="text-[#0057B8] shrink-0" />
+                  <Check size={13} className="text-[#0B56A4] shrink-0" />
                 ) : (
-                  <Copy size={13} className="text-[#5B7083] shrink-0" />
+                  <Copy size={13} className="text-[#64748B] shrink-0" />
                 )}
               </button>
             </div>
@@ -300,7 +300,7 @@ export function ChatGptMcpSettingsCard() {
           <div className="space-y-1.5">
             <label
               htmlFor="mcp-endpoint-url"
-              className="block text-xs font-semibold text-[#0B1F33]"
+              className="block text-xs font-semibold text-[#050A38]"
             >
               Adresse du serveur MCP (copiée automatiquement au clic)
             </label>
@@ -310,12 +310,12 @@ export function ChatGptMcpSettingsCard() {
                 type="text"
                 readOnly
                 value={endpointUrl || `${window.location.origin}/mcp`}
-                className={`flex-1 min-w-0 h-10 px-3 text-xs font-mono bg-[#F8FAFC] border border-[#DCE7F0] rounded-lg text-[#0B1F33] ${FOCUS_RING}`}
+                className={`flex-1 min-w-0 h-10 px-3 text-xs font-mono bg-[#F8FAFC] border border-[#E1EAF8] rounded-lg text-[#050A38] ${FOCUS_RING}`}
               />
               <button
                 type="button"
                 onClick={() => void handleCopy(endpointUrl || `${window.location.origin}/mcp`, 'url')}
-                className={`h-10 px-4 bg-[#EAF2F8] hover:bg-[#DCE7F0] border border-[#DCE7F0] text-[#0057B8] text-xs font-semibold rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+                className={`h-10 px-4 bg-[#E7F0FF] hover:bg-[#E1EAF8] border border-[#E1EAF8] text-[#0B56A4] text-xs font-semibold rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
               >
                 {copiedField === 'url' ? <Check size={14} /> : <Copy size={14} />}
                 <span>{copiedField === 'url' ? 'Copié' : 'Copier l’adresse'}</span>
@@ -357,12 +357,12 @@ export function ChatGptMcpSettingsCard() {
           {revealedToken && (
             <div
               role="status"
-              className="p-4 rounded-xl bg-[#EAF2F8] border border-[#0057B8]/30 space-y-2.5"
+              className="p-4 rounded-xl bg-[#E7F0FF] border border-[#0B56A4]/30 space-y-2.5"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-0.5">
-                  <div className="text-xs font-bold text-[#0B1F33] flex items-center gap-1.5">
-                    <ShieldCheck size={15} className="text-[#0057B8]" />
+                  <div className="text-xs font-bold text-[#050A38] flex items-center gap-1.5">
+                    <ShieldCheck size={15} className="text-[#0B56A4]" />
                     <span>Votre nouvelle clé d’accès (affichée une seule fois)</span>
                   </div>
                   <p className="text-[11px] text-[#475569]">
@@ -372,7 +372,7 @@ export function ChatGptMcpSettingsCard() {
                 <button
                   type="button"
                   onClick={() => setRevealedToken(null)}
-                  className="text-[11px] font-semibold text-[#475569] hover:text-[#0B1F33] cursor-pointer whitespace-nowrap"
+                  className="text-[11px] font-semibold text-[#475569] hover:text-[#050A38] cursor-pointer whitespace-nowrap"
                 >
                   Fermer
                 </button>
@@ -383,12 +383,12 @@ export function ChatGptMcpSettingsCard() {
                   readOnly
                   aria-label="Nouvelle clé d’accès ChatGPT"
                   value={revealedToken}
-                  className="flex-1 min-w-0 h-10 px-3 text-xs font-mono bg-white border border-[#0057B8]/30 rounded-lg text-[#0B1F33]"
+                  className="flex-1 min-w-0 h-10 px-3 text-xs font-mono bg-white border border-[#0B56A4]/30 rounded-lg text-[#050A38]"
                 />
                 <button
                   type="button"
                   onClick={() => void handleCopy(revealedToken, 'token')}
-                  className={`h-10 px-4 bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+                  className={`h-10 px-4 bg-[#0B56A4] hover:bg-[#082A73] text-white text-xs font-semibold rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
                 >
                   {copiedField === 'token' ? <Check size={14} /> : <Copy size={14} />}
                   <span>{copiedField === 'token' ? 'Clé copiée' : 'Copier la clé'}</span>
@@ -405,7 +405,7 @@ export function ChatGptMcpSettingsCard() {
             <div className="md:col-span-5 space-y-1">
               <label
                 htmlFor="mcp-token-name"
-                className="block text-xs font-semibold text-[#0B1F33]"
+                className="block text-xs font-semibold text-[#050A38]"
               >
                 Nom de la clé
               </label>
@@ -416,14 +416,14 @@ export function ChatGptMcpSettingsCard() {
                 value={tokenName}
                 onChange={(e) => setTokenName(e.target.value)}
                 placeholder="Ex. : ChatGPT Bureau"
-                className={`w-full h-10 px-3 text-sm bg-white border border-[#DCE7F0] rounded-lg text-[#0B1F33] focus:border-[#0057B8] ${FOCUS_RING}`}
+                className={`w-full h-10 px-3 text-sm bg-white border border-[#E1EAF8] rounded-lg text-[#050A38] focus:border-[#0B56A4] ${FOCUS_RING}`}
               />
             </div>
 
             <div className="md:col-span-3 space-y-1">
               <label
                 htmlFor="mcp-token-mode"
-                className="block text-xs font-semibold text-[#0B1F33]"
+                className="block text-xs font-semibold text-[#050A38]"
               >
                 Autorisations
               </label>
@@ -431,7 +431,7 @@ export function ChatGptMcpSettingsCard() {
                 id="mcp-token-mode"
                 value={tokenMode}
                 onChange={(e) => setTokenMode(e.target.value as 'read_write' | 'read')}
-                className={`w-full h-10 px-3 text-xs font-medium bg-white border border-[#DCE7F0] rounded-lg text-[#0B1F33] focus:border-[#0057B8] ${FOCUS_RING}`}
+                className={`w-full h-10 px-3 text-xs font-medium bg-white border border-[#E1EAF8] rounded-lg text-[#050A38] focus:border-[#0B56A4] ${FOCUS_RING}`}
               >
                 <option value="read_write">Lecture &amp; modification</option>
                 <option value="read">Lecture seule</option>
@@ -441,7 +441,7 @@ export function ChatGptMcpSettingsCard() {
             <div className="md:col-span-2 space-y-1">
               <label
                 htmlFor="mcp-token-expiry"
-                className="block text-xs font-semibold text-[#0B1F33]"
+                className="block text-xs font-semibold text-[#050A38]"
               >
                 Expiration
               </label>
@@ -449,7 +449,7 @@ export function ChatGptMcpSettingsCard() {
                 id="mcp-token-expiry"
                 value={expiresInDays}
                 onChange={(e) => setExpiresInDays(e.target.value)}
-                className={`w-full h-10 px-3 text-xs font-medium bg-white border border-[#DCE7F0] rounded-lg text-[#0B1F33] focus:border-[#0057B8] ${FOCUS_RING}`}
+                className={`w-full h-10 px-3 text-xs font-medium bg-white border border-[#E1EAF8] rounded-lg text-[#050A38] focus:border-[#0B56A4] ${FOCUS_RING}`}
               >
                 <option value="30">30 jours</option>
                 <option value="90">90 jours</option>
@@ -462,7 +462,7 @@ export function ChatGptMcpSettingsCard() {
               <button
                 type="submit"
                 disabled={creating || !dbConfigured || sessionMissing}
-                className={`w-full h-10 px-4 bg-[#0057B8] hover:bg-[#063B73] disabled:opacity-50 text-white text-xs font-semibold rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+                className={`w-full h-10 px-4 bg-[#0B56A4] hover:bg-[#082A73] disabled:opacity-50 text-white text-xs font-semibold rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
               >
                 {creating ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
                 <span>Générer</span>
@@ -473,8 +473,8 @@ export function ChatGptMcpSettingsCard() {
           {/* Active Keys List */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-bold text-[#0B1F33] flex items-center gap-1.5">
-                <KeyRound size={14} className="text-[#0057B8]" />
+              <h3 className="text-xs font-bold text-[#050A38] flex items-center gap-1.5">
+                <KeyRound size={14} className="text-[#0B56A4]" />
                 <span>Clés actives ({activeTokens.length})</span>
               </h3>
               {loading && (
@@ -486,7 +486,7 @@ export function ChatGptMcpSettingsCard() {
             </div>
 
             {activeTokens.length === 0 ? (
-              <p className="text-xs text-[#64748B] py-3 px-3.5 rounded-lg border border-dashed border-[#DCE7F0] bg-[#FAFBFD]">
+              <p className="text-xs text-[#64748B] py-3 px-3.5 rounded-lg border border-dashed border-[#E1EAF8] bg-[#FAFBFD]">
                 Aucune clé active pour le moment. Générez une clé ci-dessus pour connecter ChatGPT à vos portfolios.
               </p>
             ) : (
@@ -500,11 +500,11 @@ export function ChatGptMcpSettingsCard() {
                     >
                       <div className="min-w-0 space-y-0.5">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-semibold text-[#0B1F33]">{tok.name}</span>
-                          <span className="font-mono text-[11px] text-[#5B7083]">
+                          <span className="text-xs font-semibold text-[#050A38]">{tok.name}</span>
+                          <span className="font-mono text-[11px] text-[#64748B]">
                             {tok.tokenPrefix}…
                           </span>
-                          <span className="text-[11px] font-medium text-[#0057B8]">
+                          <span className="text-[11px] font-medium text-[#0B56A4]">
                             {canWrite ? 'Lecture & modification' : 'Lecture seule'}
                           </span>
                         </div>
@@ -546,10 +546,10 @@ export function ChatGptMcpSettingsCard() {
                     >
                       <div className="min-w-0 space-y-0.5">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-semibold text-[#0B1F33] line-through opacity-75">
+                          <span className="text-xs font-semibold text-[#050A38] line-through opacity-75">
                             {tok.name}
                           </span>
-                          <span className="font-mono text-[11px] text-[#5B7083]">
+                          <span className="font-mono text-[11px] text-[#64748B]">
                             {tok.tokenPrefix}…
                           </span>
                           <span className="text-[11px] font-medium text-amber-800">Expirée</span>
@@ -581,8 +581,8 @@ export function ChatGptMcpSettingsCard() {
 
           {/* Recent Revisions & 1-click Rollback */}
           <div className="space-y-2.5 pt-2 border-t border-[#E2E8F0]">
-            <h3 className="text-xs font-bold text-[#0B1F33] flex items-center gap-1.5">
-              <History size={14} className="text-[#0057B8]" />
+            <h3 className="text-xs font-bold text-[#050A38] flex items-center gap-1.5">
+              <History size={14} className="text-[#0B56A4]" />
               <span>Dernières modifications enregistrées ({revisions.length})</span>
             </h3>
             {revisions.length === 0 ? (
@@ -597,7 +597,7 @@ export function ChatGptMcpSettingsCard() {
                     className="px-3.5 py-2.5 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                   >
                     <div className="min-w-0 space-y-0.5">
-                      <div className="text-xs font-medium text-[#0B1F33] truncate">
+                      <div className="text-xs font-medium text-[#050A38] truncate">
                         {rev.summary}
                       </div>
                       <p className="text-[11px] text-[#64748B]">
@@ -609,7 +609,7 @@ export function ChatGptMcpSettingsCard() {
                       disabled={restoringId === rev.id}
                       onClick={() => void handleRollback(rev)}
                       aria-label={`Restaurer la version avant ${rev.summary}`}
-                      className={`h-8 px-3 text-xs font-semibold text-[#0B1F33] bg-[#F8FAFC] hover:bg-[#EAF2F8] border border-[#DCE7F0] rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors shrink-0 ${FOCUS_RING}`}
+                      className={`h-8 px-3 text-xs font-semibold text-[#050A38] bg-[#F8FAFC] hover:bg-[#E7F0FF] border border-[#E1EAF8] rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors shrink-0 ${FOCUS_RING}`}
                     >
                       {restoringId === rev.id ? (
                         <Loader2 size={13} className="animate-spin" />
@@ -627,7 +627,7 @@ export function ChatGptMcpSettingsCard() {
                 <button
                   type="button"
                   onClick={() => setShowAllRevisions((prev) => !prev)}
-                  className={`text-xs font-semibold text-[#0057B8] hover:text-[#063B73] cursor-pointer ${FOCUS_RING} rounded`}
+                  className={`text-xs font-semibold text-[#0B56A4] hover:text-[#082A73] cursor-pointer ${FOCUS_RING} rounded`}
                 >
                   {showAllRevisions
                     ? 'Afficher moins'
@@ -639,7 +639,7 @@ export function ChatGptMcpSettingsCard() {
 
           {/* 3-step guide */}
           <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-2">
-            <h3 className="text-xs font-bold text-[#0B1F33]">
+            <h3 className="text-xs font-bold text-[#050A38]">
               Comment connecter ChatGPT en 3 étapes
             </h3>
             <ol className="text-xs text-[#475569] space-y-1.5 list-decimal list-inside">

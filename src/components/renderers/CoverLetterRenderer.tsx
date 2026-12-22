@@ -76,6 +76,7 @@ function LetterProseBody({
   indent = false,
   boldSalutation = true,
   salutationUppercase = false,
+  justify = true,
 }: {
   slice: LetterPageSlice;
   salutation: string;
@@ -85,9 +86,12 @@ function LetterProseBody({
   indent?: boolean;
   boldSalutation?: boolean;
   salutationUppercase?: boolean;
+  justify?: boolean;
 }) {
+  const alignCls = justify ? 'text-justify [hyphens:auto]' : 'text-left text-pretty';
   return (
     <div
+      lang="fr"
       className="flex flex-col text-[#1E293B]"
       style={{
         fontSize: `${fontSizePx}px`,
@@ -97,7 +101,7 @@ function LetterProseBody({
     >
       {slice.showSalutation && (
         <p
-          className={`${boldSalutation ? 'font-bold text-[#0B1F33]' : 'text-[#0B1F33]'} ${
+          className={`${boldSalutation ? 'font-bold text-[#050A38]' : 'text-[#050A38]'} ${
             salutationUppercase ? 'uppercase tracking-wide text-[8.8px]' : ''
           }`}
         >
@@ -108,14 +112,14 @@ function LetterProseBody({
       {slice.paragraphs.map((p, idx) => (
         <p
           key={idx}
-          className={`text-left whitespace-pre-line ${indent ? 'indent-5' : ''}`}
+          className={`${alignCls} whitespace-pre-line ${indent ? 'indent-6' : ''}`}
         >
           {p}
         </p>
       ))}
 
       {slice.showClosingAndSignature && slice.closingText && (
-        <p className={`text-left whitespace-pre-line ${indent ? 'indent-5' : ''}`}>
+        <p className={`${alignCls} whitespace-pre-line ${indent ? 'indent-6' : ''}`}>
           {slice.closingText}
         </p>
       )}
@@ -237,7 +241,7 @@ function CorporateLetterheadPage({
           </div>
 
           <div
-            className="flex-1 h-[30px] pl-5 pr-6 flex items-center justify-end gap-4 text-[7.3px] font-medium min-w-0"
+            className="flex-1 h-[30px] -mt-[6px] pl-5 pr-6 flex items-center justify-end gap-4 text-[7.3px] font-medium min-w-0"
             style={{ color: getReadableOn(primary) }}
           >
             {letter.sender.phone && (
@@ -272,30 +276,33 @@ function CorporateLetterheadPage({
           {/* === PAGE 1 HEADER & META === */}
           {slice.isFirstPage ? (
             <>
-              {/* Charcoal-crimson centered header with thin left crimson line */}
+              {/* Charcoal-crimson centered header with responsive crimson rule */}
               {style === 'charcoal-crimson' && (
-                <header className="relative flex items-center justify-center gap-2.5 pb-4 mb-3">
+                <header className="flex items-center justify-center gap-3 pb-4 mb-3 shrink-0">
                   <span
-                    className="block absolute left-[-48px] top-1/2 -translate-y-1/2 w-[108px] h-[1.5px]"
+                    className="flex-1 h-[1.5px] max-w-[92px] -ml-10"
                     style={{ backgroundColor: primary }}
                   />
-                  <LetterheadEmblem
-                    style={style}
-                    primary={primary}
-                    secondary={secondary}
-                    initials={initials}
-                    size={30}
-                  />
-                  <div className="text-left min-w-0">
-                    <div className="text-[12.5px] font-extrabold tracking-tight text-[#0B1F33] leading-tight truncate">
-                      {letter.sender.fullName || 'Nom Prénom'}
-                    </div>
-                    {letter.sender.title && (
-                      <div className="text-[7px] uppercase tracking-[0.14em] text-[#64748B] truncate mt-0.5">
-                        {letter.sender.title}
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <LetterheadEmblem
+                      style={style}
+                      primary={primary}
+                      secondary={secondary}
+                      initials={initials}
+                      size={30}
+                    />
+                    <div className="text-left min-w-0">
+                      <div className="text-[12.5px] font-extrabold tracking-tight text-[#0B1F33] leading-tight truncate">
+                        {letter.sender.fullName || 'Nom Prénom'}
                       </div>
-                    )}
+                      {letter.sender.title && (
+                        <div className="text-[7px] uppercase tracking-[0.14em] text-[#64748B] truncate mt-0.5">
+                          {letter.sender.title}
+                        </div>
+                      )}
+                    </div>
                   </div>
+                  <span className="flex-1 max-w-[92px]" aria-hidden="true" />
                 </header>
               )}
 
@@ -322,9 +329,9 @@ function CorporateLetterheadPage({
                 </header>
               )}
 
-              {/* Crimson-chevron clean top identity */}
+              {/* Crimson-chevron clean top identity (contacts rendered cleanly in footer bar) */}
               {style === 'crimson-chevron' && (
-                <header className="flex items-center justify-between gap-4 pb-3 mb-4 border-b border-[#E2E8F0]">
+                <header className="flex items-center justify-between gap-4 pb-3 mb-4 border-b border-[#E2E8F0] shrink-0">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <LetterheadEmblem
                       style={style}
@@ -344,11 +351,11 @@ function CorporateLetterheadPage({
                       )}
                     </div>
                   </div>
-                  <div className="text-right text-[7.3px] text-[#475569] leading-snug shrink-0">
-                    {letter.sender.email && <div>{letter.sender.email}</div>}
-                    {letter.sender.phone && <div>{letter.sender.phone}</div>}
-                    {letter.sender.location && <div>{letter.sender.location}</div>}
-                  </div>
+                  {letter.sender.linkedin && (
+                    <div className="text-right text-[7.3px] text-[#64748B] leading-snug shrink-0 max-w-[165px] truncate">
+                      {letter.sender.linkedin}
+                    </div>
+                  )}
                 </header>
               )}
 
@@ -682,10 +689,16 @@ function CorporateLetterheadPage({
         </div>
       )}
 
-      {/* Discreet page footer indicator for multi-page classic letterheads without footer bar slot */}
+      {/* Discreet page footer indicator placed inside safe margin away from diagonal ribbons */}
       {slice.totalPages > 1 &&
         (style === 'lime-diagonal' || style === 'forest-capsule' || style === 'emerald-origami') && (
-          <div className="absolute right-[38px] bottom-[38px] font-mono text-[7px] text-[#64748B] tabular-nums z-10">
+          <div
+            className={`absolute font-mono text-[7px] text-[#64748B] tabular-nums z-10 ${
+              style === 'emerald-origami'
+                ? 'right-[40px] top-[34px]'
+                : 'right-[38px] bottom-[44px]'
+            }`}
+          >
             {slice.pageNumber} / {slice.totalPages}
           </div>
         )}

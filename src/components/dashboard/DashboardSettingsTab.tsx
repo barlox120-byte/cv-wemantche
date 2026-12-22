@@ -9,7 +9,7 @@ import {
 import { ChatGptMcpSettingsCard } from './ChatGptMcpSettingsCard';
 
 const FOCUS_RING =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0057B8]/40 focus-visible:ring-offset-1';
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B56A4]/40 focus-visible:ring-offset-1';
 
 export function DashboardSettingsTab() {
   const {
@@ -103,20 +103,20 @@ export function DashboardSettingsTab() {
       {/* Account Profile */}
       <section
         aria-labelledby="settings-profile-heading"
-        className="lg:col-span-7 bg-white p-5 sm:p-6 rounded-xl border border-[#DCE7F0] space-y-5"
+        className="lg:col-span-7 bg-white p-5 sm:p-6 rounded-xl border border-[#E1EAF8] space-y-5"
       >
         <div className="flex items-center gap-3 pb-4 border-b border-[#E2E8F0]">
-          <div className="w-10 h-10 rounded-lg bg-[#EAF2F8] text-[#0057B8] flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-lg bg-[#E7F0FF] text-[#0B56A4] flex items-center justify-center shrink-0">
             {user?.role === 'administrateur' ? <Shield size={18} /> : <User size={18} />}
           </div>
           <div className="min-w-0">
             <h2
               id="settings-profile-heading"
-              className="text-sm font-bold text-[#0B1F33]"
+              className="text-sm font-bold text-[#050A38]"
             >
               Profil &amp; Session
             </h2>
-            <p className="text-xs text-[#5B7083]">
+            <p className="text-xs text-[#64748B]">
               Gérez les informations de votre compte Wemantche CV Go.
             </p>
           </div>
@@ -127,7 +127,7 @@ export function DashboardSettingsTab() {
             <div className="space-y-1.5">
               <label
                 htmlFor="dash-profile-name"
-                className="block text-xs font-semibold text-[#0B1F33]"
+                className="block text-xs font-semibold text-[#050A38]"
               >
                 Nom complet
               </label>
@@ -137,13 +137,13 @@ export function DashboardSettingsTab() {
                 autoComplete="name"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                className={`w-full h-10 px-3 text-sm bg-white border border-[#DCE7F0] rounded-lg text-[#0B1F33] focus:border-[#0057B8] ${FOCUS_RING}`}
+                className={`w-full h-10 px-3 text-sm bg-white border border-[#E1EAF8] rounded-lg text-[#050A38] focus:border-[#0B56A4] ${FOCUS_RING}`}
               />
             </div>
             <div className="space-y-1.5">
               <label
                 htmlFor="dash-profile-email"
-                className="block text-xs font-semibold text-[#0B1F33]"
+                className="block text-xs font-semibold text-[#050A38]"
               >
                 Adresse e-mail
               </label>
@@ -153,7 +153,7 @@ export function DashboardSettingsTab() {
                 autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className={`w-full h-10 px-3 text-sm bg-white border border-[#DCE7F0] rounded-lg text-[#0B1F33] focus:border-[#0057B8] ${FOCUS_RING}`}
+                className={`w-full h-10 px-3 text-sm bg-white border border-[#E1EAF8] rounded-lg text-[#050A38] focus:border-[#0B56A4] ${FOCUS_RING}`}
               />
             </div>
           </div>
@@ -161,7 +161,7 @@ export function DashboardSettingsTab() {
           <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#F1F5F9]">
             <button
               type="submit"
-              className={`h-9 px-4 bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+              className={`h-9 px-4 bg-[#0B56A4] hover:bg-[#082A73] text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
             >
               <Save size={14} />
               <span>Enregistrer les modifications</span>
@@ -170,7 +170,7 @@ export function DashboardSettingsTab() {
             <button
               type="button"
               onClick={logoutUser}
-              className={`h-9 px-3.5 text-xs font-semibold text-[#475569] hover:text-[#0B1F33] bg-white hover:bg-[#F4F8FC] border border-[#DCE7F0] rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+              className={`h-9 px-3.5 text-xs font-semibold text-[#475569] hover:text-[#050A38] bg-white hover:bg-[#F4F8FF] border border-[#E1EAF8] rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
             >
               <LogOut size={14} />
               <span>Se déconnecter</span>
@@ -182,17 +182,17 @@ export function DashboardSettingsTab() {
       {/* Workspace Backup & Reset */}
       <section
         aria-labelledby="settings-backup-heading"
-        className="lg:col-span-5 bg-white p-5 sm:p-6 rounded-xl border border-[#DCE7F0] space-y-5"
+        className="lg:col-span-5 bg-white p-5 sm:p-6 rounded-xl border border-[#E1EAF8] space-y-5"
       >
         <div className="space-y-3">
           <div className="space-y-0.5">
             <h2
               id="settings-backup-heading"
-              className="text-sm font-bold text-[#0B1F33]"
+              className="text-sm font-bold text-[#050A38]"
             >
               Sauvegarde &amp; Export
             </h2>
-            <p className="text-xs text-[#5B7083] leading-relaxed">
+            <p className="text-xs text-[#64748B] leading-relaxed">
               Téléchargez une archive JSON complète de votre espace local.
             </p>
           </div>
@@ -203,8 +203,8 @@ export function DashboardSettingsTab() {
                 key={stat.label}
                 className="px-3 py-2.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-between gap-2"
               >
-                <dt className="text-xs text-[#5B7083]">{stat.label}</dt>
-                <dd className="text-sm font-semibold text-[#0B1F33] font-mono tabular-nums">
+                <dt className="text-xs text-[#64748B]">{stat.label}</dt>
+                <dd className="text-sm font-semibold text-[#050A38] font-mono tabular-nums">
                   {stat.value}
                 </dd>
               </div>
@@ -214,7 +214,7 @@ export function DashboardSettingsTab() {
           <button
             type="button"
             onClick={handleExportWorkspaceBackup}
-            className={`w-full h-10 px-4 bg-[#EAF2F8] hover:bg-[#DCE7F0] border border-[#DCE7F0] text-xs font-semibold text-[#0057B8] rounded-lg inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+            className={`w-full h-10 px-4 bg-[#E7F0FF] hover:bg-[#E1EAF8] border border-[#E1EAF8] text-xs font-semibold text-[#0B56A4] rounded-lg inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
           >
             <Download size={14} />
             <span>Exporter une sauvegarde JSON complète</span>
@@ -223,7 +223,7 @@ export function DashboardSettingsTab() {
 
         <div className="pt-4 border-t border-[#E2E8F0] space-y-3">
           <div className="space-y-0.5">
-            <div className="text-xs font-semibold text-[#0B1F33]">
+            <div className="text-xs font-semibold text-[#050A38]">
               Réinitialisation locale
             </div>
             <p className="text-[11px] text-[#64748B]">
@@ -262,7 +262,7 @@ export function DashboardSettingsTab() {
                 <button
                   type="button"
                   onClick={() => setConfirmClear(false)}
-                  className={`h-9 px-3.5 bg-white hover:bg-[#F8FAFC] border border-[#DCE7F0] text-[#0B1F33] text-xs font-medium rounded-lg whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+                  className={`h-9 px-3.5 bg-white hover:bg-[#F8FAFC] border border-[#E1EAF8] text-[#050A38] text-xs font-medium rounded-lg whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
                 >
                   Annuler
                 </button>
@@ -275,23 +275,23 @@ export function DashboardSettingsTab() {
       {/* Personal Groq API Key (BYOK) */}
       <section
         aria-labelledby="settings-groq-heading"
-        className="lg:col-span-12 bg-white p-5 sm:p-6 rounded-xl border border-[#DCE7F0] space-y-4"
+        className="lg:col-span-12 bg-white p-5 sm:p-6 rounded-xl border border-[#E1EAF8] space-y-4"
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-lg bg-[#EAF2F8] text-[#0057B8] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-lg bg-[#E7F0FF] text-[#0B56A4] flex items-center justify-center shrink-0">
               <KeyRound size={18} />
             </div>
             <div className="min-w-0">
               <h2
                 id="settings-groq-heading"
-                className="text-sm font-bold text-[#0B1F33]"
+                className="text-sm font-bold text-[#050A38]"
               >
                 Clé API Groq personnelle
               </h2>
-              <p className="text-xs text-[#5B7083]">
+              <p className="text-xs text-[#64748B]">
                 Chaque utilisateur utilise sa propre clé Groq (modèle{' '}
-                <span className="font-mono text-[#0B1F33]">qwen/qwen3.8-27b</span>). Stockée uniquement dans ce navigateur.
+                <span className="font-mono text-[#050A38]">qwen/qwen3.8-27b</span>). Stockée uniquement dans ce navigateur.
               </p>
             </div>
           </div>
@@ -299,7 +299,7 @@ export function DashboardSettingsTab() {
             href="https://console.groq.com/keys"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-xs font-semibold text-[#0057B8] hover:underline whitespace-nowrap shrink-0"
+            className="text-xs font-semibold text-[#0B56A4] hover:underline whitespace-nowrap shrink-0"
           >
             Obtenir une clé sur console.groq.com
           </a>
@@ -316,13 +316,13 @@ export function DashboardSettingsTab() {
                 autoComplete="off"
                 spellCheck={false}
                 aria-label="Votre clé API Groq"
-                className={`w-full h-10 pl-3 pr-10 text-sm font-mono bg-white border border-[#DCE7F0] rounded-lg text-[#0B1F33] focus:border-[#0057B8] ${FOCUS_RING}`}
+                className={`w-full h-10 pl-3 pr-10 text-sm font-mono bg-white border border-[#E1EAF8] rounded-lg text-[#050A38] focus:border-[#0B56A4] ${FOCUS_RING}`}
               />
               <button
                 type="button"
                 onClick={() => setShowGroqKey((v) => !v)}
                 aria-label={showGroqKey ? 'Masquer la clé' : 'Afficher la clé'}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0B1F33] cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#050A38] cursor-pointer"
               >
                 {showGroqKey ? <EyeOff size={15} /> : <Eye size={15} />}
               </button>
@@ -331,7 +331,7 @@ export function DashboardSettingsTab() {
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="submit"
-                className={`h-10 px-4 bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+                className={`h-10 px-4 bg-[#0B56A4] hover:bg-[#082A73] text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
               >
                 <Save size={14} />
                 <span>Enregistrer</span>
