@@ -27,102 +27,102 @@ export const CV_GALLERY_GROUPS: { id: string; label: string }[] = [
 export const CV_INSPIRATIONS: { id: string; label: string; desc: string }[] = [
   {
     id: 'mathew-gold',
-    label: 'Mathew Gold',
+    label: 'Obsidienne Or',
     desc: 'Colonne sombre découpée en courbe organique, onglets or et barres logicielles.',
   },
   {
     id: 'jonathan-navy',
-    label: 'Jonathan Navy',
+    label: 'Arche Marine',
     desc: 'Arche marine en haut à droite, colonne arrondie et anneaux de langues.',
   },
   {
     id: 'jon-waves',
-    label: 'Jon Geometric',
+    label: 'Facettes Nuit',
     desc: 'Lignes polygonales géométriques, portrait cerclé et ondes bleu nuit.',
   },
   {
     id: 'hanif-amber',
-    label: 'Hanif Amber',
+    label: 'Chronologie Ambre',
     desc: 'Bandeau supérieur doux, frise chronologique ambre et badges bordés.',
   },
   {
     id: 'crimson-tabs',
-    label: 'Crimson Tabs',
+    label: 'Onglets Carmin',
     desc: 'Colonne bleu nuit, charnière à onglets verticaux framboise et frise.',
   },
   {
     id: 'sam-monochrome',
-    label: 'Sam Monochrome',
+    label: 'Dôme Graphite',
     desc: 'Dôme inférieur anthracite, portrait central chevauchant et gris perle.',
   },
   {
     id: 'helene-grid',
-    label: 'Helene Grid',
+    label: 'Grille Créative',
     desc: 'Fond cahier quadrillé, étiquettes jaune fluo inclinées et post-it contact déchiré.',
   },
   {
     id: 'cobalt-studio',
-    label: 'Cobalt Studio',
+    label: 'Studio Cobalt',
     desc: 'Colonne bleu cobalt vibrante, fond crème vanille et badges pilules arrondis.',
   },
   {
     id: 'lime-bento',
-    label: 'Lime Bento',
+    label: 'Bento Lime',
     desc: 'Fond papier cassé, cartes bento gris doux et masque portrait trèfle vert lime.',
   },
   {
     id: 'confetti-bento',
-    label: 'Bento Confetti',
+    label: 'Bento Modulaire',
     desc: 'Cartes blanches ombrées sur fond épuré, tags pastel et barre d’icônes dock.',
   },
   {
     id: 'periwinkle-dark',
-    label: 'Periwinkle Dark',
+    label: 'Charbon Pervenche',
     desc: 'Fond charbon contrasté, grand bloc organique pervenche et pilules blanches.',
   },
   {
     id: 'amber-cream',
-    label: 'Amber Cream',
+    label: 'Crème Abricot',
     desc: 'Fond crème abricot doux, cartes halo pêche et frise verticale pointillée.',
   },
   {
     id: 'ethan-atelier',
-    label: 'Ethan Atelier',
+    label: 'Atelier Bronze',
     desc: 'Colonne ardoise sombre, titrage serif doré à losanges et dates alignées à droite.',
   },
   {
     id: 'sarah-bordeaux',
-    label: 'Sarah Bordeaux',
+    label: 'Atelier Bordeaux',
     desc: 'Colonne bordeaux profonde texturée à rayures obliques et filets or.',
   },
   {
     id: 'henson-sable',
-    label: 'Henson Sable',
+    label: 'Équerre Sable',
     desc: 'Fond sable chaleureux, portrait à équerres expresso et frise à pastilles.',
   },
   {
     id: 'executive-bandeau',
-    label: 'Executive Bandeau',
+    label: 'Exécutif Bandeau',
     desc: 'Mise en page ATS pleine largeur à bandeaux gris perle et bloc langues en grille.',
   },
   {
     id: 'anderson-terracotta',
-    label: 'Anderson Terracotta',
+    label: 'Ruban Terracotta',
     desc: 'Ruban terracotta architectural, bandeau contact sombre et années verticales.',
   },
   {
     id: 'baxter-cyan',
-    label: 'Baxter Cyan',
+    label: 'Cadre Cyan',
     desc: 'Cadre bleu cyan électrique, angle diagonal marine et rails d’icônes continus.',
   },
   {
     id: 'saleh-slate',
-    label: 'Saleh Ardoise',
+    label: 'Ligne Ardoise',
     desc: 'Bandeau supérieur charbon chevauchant le portrait circulaire et colonne gris doux.',
   },
   {
     id: 'morgan-royal',
-    label: 'Morgan Royal',
+    label: 'Exécutif Royal',
     desc: 'Modèle exécutif bleu royal haute lisibilité ATS avec synthèses structurées.',
   },
 ];
@@ -130,7 +130,7 @@ export const CV_INSPIRATIONS: { id: string; label: string; desc: string }[] = [
 export const CV_TEMPLATES: CVTemplate[] = [
   {
     id: 'mathew-gold',
-    name: 'Mathew Gold',
+    name: 'Obsidienne Or',
     family: 'Design & Graphisme',
     category: 'Design',
     group: 'contraste',
@@ -167,7 +167,7 @@ export const CV_TEMPLATES: CVTemplate[] = [
   },
   {
     id: 'jonathan-navy',
-    name: 'Jonathan Navy',
+    name: 'Arche Marine',
     family: 'Marketing & Management',
     category: 'Management',
     group: 'marine',
@@ -204,7 +204,7 @@ export const CV_TEMPLATES: CVTemplate[] = [
   },
   {
     id: 'jon-waves',
-    name: 'Jon Geometric',
+    name: 'Facettes Nuit',
     family: 'Créatif & Architecture',
     category: 'Architecture',
     group: 'marine',
@@ -241,7 +241,7 @@ export const CV_TEMPLATES: CVTemplate[] = [
   },
   {
     id: 'hanif-amber',
-    name: 'Hanif Amber',
+    name: 'Chronologie Ambre',
     family: 'Opérations & Ingénierie',
     category: 'Opérations',
     group: 'contraste',
@@ -278,7 +278,7 @@ export const CV_TEMPLATES: CVTemplate[] = [
   },
   {
     id: 'crimson-tabs',
-    name: 'Crimson Tabs',
+    name: 'Onglets Carmin',
     family: 'Tech & Communication',
     category: 'Créatif',
     group: 'creatif',
@@ -315,7 +315,7 @@ export const CV_TEMPLATES: CVTemplate[] = [
   },
   {
     id: 'sam-monochrome',
-    name: 'Sam Monochrome',
+    name: 'Dôme Graphite',
     family: 'Studio & Multimédia',
     category: 'Studio',
     group: 'contraste',
@@ -352,7 +352,7 @@ export const CV_TEMPLATES: CVTemplate[] = [
   },
   {
     id: 'helene-grid',
-    name: 'Helene Grid',
+    name: 'Grille Créative',
     family: 'Créatif & Éditorial',
     category: 'Design',
     group: 'creatif',
@@ -389,7 +389,7 @@ export const CV_TEMPLATES: CVTemplate[] = [
   },
   {
     id: 'cobalt-studio',
-    name: 'Cobalt Studio',
+    name: 'Studio Cobalt',
     family: 'Direction Artistique',
     category: 'Créatif',
     group: 'creatif',
@@ -426,7 +426,7 @@ export const CV_TEMPLATES: CVTemplate[] = [
   },
   {
     id: 'lime-bento',
-    name: 'Lime Bento',
+    name: 'Bento Lime',
     family: 'Portfolio & Produit',
     category: 'Design',
     group: 'marine',
@@ -463,7 +463,7 @@ export const CV_TEMPLATES: CVTemplate[] = [
   },
   {
     id: 'confetti-bento',
-    name: 'Bento Confetti',
+    name: 'Bento Modulaire',
     family: 'UI/UX & Tech',
     category: 'Tech',
     group: 'creatif',
@@ -500,7 +500,7 @@ export const CV_TEMPLATES: CVTemplate[] = [
   },
   {
     id: 'periwinkle-dark',
-    name: 'Periwinkle Dark',
+    name: 'Charbon Pervenche',
     family: 'Direction Créative',
     category: 'Design',
     group: 'contraste',
@@ -537,7 +537,7 @@ export const CV_TEMPLATES: CVTemplate[] = [
   },
   {
     id: 'amber-cream',
-    name: 'Amber Cream',
+    name: 'Crème Abricot',
     family: 'Multimédia & Digital',
     category: 'Créatif',
     group: 'marine',
@@ -574,7 +574,7 @@ export const CV_TEMPLATES: CVTemplate[] = [
   },
   {
     id: 'ethan-atelier',
-    name: 'Ethan Atelier',
+    name: 'Atelier Bronze',
     family: 'Mode, Direction & Conseil',
     category: 'Éditorial',
     group: 'contraste',
@@ -611,7 +611,7 @@ export const CV_TEMPLATES: CVTemplate[] = [
   },
   {
     id: 'sarah-bordeaux',
-    name: 'Sarah Bordeaux',
+    name: 'Atelier Bordeaux',
     family: 'Communication & Design',
     category: 'Design',
     group: 'contraste',
@@ -648,7 +648,7 @@ export const CV_TEMPLATES: CVTemplate[] = [
   },
   {
     id: 'henson-sable',
-    name: 'Henson Sable',
+    name: 'Équerre Sable',
     family: 'Studio & Direction Créative',
     category: 'Créatif',
     group: 'marine',
@@ -685,7 +685,7 @@ export const CV_TEMPLATES: CVTemplate[] = [
   },
   {
     id: 'executive-bandeau',
-    name: 'Executive Bandeau',
+    name: 'Exécutif Bandeau',
     family: 'Direction & Opérations ATS',
     category: 'Opérations',
     group: 'ats',
@@ -722,7 +722,7 @@ export const CV_TEMPLATES: CVTemplate[] = [
   },
   {
     id: 'anderson-terracotta',
-    name: 'Anderson Terracotta',
+    name: 'Ruban Terracotta',
     family: 'Produit, Web & Design',
     category: 'Design',
     group: 'marine',
@@ -759,7 +759,7 @@ export const CV_TEMPLATES: CVTemplate[] = [
   },
   {
     id: 'baxter-cyan',
-    name: 'Baxter Cyan',
+    name: 'Cadre Cyan',
     family: 'Tech, Marketing & Web',
     category: 'Tech',
     group: 'contraste',
@@ -796,7 +796,7 @@ export const CV_TEMPLATES: CVTemplate[] = [
   },
   {
     id: 'saleh-slate',
-    name: 'Saleh Ardoise',
+    name: 'Ligne Ardoise',
     family: 'Design, Produit & Conseil',
     category: 'Studio',
     group: 'ats',
@@ -833,7 +833,7 @@ export const CV_TEMPLATES: CVTemplate[] = [
   },
   {
     id: 'morgan-royal',
-    name: 'Morgan Royal',
+    name: 'Exécutif Royal',
     family: 'Marketing, Finance & Cadres',
     category: 'Management',
     group: 'ats',

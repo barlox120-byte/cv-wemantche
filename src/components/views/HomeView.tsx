@@ -540,7 +540,7 @@ export function HomeView() {
                         openTemplateInStudio(mathewTemplate.id);
                       }
                     }}
-                    aria-label="Ouvrir le modèle Mathew Gold dans le studio"
+                    aria-label={`Ouvrir le modèle ${mathewTemplate.name} dans le studio`}
                     className="hidden sm:flex sm:col-span-6 justify-center items-start rounded-t-xl border border-b-0 border-[#DCE9FD] bg-white shadow-[0_8px_24px_-8px_rgba(5,10,56,0.12)] overflow-hidden cursor-pointer hover:border-[#1D4ED8] transition-colors"
                   >
                     <MiniA4Preview
