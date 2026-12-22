@@ -87,12 +87,38 @@ WHERE u.email = 'admincv@wemantche.com'
     SELECT 1 FROM credit_transactions ct WHERE ct.user_id = u.id
   );
 
--- 5. Attribution automatique des droits à l'utilisateur applicatif LWS s'il existe
+-- 5. Attribution automatique et tolérante des droits à l'utilisateur applicatif LWS s'il existe
+-- (Ignore les tables détenues par un autre rôle PostgreSQL afin d'éviter un rollback global.)
 DO $$
+DECLARE
+  t TEXT;
+  tbls TEXT[] := ARRAY[
+    'admin_audit_logs',
+    'users',
+    'credit_transactions',
+    'cv_documents',
+    'cover_letters',
+    'job_applications',
+    'ats_analyses',
+    'fedapay_payments',
+    'ai_usage_logs',
+    'online_cvs',
+    'online_cv_views',
+    'online_cv_messages',
+    'online_cv_events',
+    'portfolio_revisions'
+  ];
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'c2723721c_enoch') THEN
-    EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE admin_audit_logs TO "c2723721c_enoch"';
-    EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE users, credit_transactions, cv_documents, cover_letters, job_applications, ats_analyses, fedapay_payments, ai_usage_logs, online_cvs, online_cv_views, online_cv_messages, online_cv_events, portfolio_revisions TO "c2723721c_enoch"';
+    FOREACH t IN ARRAY tbls LOOP
+      IF to_regclass(format('public.%I', t)) IS NOT NULL THEN
+        BEGIN
+          EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE %I TO "c2723721c_enoch"', t);
+        EXCEPTION WHEN insufficient_privilege THEN
+          RAISE NOTICE 'Droit ignoré sur % (table détenue par un autre rôle).', t;
+        END;
+      END IF;
+    END LOOP;
   END IF;
 END $$;
 

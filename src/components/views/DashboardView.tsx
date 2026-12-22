@@ -530,6 +530,23 @@ export function DashboardView() {
     );
   };
 
+  // Dedicated full-viewport Admin Console (visually & structurally distinct from user dashboard)
+  if (dashboardTab === 'admin' && isAdmin) {
+    return (
+      <SilentErrorBoundary>
+        <Suspense
+          fallback={
+            <div className="min-h-screen bg-[#0F172A] flex items-center justify-center">
+              <div className="w-7 h-7 rounded-full border-2 border-[#334155] border-t-[#60A5FA] animate-spin" />
+            </div>
+          }
+        >
+          <AdminDashboardTab />
+        </Suspense>
+      </SilentErrorBoundary>
+    );
+  }
+
   return (
     <div className="min-h-screen flex bg-[#F4F6F5] text-[#11221A] p-0 lg:p-3 lg:gap-3">
       {/* Desktop Collapsible Floating Sidebar */}
@@ -915,39 +932,26 @@ export function DashboardView() {
                 <p className="text-[13px] text-[#6E7E75]">{activeMeta.subtitle}</p>
               </div>
 
-              {dashboardTab === 'admin' ? (
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setDashboardTab('overview')}
-                    className={`h-10 px-4 rounded-full border border-[#145335]/25 bg-white hover:bg-[#EEF5F1] text-[#11221A] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
-                  >
-                    <LayoutDashboard size={14} className="text-[#145335]" />
-                    <span>Vue utilisateur</span>
-                  </button>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => createNewCv(activeCv.templateId)}
-                    className={`h-10 px-5 rounded-full bg-[#145335] hover:bg-[#0E3B25] text-white text-xs sm:text-[13px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
-                  >
-                    <Plus size={15} />
-                    <span>Nouveau CV</span>
-                  </button>
+              <div className="flex items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => createNewCv(activeCv.templateId)}
+                  className={`h-10 px-5 rounded-full bg-[#145335] hover:bg-[#0E3B25] text-white text-xs sm:text-[13px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+                >
+                  <Plus size={15} />
+                  <span>Nouveau CV</span>
+                </button>
 
-                  <button
-                    type="button"
-                    onClick={openImportModal}
-                    className={`h-10 px-4 rounded-full border border-[#D4DFD8] bg-white hover:bg-[#EEF5F1] text-[#11221A] text-xs sm:text-[13px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
-                  >
-                    <FileUp size={14} className="text-[#145335]" />
-                    <span className="hidden sm:inline">Importer un CV</span>
-                    <span className="sm:hidden">Importer</span>
-                  </button>
-                </div>
-              )}
+                <button
+                  type="button"
+                  onClick={openImportModal}
+                  className={`h-10 px-4 rounded-full border border-[#D4DFD8] bg-white hover:bg-[#EEF5F1] text-[#11221A] text-xs sm:text-[13px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+                >
+                  <FileUp size={14} className="text-[#145335]" />
+                  <span className="hidden sm:inline">Importer un CV</span>
+                  <span className="sm:hidden">Importer</span>
+                </button>
+              </div>
             </div>
           )}
 
@@ -1034,19 +1038,6 @@ export function DashboardView() {
                 <div className="bg-white border border-[#E6ECE8] rounded-[22px] p-4 sm:p-6">
                   <DashboardSettingsTab />
                 </div>
-              )}
-              {dashboardTab === 'admin' && isAdmin && (
-                <SilentErrorBoundary>
-                  <Suspense
-                    fallback={
-                      <div className="min-h-[60vh] bg-white border border-[#E6ECE8] rounded-[22px] flex items-center justify-center">
-                        <div className="w-7 h-7 rounded-full border-2 border-[#DCE5DF] border-t-[#145335] animate-spin" />
-                      </div>
-                    }
-                  >
-                    <AdminDashboardTab />
-                  </Suspense>
-                </SilentErrorBoundary>
               )}
             </motion.div>
           </AnimatePresence>

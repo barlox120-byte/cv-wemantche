@@ -17,7 +17,7 @@ import { useWemantche } from '../../../context/WemantcheContext';
 import type { AdminUserDetailPayload, AdminUserRow } from '../../../types/wemantche';
 
 const FOCUS_RING =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#175C3B]/35 focus-visible:ring-offset-1';
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]/40 focus-visible:ring-offset-1';
 
 function formatDateFr(iso?: string | null): string {
   if (!iso) return '—';
@@ -45,7 +45,6 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
   const [roleFilter, setRoleFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
 
-  // Modals
   const [createOpen, setCreateOpen] = useState(false);
   const [createForm, setCreateForm] = useState({
     fullName: '',
@@ -206,16 +205,17 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
   return (
     <div className="space-y-4">
       {/* Filter & Actions Bar */}
-      <div className="bg-white border border-[#E6ECE8] rounded-[22px] p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="bg-white border border-[#E2E8F0] rounded-xl p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2 flex-1">
-          <div className="relative flex-1 min-w-[200px] max-w-sm">
-            <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#7C8B83]" />
+          <div className="relative flex-1 min-w-[210px] max-w-sm">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Nom, e-mail ou identifiant…"
-              className={`w-full h-9 pl-9 pr-3 text-xs bg-[#F4F6F5] rounded-full border border-transparent focus:bg-white focus:border-[#145335]/40 ${FOCUS_RING}`}
+              aria-label="Rechercher un utilisateur"
+              className={`w-full h-9 pl-9 pr-3 text-xs bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg text-[#0F172A] placeholder:text-[#94A3B8] focus:bg-white focus:border-[#1D4ED8] ${FOCUS_RING}`}
             />
           </div>
 
@@ -223,7 +223,7 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value)}
             aria-label="Filtrer par rôle"
-            className={`h-9 px-3 rounded-full bg-[#F4F6F5] text-xs font-medium text-[#2A3B32] cursor-pointer ${FOCUS_RING}`}
+            className={`h-9 px-3 rounded-lg bg-white border border-[#CBD5E1] text-xs font-medium text-[#0F172A] cursor-pointer ${FOCUS_RING}`}
           >
             <option value="all">Tous les rôles</option>
             <option value="utilisateur">Utilisateurs</option>
@@ -234,7 +234,7 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             aria-label="Filtrer par statut"
-            className={`h-9 px-3 rounded-full bg-[#F4F6F5] text-xs font-medium text-[#2A3B32] cursor-pointer ${FOCUS_RING}`}
+            className={`h-9 px-3 rounded-lg bg-white border border-[#CBD5E1] text-xs font-medium text-[#0F172A] cursor-pointer ${FOCUS_RING}`}
           >
             <option value="all">Tous les statuts</option>
             <option value="active">Actifs</option>
@@ -247,14 +247,14 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
             type="button"
             onClick={() => void loadUsers()}
             aria-label="Actualiser la liste"
-            className={`h-9 w-9 rounded-full border border-[#DCE5DF] hover:bg-[#F4F6F5] flex items-center justify-center text-[#3B5246] cursor-pointer ${FOCUS_RING}`}
+            className={`h-9 w-9 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] flex items-center justify-center text-[#334155] cursor-pointer ${FOCUS_RING}`}
           >
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
           </button>
           <button
             type="button"
             onClick={() => setCreateOpen(true)}
-            className={`h-9 px-4 rounded-full bg-[#145335] hover:bg-[#0E3B25] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
+            className={`h-9 px-4 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${FOCUS_RING}`}
           >
             <Plus size={14} />
             <span>Créer un compte</span>
@@ -263,21 +263,21 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
       </div>
 
       {/* Table */}
-      <div className="bg-white border border-[#E6ECE8] rounded-[22px] overflow-hidden">
+      <div className="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden">
         {error ? (
-          <div className="p-8 text-center text-xs text-red-700">{error}</div>
+          <div className="p-8 text-center text-xs text-[#B91C1C]">{error}</div>
         ) : loading ? (
           <div className="p-10 flex items-center justify-center">
-            <div className="w-6 h-6 rounded-full border-2 border-[#DCE5DF] border-t-[#145335] animate-spin" />
+            <div className="w-6 h-6 rounded-full border-2 border-[#E2E8F0] border-t-[#1D4ED8] animate-spin" />
           </div>
         ) : rows.length === 0 ? (
-          <div className="p-10 text-center text-xs text-[#7C8B83]">
+          <div className="p-10 text-center text-xs text-[#64748B]">
             Aucun utilisateur trouvé pour ces filtres.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-[#F6F8F7] text-[#64736B] border-b border-[#E6ECE8]">
+              <thead className="bg-[#F8FAFC] text-[#64748B] border-b border-[#E2E8F0]">
                 <tr>
                   <th className="py-3 px-4 font-semibold">Utilisateur</th>
                   <th className="py-3 px-3 font-semibold">Rôle & Statut</th>
@@ -288,64 +288,65 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
                   <th className="py-3 px-4 font-semibold text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#F0F4F1]">
+              <tbody className="divide-y divide-[#F1F5F9]">
                 {rows.map((row) => {
                   const isSelf = currentAdmin?.id === row.id;
                   return (
-                    <tr key={row.id} className="hover:bg-[#F9FBFA] transition-colors">
-                      <td className="py-3 px-4">
-                        <div className="font-semibold text-[#11221A]">
+                    <tr key={row.id} className="hover:bg-[#F8FAFC] transition-colors">
+                      <td className="py-2.5 px-4">
+                        <div className="font-semibold text-[#0F172A]">
                           {row.fullName}
                           {isSelf && (
-                            <span className="ml-1.5 text-[10px] font-medium text-[#145335]">
+                            <span className="ml-1.5 text-[11px] font-medium text-[#1D4ED8]">
                               (vous)
                             </span>
                           )}
                         </div>
-                        <div className="text-[11px] text-[#7C8B83]">{row.email}</div>
+                        <div className="text-[11px] text-[#64748B]">{row.email}</div>
                       </td>
-                      <td className="py-3 px-3">
-                        <div className="flex flex-wrap items-center gap-1.5">
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <div className="flex items-center gap-1.5 text-[11.5px]">
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold ${
+                            className={
                               row.role === 'administrateur'
-                                ? 'bg-[#145335] text-white'
-                                : 'bg-[#EEF5F1] text-[#2B4B3B]'
+                                ? 'font-semibold text-[#1D4ED8]'
+                                : 'font-medium text-[#475569]'
+                            }
+                          >
+                            {row.role === 'administrateur' ? 'Administrateur' : 'Utilisateur'}
+                          </span>
+                          <span className="text-[#CBD5E1]" aria-hidden="true">
+                            ·
+                          </span>
+                          <span
+                            className={`font-semibold ${
+                              row.isSuspended ? 'text-[#B91C1C]' : 'text-[#15803D]'
                             }`}
                           >
-                            {row.role === 'administrateur' ? 'Admin' : 'Utilisateur'}
+                            {row.isSuspended ? 'Suspendu' : 'Actif'}
                           </span>
-                          {row.isSuspended ? (
-                            <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-[#FDECEC] text-[#B42318]">
-                              Suspendu
-                            </span>
-                          ) : (
-                            <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-[#E6F4EC] text-[#145335]">
-                              Actif
-                            </span>
-                          )}
                         </div>
                       </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums font-semibold text-[#11221A]">
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold text-[#0F172A]">
                         {row.creditsBalance}
                       </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums text-[#52655B]">
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#475569]">
                         {row.cvsCount} CV · {row.onlineCvsCount} web
                       </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums text-[#11221A]">
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#0F172A]">
                         {row.totalSpentXof.toLocaleString('fr-FR')} F
                       </td>
-                      <td className="py-3 px-3 text-[#6E7E75] whitespace-nowrap">
+                      <td className="py-2.5 px-3 text-[#64748B] font-mono tabular-nums whitespace-nowrap">
                         {formatDateFr(row.createdAt)}
                       </td>
-                      <td className="py-3 px-4">
-                        <div className="flex items-center justify-end gap-1">
+                      <td className="py-2.5 px-4">
+                        <div className="flex items-center justify-end gap-0.5">
                           <button
                             type="button"
                             onClick={() => void openDetails(row)}
                             title="Voir le dossier complet"
                             aria-label={`Voir le dossier de ${row.fullName}`}
-                            className={`w-8 h-8 rounded-lg hover:bg-[#EEF5F1] text-[#3B5246] flex items-center justify-center cursor-pointer ${FOCUS_RING}`}
+                            className={`w-8 h-8 rounded-lg hover:bg-[#EFF6FF] text-[#334155] hover:text-[#1D4ED8] flex items-center justify-center cursor-pointer ${FOCUS_RING}`}
                           >
                             <Eye size={14} />
                           </button>
@@ -358,7 +359,7 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
                             }}
                             title="Ajuster les crédits"
                             aria-label={`Ajuster les crédits de ${row.fullName}`}
-                            className={`w-8 h-8 rounded-lg hover:bg-[#EEF5F1] text-[#145335] flex items-center justify-center cursor-pointer ${FOCUS_RING}`}
+                            className={`w-8 h-8 rounded-lg hover:bg-[#EFF6FF] text-[#1D4ED8] flex items-center justify-center cursor-pointer ${FOCUS_RING}`}
                           >
                             <Coins size={14} />
                           </button>
@@ -370,7 +371,7 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
                             }}
                             title="Réinitialiser le mot de passe"
                             aria-label={`Réinitialiser le mot de passe de ${row.fullName}`}
-                            className={`w-8 h-8 rounded-lg hover:bg-[#EEF5F1] text-[#3B5246] flex items-center justify-center cursor-pointer ${FOCUS_RING}`}
+                            className={`w-8 h-8 rounded-lg hover:bg-[#F1F5F9] text-[#334155] flex items-center justify-center cursor-pointer ${FOCUS_RING}`}
                           >
                             <KeyRound size={14} />
                           </button>
@@ -378,9 +379,13 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
                             type="button"
                             disabled={isSelf}
                             onClick={() => void handleToggleRole(row)}
-                            title={row.role === 'administrateur' ? 'Rétrograder en utilisateur' : 'Promouvoir administrateur'}
+                            title={
+                              row.role === 'administrateur'
+                                ? 'Rétrograder en utilisateur'
+                                : 'Promouvoir administrateur'
+                            }
                             aria-label={`Changer le rôle de ${row.fullName}`}
-                            className={`w-8 h-8 rounded-lg hover:bg-[#EEF5F1] text-[#145335] disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center cursor-pointer ${FOCUS_RING}`}
+                            className={`w-8 h-8 rounded-lg hover:bg-[#EFF6FF] text-[#0F172A] disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center cursor-pointer ${FOCUS_RING}`}
                           >
                             <Shield size={14} />
                           </button>
@@ -390,7 +395,7 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
                             onClick={() => void handleToggleSuspend(row)}
                             title={row.isSuspended ? 'Réactiver le compte' : 'Suspendre le compte'}
                             aria-label={`${row.isSuspended ? 'Réactiver' : 'Suspendre'} ${row.fullName}`}
-                            className={`w-8 h-8 rounded-lg hover:bg-amber-50 text-amber-700 disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center cursor-pointer ${FOCUS_RING}`}
+                            className={`w-8 h-8 rounded-lg hover:bg-[#FEF3C7] text-[#B45309] disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center cursor-pointer ${FOCUS_RING}`}
                           >
                             {row.isSuspended ? <UserCheck size={14} /> : <Ban size={14} />}
                           </button>
@@ -400,7 +405,7 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
                             onClick={() => setDeleteTarget(row)}
                             title="Supprimer le compte"
                             aria-label={`Supprimer ${row.fullName}`}
-                            className={`w-8 h-8 rounded-lg hover:bg-red-50 text-red-600 disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center cursor-pointer ${FOCUS_RING}`}
+                            className={`w-8 h-8 rounded-lg hover:bg-[#FEE2E2] text-[#B91C1C] disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center cursor-pointer ${FOCUS_RING}`}
                           >
                             <Trash2 size={14} />
                           </button>
@@ -417,58 +422,64 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
 
       {/* Create User Modal */}
       {createOpen && (
-        <div className="fixed inset-0 z-50 bg-[#0B2B1C]/45 backdrop-blur-[1px] flex items-center justify-center p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Créer un compte"
+          className="fixed inset-0 z-50 bg-[#020617]/55 flex items-center justify-center p-4"
+        >
           <form
             onSubmit={handleCreate}
-            className="bg-white border border-[#E6ECE8] rounded-[24px] w-full max-w-md p-6 space-y-4 shadow-xl"
+            className="bg-white border border-[#E2E8F0] rounded-xl w-full max-w-md p-6 space-y-4 shadow-xl"
           >
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-lg font-bold text-[#11221A]">
+              <h3 className="font-display text-lg font-bold text-[#0F172A]">
                 Créer un compte
               </h3>
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}
-                className="w-8 h-8 rounded-full hover:bg-[#F4F6F5] flex items-center justify-center cursor-pointer"
+                aria-label="Fermer"
+                className="w-8 h-8 rounded-lg hover:bg-[#F1F5F9] flex items-center justify-center cursor-pointer"
               >
                 <X size={16} />
               </button>
             </div>
             <div className="space-y-3 text-xs">
               <label className="block space-y-1">
-                <span className="font-semibold text-[#2A3B32]">Nom complet</span>
+                <span className="font-semibold text-[#334155]">Nom complet</span>
                 <input
                   required
                   minLength={2}
                   value={createForm.fullName}
                   onChange={(e) => setCreateForm((p) => ({ ...p, fullName: e.target.value }))}
-                  className="w-full h-10 px-3 rounded-xl bg-[#F4F6F5] border border-transparent focus:bg-white focus:border-[#145335]/50 outline-none"
+                  className="w-full h-10 px-3 rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] focus:bg-white focus:border-[#1D4ED8] outline-none"
                 />
               </label>
               <label className="block space-y-1">
-                <span className="font-semibold text-[#2A3B32]">Adresse e-mail</span>
+                <span className="font-semibold text-[#334155]">Adresse e-mail</span>
                 <input
                   required
                   type="email"
                   value={createForm.email}
                   onChange={(e) => setCreateForm((p) => ({ ...p, email: e.target.value }))}
-                  className="w-full h-10 px-3 rounded-xl bg-[#F4F6F5] border border-transparent focus:bg-white focus:border-[#145335]/50 outline-none"
+                  className="w-full h-10 px-3 rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] focus:bg-white focus:border-[#1D4ED8] outline-none"
                 />
               </label>
               <label className="block space-y-1">
-                <span className="font-semibold text-[#2A3B32]">Mot de passe initial</span>
+                <span className="font-semibold text-[#334155]">Mot de passe initial</span>
                 <input
                   required
                   type="password"
                   minLength={6}
                   value={createForm.password}
                   onChange={(e) => setCreateForm((p) => ({ ...p, password: e.target.value }))}
-                  className="w-full h-10 px-3 rounded-xl bg-[#F4F6F5] border border-transparent focus:bg-white focus:border-[#145335]/50 outline-none"
+                  className="w-full h-10 px-3 rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] focus:bg-white focus:border-[#1D4ED8] outline-none"
                 />
               </label>
               <div className="grid grid-cols-2 gap-3">
                 <label className="block space-y-1">
-                  <span className="font-semibold text-[#2A3B32]">Rôle</span>
+                  <span className="font-semibold text-[#334155]">Rôle</span>
                   <select
                     value={createForm.role}
                     onChange={(e) =>
@@ -477,14 +488,14 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
                         role: e.target.value as 'utilisateur' | 'administrateur',
                       }))
                     }
-                    className="w-full h-10 px-3 rounded-xl bg-[#F4F6F5] outline-none"
+                    className="w-full h-10 px-3 rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] outline-none"
                   >
                     <option value="utilisateur">Utilisateur</option>
                     <option value="administrateur">Administrateur</option>
                   </select>
                 </label>
                 <label className="block space-y-1">
-                  <span className="font-semibold text-[#2A3B32]">Crédits initiaux</span>
+                  <span className="font-semibold text-[#334155]">Crédits initiaux</span>
                   <input
                     type="number"
                     min={0}
@@ -493,7 +504,7 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
                     onChange={(e) =>
                       setCreateForm((p) => ({ ...p, initialCredits: Number(e.target.value) }))
                     }
-                    className="w-full h-10 px-3 rounded-xl bg-[#F4F6F5] outline-none font-mono"
+                    className="w-full h-10 px-3 rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] outline-none font-mono"
                   />
                 </label>
               </div>
@@ -502,14 +513,14 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}
-                className="h-9 px-4 rounded-full border border-[#DCE5DF] text-xs font-semibold cursor-pointer"
+                className="h-9 px-4 rounded-lg border border-[#CBD5E1] text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] cursor-pointer"
               >
                 Annuler
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="h-9 px-5 rounded-full bg-[#145335] hover:bg-[#0E3B25] text-white text-xs font-semibold disabled:opacity-60 cursor-pointer"
+                className="h-9 px-4 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold disabled:opacity-60 cursor-pointer"
               >
                 {saving ? 'Création…' : 'Créer le compte'}
               </button>
@@ -520,45 +531,51 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
 
       {/* Adjust Credits Modal */}
       {creditTarget && (
-        <div className="fixed inset-0 z-50 bg-[#0B2B1C]/45 backdrop-blur-[1px] flex items-center justify-center p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Ajuster les crédits"
+          className="fixed inset-0 z-50 bg-[#020617]/55 flex items-center justify-center p-4"
+        >
           <form
             onSubmit={handleAdjustCredits}
-            className="bg-white border border-[#E6ECE8] rounded-[24px] w-full max-w-sm p-6 space-y-4 shadow-xl"
+            className="bg-white border border-[#E2E8F0] rounded-xl w-full max-w-sm p-6 space-y-4 shadow-xl"
           >
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-lg font-bold text-[#11221A]">
+              <h3 className="font-display text-lg font-bold text-[#0F172A]">
                 Ajuster les crédits
               </h3>
               <button
                 type="button"
                 onClick={() => setCreditTarget(null)}
-                className="w-8 h-8 rounded-full hover:bg-[#F4F6F5] flex items-center justify-center cursor-pointer"
+                aria-label="Fermer"
+                className="w-8 h-8 rounded-lg hover:bg-[#F1F5F9] flex items-center justify-center cursor-pointer"
               >
                 <X size={16} />
               </button>
             </div>
-            <p className="text-xs text-[#6E7E75]">
-              {creditTarget.fullName} — solde actuel :{' '}
-              <strong className="font-mono text-[#11221A]">{creditTarget.creditsBalance}</strong>
+            <p className="text-xs text-[#64748B]">
+              {creditTarget.fullName} · solde actuel :{' '}
+              <strong className="font-mono text-[#0F172A]">{creditTarget.creditsBalance}</strong>
             </p>
             <div className="space-y-3 text-xs">
               <label className="block space-y-1">
-                <span className="font-semibold text-[#2A3B32]">Montant (+ ajout / - retrait)</span>
+                <span className="font-semibold text-[#334155]">Montant (+ ajout / - retrait)</span>
                 <input
                   required
                   type="number"
                   value={creditAmount}
                   onChange={(e) => setCreditAmount(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl bg-[#F4F6F5] font-mono outline-none"
+                  className="w-full h-10 px-3 rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] font-mono outline-none"
                 />
               </label>
               <label className="block space-y-1">
-                <span className="font-semibold text-[#2A3B32]">Motif (journalisé)</span>
+                <span className="font-semibold text-[#334155]">Motif (journalisé)</span>
                 <input
                   required
                   value={creditLabel}
                   onChange={(e) => setCreditLabel(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl bg-[#F4F6F5] outline-none"
+                  className="w-full h-10 px-3 rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] outline-none"
                 />
               </label>
             </div>
@@ -566,14 +583,14 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
               <button
                 type="button"
                 onClick={() => setCreditTarget(null)}
-                className="h-9 px-4 rounded-full border border-[#DCE5DF] text-xs font-semibold cursor-pointer"
+                className="h-9 px-4 rounded-lg border border-[#CBD5E1] text-xs font-semibold cursor-pointer"
               >
                 Annuler
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="h-9 px-5 rounded-full bg-[#145335] text-white text-xs font-semibold cursor-pointer"
+                className="h-9 px-4 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold cursor-pointer"
               >
                 Appliquer
               </button>
@@ -584,47 +601,53 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
 
       {/* Reset Password Modal */}
       {pwdTarget && (
-        <div className="fixed inset-0 z-50 bg-[#0B2B1C]/45 backdrop-blur-[1px] flex items-center justify-center p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Nouveau mot de passe"
+          className="fixed inset-0 z-50 bg-[#020617]/55 flex items-center justify-center p-4"
+        >
           <form
             onSubmit={handleResetPassword}
-            className="bg-white border border-[#E6ECE8] rounded-[24px] w-full max-w-sm p-6 space-y-4 shadow-xl"
+            className="bg-white border border-[#E2E8F0] rounded-xl w-full max-w-sm p-6 space-y-4 shadow-xl"
           >
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-lg font-bold text-[#11221A]">
+              <h3 className="font-display text-lg font-bold text-[#0F172A]">
                 Nouveau mot de passe
               </h3>
               <button
                 type="button"
                 onClick={() => setPwdTarget(null)}
-                className="w-8 h-8 rounded-full hover:bg-[#F4F6F5] flex items-center justify-center cursor-pointer"
+                aria-label="Fermer"
+                className="w-8 h-8 rounded-lg hover:bg-[#F1F5F9] flex items-center justify-center cursor-pointer"
               >
                 <X size={16} />
               </button>
             </div>
-            <p className="text-xs text-[#6E7E75]">{pwdTarget.email}</p>
+            <p className="text-xs text-[#64748B]">{pwdTarget.email}</p>
             <label className="block space-y-1 text-xs">
-              <span className="font-semibold text-[#2A3B32]">Mot de passe (min. 6 caractères)</span>
+              <span className="font-semibold text-[#334155]">Mot de passe (min. 6 caractères)</span>
               <input
                 required
                 type="password"
                 minLength={6}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full h-10 px-3 rounded-xl bg-[#F4F6F5] outline-none"
+                className="w-full h-10 px-3 rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] outline-none"
               />
             </label>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setPwdTarget(null)}
-                className="h-9 px-4 rounded-full border border-[#DCE5DF] text-xs font-semibold cursor-pointer"
+                className="h-9 px-4 rounded-lg border border-[#CBD5E1] text-xs font-semibold cursor-pointer"
               >
                 Annuler
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="h-9 px-5 rounded-full bg-[#145335] text-white text-xs font-semibold cursor-pointer"
+                className="h-9 px-4 rounded-lg bg-[#0F172A] hover:bg-[#1E293B] text-white text-xs font-semibold cursor-pointer"
               >
                 Mettre à jour
               </button>
@@ -635,21 +658,26 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
 
       {/* Delete Confirmation Modal */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 bg-[#0B2B1C]/45 backdrop-blur-[1px] flex items-center justify-center p-4">
-          <div className="bg-white border border-[#E6ECE8] rounded-[24px] w-full max-w-sm p-6 space-y-4 shadow-xl">
-            <h3 className="font-display text-lg font-bold text-[#11221A]">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirmer la suppression"
+          className="fixed inset-0 z-50 bg-[#020617]/55 flex items-center justify-center p-4"
+        >
+          <div className="bg-white border border-[#E2E8F0] rounded-xl w-full max-w-sm p-6 space-y-4 shadow-xl">
+            <h3 className="font-display text-lg font-bold text-[#0F172A]">
               Supprimer ce compte ?
             </h3>
-            <p className="text-xs text-[#6E7E75] leading-relaxed">
+            <p className="text-xs text-[#64748B] leading-relaxed">
               Tous les CV, lettres, candidatures et CV en ligne associés à{' '}
-              <strong className="text-[#11221A]">{deleteTarget.email}</strong> seront supprimés
+              <strong className="text-[#0F172A]">{deleteTarget.email}</strong> seront supprimés
               définitivement.
             </p>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setDeleteTarget(null)}
-                className="h-9 px-4 rounded-full border border-[#DCE5DF] text-xs font-semibold cursor-pointer"
+                className="h-9 px-4 rounded-lg border border-[#CBD5E1] text-xs font-semibold cursor-pointer"
               >
                 Annuler
               </button>
@@ -657,7 +685,7 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
                 type="button"
                 disabled={saving}
                 onClick={() => void handleConfirmDelete()}
-                className="h-9 px-5 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+                className="h-9 px-4 rounded-lg bg-[#B91C1C] hover:bg-[#991B1B] text-white text-xs font-semibold cursor-pointer"
               >
                 Supprimer
               </button>
@@ -668,14 +696,19 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
 
       {/* User Detail Modal */}
       {(detailLoading || detailData) && (
-        <div className="fixed inset-0 z-50 bg-[#0B2B1C]/45 backdrop-blur-[1px] flex items-center justify-center p-4">
-          <div className="bg-white border border-[#E6ECE8] rounded-[24px] w-full max-w-2xl max-h-[85vh] overflow-y-auto p-6 space-y-5 shadow-xl">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Dossier utilisateur"
+          className="fixed inset-0 z-50 bg-[#020617]/55 flex items-center justify-center p-4"
+        >
+          <div className="bg-white border border-[#E2E8F0] rounded-xl w-full max-w-2xl max-h-[85vh] overflow-y-auto p-6 space-y-5 shadow-xl">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 className="font-display text-xl font-bold text-[#11221A]">
+                <h3 className="font-display text-xl font-bold text-[#0F172A]">
                   {detailData?.user.fullName || 'Chargement…'}
                 </h3>
-                <p className="text-xs text-[#6E7E75]">{detailData?.user.email}</p>
+                <p className="text-xs text-[#64748B]">{detailData?.user.email}</p>
               </div>
               <button
                 type="button"
@@ -683,7 +716,8 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
                   setDetailData(null);
                   setDetailLoading(false);
                 }}
-                className="w-8 h-8 rounded-full hover:bg-[#F4F6F5] flex items-center justify-center cursor-pointer"
+                aria-label="Fermer"
+                className="w-8 h-8 rounded-lg hover:bg-[#F1F5F9] flex items-center justify-center cursor-pointer"
               >
                 <X size={16} />
               </button>
@@ -691,55 +725,52 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
 
             {detailLoading && !detailData ? (
               <div className="py-10 flex justify-center">
-                <div className="w-6 h-6 rounded-full border-2 border-[#DCE5DF] border-t-[#145335] animate-spin" />
+                <div className="w-6 h-6 rounded-full border-2 border-[#E2E8F0] border-t-[#1D4ED8] animate-spin" />
               </div>
             ) : (
               detailData && (
                 <div className="space-y-4 text-xs">
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                    <div className="bg-[#F4F6F5] rounded-2xl p-3">
-                      <div className="text-[#6E7E75]">Crédits</div>
-                      <div className="font-mono text-lg font-bold text-[#11221A]">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 border border-[#E2E8F0] rounded-lg divide-x divide-[#E2E8F0] bg-[#F8FAFC]">
+                    <div className="p-3">
+                      <div className="text-[#64748B]">Crédits</div>
+                      <div className="font-mono text-lg font-bold text-[#0F172A] tabular-nums">
                         {detailData.user.creditsBalance}
                       </div>
                     </div>
-                    <div className="bg-[#F4F6F5] rounded-2xl p-3">
-                      <div className="text-[#6E7E75]">CV A4</div>
-                      <div className="font-mono text-lg font-bold text-[#11221A]">
+                    <div className="p-3">
+                      <div className="text-[#64748B]">CV A4</div>
+                      <div className="font-mono text-lg font-bold text-[#0F172A] tabular-nums">
                         {detailData.cvs.length}
                       </div>
                     </div>
-                    <div className="bg-[#F4F6F5] rounded-2xl p-3">
-                      <div className="text-[#6E7E75]">CV web</div>
-                      <div className="font-mono text-lg font-bold text-[#11221A]">
+                    <div className="p-3">
+                      <div className="text-[#64748B]">CV web</div>
+                      <div className="font-mono text-lg font-bold text-[#0F172A] tabular-nums">
                         {detailData.onlineCvs.length}
                       </div>
                     </div>
-                    <div className="bg-[#F4F6F5] rounded-2xl p-3">
-                      <div className="text-[#6E7E75]">Paiements</div>
-                      <div className="font-mono text-lg font-bold text-[#11221A]">
+                    <div className="p-3">
+                      <div className="text-[#64748B]">Paiements</div>
+                      <div className="font-mono text-lg font-bold text-[#0F172A] tabular-nums">
                         {detailData.user.totalSpentXof.toLocaleString('fr-FR')} F
                       </div>
                     </div>
                   </div>
 
                   <div>
-                    <h4 className="font-semibold text-[#11221A] mb-2">
+                    <h4 className="font-semibold text-[#0F172A] mb-2">
                       CV publiés ({detailData.onlineCvs.length})
                     </h4>
                     {detailData.onlineCvs.length === 0 ? (
-                      <p className="text-[#7C8B83]">Aucun CV en ligne.</p>
+                      <p className="text-[#64748B]">Aucun CV en ligne.</p>
                     ) : (
-                      <div className="space-y-1.5">
+                      <div className="divide-y divide-[#F1F5F9] border border-[#E2E8F0] rounded-lg">
                         {detailData.onlineCvs.map((o) => (
-                          <div
-                            key={o.id}
-                            className="flex items-center justify-between p-2.5 rounded-xl bg-[#F6F8F7]"
-                          >
-                            <span className="font-medium text-[#11221A]">
+                          <div key={o.id} className="flex items-center justify-between px-3 py-2.5">
+                            <span className="font-medium text-[#0F172A]">
                               /cv/{o.slug} — {o.title}
                             </span>
-                            <span className="font-mono text-[#52655B]">
+                            <span className="font-mono text-[#64748B] tabular-nums">
                               {o.viewsCount} vues · {o.isPublic ? 'Public' : 'Privé'}
                             </span>
                           </div>
@@ -749,19 +780,16 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
                   </div>
 
                   <div>
-                    <h4 className="font-semibold text-[#11221A] mb-2">
+                    <h4 className="font-semibold text-[#0F172A] mb-2">
                       Dernières transactions ({detailData.transactions.length})
                     </h4>
-                    <div className="space-y-1 max-h-48 overflow-y-auto">
+                    <div className="divide-y divide-[#F1F5F9] border border-[#E2E8F0] rounded-lg max-h-48 overflow-y-auto">
                       {detailData.transactions.slice(0, 12).map((tx) => (
-                        <div
-                          key={tx.id}
-                          className="flex items-center justify-between p-2 rounded-lg bg-[#F9FBFA]"
-                        >
-                          <span className="text-[#2A3B32] truncate pr-2">{tx.label}</span>
+                        <div key={tx.id} className="flex items-center justify-between px-3 py-2">
+                          <span className="text-[#334155] truncate pr-2">{tx.label}</span>
                           <span
-                            className={`font-mono font-semibold shrink-0 ${
-                              tx.amount >= 0 ? 'text-[#145335]' : 'text-red-600'
+                            className={`font-mono font-semibold shrink-0 tabular-nums ${
+                              tx.amount >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'
                             }`}
                           >
                             {tx.amount >= 0 ? `+${tx.amount}` : tx.amount}
@@ -771,8 +799,8 @@ export function AdminUsersPanel({ onChanged }: { onChanged?: () => void }) {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 text-[11px] text-[#6E7E75]">
-                    <CheckCircle2 size={13} className="text-[#145335]" />
+                  <div className="flex items-center gap-2 text-[11px] text-[#64748B] pt-1">
+                    <CheckCircle2 size={13} className="text-[#15803D]" />
                     <span>
                       Dernière connexion : {formatDateFr(detailData.user.lastLoginAt)} · Inscrit le{' '}
                       {formatDateFr(detailData.user.createdAt)}
