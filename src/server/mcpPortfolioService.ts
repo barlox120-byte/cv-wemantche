@@ -839,17 +839,21 @@ export const MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
   {
     name: 'update_portfolio_navbar',
     description:
-      'Configure la barre de navigation du CV en ligne : activation, style collant (sticky), flottant (floating) ou standard (static), affichage de la marque et du bouton Contact, libellé du bouton, ainsi que le renommage, le masquage ou le réordonnancement des ancres de sections.',
+      'Configure la barre de navigation du CV en ligne : activation, style flottant en haut (floating), dock flottant en bas (floating-dock), collant (sticky) ou standard (static), apparence (glass, solid, minimal), forme (pill, rounded, square), surlignage actif (showScrollSpy), texte de marque, bouton Contact, ancres de sections et liens personnalisés.',
     requiredScope: 'portfolio:write',
     inputSchema: {
       type: 'object',
       properties: {
         portfolioId: { type: 'string' },
         enabled: { type: 'boolean' },
-        style: { type: 'string', enum: ['sticky', 'floating', 'static'] },
+        style: { type: 'string', enum: ['floating', 'floating-dock', 'sticky', 'static'] },
+        brandLabel: { type: 'string', maxLength: 32 },
         showBrand: { type: 'boolean' },
         showContactButton: { type: 'boolean' },
         contactLabel: { type: 'string', maxLength: 28 },
+        surface: { type: 'string', enum: ['glass', 'solid', 'minimal'] },
+        radius: { type: 'string', enum: ['pill', 'rounded', 'square'] },
+        showScrollSpy: { type: 'boolean' },
         items: {
           type: 'array',
           items: {
@@ -860,6 +864,22 @@ export const MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
               hidden: { type: 'boolean' },
             },
             required: ['sectionId'],
+            additionalProperties: false,
+          },
+        },
+        customLinks: {
+          type: 'array',
+          maxItems: 4,
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              label: { type: 'string', maxLength: 28 },
+              href: { type: 'string', maxLength: 320 },
+              openInNewTab: { type: 'boolean' },
+              hidden: { type: 'boolean' },
+            },
+            required: ['label', 'href'],
             additionalProperties: false,
           },
         },
@@ -3481,12 +3501,19 @@ export async function executeMcpTool(
       const ctx = getPortfolioContextFromRow(row);
 
       const currentNavbar = normalizeNavbarConfig(ctx.portfolio.navbar, ctx.sections);
+      const allowedStyles = ['floating', 'floating-dock', 'sticky', 'static'] as const;
+      const allowedSurfaces = ['glass', 'solid', 'minimal'] as const;
+      const allowedRadii = ['pill', 'rounded', 'square'] as const;
       const nextRaw: PortfolioNavbarConfig = {
         enabled: typeof args.enabled === 'boolean' ? args.enabled : currentNavbar.enabled,
         style:
-          args.style === 'sticky' || args.style === 'floating' || args.style === 'static'
-            ? args.style
+          typeof args.style === 'string' && (allowedStyles as readonly string[]).includes(args.style)
+            ? (args.style as PortfolioNavbarConfig['style'])
             : currentNavbar.style,
+        brandLabel:
+          typeof args.brandLabel === 'string'
+            ? args.brandLabel.trim().slice(0, 32) || undefined
+            : currentNavbar.brandLabel,
         showBrand: typeof args.showBrand === 'boolean' ? args.showBrand : currentNavbar.showBrand,
         showContactButton:
           typeof args.showContactButton === 'boolean'
@@ -3496,19 +3523,38 @@ export async function executeMcpTool(
           typeof args.contactLabel === 'string' && args.contactLabel.trim()
             ? args.contactLabel.trim().slice(0, 28)
             : currentNavbar.contactLabel,
+        surface:
+          typeof args.surface === 'string' &&
+          (allowedSurfaces as readonly string[]).includes(args.surface)
+            ? (args.surface as PortfolioNavbarConfig['surface'])
+            : currentNavbar.surface,
+        radius:
+          typeof args.radius === 'string' &&
+          (allowedRadii as readonly string[]).includes(args.radius)
+            ? (args.radius as PortfolioNavbarConfig['radius'])
+            : currentNavbar.radius,
+        showScrollSpy:
+          typeof args.showScrollSpy === 'boolean'
+            ? args.showScrollSpy
+            : currentNavbar.showScrollSpy,
         items: Array.isArray(args.items)
           ? (args.items as PortfolioNavbarConfig['items'])
           : currentNavbar.items,
+        customLinks: Array.isArray(args.customLinks)
+          ? (args.customLinks as PortfolioNavbarConfig['customLinks'])
+          : currentNavbar.customLinks,
       };
       const nextNavbar = normalizeNavbarConfig(nextRaw, ctx.sections);
       const nextPortfolio: PortfolioData = { ...ctx.portfolio, navbar: nextNavbar };
 
       const styleLabel =
-        nextNavbar.style === 'floating'
-          ? 'flottante'
-          : nextNavbar.style === 'sticky'
-            ? 'collante'
-            : 'standard';
+        nextNavbar.style === 'floating-dock'
+          ? 'dock flottant bas'
+          : nextNavbar.style === 'floating'
+            ? 'flottante'
+            : nextNavbar.style === 'sticky'
+              ? 'collante'
+              : 'standard';
       const { onlineCv, revisionId } = await store.applyMutation({
         onlineCvId: row.id,
         action: 'update_portfolio_navbar',

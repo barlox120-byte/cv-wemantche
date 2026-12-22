@@ -519,11 +519,15 @@ function normalizeNavbarItemsExtPhp(array $portfolio, array $sections): array
     }
     $current = is_array($portfolio['navbar'] ?? null) ? $portfolio['navbar'] : [
         'enabled' => true,
-        'style' => 'sticky',
+        'style' => 'floating',
         'showBrand' => true,
         'showContactButton' => true,
         'contactLabel' => 'Contact',
+        'surface' => 'glass',
+        'radius' => 'pill',
+        'showScrollSpy' => true,
         'items' => [],
+        'customLinks' => [],
     ];
     $items = [];
     $seen = [];

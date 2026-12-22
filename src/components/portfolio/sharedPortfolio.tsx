@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -39,7 +39,12 @@ import {
   UnifiedHeroContent,
 } from '../../utils/portfolioUnified';
 import { normalizePortfolioData } from '../../utils/portfolioHelpers';
-import { normalizeNavbarConfig, resolveNavbarLinks } from '../../utils/portfolioNavbar';
+import {
+  normalizeNavbarConfig,
+  resolveNavbarCustomLinks,
+  resolveNavbarLinks,
+  sanitizeNavbarHref,
+} from '../../utils/portfolioNavbar';
 import { AnimatedPortfolioSection } from './DynamicSectionsBlock';
 import { LightboxProjectItem, PortfolioLightbox } from './PortfolioLightbox';
 import { OnlineCvContactForm } from './OnlineCvContactForm';
@@ -131,6 +136,124 @@ function ServiceIcon({ icon, size = 20 }: { icon: PortfolioServiceItem['icon']; 
   }
 }
 
+function getNavbarRadiusClass(radius?: PortfolioNavbarConfig['radius']): string {
+  switch (radius) {
+    case 'rounded':
+      return 'rounded-2xl';
+    case 'square':
+      return 'rounded-lg';
+    case 'pill':
+    default:
+      return 'rounded-full';
+  }
+}
+
+function getNavbarDrawerRadiusClass(radius?: PortfolioNavbarConfig['radius']): string {
+  return radius === 'square' ? 'rounded-lg' : 'rounded-2xl';
+}
+
+function getNavbarSurfaceClass(surface?: PortfolioNavbarConfig['surface']): string {
+  switch (surface) {
+    case 'solid':
+      return 'shadow-lg';
+    case 'minimal':
+      return 'backdrop-blur-sm shadow-sm';
+    case 'glass':
+    default:
+      return 'backdrop-blur-md shadow-lg';
+  }
+}
+
+function getNavbarSurfaceStyle(
+  surface?: PortfolioNavbarConfig['surface']
+): React.CSSProperties {
+  if (surface === 'solid') {
+    return {
+      backgroundColor: 'var(--pf-bg)',
+      border: '1px solid var(--pf-border)',
+    };
+  }
+  if (surface === 'minimal') {
+    return {
+      backgroundColor: 'color-mix(in srgb, var(--pf-bg) 68%, transparent)',
+      border: '1px solid color-mix(in srgb, var(--pf-border) 70%, transparent)',
+    };
+  }
+  return {
+    backgroundColor: 'color-mix(in srgb, var(--pf-bg) 82%, transparent)',
+    border: '1px solid var(--pf-border)',
+  };
+}
+
+function useActivePortfolioSection(
+  navItems: Array<{ id: string; targetId: string; label: string }>,
+  enabled: boolean
+): string | null {
+  const [activeId, setActiveId] = useState<string | null>(navItems[0]?.id ?? null);
+
+  useEffect(() => {
+    if (!enabled || navItems.length === 0) {
+      setActiveId(null);
+      return;
+    }
+
+    const computeActive = () => {
+      let current: string | null = navItems[0]?.id ?? null;
+      for (const item of navItems) {
+        const el = document.getElementById(item.targetId);
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= 180) {
+          current = item.id;
+        }
+      }
+      setActiveId(current);
+    };
+
+    computeActive();
+    window.addEventListener('scroll', computeActive, { passive: true });
+    return () => window.removeEventListener('scroll', computeActive);
+  }, [navItems, enabled]);
+
+  return activeId;
+}
+
+function renderCustomNavLink(
+  link: { id: string; label: string; href: string; openInNewTab?: boolean },
+  className: string,
+  onClick?: () => void,
+  onTrackEvent?: (type: OnlineCvEventType, label?: string) => void
+) {
+  const safeHref = sanitizeNavbarHref(link.href);
+  if (!safeHref) return null;
+  const isAnchor = safeHref.startsWith('#');
+  const isExternal = /^https?:\/\//i.test(safeHref);
+  return (
+    <a
+      key={link.id}
+      href={safeHref}
+      target={isExternal && link.openInNewTab !== false ? '_blank' : undefined}
+      rel={isExternal && link.openInNewTab !== false ? 'noopener noreferrer' : undefined}
+      onClick={(e) => {
+        if (isAnchor) {
+          const targetEl = document.getElementById(safeHref.slice(1));
+          if (targetEl) {
+            e.preventDefault();
+            targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        } else if (isExternal) {
+          onTrackEvent?.('social_click', link.label);
+        }
+        onClick?.();
+      }}
+      className={className}
+    >
+      <span className="truncate">{link.label}</span>
+      {isExternal && <ArrowUpRight size={11} className="shrink-0 opacity-70" />}
+    </a>
+  );
+}
+
 export function UnifiedPortfolioHeader({
   variant,
   hero,
@@ -156,37 +279,84 @@ export function UnifiedPortfolioHeader({
     [navConfig, orderedSections]
   );
 
+  const customLinks = useMemo(
+    () => resolveNavbarCustomLinks(navConfig, orderedSections),
+    [navConfig, orderedSections]
+  );
+
+  const activeSectionId = useActivePortfolioSection(
+    navItems,
+    navConfig.enabled && navConfig.showScrollSpy !== false
+  );
+
   if (!navConfig.enabled) return null;
 
-  const brandNode =
-    variant === 'agency-yellow' || variant === 'designer-amber' ? (
-      <>
-        {hero.firstName}
-        <span style={{ color: 'var(--pf-accent)' }}>.</span>
-      </>
-    ) : (
-      hero.fullName
-    );
+  const customBrand = navConfig.brandLabel?.trim();
+  const brandNode = customBrand ? (
+    customBrand
+  ) : variant === 'agency-yellow' || variant === 'designer-amber' ? (
+    <>
+      {hero.firstName}
+      <span style={{ color: 'var(--pf-accent)' }}>.</span>
+    </>
+  ) : (
+    hero.fullName
+  );
 
   const handleLinkClick = (targetId: string) => {
     setMobileOpen(false);
     onScrollTo(targetId);
   };
 
+  // In bottom floating-dock mode, keep the top clean with only a subtle brand anchor
+  if (navConfig.style === 'floating-dock') {
+    if (navConfig.showBrand === false) return null;
+    return (
+      <header className="w-full pt-4 pb-1 px-5 sm:px-8">
+        <div className={`${containerClass} flex items-center justify-between gap-4`}>
+          <a
+            href="#pf-hero"
+            className="text-sm sm:text-base font-bold tracking-tight whitespace-nowrap shrink-0"
+            style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
+          >
+            {brandNode}
+          </a>
+          {navConfig.showContactButton !== false && (
+            <button
+              type="button"
+              onClick={() => handleLinkClick('pf-contact')}
+              className={`h-8 px-3.5 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-opacity hover:opacity-85 ${getNavbarRadiusClass(navConfig.radius)}`}
+              style={{
+                border: '1px solid var(--pf-border)',
+                color: 'var(--pf-text)',
+                backgroundColor: 'color-mix(in srgb, var(--pf-surface) 80%, transparent)',
+              }}
+            >
+              {navConfig.contactLabel || 'Contact'}
+            </button>
+          )}
+        </div>
+      </header>
+    );
+  }
+
+  const radiusClass = getNavbarRadiusClass(navConfig.radius);
+  const drawerRadiusClass = getNavbarDrawerRadiusClass(navConfig.radius);
+  const surfaceClass = getNavbarSurfaceClass(navConfig.surface);
+  const surfaceStyle = getNavbarSurfaceStyle(navConfig.surface);
+  const totalLinksCount = navItems.length + customLinks.length;
+
   if (navConfig.style === 'floating') {
     return (
       <header className="sticky top-3 z-40 w-full px-3 sm:px-5 pointer-events-none">
         <div
-          className="max-w-4xl mx-auto rounded-full px-4 sm:px-5 h-13 flex items-center justify-between gap-4 pointer-events-auto shadow-lg backdrop-blur-md transition-all"
-          style={{
-            backgroundColor: 'color-mix(in srgb, var(--pf-bg) 82%, transparent)',
-            border: '1px solid var(--pf-border)',
-          }}
+          className={`max-w-5xl mx-auto ${radiusClass} ${surfaceClass} px-3.5 sm:px-4.5 h-13 flex items-center justify-between gap-3 pointer-events-auto transition-all`}
+          style={surfaceStyle}
         >
           {navConfig.showBrand !== false ? (
             <a
               href="#pf-hero"
-              className="text-sm sm:text-base font-bold tracking-tight whitespace-nowrap shrink-0"
+              className="text-sm sm:text-[15px] font-bold tracking-tight whitespace-nowrap shrink-0 pl-1"
               style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
             >
               {brandNode}
@@ -197,27 +367,48 @@ export function UnifiedPortfolioHeader({
 
           <nav
             aria-label="Navigation principale"
-            className="hidden md:flex items-center gap-5 text-xs sm:text-[13px] font-medium"
+            className="hidden md:flex items-center gap-1 text-xs sm:text-[12.5px] font-medium overflow-x-auto no-scrollbar"
             style={{ color: 'var(--pf-muted)' }}
           >
-            {navItems.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleLinkClick(item.targetId)}
-                className="hover:opacity-100 opacity-85 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                {item.label}
-              </button>
-            ))}
+            {navItems.map((item) => {
+              const isActive = activeSectionId === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleLinkClick(item.targetId)}
+                  aria-current={isActive ? 'location' : undefined}
+                  className={`px-2.5 py-1.5 ${radiusClass} transition-all whitespace-nowrap shrink-0 cursor-pointer`}
+                  style={
+                    isActive
+                      ? {
+                          backgroundColor: 'color-mix(in srgb, var(--pf-accent) 16%, transparent)',
+                          color: 'var(--pf-text)',
+                          fontWeight: 600,
+                        }
+                      : { color: 'var(--pf-muted)' }
+                  }
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+            {customLinks.map((link) =>
+              renderCustomNavLink(
+                link,
+                `inline-flex items-center gap-1 px-2.5 py-1.5 ${radiusClass} transition-opacity hover:opacity-100 opacity-85 whitespace-nowrap shrink-0`,
+                undefined,
+                runtime.onTrackEvent
+              )
+            )}
           </nav>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             {navConfig.showContactButton !== false && (
               <button
                 type="button"
                 onClick={() => handleLinkClick('pf-contact')}
-                className="h-8 px-4 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-opacity hover:opacity-90"
+                className={`h-8 px-4 ${radiusClass} text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-opacity hover:opacity-90`}
                 style={{
                   backgroundColor: 'var(--pf-accent)',
                   color: 'var(--pf-accent-fg)',
@@ -226,12 +417,13 @@ export function UnifiedPortfolioHeader({
                 {navConfig.contactLabel || 'Contact'}
               </button>
             )}
-            {navItems.length > 0 && (
+            {totalLinksCount > 0 && (
               <button
                 type="button"
-                aria-label="Menu de navigation"
+                aria-label={mobileOpen ? 'Fermer le menu' : 'Menu de navigation'}
+                aria-expanded={mobileOpen}
                 onClick={() => setMobileOpen((v) => !v)}
-                className="md:hidden h-8 w-8 rounded-full flex items-center justify-center cursor-pointer"
+                className={`md:hidden h-8 w-8 ${radiusClass} flex items-center justify-center cursor-pointer`}
                 style={{ border: '1px solid var(--pf-border)', color: 'var(--pf-text)' }}
               >
                 {mobileOpen ? <X size={15} /> : <Menu size={15} />}
@@ -240,25 +432,44 @@ export function UnifiedPortfolioHeader({
           </div>
         </div>
 
-        {mobileOpen && navItems.length > 0 && (
+        {mobileOpen && totalLinksCount > 0 && (
           <div
-            className="md:hidden max-w-4xl mx-auto mt-2 p-2.5 rounded-2xl shadow-lg backdrop-blur-md pointer-events-auto flex flex-col gap-1"
+            className={`md:hidden max-w-5xl mx-auto mt-2 p-2.5 ${drawerRadiusClass} ${surfaceClass} pointer-events-auto flex flex-col gap-1`}
             style={{
-              backgroundColor: 'color-mix(in srgb, var(--pf-bg) 94%, transparent)',
+              backgroundColor: 'color-mix(in srgb, var(--pf-bg) 96%, transparent)',
               border: '1px solid var(--pf-border)',
             }}
           >
-            {navItems.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleLinkClick(item.targetId)}
-                className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium cursor-pointer hover:opacity-100 opacity-90"
-                style={{ color: 'var(--pf-text)' }}
-              >
-                {item.label}
-              </button>
-            ))}
+            {navItems.map((item) => {
+              const isActive = activeSectionId === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleLinkClick(item.targetId)}
+                  className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium cursor-pointer transition-colors"
+                  style={
+                    isActive
+                      ? {
+                          backgroundColor: 'color-mix(in srgb, var(--pf-accent) 16%, transparent)',
+                          color: 'var(--pf-text)',
+                          fontWeight: 600,
+                        }
+                      : { color: 'var(--pf-text)' }
+                  }
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+            {customLinks.map((link) =>
+              renderCustomNavLink(
+                link,
+                'w-full px-3 py-2 rounded-lg text-xs font-medium inline-flex items-center justify-between gap-2 opacity-90',
+                () => setMobileOpen(false),
+                runtime.onTrackEvent
+              )
+            )}
           </div>
         )}
       </header>
@@ -271,9 +482,11 @@ export function UnifiedPortfolioHeader({
       style={{
         borderBottom: '1px solid var(--pf-border)',
         backgroundColor:
-          navConfig.style === 'sticky' || variant === 'uiux-sunny'
-            ? 'color-mix(in srgb, var(--pf-bg) 88%, transparent)'
-            : 'transparent',
+          navConfig.surface === 'solid'
+            ? 'var(--pf-bg)'
+            : navConfig.style === 'sticky' || variant === 'uiux-sunny'
+              ? 'color-mix(in srgb, var(--pf-bg) 88%, transparent)'
+              : 'transparent',
       }}
     >
       <div className={`${containerClass} h-16 flex items-center justify-between gap-6`}>
@@ -291,19 +504,40 @@ export function UnifiedPortfolioHeader({
 
         <nav
           aria-label="Navigation principale"
-          className="hidden md:flex items-center gap-6 text-sm font-medium"
+          className="hidden md:flex items-center gap-2 text-sm font-medium"
           style={{ color: 'var(--pf-muted)' }}
         >
-          {navItems.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => handleLinkClick(item.targetId)}
-              className="hover:opacity-100 opacity-85 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              {item.label}
-            </button>
-          ))}
+          {navItems.map((item) => {
+            const isActive = activeSectionId === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleLinkClick(item.targetId)}
+                aria-current={isActive ? 'location' : undefined}
+                className={`px-3 py-1.5 ${radiusClass} hover:opacity-100 transition-all whitespace-nowrap shrink-0 cursor-pointer`}
+                style={
+                  isActive
+                    ? {
+                        backgroundColor: 'color-mix(in srgb, var(--pf-accent) 14%, transparent)',
+                        color: 'var(--pf-text)',
+                        fontWeight: 600,
+                      }
+                    : { color: 'var(--pf-muted)' }
+                }
+              >
+                {item.label}
+              </button>
+            );
+          })}
+          {customLinks.map((link) =>
+            renderCustomNavLink(
+              link,
+              `inline-flex items-center gap-1 px-3 py-1.5 ${radiusClass} hover:opacity-100 opacity-85 whitespace-nowrap shrink-0`,
+              undefined,
+              runtime.onTrackEvent
+            )
+          )}
         </nav>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -311,22 +545,22 @@ export function UnifiedPortfolioHeader({
             <button
               type="button"
               onClick={() => handleLinkClick('pf-contact')}
-              className={`h-9 px-4 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-opacity hover:opacity-90 ${variant === 'uiux-sunny' ? 'rounded-full' : ''}`}
+              className={`h-9 px-4 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-opacity hover:opacity-90 ${radiusClass}`}
               style={{
                 backgroundColor: 'var(--pf-accent)',
                 color: 'var(--pf-accent-fg)',
-                borderRadius: variant === 'uiux-sunny' ? '9999px' : 'var(--pf-radius-sm)',
               }}
             >
               {navConfig.contactLabel || 'Contact'}
             </button>
           )}
-          {navItems.length > 0 && (
+          {totalLinksCount > 0 && (
             <button
               type="button"
-              aria-label="Menu de navigation"
+              aria-label={mobileOpen ? 'Fermer le menu' : 'Menu de navigation'}
+              aria-expanded={mobileOpen}
               onClick={() => setMobileOpen((v) => !v)}
-              className="md:hidden h-9 w-9 rounded-lg flex items-center justify-center cursor-pointer"
+              className={`md:hidden h-9 w-9 ${radiusClass} flex items-center justify-center cursor-pointer`}
               style={{ border: '1px solid var(--pf-border)', color: 'var(--pf-text)' }}
             >
               {mobileOpen ? <X size={16} /> : <Menu size={16} />}
@@ -335,7 +569,7 @@ export function UnifiedPortfolioHeader({
         </div>
       </div>
 
-      {mobileOpen && navItems.length > 0 && (
+      {mobileOpen && totalLinksCount > 0 && (
         <div
           className="md:hidden px-5 py-3 flex flex-col gap-1"
           style={{
@@ -349,14 +583,199 @@ export function UnifiedPortfolioHeader({
               type="button"
               onClick={() => handleLinkClick(item.targetId)}
               className="w-full text-left py-2 text-sm font-medium cursor-pointer"
-              style={{ color: 'var(--pf-text)' }}
+              style={{
+                color: activeSectionId === item.id ? 'var(--pf-accent)' : 'var(--pf-text)',
+                fontWeight: activeSectionId === item.id ? 600 : 500,
+              }}
             >
               {item.label}
             </button>
           ))}
+          {customLinks.map((link) =>
+            renderCustomNavLink(
+              link,
+              'w-full py-2 text-sm font-medium inline-flex items-center justify-between gap-2 opacity-90',
+              () => setMobileOpen(false),
+              runtime.onTrackEvent
+            )
+          )}
         </div>
       )}
     </header>
+  );
+}
+
+export function UnifiedPortfolioFloatingDock({
+  orderedSections,
+  onScrollTo,
+}: {
+  orderedSections: PortfolioSection[];
+  onScrollTo: (id: string) => void;
+}) {
+  const runtime = useContext(PortfolioRuntimeContext);
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const navConfig = useMemo(
+    () => normalizeNavbarConfig(runtime.navbar, orderedSections),
+    [runtime.navbar, orderedSections]
+  );
+
+  const navItems = useMemo(
+    () => resolveNavbarLinks(navConfig, orderedSections, 6),
+    [navConfig, orderedSections]
+  );
+
+  const customLinks = useMemo(
+    () => resolveNavbarCustomLinks(navConfig, orderedSections),
+    [navConfig, orderedSections]
+  );
+
+  const activeSectionId = useActivePortfolioSection(
+    navItems,
+    navConfig.enabled && navConfig.style === 'floating-dock' && navConfig.showScrollSpy !== false
+  );
+
+  if (!navConfig.enabled || navConfig.style !== 'floating-dock') return null;
+
+  const radiusClass = getNavbarRadiusClass(navConfig.radius);
+  const drawerRadiusClass = getNavbarDrawerRadiusClass(navConfig.radius);
+  const surfaceClass = getNavbarSurfaceClass(navConfig.surface);
+  const surfaceStyle = getNavbarSurfaceStyle(navConfig.surface);
+  const totalLinksCount = navItems.length + customLinks.length;
+
+  const handleLinkClick = (targetId: string) => {
+    setMobileOpen(false);
+    onScrollTo(targetId);
+  };
+
+  return (
+    <div
+      aria-label="Dock de navigation flottant"
+      className="no-print sticky bottom-4 z-40 w-full px-3 sm:px-5 pt-4 pb-2 pointer-events-none flex flex-col items-center gap-2"
+    >
+      {mobileOpen && totalLinksCount > 0 && (
+        <div
+          className={`md:hidden w-full max-w-xs p-2.5 ${drawerRadiusClass} ${surfaceClass} pointer-events-auto flex flex-col gap-1`}
+          style={{
+            backgroundColor: 'color-mix(in srgb, var(--pf-bg) 96%, transparent)',
+            border: '1px solid var(--pf-border)',
+          }}
+        >
+          {navItems.map((item) => {
+            const isActive = activeSectionId === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleLinkClick(item.targetId)}
+                className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium cursor-pointer transition-colors"
+                style={
+                  isActive
+                    ? {
+                        backgroundColor: 'color-mix(in srgb, var(--pf-accent) 16%, transparent)',
+                        color: 'var(--pf-text)',
+                        fontWeight: 600,
+                      }
+                    : { color: 'var(--pf-text)' }
+                }
+              >
+                {item.label}
+              </button>
+            );
+          })}
+          {customLinks.map((link) =>
+            renderCustomNavLink(
+              link,
+              'w-full px-3 py-2 rounded-lg text-xs font-medium inline-flex items-center justify-between gap-2 opacity-90',
+              () => setMobileOpen(false),
+              runtime.onTrackEvent
+            )
+          )}
+        </div>
+      )}
+
+      <nav
+        aria-label="Navigation flottante en bas"
+        className={`pointer-events-auto max-w-full ${radiusClass} ${surfaceClass} px-2.5 sm:px-3.5 py-2 flex items-center gap-1.5 sm:gap-2`}
+        style={surfaceStyle}
+      >
+        <button
+          type="button"
+          onClick={() => handleLinkClick('pf-hero')}
+          aria-label="Retour en haut"
+          title="Haut de page"
+          className={`h-8 px-2.5 ${radiusClass} text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-opacity hover:opacity-85`}
+          style={{
+            color: 'var(--pf-text)',
+            backgroundColor: 'color-mix(in srgb, var(--pf-surface) 75%, transparent)',
+          }}
+        >
+          ↑
+        </button>
+
+        <div className="hidden md:flex items-center gap-1 text-xs font-medium">
+          {navItems.map((item) => {
+            const isActive = activeSectionId === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleLinkClick(item.targetId)}
+                aria-current={isActive ? 'location' : undefined}
+                className={`px-3 py-1.5 ${radiusClass} transition-all whitespace-nowrap shrink-0 cursor-pointer`}
+                style={
+                  isActive
+                    ? {
+                        backgroundColor: 'var(--pf-accent)',
+                        color: 'var(--pf-accent-fg)',
+                        fontWeight: 600,
+                      }
+                    : { color: 'var(--pf-muted)' }
+                }
+              >
+                {item.label}
+              </button>
+            );
+          })}
+          {customLinks.map((link) =>
+            renderCustomNavLink(
+              link,
+              `inline-flex items-center gap-1 px-3 py-1.5 ${radiusClass} transition-opacity hover:opacity-100 opacity-85 whitespace-nowrap shrink-0`,
+              undefined,
+              runtime.onTrackEvent
+            )
+          )}
+        </div>
+
+        {totalLinksCount > 0 && (
+          <button
+            type="button"
+            aria-label={mobileOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
+            aria-expanded={mobileOpen}
+            onClick={() => setMobileOpen((v) => !v)}
+            className={`md:hidden h-8 px-3 ${radiusClass} text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer`}
+            style={{ border: '1px solid var(--pf-border)', color: 'var(--pf-text)' }}
+          >
+            {mobileOpen ? <X size={14} /> : <Menu size={14} />}
+            <span>Menu</span>
+          </button>
+        )}
+
+        {navConfig.showContactButton !== false && (
+          <button
+            type="button"
+            onClick={() => handleLinkClick('pf-contact')}
+            className={`h-8 px-3.5 ${radiusClass} text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-opacity hover:opacity-90`}
+            style={{
+              backgroundColor: 'var(--pf-accent)',
+              color: 'var(--pf-accent-fg)',
+            }}
+          >
+            {navConfig.contactLabel || 'Contact'}
+          </button>
+        )}
+      </nav>
+    </div>
   );
 }
 

@@ -342,7 +342,9 @@ export interface PortfolioFaviconConfig {
   customUrl?: string;
 }
 
-export type PortfolioNavbarStyle = 'sticky' | 'floating' | 'static';
+export type PortfolioNavbarStyle = 'floating' | 'floating-dock' | 'sticky' | 'static';
+export type PortfolioNavbarSurface = 'glass' | 'solid' | 'minimal';
+export type PortfolioNavbarRadius = 'pill' | 'rounded' | 'square';
 
 export interface PortfolioNavbarItem {
   sectionId: string;
@@ -350,13 +352,26 @@ export interface PortfolioNavbarItem {
   hidden?: boolean;
 }
 
+export interface PortfolioNavbarCustomLink {
+  id: string;
+  label: string;
+  href: string;
+  openInNewTab?: boolean;
+  hidden?: boolean;
+}
+
 export interface PortfolioNavbarConfig {
   enabled: boolean;
   style: PortfolioNavbarStyle;
+  brandLabel?: string;
   showBrand?: boolean;
   showContactButton?: boolean;
   contactLabel?: string;
+  surface?: PortfolioNavbarSurface;
+  radius?: PortfolioNavbarRadius;
+  showScrollSpy?: boolean;
   items: PortfolioNavbarItem[];
+  customLinks?: PortfolioNavbarCustomLink[];
 }
 
 export interface PortfolioData {

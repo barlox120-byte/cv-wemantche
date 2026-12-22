@@ -1,8 +1,11 @@
 import {
   OnlineCvEventType,
   PortfolioNavbarConfig,
+  PortfolioNavbarCustomLink,
   PortfolioNavbarItem,
+  PortfolioNavbarRadius,
   PortfolioNavbarStyle,
+  PortfolioNavbarSurface,
   PortfolioSection,
   PortfolioSectionType,
 } from '../types/wemantche';
@@ -33,10 +36,25 @@ const DEFAULT_NAV_LABELS: Partial<Record<PortfolioSectionType, string>> = {
 };
 
 export const ALLOWED_NAVBAR_STYLES: ReadonlySet<PortfolioNavbarStyle> = new Set([
-  'sticky',
   'floating',
+  'floating-dock',
+  'sticky',
   'static',
 ]);
+
+export const ALLOWED_NAVBAR_SURFACES: ReadonlySet<PortfolioNavbarSurface> = new Set([
+  'glass',
+  'solid',
+  'minimal',
+]);
+
+export const ALLOWED_NAVBAR_RADII: ReadonlySet<PortfolioNavbarRadius> = new Set([
+  'pill',
+  'rounded',
+  'square',
+]);
+
+export const MAX_NAVBAR_CUSTOM_LINKS = 4;
 
 export const ALLOWED_ONLINE_CV_EVENT_TYPES: ReadonlySet<OnlineCvEventType> = new Set([
   'pdf_download',
@@ -46,6 +64,24 @@ export const ALLOWED_ONLINE_CV_EVENT_TYPES: ReadonlySet<OnlineCvEventType> = new
   'social_click',
   'contact_submit',
 ]);
+
+export function sanitizeNavbarHref(raw: unknown): string {
+  const s = typeof raw === 'string' ? raw.trim() : '';
+  if (!s || s.length > 320) return '';
+  if (/[\u0000-\u001F\u007F]/.test(s)) return '';
+  if (/^#[a-zA-Z0-9_-]{1,80}$/.test(s)) return s;
+  if (/^mailto:[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/i.test(s)) return s;
+  if (/^tel:\+?[0-9().\s-]{4,30}$/i.test(s)) return s;
+  try {
+    const parsed = new URL(s);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
 
 export function getDefaultSectionNavLabel(section: PortfolioSection): string {
   return (
@@ -69,14 +105,27 @@ export function normalizeNavbarConfig(
 
   const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const enabled = typeof obj.enabled === 'boolean' ? obj.enabled : true;
-  const rawStyle = typeof obj.style === 'string' ? obj.style.trim().toLowerCase() : 'sticky';
+  const rawStyle = typeof obj.style === 'string' ? obj.style.trim().toLowerCase() : 'floating';
   const style: PortfolioNavbarStyle = ALLOWED_NAVBAR_STYLES.has(rawStyle as PortfolioNavbarStyle)
     ? (rawStyle as PortfolioNavbarStyle)
-    : 'sticky';
+    : 'floating';
+  const rawSurface = typeof obj.surface === 'string' ? obj.surface.trim().toLowerCase() : 'glass';
+  const surface: PortfolioNavbarSurface = ALLOWED_NAVBAR_SURFACES.has(
+    rawSurface as PortfolioNavbarSurface
+  )
+    ? (rawSurface as PortfolioNavbarSurface)
+    : 'glass';
+  const rawRadius = typeof obj.radius === 'string' ? obj.radius.trim().toLowerCase() : 'pill';
+  const radius: PortfolioNavbarRadius = ALLOWED_NAVBAR_RADII.has(rawRadius as PortfolioNavbarRadius)
+    ? (rawRadius as PortfolioNavbarRadius)
+    : 'pill';
   const showBrand = typeof obj.showBrand === 'boolean' ? obj.showBrand : true;
+  const rawBrandLabel = typeof obj.brandLabel === 'string' ? obj.brandLabel.trim() : '';
+  const brandLabel = rawBrandLabel ? rawBrandLabel.slice(0, 32) : undefined;
   const showContactButton = typeof obj.showContactButton === 'boolean' ? obj.showContactButton : true;
   const rawContactLabel = typeof obj.contactLabel === 'string' ? obj.contactLabel.trim() : '';
   const contactLabel = rawContactLabel ? rawContactLabel.slice(0, 28) : 'Contact';
+  const showScrollSpy = typeof obj.showScrollSpy === 'boolean' ? obj.showScrollSpy : true;
 
   const items: PortfolioNavbarItem[] = [];
   const seen = new Set<string>();
@@ -121,14 +170,64 @@ export function normalizeNavbarConfig(
     });
   }
 
+  const customLinks: PortfolioNavbarCustomLink[] = [];
+  const seenCustom = new Set<string>();
+  if (Array.isArray(obj.customLinks)) {
+    for (const entry of obj.customLinks) {
+      if (customLinks.length >= MAX_NAVBAR_CUSTOM_LINKS) break;
+      if (!entry || typeof entry !== 'object') continue;
+      const linkObj = entry as Record<string, unknown>;
+      const label = typeof linkObj.label === 'string' ? linkObj.label.trim().slice(0, 28) : '';
+      const href = sanitizeNavbarHref(linkObj.href);
+      if (!label || !href) continue;
+      const rawId = typeof linkObj.id === 'string' ? linkObj.id.trim() : '';
+      const safeId =
+        rawId && /^[a-zA-Z0-9_-]{2,48}$/.test(rawId) && !seenCustom.has(rawId)
+          ? rawId
+          : `custom-${customLinks.length + 1}`;
+      seenCustom.add(safeId);
+      const isExternal = /^https?:\/\//i.test(href);
+      customLinks.push({
+        id: safeId,
+        label,
+        href,
+        openInNewTab:
+          typeof linkObj.openInNewTab === 'boolean' ? linkObj.openInNewTab : isExternal,
+        hidden: Boolean(linkObj.hidden),
+      });
+    }
+  }
+
   return {
     enabled,
     style,
+    ...(brandLabel ? { brandLabel } : {}),
     showBrand,
     showContactButton,
     contactLabel,
+    surface,
+    radius,
+    showScrollSpy,
     items,
+    customLinks,
   };
+}
+
+export function getDefaultNavbarConfig(sections: PortfolioSection[]): PortfolioNavbarConfig {
+  return normalizeNavbarConfig(
+    {
+      enabled: true,
+      style: 'floating',
+      showBrand: true,
+      showContactButton: true,
+      contactLabel: 'Contact',
+      surface: 'glass',
+      radius: 'pill',
+      showScrollSpy: true,
+      customLinks: [],
+    },
+    sections
+  );
 }
 
 export function resolveNavbarLinks(
@@ -155,6 +254,15 @@ export function resolveNavbarLinks(
     });
   }
   return links;
+}
+
+export function resolveNavbarCustomLinks(
+  navbar: PortfolioNavbarConfig | undefined,
+  sections: PortfolioSection[]
+): PortfolioNavbarCustomLink[] {
+  const config = normalizeNavbarConfig(navbar, sections);
+  if (!config.enabled) return [];
+  return (config.customLinks || []).filter((link) => !link.hidden && Boolean(sanitizeNavbarHref(link.href)));
 }
 
 export function classifyTrafficSource(

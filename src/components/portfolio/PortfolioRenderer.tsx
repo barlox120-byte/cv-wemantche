@@ -8,7 +8,12 @@ import { DesignerAmberPortfolio } from './DesignerAmberPortfolio';
 import { DevMinimalPortfolio } from './DevMinimalPortfolio';
 import { UiUxSunnyPortfolio } from './UiUxSunnyPortfolio';
 import { PortfolioAmbientLayer } from './DynamicSectionsBlock';
-import { PortfolioRuntimeContext } from './sharedPortfolio';
+import {
+  PortfolioRuntimeContext,
+  UnifiedPortfolioFloatingDock,
+  scrollToPortfolioId,
+} from './sharedPortfolio';
+import { getOrderedRenderableSections } from '../../utils/portfolioUnified';
 
 interface PortfolioRendererProps {
   doc: CVDocument;
@@ -106,6 +111,11 @@ export function PortfolioRenderer({
 
   const motion = data.motion;
 
+  const orderedSections = useMemo(
+    () => getOrderedRenderableSections(data),
+    [data]
+  );
+
   return (
     <PortfolioRuntimeContext.Provider value={runtimeValue}>
       <div
@@ -125,6 +135,10 @@ export function PortfolioRenderer({
           <PortfolioAmbientLayer effect={motion.ambientBackground} />
         )}
         <div className="relative z-10">{content}</div>
+        <UnifiedPortfolioFloatingDock
+          orderedSections={orderedSections}
+          onScrollTo={scrollToPortfolioId}
+        />
       </div>
     </PortfolioRuntimeContext.Provider>
   );

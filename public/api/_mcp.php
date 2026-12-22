@@ -610,17 +610,21 @@ function getMcpToolDefinitionsPhp(): array
         ],
         [
             'name' => 'update_portfolio_navbar',
-            'description' => 'Configure la barre de navigation du CV en ligne : activation, style collant (sticky), flottant (floating) ou standard (static), marque, bouton Contact, ainsi que le renommage, le masquage ou le réordonnancement des ancres de sections.',
+            'description' => 'Configure la barre de navigation du CV en ligne : activation, style flottant (floating), dock flottant bas (floating-dock), collant (sticky) ou standard (static), apparence (glass, solid, minimal), forme (pill, rounded, square), surlignage actif (showScrollSpy), texte de marque, bouton Contact, ancres et liens personnalisés.',
             'requiredScope' => 'portfolio:write',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
                     'portfolioId' => ['type' => 'string'],
                     'enabled' => ['type' => 'boolean'],
-                    'style' => ['type' => 'string', 'enum' => ['sticky', 'floating', 'static']],
+                    'style' => ['type' => 'string', 'enum' => ['floating', 'floating-dock', 'sticky', 'static']],
+                    'brandLabel' => ['type' => 'string', 'maxLength' => 32],
                     'showBrand' => ['type' => 'boolean'],
                     'showContactButton' => ['type' => 'boolean'],
                     'contactLabel' => ['type' => 'string', 'maxLength' => 28],
+                    'surface' => ['type' => 'string', 'enum' => ['glass', 'solid', 'minimal']],
+                    'radius' => ['type' => 'string', 'enum' => ['pill', 'rounded', 'square']],
+                    'showScrollSpy' => ['type' => 'boolean'],
                     'items' => [
                         'type' => 'array',
                         'items' => [
@@ -631,6 +635,22 @@ function getMcpToolDefinitionsPhp(): array
                                 'hidden' => ['type' => 'boolean'],
                             ],
                             'required' => ['sectionId'],
+                            'additionalProperties' => false,
+                        ],
+                    ],
+                    'customLinks' => [
+                        'type' => 'array',
+                        'maxItems' => 4,
+                        'items' => [
+                            'type' => 'object',
+                            'properties' => [
+                                'id' => ['type' => 'string'],
+                                'label' => ['type' => 'string', 'maxLength' => 28],
+                                'href' => ['type' => 'string', 'maxLength' => 320],
+                                'openInNewTab' => ['type' => 'boolean'],
+                                'hidden' => ['type' => 'boolean'],
+                            ],
+                            'required' => ['label', 'href'],
                             'additionalProperties' => false,
                         ],
                     ],
@@ -4422,17 +4442,29 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
             }
             $current = is_array($portfolio['navbar'] ?? null) ? $portfolio['navbar'] : [
                 'enabled' => true,
-                'style' => 'sticky',
+                'style' => 'floating',
                 'showBrand' => true,
                 'showContactButton' => true,
                 'contactLabel' => 'Contact',
+                'surface' => 'glass',
+                'radius' => 'pill',
+                'showScrollSpy' => true,
                 'items' => [],
+                'customLinks' => [],
             ];
             $enabled = array_key_exists('enabled', $args) ? (bool) $args['enabled'] : (bool) ($current['enabled'] ?? true);
-            $rawStyle = is_string($args['style'] ?? null) ? strtolower(trim($args['style'])) : (string) ($current['style'] ?? 'sticky');
-            $style = in_array($rawStyle, ['sticky', 'floating', 'static'], true) ? $rawStyle : 'sticky';
+            $rawStyle = is_string($args['style'] ?? null) ? strtolower(trim($args['style'])) : (string) ($current['style'] ?? 'floating');
+            $style = in_array($rawStyle, ['floating', 'floating-dock', 'sticky', 'static'], true) ? $rawStyle : 'floating';
+            $rawSurface = is_string($args['surface'] ?? null) ? strtolower(trim($args['surface'])) : (string) ($current['surface'] ?? 'glass');
+            $surface = in_array($rawSurface, ['glass', 'solid', 'minimal'], true) ? $rawSurface : 'glass';
+            $rawRadius = is_string($args['radius'] ?? null) ? strtolower(trim($args['radius'])) : (string) ($current['radius'] ?? 'pill');
+            $radius = in_array($rawRadius, ['pill', 'rounded', 'square'], true) ? $rawRadius : 'pill';
             $showBrand = array_key_exists('showBrand', $args) ? (bool) $args['showBrand'] : (bool) ($current['showBrand'] ?? true);
+            $brandLabel = array_key_exists('brandLabel', $args)
+                ? clampStringPhp($args['brandLabel'], 32)
+                : clampStringPhp($current['brandLabel'] ?? null, 32);
             $showContact = array_key_exists('showContactButton', $args) ? (bool) $args['showContactButton'] : (bool) ($current['showContactButton'] ?? true);
+            $showScrollSpy = array_key_exists('showScrollSpy', $args) ? (bool) $args['showScrollSpy'] : (bool) ($current['showScrollSpy'] ?? true);
             $contactLabel = clampStringPhp($args['contactLabel'] ?? null, 28);
             if ($contactLabel === null || $contactLabel === '') {
                 $contactLabel = (string) ($current['contactLabel'] ?? 'Contact');
@@ -4460,18 +4492,66 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
                     'hidden' => false,
                 ];
             }
+            $customLinks = [];
+            $seenCustom = [];
+            $sourceCustom = is_array($args['customLinks'] ?? null)
+                ? $args['customLinks']
+                : (is_array($current['customLinks'] ?? null) ? $current['customLinks'] : []);
+            foreach ($sourceCustom as $entry) {
+                if (count($customLinks) >= 4) break;
+                if (!is_array($entry)) continue;
+                $lbl = clampStringPhp($entry['label'] ?? null, 28);
+                $rawHref = is_string($entry['href'] ?? null) ? trim($entry['href']) : '';
+                if ($lbl === null || $lbl === '' || $rawHref === '' || strlen($rawHref) > 320 || preg_match('/[\x00-\x1F\x7F]/', $rawHref)) {
+                    continue;
+                }
+                $isSafeAnchor = (bool) preg_match('/^#[a-zA-Z0-9_-]{1,80}$/', $rawHref);
+                $isSafeMail = (bool) preg_match('/^mailto:[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/i', $rawHref);
+                $isSafeTel = (bool) preg_match('/^tel:\+?[0-9().\s-]{4,30}$/i', $rawHref);
+                $isSafeHttp = false;
+                if (!$isSafeAnchor && !$isSafeMail && !$isSafeTel) {
+                    $scheme = strtolower((string) parse_url($rawHref, PHP_URL_SCHEME));
+                    if (($scheme === 'https' || $scheme === 'http') && filter_var($rawHref, FILTER_VALIDATE_URL)) {
+                        $isSafeHttp = true;
+                    }
+                }
+                if (!$isSafeAnchor && !$isSafeMail && !$isSafeTel && !$isSafeHttp) {
+                    continue;
+                }
+                $rawId = trim((string) ($entry['id'] ?? ''));
+                $safeId = ($rawId !== '' && preg_match('/^[a-zA-Z0-9_-]{2,48}$/', $rawId) && !isset($seenCustom[$rawId]))
+                    ? $rawId
+                    : ('custom-' . (count($customLinks) + 1));
+                $seenCustom[$safeId] = true;
+                $customLinks[] = [
+                    'id' => $safeId,
+                    'label' => $lbl,
+                    'href' => $rawHref,
+                    'openInNewTab' => array_key_exists('openInNewTab', $entry) ? (bool) $entry['openInNewTab'] : $isSafeHttp,
+                    'hidden' => !empty($entry['hidden']),
+                ];
+            }
             $nextNavbar = [
                 'enabled' => $enabled,
                 'style' => $style,
                 'showBrand' => $showBrand,
                 'showContactButton' => $showContact,
                 'contactLabel' => $contactLabel,
+                'surface' => $surface,
+                'radius' => $radius,
+                'showScrollSpy' => $showScrollSpy,
                 'items' => $items,
+                'customLinks' => $customLinks,
             ];
+            if ($brandLabel !== null && $brandLabel !== '') {
+                $nextNavbar['brandLabel'] = $brandLabel;
+            }
             $portfolio['navbar'] = $nextNavbar;
             $snap = $ctx['snapshot'];
             $snap['portfolioData'] = $portfolio;
-            $styleLabel = $style === 'floating' ? 'flottante' : ($style === 'sticky' ? 'collante' : 'standard');
+            $styleLabel = $style === 'floating-dock'
+                ? 'dock flottant bas'
+                : ($style === 'floating' ? 'flottante' : ($style === 'sticky' ? 'collante' : 'standard'));
             $saved = applyPortfolioMutationPhp(
                 $pdo,
                 $userId,
