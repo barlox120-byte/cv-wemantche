@@ -441,6 +441,44 @@ export type CoverLetterPresetId =
   | 'stage-premier-emploi'
   | 'evolution-impact';
 
+export type LetterZoneKey =
+  | 'sender'
+  | 'date'
+  | 'recipient'
+  | 'object'
+  | 'salutation'
+  | 'hook'
+  | 'valuePitch'
+  | 'companyFit'
+  | 'closing'
+  | 'closingName'
+  | `extra:${number}`;
+
+export interface LetterZoneStyle {
+  fontFamily?: string;
+  fontSizePx?: number;
+  lineHeight?: number;
+  color?: string;
+  backgroundColor?: string;
+  align?: 'left' | 'center' | 'right' | 'justify';
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strikethrough?: boolean;
+  textTransform?: 'none' | 'uppercase';
+  indent?: boolean;
+}
+
+export interface LetterPagePreferences {
+  fontFamily?: string;
+  marginPreset?: 'compact' | 'normal' | 'wide';
+  paragraphGapPx?: number;
+  blockGapPx?: number;
+  bodyFontSizePx?: number;
+  lineHeight?: number;
+  defaultAlign?: 'left' | 'center' | 'right' | 'justify';
+}
+
 export interface CoverLetterDocument {
   id: string;
   docTitle: string;
@@ -478,7 +516,11 @@ export interface CoverLetterDocument {
     closing: string;
     signatureName: string;
     showCursiveSignature?: boolean;
+    hideSignatureBlock?: boolean;
   };
+  zoneStyles?: Partial<Record<string, LetterZoneStyle>>;
+  richZones?: Partial<Record<string, string>>;
+  pagePrefs?: LetterPagePreferences;
 }
 
 export type JobApplicationStatus =

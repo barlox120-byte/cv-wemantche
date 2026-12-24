@@ -1,5 +1,6 @@
 import type { CoverLetterDocument } from '../types/wemantche.ts';
 import { getLetterLayoutConfig, type LetterLayoutMetrics } from '../data/letterheads.ts';
+import { stripHtmlToPlainText } from './coverLetterFormatting.ts';
 
 export interface LetterPageSlice {
   pageNumber: number;
@@ -8,6 +9,8 @@ export interface LetterPageSlice {
   isLastPage: boolean;
   showSalutation: boolean;
   paragraphs: string[];
+  /** Maps each paragraph index to its editable zone key (e.g. 'hook', 'extra:0') when unsplit. */
+  paragraphKeys: (string | undefined)[];
   showClosingAndSignature: boolean;
   closingText: string;
   fontSizePx: number;
@@ -35,6 +38,11 @@ export function expandLetterParagraphs(rawBlocks: (string | undefined)[]): strin
   return out;
 }
 
+export interface TaggedLetterParagraph {
+  text: string;
+  zoneKey?: string;
+}
+
 /**
  * Collects all body paragraphs from a cover letter (excluding salutation & closing).
  */
@@ -45,6 +53,37 @@ export function collectLetterBodyParagraphs(letter: CoverLetterDocument): string
     letter.content.companyFit,
     ...(letter.content.extraParagraphs || []),
   ]);
+}
+
+function collectTaggedBodyParagraphs(letter: CoverLetterDocument): TaggedLetterParagraph[] {
+  const sources: { zoneKey: string; raw?: string }[] = [
+    { zoneKey: 'hook', raw: letter.content.hook },
+    { zoneKey: 'valuePitch', raw: letter.content.valuePitch },
+    { zoneKey: 'companyFit', raw: letter.content.companyFit },
+    ...(letter.content.extraParagraphs || []).map((raw, idx) => ({
+      zoneKey: `extra:${idx}`,
+      raw,
+    })),
+  ];
+
+  const out: TaggedLetterParagraph[] = [];
+  for (const src of sources) {
+    const plain = stripHtmlToPlainText(src.raw || '');
+    const parts = plain
+      .replace(/\r\n/g, '\n')
+      .split(/\n{2,}/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (parts.length === 1) {
+      out.push({ text: parts[0], zoneKey: src.zoneKey });
+    } else if (parts.length > 1) {
+      // Preserve single-zone mapping on the first block when split across blank lines
+      parts.forEach((p, idx) => {
+        out.push({ text: p, zoneKey: idx === 0 ? src.zoneKey : undefined });
+      });
+    }
+  }
+  return out;
 }
 
 /**
@@ -186,9 +225,9 @@ function paginateWithMetrics(
   const isSerif = letter.layoutStyle === 'classique-francais';
   const indentPx = isSerif ? 20 : 0;
 
-  const salutation = (letter.content.salutation || 'Madame, Monsieur,').trim();
-  const closingText = (letter.content.closing || '').trim();
-  const rawParagraphs = collectLetterBodyParagraphs(letter);
+  const salutation = stripHtmlToPlainText(letter.content.salutation || 'Madame, Monsieur,').trim();
+  const closingText = stripHtmlToPlainText(letter.content.closing || '').trim();
+  const rawParagraphs = collectTaggedBodyParagraphs(letter);
 
   // Account for an extra wrapped object line when object title is long
   const objectChars = (letter.meta.objectLine || '').trim().length;
@@ -209,7 +248,7 @@ function paginateWithMetrics(
   const contBudget = Math.max(240, metrics.continuationContentBudgetPx);
 
   interface DraftPage {
-    paragraphs: string[];
+    paragraphs: TaggedLetterParagraph[];
     usedHeight: number;
     budget: number;
     hasSalutation: boolean;
@@ -231,14 +270,15 @@ function paginateWithMetrics(
 
   while (queue.length > 0 && safetyCounter < 400) {
     safetyCounter += 1;
-    const p = queue.shift()!;
+    const item = queue.shift()!;
+    const p = item.text;
     const page = pages[pages.length - 1];
     const gap = page.paragraphs.length > 0 ? metrics.paragraphGapPx : 0;
     const pHeight = estimateParagraphHeightPx(p, metrics, indentPx, isSerif);
     const remaining = page.budget - page.usedHeight - gap;
 
     if (pHeight <= remaining) {
-      page.paragraphs.push(p);
+      page.paragraphs.push(item);
       page.usedHeight += gap + pHeight;
       continue;
     }
@@ -249,9 +289,9 @@ function paginateWithMetrics(
       const split = splitParagraphToFit(p, remaining, metrics, indentPx, isSerif);
       if (split) {
         const headH = estimateParagraphHeightPx(split.head, metrics, indentPx, isSerif);
-        page.paragraphs.push(split.head);
+        page.paragraphs.push({ text: split.head, zoneKey: undefined });
         page.usedHeight += gap + headH;
-        queue.unshift(split.tail);
+        queue.unshift({ text: split.tail, zoneKey: undefined });
         pages.push({
           paragraphs: [],
           usedHeight: 0,
@@ -272,15 +312,15 @@ function paginateWithMetrics(
         hasSalutation: false,
         hasClosing: false,
       });
-      queue.unshift(p);
+      queue.unshift(item);
     } else {
       // Single ultra-tall paragraph on an empty page: force-split or emit directly
       const forcedSplit = splitParagraphToFit(p, page.budget, metrics, indentPx, isSerif);
       if (forcedSplit) {
         const headH = estimateParagraphHeightPx(forcedSplit.head, metrics, indentPx, isSerif);
-        page.paragraphs.push(forcedSplit.head);
+        page.paragraphs.push({ text: forcedSplit.head, zoneKey: undefined });
         page.usedHeight += headH;
-        queue.unshift(forcedSplit.tail);
+        queue.unshift({ text: forcedSplit.tail, zoneKey: undefined });
         pages.push({
           paragraphs: [],
           usedHeight: 0,
@@ -289,7 +329,7 @@ function paginateWithMetrics(
           hasClosing: false,
         });
       } else {
-        page.paragraphs.push(p);
+        page.paragraphs.push(item);
         page.usedHeight += pHeight;
       }
     }
@@ -314,7 +354,8 @@ function paginateWithMetrics(
     };
 
     if (lastPage.paragraphs.length > 1) {
-      const movedParagraph = lastPage.paragraphs[lastPage.paragraphs.length - 1];
+      const movedItem = lastPage.paragraphs[lastPage.paragraphs.length - 1];
+      const movedParagraph = movedItem.text;
       const movedH = estimateParagraphHeightPx(movedParagraph, metrics, indentPx, isSerif);
       const lineH = metrics.fontSizePx * metrics.lineHeight;
       // Avoid leaving a giant hole on the previous page when the last paragraph is tall:
@@ -325,8 +366,8 @@ function paginateWithMetrics(
         if (split) {
           const tailH = estimateParagraphHeightPx(split.tail, metrics, indentPx, isSerif);
           if (tailH + metrics.paragraphGapPx + totalClosingSignatureHeight <= contBudget) {
-            lastPage.paragraphs[lastPage.paragraphs.length - 1] = split.head;
-            nextPage.paragraphs.push(split.tail);
+            lastPage.paragraphs[lastPage.paragraphs.length - 1] = { text: split.head, zoneKey: undefined };
+            nextPage.paragraphs.push({ text: split.tail, zoneKey: undefined });
             nextPage.usedHeight = tailH + metrics.paragraphGapPx + totalClosingSignatureHeight;
           }
         }
@@ -339,7 +380,7 @@ function paginateWithMetrics(
         movedH + metrics.paragraphGapPx + totalClosingSignatureHeight <= contBudget
       ) {
         lastPage.paragraphs.pop();
-        nextPage.paragraphs.push(movedParagraph);
+        nextPage.paragraphs.push(movedItem);
         nextPage.usedHeight = movedH + metrics.paragraphGapPx + totalClosingSignatureHeight;
       }
     }
@@ -354,7 +395,8 @@ function paginateWithMetrics(
     isFirstPage: idx === 0,
     isLastPage: idx === totalPages - 1,
     showSalutation: page.hasSalutation,
-    paragraphs: page.paragraphs,
+    paragraphs: page.paragraphs.map((item) => item.text),
+    paragraphKeys: page.paragraphs.map((item) => item.zoneKey),
     showClosingAndSignature: page.hasClosing,
     closingText,
     fontSizePx: metrics.fontSizePx,
@@ -375,10 +417,18 @@ function paginateWithMetrics(
  */
 export function paginateCoverLetter(letter: CoverLetterDocument): LetterPageSlice[] {
   const config = getLetterLayoutConfig(letter.layoutStyle);
-  const base = config.metrics;
+  const prefs = letter.pagePrefs;
+  const base: LetterLayoutMetrics = {
+    ...config.metrics,
+    ...(prefs?.bodyFontSizePx ? { fontSizePx: prefs.bodyFontSizePx } : {}),
+    ...(prefs?.lineHeight ? { lineHeight: prefs.lineHeight } : {}),
+    ...(prefs?.paragraphGapPx !== undefined ? { paragraphGapPx: prefs.paragraphGapPx } : {}),
+    ...(prefs?.blockGapPx !== undefined ? { salutationGapPx: prefs.blockGapPx } : {}),
+  };
 
-  const defaultResult = paginateWithMetrics(letter, base, 24);
-  if (defaultResult.length <= 1) {
+  const sigMargin = prefs?.blockGapPx !== undefined ? Math.max(18, Math.round(prefs.blockGapPx * 1.8)) : 24;
+  const defaultResult = paginateWithMetrics(letter, base, sigMargin);
+  if (defaultResult.length <= 1 || prefs?.bodyFontSizePx || prefs?.lineHeight) {
     return defaultResult;
   }
 

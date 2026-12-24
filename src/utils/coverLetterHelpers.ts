@@ -299,7 +299,7 @@ export function computeLetterMetrics(letter: CoverLetterDocument): {
     ...(letter.content.extraParagraphs || []),
     letter.content.closing,
   ]
-    .map((s) => s.trim())
+    .map((s) => (s || '').replace(/<[^>]+>/g, '').trim())
     .filter(Boolean)
     .join(' ');
 

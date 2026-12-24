@@ -7,8 +7,13 @@ import {
   Paragraph,
   TextRun,
 } from 'docx';
-import type { CVDocument, CoverLetterDocument } from '../types/wemantche';
+import type { CVDocument, CoverLetterDocument, LetterZoneStyle } from '../types/wemantche';
 import { getLetterLayoutConfig } from '../data/letterheads';
+import {
+  getLetterDocxFont,
+  parseRichHtmlToRuns,
+  stripHtmlToPlainText,
+} from './coverLetterFormatting';
 
 function safeHex(hex: string | undefined, fallback = '0B56A4'): string {
   const clean = (hex || '').trim().replace(/^#/, '');
@@ -36,12 +41,69 @@ function triggerBlobDownload(blob: Blob, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function mapDocxAlignment(
+  align?: LetterZoneStyle['align']
+): (typeof AlignmentType)[keyof typeof AlignmentType] {
+  if (align === 'center') return AlignmentType.CENTER;
+  if (align === 'right') return AlignmentType.RIGHT;
+  if (align === 'justify') return AlignmentType.JUSTIFIED;
+  return AlignmentType.LEFT;
+}
+
+function buildZoneTextRuns(
+  plainText: string,
+  richHtml: string | undefined,
+  font: string,
+  size: number,
+  color: string,
+  zoneStyle?: LetterZoneStyle
+): TextRun[] {
+  if (richHtml && richHtml.trim()) {
+    const parsed = parseRichHtmlToRuns(richHtml);
+    if (parsed.length > 0) {
+      return parsed.map(
+        (r) =>
+          new TextRun({
+            text: r.text,
+            font,
+            size: zoneStyle?.fontSizePx ? Math.round(zoneStyle.fontSizePx * 2.2) : size,
+            color: r.color ? r.color.replace(/^#/, '') : safeHex(zoneStyle?.color, color),
+            bold: r.bold || zoneStyle?.bold || false,
+            italics: r.italic || zoneStyle?.italic || false,
+            strike: r.strikethrough || zoneStyle?.strikethrough || false,
+            underline: r.underline || zoneStyle?.underline ? {} : undefined,
+          })
+      );
+    }
+  }
+  return [
+    new TextRun({
+      text: plainText,
+      font,
+      size: zoneStyle?.fontSizePx ? Math.round(zoneStyle.fontSizePx * 2.2) : size,
+      color: safeHex(zoneStyle?.color, color),
+      bold: zoneStyle?.bold || false,
+      italics: zoneStyle?.italic || false,
+      strike: zoneStyle?.strikethrough || false,
+      underline: zoneStyle?.underline ? {} : undefined,
+    }),
+  ];
+}
+
 /**
  * Exports a Cover Letter as an editable, clean Word (.docx) letterhead document.
  */
 export async function exportCoverLetterDocx(letter: CoverLetterDocument): Promise<void> {
   const config = getLetterLayoutConfig(letter.layoutStyle);
   const accentHex = safeHex(letter.accentOverride || config.defaultPrimary, '0B56A4');
+  const docxFont = getLetterDocxFont(letter.pagePrefs?.fontFamily);
+  const defaultAlign = mapDocxAlignment(letter.pagePrefs?.defaultAlign || 'left');
+  const marginTwips =
+    letter.pagePrefs?.marginPreset === 'compact'
+      ? 780
+      : letter.pagePrefs?.marginPreset === 'wide'
+        ? 1320
+        : 1080;
   const senderName = (letter.sender.fullName || 'Candidat').trim();
   const senderTitle = (letter.sender.title || '').trim();
   const contactLine = [
@@ -54,15 +116,15 @@ export async function exportCoverLetterDocx(letter: CoverLetterDocument): Promis
     .filter(Boolean)
     .join('  ·  ');
 
-  const bodyParagraphs = [
-    letter.content.hook,
-    letter.content.valuePitch,
-    letter.content.companyFit,
-    ...(letter.content.extraParagraphs || []),
-  ]
-    .flatMap((block) => (block || '').split(/\r?\n\r?\n+/))
-    .map((p) => p.trim())
-    .filter(Boolean);
+  const bodyZones: { key: string; text: string }[] = [
+    { key: 'hook', text: letter.content.hook },
+    { key: 'valuePitch', text: letter.content.valuePitch },
+    { key: 'companyFit', text: letter.content.companyFit },
+    ...(letter.content.extraParagraphs || []).map((text, idx) => ({
+      key: `extra:${idx}`,
+      text,
+    })),
+  ].filter((z) => stripHtmlToPlainText(z.text || '').trim().length > 0);
 
   const children: Paragraph[] = [
     new Paragraph({
@@ -73,7 +135,7 @@ export async function exportCoverLetterDocx(letter: CoverLetterDocument): Promis
           bold: true,
           size: 32,
           color: accentHex,
-          font: 'Calibri',
+          font: docxFont,
         }),
       ],
     }),
@@ -88,7 +150,7 @@ export async function exportCoverLetterDocx(letter: CoverLetterDocument): Promis
             text: senderTitle,
             size: 20,
             color: '475569',
-            font: 'Calibri',
+            font: docxFont,
           }),
         ],
       })
@@ -111,7 +173,7 @@ export async function exportCoverLetterDocx(letter: CoverLetterDocument): Promis
           text: contactLine || ' ',
           size: 18,
           color: '64748B',
-          font: 'Calibri',
+          font: docxFont,
         }),
       ],
     })
@@ -128,7 +190,7 @@ export async function exportCoverLetterDocx(letter: CoverLetterDocument): Promis
             text: letter.meta.cityDate.trim(),
             size: 20,
             color: '334155',
-            font: 'Calibri',
+            font: docxFont,
           }),
         ],
       })
@@ -154,7 +216,7 @@ export async function exportCoverLetterDocx(letter: CoverLetterDocument): Promis
             bold: idx === 0,
             size: 20,
             color: idx === 0 ? '0F172A' : '475569',
-            font: 'Calibri',
+            font: docxFont,
           }),
         ],
       })
@@ -171,15 +233,16 @@ export async function exportCoverLetterDocx(letter: CoverLetterDocument): Promis
             bold: true,
             size: 21,
             color: accentHex,
-            font: 'Calibri',
+            font: docxFont,
           }),
-          new TextRun({
-            text: letter.meta.objectLine.trim(),
-            bold: true,
-            size: 21,
-            color: '0F172A',
-            font: 'Calibri',
-          }),
+          ...buildZoneTextRuns(
+            stripHtmlToPlainText(letter.meta.objectLine),
+            letter.richZones?.object,
+            docxFont,
+            21,
+            '0F172A',
+            { bold: true, ...(letter.zoneStyles?.object || {}) }
+          ),
         ],
       })
     );
@@ -188,80 +251,88 @@ export async function exportCoverLetterDocx(letter: CoverLetterDocument): Promis
   children.push(
     new Paragraph({
       spacing: { after: 220 },
-      children: [
-        new TextRun({
-          text: (letter.content.salutation || 'Madame, Monsieur,').trim(),
-          bold: true,
-          size: 21,
-          color: '0F172A',
-          font: 'Calibri',
-        }),
-      ],
+      children: buildZoneTextRuns(
+        stripHtmlToPlainText(letter.content.salutation || 'Madame, Monsieur,'),
+        letter.richZones?.salutation,
+        docxFont,
+        21,
+        '0F172A',
+        letter.zoneStyles?.salutation
+      ),
     })
   );
 
-  for (const para of bodyParagraphs) {
+  for (const zone of bodyZones) {
+    const zStyle = letter.zoneStyles?.[zone.key];
     children.push(
       new Paragraph({
-        alignment: AlignmentType.JUSTIFIED,
+        alignment: zStyle?.align ? mapDocxAlignment(zStyle.align) : defaultAlign,
         spacing: { after: 40, line: 255 },
-        children: [
-          new TextRun({
-            text: para,
-            size: 21,
-            color: '1E293B',
-            font: 'Calibri',
-          }),
-        ],
+        children: buildZoneTextRuns(
+          stripHtmlToPlainText(zone.text),
+          letter.richZones?.[zone.key],
+          docxFont,
+          21,
+          '1E293B',
+          zStyle
+        ),
       })
     );
   }
 
   if (letter.content.closing?.trim()) {
+    const cStyle = letter.zoneStyles?.closing;
     children.push(
       new Paragraph({
-        alignment: AlignmentType.JUSTIFIED,
-        spacing: { after: 420, line: 255 },
-        children: [
-          new TextRun({
-            text: letter.content.closing.trim(),
-            size: 21,
-            color: '1E293B',
-            font: 'Calibri',
-          }),
-        ],
+        alignment: cStyle?.align ? mapDocxAlignment(cStyle.align) : defaultAlign,
+        spacing: { after: 640, line: 255 }, // generous blank vertical space for manual signature
+        children: buildZoneTextRuns(
+          stripHtmlToPlainText(letter.content.closing),
+          letter.richZones?.closing,
+          docxFont,
+          21,
+          '1E293B',
+          cStyle
+        ),
       })
     );
   }
 
-  children.push(
-    new Paragraph({
-      spacing: { after: 40 },
-      children: [
-        new TextRun({
-          text: (letter.content.signatureName || senderName).trim(),
-          bold: true,
-          size: 22,
-          color: accentHex,
-          font: 'Calibri',
-        }),
-      ],
-    })
-  );
+  if (!letter.content.hideSignatureBlock) {
+    const closingName = (letter.content.signatureName || senderName).trim();
+    if (closingName) {
+      children.push(
+        new Paragraph({
+          alignment: AlignmentType.RIGHT,
+          spacing: { after: 40 },
+          children: [
+            new TextRun({
+              text: closingName,
+              bold: true,
+              size: 22,
+              color: accentHex,
+              font: docxFont,
+            }),
+          ],
+        })
+      );
+    }
 
-  if (senderTitle) {
-    children.push(
-      new Paragraph({
-        children: [
-          new TextRun({
-            text: senderTitle,
-            size: 19,
-            color: '64748B',
-            font: 'Calibri',
-          }),
-        ],
-      })
-    );
+    if (senderTitle) {
+      children.push(
+        new Paragraph({
+          alignment: AlignmentType.RIGHT,
+          children: [
+            new TextRun({
+              text: senderTitle,
+              size: 19,
+              color: '64748B',
+              font: docxFont,
+            }),
+          ],
+        })
+      );
+    }
   }
 
   const doc = new Document({
@@ -272,7 +343,12 @@ export async function exportCoverLetterDocx(letter: CoverLetterDocument): Promis
         properties: {
           page: {
             size: { width: 11906, height: 16838 }, // A4
-            margin: { top: 1080, right: 1080, bottom: 1080, left: 1080 },
+            margin: {
+              top: marginTwips,
+              right: marginTwips,
+              bottom: marginTwips,
+              left: marginTwips,
+            },
           },
         },
         children,

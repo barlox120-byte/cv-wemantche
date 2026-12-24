@@ -17,12 +17,31 @@ import {
   splitTwoToneName,
 } from './LetterheadChrome';
 
+import { EditableLetterZone } from '../studio/EditableLetterZone';
+import {
+  getLetterFontCss,
+  getMarginPresetPaddingDelta,
+  getZoneStyleCss,
+} from '../../utils/coverLetterFormatting';
+
 interface CoverLetterRendererProps {
   letter: CoverLetterDocument;
   className?: string;
   onPageCountChange?: (count: number) => void;
   /** Optional override to show a single page (e.g., compact preview). */
   onlyPageIndex?: number;
+  /** Enable Word-style clickable/editable zones directly on the A4 letter. */
+  interactive?: boolean;
+  activeZone?: string;
+  onSelectZone?: (zoneKey: string) => void;
+  onZoneChange?: (zoneKey: string, nextPlain: string, nextRichHtml: string) => void;
+}
+
+interface ZoneWiringProps {
+  interactive?: boolean;
+  activeZone?: string;
+  onSelectZone?: (zoneKey: string) => void;
+  onZoneChange?: (zoneKey: string, nextPlain: string, nextRichHtml: string) => void;
 }
 
 function ContinuationHeader({
@@ -107,6 +126,7 @@ function FormalRecipientBlock({
 }
 
 function LetterProseBody({
+  letter,
   slice,
   salutation,
   fontSizePx,
@@ -116,7 +136,9 @@ function LetterProseBody({
   boldSalutation = false,
   salutationUppercase = false,
   indentParagraphs = false,
+  zoneWiring,
 }: {
+  letter: CoverLetterDocument;
   slice: LetterPageSlice;
   salutation: string;
   fontSizePx: number;
@@ -126,21 +148,66 @@ function LetterProseBody({
   boldSalutation?: boolean;
   salutationUppercase?: boolean;
   indentParagraphs?: boolean;
+  zoneWiring?: ZoneWiringProps;
 }) {
+  const interactive = Boolean(zoneWiring?.interactive);
+  const defaultAlign = letter.pagePrefs?.defaultAlign || 'left';
+  const alignClass =
+    defaultAlign === 'justify'
+      ? 'text-justify'
+      : defaultAlign === 'center'
+        ? 'text-center'
+        : defaultAlign === 'right'
+          ? 'text-right'
+          : 'text-left';
+
   const renderParagraph = (text: string, idx: number) => {
+    const zoneKey = slice.paragraphKeys?.[idx] || `body:${slice.pageNumber}:${idx}`;
+    const isEditableTarget = Boolean(slice.paragraphKeys?.[idx]);
+    const zStyle = isEditableTarget ? letter.zoneStyles?.[zoneKey] : undefined;
+    const zRich = isEditableTarget ? letter.richZones?.[zoneKey] : undefined;
+    const zCss = getZoneStyleCss(zStyle);
+
+    // If the user has applied rich HTML or we are in interactive edit mode on a mapped paragraph,
+    // render through EditableLetterZone directly so bold/italic/color/lists stay crisp & editable!
+    if ((interactive && isEditableTarget) || (isEditableTarget && zRich)) {
+      return (
+        <EditableLetterZone
+          key={`${zoneKey}-${idx}`}
+          zoneKey={zoneKey}
+          plainText={text}
+          richHtml={zRich}
+          interactive={interactive && isEditableTarget}
+          isActive={zoneWiring?.activeZone === zoneKey}
+          onSelect={zoneWiring?.onSelectZone}
+          onChange={zoneWiring?.onZoneChange}
+          tag="div"
+          placeholder="Saisissez votre paragraphe…"
+          className={`${alignClass} text-pretty whitespace-pre-line [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4 ${
+            indentParagraphs && zStyle?.indent === undefined ? 'indent-[20px]' : ''
+          }`}
+          style={zCss}
+        />
+      );
+    }
+
     const isBulletList = text
       .split('\n')
       .some((line) => /^\s*[-•–]\s+/.test(line));
     if (isBulletList) {
       return (
-        <div key={idx} className="text-left space-y-0.5">
+        <div
+          key={idx}
+          className={`${alignClass} space-y-0.5`}
+          style={zCss}
+        >
           {text.split('\n').map((line, lIdx) => {
             const trimmed = line.trim();
             const isItem = /^[-•–]\s+/.test(trimmed);
             return (
               <p
                 key={lIdx}
-                className={isItem ? 'pl-4 text-left whitespace-pre-line' : 'text-left whitespace-pre-line'}
+                className={isItem ? 'pl-4 whitespace-pre-line' : 'whitespace-pre-line'}
               >
                 {trimmed}
               </p>
@@ -152,14 +219,18 @@ function LetterProseBody({
     return (
       <p
         key={idx}
-        className={`text-left text-pretty whitespace-pre-line ${
+        className={`${alignClass} text-pretty whitespace-pre-line ${
           indentParagraphs ? 'indent-[20px]' : ''
         }`}
+        style={zCss}
       >
         {text}
       </p>
     );
   };
+
+  const salutationStyle = getZoneStyleCss(letter.zoneStyles?.salutation);
+  const closingStyle = getZoneStyleCss(letter.zoneStyles?.closing);
 
   return (
     <div
@@ -171,27 +242,47 @@ function LetterProseBody({
       }}
     >
       {slice.showSalutation && (
-        <p
-          className={`${boldSalutation ? 'font-semibold text-[#0B1F33]' : 'text-[#0B1F33]'} ${
-            salutationUppercase ? 'uppercase tracking-wide text-[8.8px]' : ''
-          }`}
-          style={{ marginBottom: `${salutationGapPx}px` }}
-        >
-          {salutation || 'Madame, Monsieur,'}
-        </p>
+        <div style={{ marginBottom: `${salutationGapPx}px` }}>
+          <EditableLetterZone
+            zoneKey="salutation"
+            plainText={salutation || 'Madame, Monsieur,'}
+            richHtml={letter.richZones?.salutation}
+            interactive={interactive}
+            isActive={zoneWiring?.activeZone === 'salutation'}
+            onSelect={zoneWiring?.onSelectZone}
+            onChange={zoneWiring?.onZoneChange}
+            tag="p"
+            singleLine
+            placeholder="Madame, Monsieur,"
+            className={`${boldSalutation ? 'font-semibold text-[#0B1F33]' : 'text-[#0B1F33]'} ${
+              salutationUppercase ? 'uppercase tracking-wide text-[8.8px]' : ''
+            }`}
+            style={salutationStyle}
+          />
+        </div>
       )}
 
       <div className="flex flex-col" style={{ gap: `${paragraphGapPx}px` }}>
         {slice.paragraphs.map((p, idx) => renderParagraph(p, idx))}
 
-        {slice.showClosingAndSignature && slice.closingText && (
-          <p
-            className={`text-left text-pretty whitespace-pre-line ${
-              indentParagraphs ? 'indent-[20px]' : ''
+        {slice.showClosingAndSignature && (slice.closingText || interactive) && (
+          <EditableLetterZone
+            zoneKey="closing"
+            plainText={slice.closingText}
+            richHtml={letter.richZones?.closing}
+            interactive={interactive}
+            isActive={zoneWiring?.activeZone === 'closing'}
+            onSelect={zoneWiring?.onSelectZone}
+            onChange={zoneWiring?.onZoneChange}
+            tag="div"
+            placeholder="Formule de politesse…"
+            className={`${alignClass} text-pretty whitespace-pre-line [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4 ${
+              indentParagraphs && letter.zoneStyles?.closing?.indent === undefined
+                ? 'indent-[20px]'
+                : ''
             }`}
-          >
-            {slice.closingText}
-          </p>
+            style={closingStyle}
+          />
         )}
       </div>
     </div>
@@ -207,28 +298,27 @@ function CorporateLetterheadPage({
   primary,
   secondary,
   highlight,
+  zoneWiring,
 }: {
   letter: CoverLetterDocument;
   slice: LetterPageSlice;
   primary: string;
   secondary: string;
   highlight?: string;
+  zoneWiring?: ZoneWiringProps;
 }) {
   const style = letter.layoutStyle;
-  const config = getLetterLayoutConfig(style);
   const accentText = getAccentTextOnWhite(primary);
   const twoTone = splitTwoToneName(letter.sender.fullName);
-  const useCursive =
-    letter.content.showCursiveSignature !== undefined
-      ? letter.content.showCursiveSignature
-      : config.defaultCursiveSignature;
+  const interactive = Boolean(zoneWiring?.interactive);
+  const globalFont =
+    getLetterFontCss(letter.pagePrefs?.fontFamily) ||
+    '"DM Sans", "Plus Jakarta Sans", system-ui, sans-serif';
+  const marginDelta = getMarginPresetPaddingDelta(letter.pagePrefs?.marginPreset);
 
   // Horizontal & vertical safe content insets matched to each letterhead's SVG shapes
-  const contentPaddingClass = (() => {
-    if (style === 'charcoal-crimson') return 'px-[48px]';
-    if (style === 'azure-frame') return 'px-[48px]';
-    return 'px-[38px]';
-  })();
+  const baseSidePaddingPx = style === 'charcoal-crimson' || style === 'azure-frame' ? 48 : 38;
+  const sidePaddingPx = Math.max(24, baseSidePaddingPx + marginDelta);
 
   const topOffsetStyle = (() => {
     if (style === 'crimson-chevron') return { paddingTop: '32px' };
@@ -269,7 +359,7 @@ function CorporateLetterheadPage({
   return (
     <div
       className="relative w-full h-full bg-white overflow-hidden"
-      style={{ fontFamily: '"DM Sans", "Plus Jakarta Sans", system-ui, sans-serif', color: '#0B1F33' }}
+      style={{ fontFamily: globalFont, color: '#0B1F33' }}
     >
       {/* Full-bleed crisp SVG letterhead graphics */}
       <LetterheadBackgroundSvg
@@ -324,9 +414,11 @@ function CorporateLetterheadPage({
 
       {/* Main Content Flow Container */}
       <div
-        className={`relative z-10 w-full h-full flex flex-col ${contentPaddingClass}`}
+        className="relative z-10 w-full h-full flex flex-col"
         style={{
           ...topOffsetStyle,
+          paddingLeft: `${sidePaddingPx}px`,
+          paddingRight: `${sidePaddingPx}px`,
           paddingBottom: `${bottomOffsetPx}px`,
         }}
       >
@@ -343,7 +435,16 @@ function CorporateLetterheadPage({
                       : ''
                   }`}
                 >
-                  <div className="min-w-0 max-w-[56%]">
+                  <EditableLetterZone
+                    zoneKey="sender"
+                    plainText={letter.sender.fullName}
+                    interactive={interactive}
+                    isActive={zoneWiring?.activeZone === 'sender'}
+                    onSelect={zoneWiring?.onSelectZone}
+                    selectOnly
+                    className="min-w-0 max-w-[56%]"
+                    style={getZoneStyleCss(letter.zoneStyles?.sender)}
+                  >
                     <div
                       className="text-[12px] font-extrabold tracking-tight text-[#0B1F33] leading-tight truncate"
                       style={style === 'cyan-ribbon' ? { color: accentText } : undefined}
@@ -378,12 +479,20 @@ function CorporateLetterheadPage({
                         style={{ backgroundColor: primary }}
                       />
                     )}
-                  </div>
+                  </EditableLetterZone>
 
-                  <div
+                  <EditableLetterZone
+                    zoneKey="date"
+                    plainText={letter.meta.cityDate}
+                    interactive={interactive}
+                    isActive={zoneWiring?.activeZone === 'date'}
+                    onSelect={zoneWiring?.onSelectZone}
+                    selectOnly
+                    labelPosition="top-right"
                     className={`text-right shrink-0 text-[7.9px] text-[#334155] leading-snug ${
                       style === 'apex-sunset' ? 'pr-[24px]' : ''
                     } ${style === 'emerald-origami' ? 'pt-[54px]' : 'pt-0.5'}`}
+                    style={getZoneStyleCss(letter.zoneStyles?.date)}
                   >
                     <div>{letter.meta.cityDate}</div>
                     {letter.meta.referenceCode && (
@@ -399,42 +508,77 @@ function CorporateLetterheadPage({
                         Page 1 / {slice.totalPages}
                       </div>
                     )}
-                  </div>
+                  </EditableLetterZone>
                 </header>
               ) : (
                 <div className="flex items-start justify-end mb-4 text-right text-[7.9px] text-[#334155] leading-snug">
-                  <div>
+                  <EditableLetterZone
+                    zoneKey="date"
+                    plainText={letter.meta.cityDate}
+                    interactive={interactive}
+                    isActive={zoneWiring?.activeZone === 'date'}
+                    onSelect={zoneWiring?.onSelectZone}
+                    selectOnly
+                    labelPosition="top-right"
+                    style={getZoneStyleCss(letter.zoneStyles?.date)}
+                  >
                     <div>{letter.meta.cityDate}</div>
                     {letter.meta.referenceCode && (
                       <div className="font-mono text-[6.9px] text-[#64748B] mt-0.5">
                         Réf. {letter.meta.referenceCode}
                       </div>
                     )}
-                  </div>
+                  </EditableLetterZone>
                 </div>
               )}
 
               {/* Recipient Block: Indented Right Half, Text Left-Aligned */}
-              <FormalRecipientBlock
-                recipient={letter.recipient}
-                primaryLabelColor={
-                  style === 'charcoal-crimson' ||
-                  style === 'azure-frame' ||
-                  style === 'lime-diagonal' ||
-                  style === 'cyan-ribbon'
-                    ? accentText
-                    : '#0B1F33'
-                }
-                widthClass="w-[47%]"
-                className="mb-5"
-              />
+              <EditableLetterZone
+                zoneKey="recipient"
+                plainText={letter.recipient.company}
+                interactive={interactive}
+                isActive={zoneWiring?.activeZone === 'recipient'}
+                onSelect={zoneWiring?.onSelectZone}
+                selectOnly
+                labelPosition="top-right"
+                className="ml-auto w-[47%] mb-5"
+                style={getZoneStyleCss(letter.zoneStyles?.recipient)}
+              >
+                <FormalRecipientBlock
+                  recipient={letter.recipient}
+                  primaryLabelColor={
+                    style === 'charcoal-crimson' ||
+                    style === 'azure-frame' ||
+                    style === 'lime-diagonal' ||
+                    style === 'cyan-ribbon'
+                      ? accentText
+                      : '#0B1F33'
+                  }
+                  widthClass="w-full"
+                />
+              </EditableLetterZone>
 
               {/* Object Line: Full Width Left-Aligned, Bold Italic */}
-              <div className="mb-[18px] pb-1.5 border-b border-[#E2E8F0] text-[8.7px] leading-snug">
-                <span className="font-bold italic" style={{ color: accentText }}>
-                  Objet :{' '}
+              <div className="mb-[18px] pb-1.5 border-b border-[#E2E8F0] text-[8.7px] leading-snug flex items-baseline gap-1">
+                <span className="font-bold italic shrink-0" style={{ color: accentText }}>
+                  Objet :
                 </span>
-                <span className="font-bold italic text-[#0B1F33]">{objectLine}</span>
+                <div className="flex-1 min-w-0">
+                  <EditableLetterZone
+                    zoneKey="object"
+                    plainText={objectLine}
+                    richHtml={letter.richZones?.object}
+                    interactive={interactive}
+                    isActive={zoneWiring?.activeZone === 'object'}
+                    onSelect={zoneWiring?.onSelectZone}
+                    onChange={zoneWiring?.onZoneChange}
+                    tag="span"
+                    singleLine
+                    placeholder="Objet de la lettre"
+                    className="font-bold italic text-[#0B1F33] block"
+                    style={getZoneStyleCss(letter.zoneStyles?.object)}
+                  />
+                </div>
               </div>
             </>
           ) : (
@@ -447,8 +591,9 @@ function CorporateLetterheadPage({
             />
           )}
 
-          {/* Prose Body (Left-Aligned with indented dash bullets) */}
+          {/* Prose Body (Editable per paragraph zone) */}
           <LetterProseBody
+            letter={letter}
             slice={slice}
             salutation={letter.content.salutation}
             fontSizePx={slice.fontSizePx}
@@ -457,9 +602,10 @@ function CorporateLetterheadPage({
             salutationGapPx={slice.salutationGapPx}
             boldSalutation={false}
             salutationUppercase={false}
+            zoneWiring={zoneWiring}
           />
 
-          {/* Signature Block: Always on the Right Half (Optional side contact badges moved Left) */}
+          {/* Manual Signature Space + Optional Printed Name Block */}
           {slice.showClosingAndSignature && (
             <div
               className={`flex items-end ${
@@ -475,7 +621,17 @@ function CorporateLetterheadPage({
                 />
               )}
 
-              <div className={hasRightSideContactsInFooter ? 'shrink-0' : 'w-[47%] flex justify-center'}>
+              <EditableLetterZone
+                zoneKey="closingName"
+                plainText={letter.content.signatureName || letter.sender.fullName}
+                interactive={interactive}
+                isActive={zoneWiring?.activeZone === 'closingName'}
+                onSelect={zoneWiring?.onSelectZone}
+                selectOnly
+                labelPosition="top-right"
+                className={hasRightSideContactsInFooter ? 'shrink-0' : 'w-[47%] flex justify-center'}
+                style={getZoneStyleCss(letter.zoneStyles?.closingName)}
+              >
                 <LetterSignatureBlock
                   name={letter.content.signatureName || letter.sender.fullName}
                   role={letter.sender.title}
@@ -486,7 +642,6 @@ function CorporateLetterheadPage({
                         ? '#334155'
                         : accentText
                   }
-                  cursive={useCursive}
                   align="center"
                   showRule={
                     style === 'apex-sunset' ||
@@ -494,11 +649,11 @@ function CorporateLetterheadPage({
                     style === 'forest-capsule' ||
                     style === 'cyan-ribbon'
                   }
-                  showSignatureLabel={style === 'apex-sunset' || style === 'cyan-ribbon'}
                   fromPrefix={style === 'cyan-ribbon' ? 'De.' : undefined}
                   uppercaseName={style === 'emerald-origami' || style === 'lime-diagonal'}
+                  hideBlock={letter.content.hideSignatureBlock}
                 />
-              </div>
+              </EditableLetterZone>
             </div>
           )}
         </div>
@@ -569,11 +724,21 @@ export function CoverLetterRenderer({
   className = '',
   onPageCountChange,
   onlyPageIndex,
+  interactive = false,
+  activeZone,
+  onSelectZone,
+  onZoneChange,
 }: CoverLetterRendererProps) {
   const template =
     CV_TEMPLATES.find((t) => t.id === letter.templateId) || DEFAULT_CV_TEMPLATE;
   const layoutConfig = getLetterLayoutConfig(letter.layoutStyle);
   const isLetterhead = isCorporateLetterhead(letter.layoutStyle);
+  const zoneWiring: ZoneWiringProps = {
+    interactive,
+    activeZone,
+    onSelectZone,
+    onZoneChange,
+  };
 
   const primaryColor = isLetterhead
     ? letter.accentOverride || layoutConfig.defaultPrimary
@@ -596,12 +761,9 @@ export function CoverLetterRenderer({
         ? '#0B1F33'
         : '#FFFFFF';
   const accentTextOnWhite = getAccentTextOnWhite(primaryColor);
-  const fontFamily = getFontFamily(template.vars.font);
-
-  const useCursive =
-    letter.content.showCursiveSignature !== undefined
-      ? letter.content.showCursiveSignature
-      : layoutConfig.defaultCursiveSignature;
+  const fontFamily =
+    getLetterFontCss(letter.pagePrefs?.fontFamily) || getFontFamily(template.vars.font);
+  const marginDelta = getMarginPresetPaddingDelta(letter.pagePrefs?.marginPreset);
 
   const pages = useMemo(() => paginateCoverLetter(letter), [letter]);
 
@@ -643,6 +805,7 @@ export function CoverLetterRenderer({
                 primary={primaryColor}
                 secondary={secondaryColor}
                 highlight={layoutConfig.defaultHighlight}
+                zoneWiring={zoneWiring}
               />
             </A4PageSheet>
           );
@@ -650,6 +813,7 @@ export function CoverLetterRenderer({
 
         // === EDITORIAL BI-COLONNE ===
         if (letter.layoutStyle === 'editorial-bicolonne') {
+          const sidePad = Math.max(18, 28 + marginDelta);
           return (
             <A4PageSheet
               key={slice.pageNumber}
@@ -664,7 +828,16 @@ export function CoverLetterRenderer({
                   className="w-[144px] shrink-0 px-4 py-7 flex flex-col justify-between"
                   style={{ backgroundColor: secondaryColor, color: sideFg }}
                 >
-                  <div className="space-y-5">
+                  <EditableLetterZone
+                    zoneKey="sender"
+                    plainText={letter.sender.fullName}
+                    interactive={interactive}
+                    isActive={activeZone === 'sender'}
+                    onSelect={onSelectZone}
+                    selectOnly
+                    className="space-y-5"
+                    style={getZoneStyleCss(letter.zoneStyles?.sender)}
+                  >
                     <div>
                       <div
                         className="w-7 h-1 rounded-full mb-2.5"
@@ -695,7 +868,7 @@ export function CoverLetterRenderer({
                         </div>
                       </div>
                     )}
-                  </div>
+                  </EditableLetterZone>
 
                   {slice.totalPages > 1 && (
                     <div
@@ -707,33 +880,68 @@ export function CoverLetterRenderer({
                   )}
                 </aside>
 
-                <main className="flex-1 px-7 py-7 flex flex-col bg-white min-w-0">
+                <main
+                  className="flex-1 py-7 flex flex-col bg-white min-w-0"
+                  style={{ paddingLeft: `${sidePad}px`, paddingRight: `${sidePad}px` }}
+                >
                   {slice.isFirstPage ? (
                     <>
                       <div className="flex items-start justify-end mb-4 text-right text-[8px] text-[#334155] leading-snug">
-                        <div>
+                        <EditableLetterZone
+                          zoneKey="date"
+                          plainText={letter.meta.cityDate}
+                          interactive={interactive}
+                          isActive={activeZone === 'date'}
+                          onSelect={onSelectZone}
+                          selectOnly
+                          labelPosition="top-right"
+                          style={getZoneStyleCss(letter.zoneStyles?.date)}
+                        >
                           <div>{letter.meta.cityDate}</div>
                           {letter.meta.referenceCode && (
                             <div className="font-mono text-[7.2px] text-[#64748B] mt-0.5">
                               Réf. {letter.meta.referenceCode}
                             </div>
                           )}
-                        </div>
+                        </EditableLetterZone>
                       </div>
 
-                      <FormalRecipientBlock
-                        recipient={letter.recipient}
-                        widthClass="w-[56%]"
-                        className="mb-5"
-                      />
+                      <EditableLetterZone
+                        zoneKey="recipient"
+                        plainText={letter.recipient.company}
+                        interactive={interactive}
+                        isActive={activeZone === 'recipient'}
+                        onSelect={onSelectZone}
+                        selectOnly
+                        labelPosition="top-right"
+                        className="ml-auto w-[56%] mb-5"
+                        style={getZoneStyleCss(letter.zoneStyles?.recipient)}
+                      >
+                        <FormalRecipientBlock
+                          recipient={letter.recipient}
+                          widthClass="w-full"
+                        />
+                      </EditableLetterZone>
 
-                      <div className="pb-2 mb-[18px] border-b border-[#E2E8F0] text-[9px] leading-snug">
-                        <span className="font-bold italic" style={{ color: accentTextOnWhite }}>
-                          Objet :{' '}
+                      <div className="pb-2 mb-[18px] border-b border-[#E2E8F0] text-[9px] leading-snug flex items-baseline gap-1">
+                        <span className="font-bold italic shrink-0" style={{ color: accentTextOnWhite }}>
+                          Objet :
                         </span>
-                        <span className="font-bold italic text-[#0B1F33]">
-                          {letter.meta.objectLine || 'Candidature'}
-                        </span>
+                        <div className="flex-1 min-w-0">
+                          <EditableLetterZone
+                            zoneKey="object"
+                            plainText={letter.meta.objectLine || 'Candidature'}
+                            richHtml={letter.richZones?.object}
+                            interactive={interactive}
+                            isActive={activeZone === 'object'}
+                            onSelect={onSelectZone}
+                            onChange={onZoneChange}
+                            tag="span"
+                            singleLine
+                            className="font-bold italic text-[#0B1F33] block"
+                            style={getZoneStyleCss(letter.zoneStyles?.object)}
+                          />
+                        </div>
                       </div>
                     </>
                   ) : (
@@ -747,12 +955,14 @@ export function CoverLetterRenderer({
                   )}
 
                   <LetterProseBody
+                    letter={letter}
                     slice={slice}
                     salutation={letter.content.salutation}
                     fontSizePx={slice.fontSizePx}
                     lineHeight={slice.lineHeight}
                     paragraphGapPx={slice.paragraphGapPx}
                     salutationGapPx={slice.salutationGapPx}
+                    zoneWiring={zoneWiring}
                   />
 
                   {slice.showClosingAndSignature && (
@@ -760,15 +970,25 @@ export function CoverLetterRenderer({
                       className="flex justify-end"
                       style={{ marginTop: `${slice.signatureMarginTopPx}px` }}
                     >
-                      <div className="w-[56%] flex justify-center">
+                      <EditableLetterZone
+                        zoneKey="closingName"
+                        plainText={letter.content.signatureName || letter.sender.fullName}
+                        interactive={interactive}
+                        isActive={activeZone === 'closingName'}
+                        onSelect={onSelectZone}
+                        selectOnly
+                        labelPosition="top-right"
+                        className="w-[56%] flex justify-center"
+                        style={getZoneStyleCss(letter.zoneStyles?.closingName)}
+                      >
                         <LetterSignatureBlock
                           name={letter.content.signatureName || letter.sender.fullName}
                           role={letter.sender.title}
                           accent={accentTextOnWhite}
-                          cursive={useCursive}
                           align="center"
+                          hideBlock={letter.content.hideSignatureBlock}
                         />
-                      </div>
+                      </EditableLetterZone>
                     </div>
                   )}
                 </main>
@@ -779,6 +999,9 @@ export function CoverLetterRenderer({
 
         // === CLASSIQUE FRANCAIS ===
         if (letter.layoutStyle === 'classique-francais') {
+          const sidePad = Math.max(26, 40 + marginDelta);
+          const classicFont =
+            getLetterFontCss(letter.pagePrefs?.fontFamily) || '"Lora", Georgia, serif';
           return (
             <A4PageSheet
               key={slice.pageNumber}
@@ -789,15 +1012,29 @@ export function CoverLetterRenderer({
               backgroundColor="#FFFFFF"
             >
               <div
-                className="w-full h-full px-10 py-8 flex flex-col bg-white"
-                style={{ fontFamily: '"Lora", Georgia, serif', color: '#0F172A' }}
+                className="w-full h-full py-8 flex flex-col bg-white"
+                style={{
+                  fontFamily: classicFont,
+                  color: '#0F172A',
+                  paddingLeft: `${sidePad}px`,
+                  paddingRight: `${sidePad}px`,
+                }}
               >
                 <div className="flex-1 flex flex-col">
                   {slice.isFirstPage ? (
                     <>
                       {/* Top row: Sender LEFT + Place/Date RIGHT */}
                       <div className="flex justify-between items-start gap-6 mb-5">
-                        <div className="space-y-0.5 text-[8.4px] leading-snug max-w-[52%]">
+                        <EditableLetterZone
+                          zoneKey="sender"
+                          plainText={letter.sender.fullName}
+                          interactive={interactive}
+                          isActive={activeZone === 'sender'}
+                          onSelect={onSelectZone}
+                          selectOnly
+                          className="space-y-0.5 text-[8.4px] leading-snug max-w-[52%]"
+                          style={getZoneStyleCss(letter.zoneStyles?.sender)}
+                        >
                           <div className="text-[11px] font-bold text-[#0B1F33]">
                             {letter.sender.fullName || 'Nom Prénom'}
                           </div>
@@ -809,31 +1046,64 @@ export function CoverLetterRenderer({
                               <div key={i}>{line}</div>
                             ))}
                           </div>
-                        </div>
+                        </EditableLetterZone>
 
-                        <div className="text-right shrink-0 text-[8.5px] text-[#334155] leading-snug">
+                        <EditableLetterZone
+                          zoneKey="date"
+                          plainText={letter.meta.cityDate}
+                          interactive={interactive}
+                          isActive={activeZone === 'date'}
+                          onSelect={onSelectZone}
+                          selectOnly
+                          labelPosition="top-right"
+                          className="text-right shrink-0 text-[8.5px] text-[#334155] leading-snug"
+                          style={getZoneStyleCss(letter.zoneStyles?.date)}
+                        >
                           <div>{letter.meta.cityDate}</div>
                           {letter.meta.referenceCode && (
                             <div className="text-[7.5px] text-[#64748B] font-mono mt-0.5">
                               Réf. {letter.meta.referenceCode}
                             </div>
                           )}
-                        </div>
+                        </EditableLetterZone>
                       </div>
 
                       {/* Recipient block indented right, text left-aligned */}
-                      <FormalRecipientBlock
-                        recipient={letter.recipient}
-                        widthClass="w-[47%]"
-                        className="mb-6"
-                      />
+                      <EditableLetterZone
+                        zoneKey="recipient"
+                        plainText={letter.recipient.company}
+                        interactive={interactive}
+                        isActive={activeZone === 'recipient'}
+                        onSelect={onSelectZone}
+                        selectOnly
+                        labelPosition="top-right"
+                        className="ml-auto w-[47%] mb-6"
+                        style={getZoneStyleCss(letter.zoneStyles?.recipient)}
+                      >
+                        <FormalRecipientBlock
+                          recipient={letter.recipient}
+                          widthClass="w-full"
+                        />
+                      </EditableLetterZone>
 
                       {/* Object line left-aligned, bold italic */}
-                      <div className="mb-5 text-[9px] leading-snug">
-                        <span className="font-bold italic text-[#0B1F33]">Objet : </span>
-                        <span className="font-bold italic" style={{ color: accentTextOnWhite }}>
-                          {letter.meta.objectLine || 'Candidature'}
-                        </span>
+                      <div className="mb-5 text-[9px] leading-snug flex items-baseline gap-1">
+                        <span className="font-bold italic text-[#0B1F33] shrink-0">Objet :</span>
+                        <div className="flex-1 min-w-0">
+                          <EditableLetterZone
+                            zoneKey="object"
+                            plainText={letter.meta.objectLine || 'Candidature'}
+                            richHtml={letter.richZones?.object}
+                            interactive={interactive}
+                            isActive={activeZone === 'object'}
+                            onSelect={onSelectZone}
+                            onChange={onZoneChange}
+                            tag="span"
+                            singleLine
+                            className="font-bold italic block"
+                            style={{ color: accentTextOnWhite, ...getZoneStyleCss(letter.zoneStyles?.object) }}
+                          />
+                        </div>
                       </div>
                     </>
                   ) : (
@@ -847,6 +1117,7 @@ export function CoverLetterRenderer({
                   )}
 
                   <LetterProseBody
+                    letter={letter}
                     slice={slice}
                     salutation={letter.content.salutation}
                     fontSizePx={slice.fontSizePx}
@@ -855,6 +1126,7 @@ export function CoverLetterRenderer({
                     salutationGapPx={slice.salutationGapPx}
                     boldSalutation={false}
                     indentParagraphs
+                    zoneWiring={zoneWiring}
                   />
 
                   {slice.showClosingAndSignature && (
@@ -862,15 +1134,25 @@ export function CoverLetterRenderer({
                       className="flex justify-end"
                       style={{ marginTop: `${slice.signatureMarginTopPx}px` }}
                     >
-                      <div className="w-[47%] flex justify-center">
+                      <EditableLetterZone
+                        zoneKey="closingName"
+                        plainText={letter.content.signatureName || letter.sender.fullName}
+                        interactive={interactive}
+                        isActive={activeZone === 'closingName'}
+                        onSelect={onSelectZone}
+                        selectOnly
+                        labelPosition="top-right"
+                        className="w-[47%] flex justify-center"
+                        style={getZoneStyleCss(letter.zoneStyles?.closingName)}
+                      >
                         <LetterSignatureBlock
                           name={letter.content.signatureName || letter.sender.fullName}
                           role={letter.sender.title}
                           accent={accentTextOnWhite}
-                          cursive={useCursive}
                           align="center"
+                          hideBlock={letter.content.hideSignatureBlock}
                         />
-                      </div>
+                      </EditableLetterZone>
                     </div>
                   )}
                 </div>
@@ -889,6 +1171,7 @@ export function CoverLetterRenderer({
 
         // === EXECUTIF EPURE ===
         if (letter.layoutStyle === 'executif-epure') {
+          const sidePad = Math.max(24, 36 + marginDelta);
           return (
             <A4PageSheet
               key={slice.pageNumber}
@@ -899,52 +1182,99 @@ export function CoverLetterRenderer({
               backgroundColor="#FFFFFF"
             >
               <div
-                className="w-full h-full px-9 py-7 flex flex-col bg-white"
-                style={{ fontFamily, color: '#0B1F33' }}
+                className="w-full h-full py-7 flex flex-col bg-white"
+                style={{
+                  fontFamily,
+                  color: '#0B1F33',
+                  paddingLeft: `${sidePad}px`,
+                  paddingRight: `${sidePad}px`,
+                }}
               >
                 <div className="flex-1 flex flex-col">
                   {slice.isFirstPage ? (
                     <>
                       <header className="pb-3 mb-4 border-b-2" style={{ borderColor: primaryColor }}>
-                        <div className="flex items-end justify-between gap-4">
-                          <div>
-                            <h2 className="text-[17px] font-extrabold tracking-tight text-[#0B1F33] leading-none">
-                              {letter.sender.fullName || 'Nom Prénom'}
-                            </h2>
-                            {letter.sender.title && (
-                              <div className="text-[9.2px] font-semibold mt-1" style={{ color: accentTextOnWhite }}>
-                                {letter.sender.title}
-                              </div>
-                            )}
+                        <EditableLetterZone
+                          zoneKey="sender"
+                          plainText={letter.sender.fullName}
+                          interactive={interactive}
+                          isActive={activeZone === 'sender'}
+                          onSelect={onSelectZone}
+                          selectOnly
+                          style={getZoneStyleCss(letter.zoneStyles?.sender)}
+                        >
+                          <div className="flex items-end justify-between gap-4">
+                            <div>
+                              <h2 className="text-[17px] font-extrabold tracking-tight text-[#0B1F33] leading-none">
+                                {letter.sender.fullName || 'Nom Prénom'}
+                              </h2>
+                              {letter.sender.title && (
+                                <div className="text-[9.2px] font-semibold mt-1" style={{ color: accentTextOnWhite }}>
+                                  {letter.sender.title}
+                                </div>
+                              )}
+                            </div>
+                            <div className="text-right text-[7.6px] text-[#475569] space-y-0.5 leading-snug">
+                              {contactItems.map((line, i) => (
+                                <div key={i}>{line}</div>
+                              ))}
+                            </div>
                           </div>
-                          <div className="text-right text-[7.6px] text-[#475569] space-y-0.5 leading-snug">
-                            {contactItems.map((line, i) => (
-                              <div key={i}>{line}</div>
-                            ))}
-                          </div>
-                        </div>
+                        </EditableLetterZone>
                       </header>
 
                       <div className="flex items-start justify-end mb-3.5 text-right text-[8.2px] text-[#5B7083]">
-                        <div>
+                        <EditableLetterZone
+                          zoneKey="date"
+                          plainText={letter.meta.cityDate}
+                          interactive={interactive}
+                          isActive={activeZone === 'date'}
+                          onSelect={onSelectZone}
+                          selectOnly
+                          labelPosition="top-right"
+                          style={getZoneStyleCss(letter.zoneStyles?.date)}
+                        >
                           <div>{letter.meta.cityDate}</div>
                           {letter.meta.referenceCode && (
                             <div className="font-mono text-[7.4px] mt-0.5">Réf. {letter.meta.referenceCode}</div>
                           )}
-                        </div>
+                        </EditableLetterZone>
                       </div>
 
-                      <FormalRecipientBlock
-                        recipient={letter.recipient}
-                        widthClass="w-[47%]"
-                        className="mb-5"
-                      />
+                      <EditableLetterZone
+                        zoneKey="recipient"
+                        plainText={letter.recipient.company}
+                        interactive={interactive}
+                        isActive={activeZone === 'recipient'}
+                        onSelect={onSelectZone}
+                        selectOnly
+                        labelPosition="top-right"
+                        className="ml-auto w-[47%] mb-5"
+                        style={getZoneStyleCss(letter.zoneStyles?.recipient)}
+                      >
+                        <FormalRecipientBlock
+                          recipient={letter.recipient}
+                          widthClass="w-full"
+                        />
+                      </EditableLetterZone>
 
-                      <div className="px-3.5 py-1.5 mb-[18px] rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[9px]">
-                        <span className="font-bold italic text-[#0B1F33]">Objet : </span>
-                        <span className="font-bold italic text-[#0B1F33]">
-                          {letter.meta.objectLine || 'Candidature'}
-                        </span>
+                      <div className="px-3.5 py-1.5 mb-[18px] rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[9px] flex items-baseline gap-1">
+                        <span className="font-bold italic text-[#0B1F33] shrink-0">Objet :</span>
+                        <div className="flex-1 min-w-0">
+                          <EditableLetterZone
+                            zoneKey="object"
+                            plainText={letter.meta.objectLine || 'Candidature'}
+                            richHtml={letter.richZones?.object}
+                            interactive={interactive}
+                            isActive={activeZone === 'object'}
+                            onSelect={onSelectZone}
+                            onChange={onZoneChange}
+                            tag="span"
+                            singleLine
+                            className="font-bold italic text-[#0B1F33] block"
+                            style={getZoneStyleCss(letter.zoneStyles?.object)}
+                          />
+                        </div>
                       </div>
                     </>
                   ) : (
@@ -958,12 +1288,14 @@ export function CoverLetterRenderer({
                   )}
 
                   <LetterProseBody
+                    letter={letter}
                     slice={slice}
                     salutation={letter.content.salutation}
                     fontSizePx={slice.fontSizePx}
                     lineHeight={slice.lineHeight}
                     paragraphGapPx={slice.paragraphGapPx}
                     salutationGapPx={slice.salutationGapPx}
+                    zoneWiring={zoneWiring}
                   />
 
                   {slice.showClosingAndSignature && (
@@ -971,15 +1303,25 @@ export function CoverLetterRenderer({
                       className="flex justify-end"
                       style={{ marginTop: `${slice.signatureMarginTopPx}px` }}
                     >
-                      <div className="w-[47%] flex justify-center">
+                      <EditableLetterZone
+                        zoneKey="closingName"
+                        plainText={letter.content.signatureName || letter.sender.fullName}
+                        interactive={interactive}
+                        isActive={activeZone === 'closingName'}
+                        onSelect={onSelectZone}
+                        selectOnly
+                        labelPosition="top-right"
+                        className="w-[47%] flex justify-center"
+                        style={getZoneStyleCss(letter.zoneStyles?.closingName)}
+                      >
                         <LetterSignatureBlock
                           name={letter.content.signatureName || letter.sender.fullName}
                           role={letter.sender.title}
                           accent={accentTextOnWhite}
-                          cursive={useCursive}
                           align="center"
+                          hideBlock={letter.content.hideSignatureBlock}
                         />
-                      </div>
+                      </EditableLetterZone>
                     </div>
                   )}
                 </div>
@@ -996,6 +1338,7 @@ export function CoverLetterRenderer({
         }
 
         // === DEFAULT: ASSORTI-CV ===
+        const sidePad = Math.max(24, 36 + marginDelta);
         return (
           <A4PageSheet
             key={slice.pageNumber}
@@ -1008,10 +1351,24 @@ export function CoverLetterRenderer({
             <div className="w-full h-full flex flex-col bg-white" style={{ fontFamily, color: '#0B1F33' }}>
               <div className="flex-1 flex flex-col">
                 <header
-                  className={`px-9 flex items-center justify-between gap-4 ${slice.isFirstPage ? 'py-5' : 'py-3'}`}
-                  style={{ backgroundColor: secondaryColor, color: sideFg }}
+                  className={`flex items-center justify-between gap-4 ${slice.isFirstPage ? 'py-5' : 'py-3'}`}
+                  style={{
+                    backgroundColor: secondaryColor,
+                    color: sideFg,
+                    paddingLeft: `${sidePad}px`,
+                    paddingRight: `${sidePad}px`,
+                  }}
                 >
-                  <div className="min-w-0">
+                  <EditableLetterZone
+                    zoneKey="sender"
+                    plainText={letter.sender.fullName}
+                    interactive={interactive}
+                    isActive={activeZone === 'sender'}
+                    onSelect={onSelectZone}
+                    selectOnly
+                    className="min-w-0 flex-1"
+                    style={getZoneStyleCss(letter.zoneStyles?.sender)}
+                  >
                     <div
                       className={`${slice.isFirstPage ? 'text-[16.5px]' : 'text-[12.5px]'} font-extrabold tracking-tight leading-tight truncate`}
                     >
@@ -1022,7 +1379,7 @@ export function CoverLetterRenderer({
                         {letter.sender.title}
                       </div>
                     )}
-                  </div>
+                  </EditableLetterZone>
 
                   {slice.isFirstPage ? (
                     <div className="text-right text-[7.6px] opacity-90 space-y-0.5 leading-snug shrink-0">
@@ -1039,33 +1396,68 @@ export function CoverLetterRenderer({
 
                 <div className="h-[3px] w-full" style={{ backgroundColor: primaryColor }} />
 
-                <div className="px-9 pt-5 pb-3 flex-1 flex flex-col">
+                <div
+                  className="pt-5 pb-3 flex-1 flex flex-col"
+                  style={{ paddingLeft: `${sidePad}px`, paddingRight: `${sidePad}px` }}
+                >
                   {slice.isFirstPage ? (
                     <>
                       <div className="flex items-start justify-end mb-4 text-right text-[8.3px] text-[#334155]">
-                        <div>
+                        <EditableLetterZone
+                          zoneKey="date"
+                          plainText={letter.meta.cityDate}
+                          interactive={interactive}
+                          isActive={activeZone === 'date'}
+                          onSelect={onSelectZone}
+                          selectOnly
+                          labelPosition="top-right"
+                          style={getZoneStyleCss(letter.zoneStyles?.date)}
+                        >
                           <div className="font-medium">{letter.meta.cityDate}</div>
                           {letter.meta.referenceCode && (
                             <div className="text-[7.4px] font-mono text-[#64748B] mt-0.5">
                               Réf. {letter.meta.referenceCode}
                             </div>
                           )}
-                        </div>
+                        </EditableLetterZone>
                       </div>
 
-                      <FormalRecipientBlock
-                        recipient={letter.recipient}
-                        widthClass="w-[47%]"
-                        className="mb-5"
-                      />
+                      <EditableLetterZone
+                        zoneKey="recipient"
+                        plainText={letter.recipient.company}
+                        interactive={interactive}
+                        isActive={activeZone === 'recipient'}
+                        onSelect={onSelectZone}
+                        selectOnly
+                        labelPosition="top-right"
+                        className="ml-auto w-[47%] mb-5"
+                        style={getZoneStyleCss(letter.zoneStyles?.recipient)}
+                      >
+                        <FormalRecipientBlock
+                          recipient={letter.recipient}
+                          widthClass="w-full"
+                        />
+                      </EditableLetterZone>
 
-                      <div className="pt-1.5 pb-1.5 mb-[18px] border-y border-[#E2E8F0] text-[9px]">
-                        <span className="font-bold italic" style={{ color: accentTextOnWhite }}>
-                          Objet :{' '}
+                      <div className="pt-1.5 pb-1.5 mb-[18px] border-y border-[#E2E8F0] text-[9px] flex items-baseline gap-1">
+                        <span className="font-bold italic shrink-0" style={{ color: accentTextOnWhite }}>
+                          Objet :
                         </span>
-                        <span className="font-bold italic text-[#0B1F33]">
-                          {letter.meta.objectLine || 'Candidature'}
-                        </span>
+                        <div className="flex-1 min-w-0">
+                          <EditableLetterZone
+                            zoneKey="object"
+                            plainText={letter.meta.objectLine || 'Candidature'}
+                            richHtml={letter.richZones?.object}
+                            interactive={interactive}
+                            isActive={activeZone === 'object'}
+                            onSelect={onSelectZone}
+                            onChange={onZoneChange}
+                            tag="span"
+                            singleLine
+                            className="font-bold italic text-[#0B1F33] block"
+                            style={getZoneStyleCss(letter.zoneStyles?.object)}
+                          />
+                        </div>
                       </div>
                     </>
                   ) : (
@@ -1079,12 +1471,14 @@ export function CoverLetterRenderer({
                   )}
 
                   <LetterProseBody
+                    letter={letter}
                     slice={slice}
                     salutation={letter.content.salutation}
                     fontSizePx={slice.fontSizePx}
                     lineHeight={slice.lineHeight}
                     paragraphGapPx={slice.paragraphGapPx}
                     salutationGapPx={slice.salutationGapPx}
+                    zoneWiring={zoneWiring}
                   />
 
                   {slice.showClosingAndSignature && (
@@ -1092,21 +1486,34 @@ export function CoverLetterRenderer({
                       className="flex justify-end"
                       style={{ marginTop: `${slice.signatureMarginTopPx}px` }}
                     >
-                      <div className="w-[47%] flex justify-center">
+                      <EditableLetterZone
+                        zoneKey="closingName"
+                        plainText={letter.content.signatureName || letter.sender.fullName}
+                        interactive={interactive}
+                        isActive={activeZone === 'closingName'}
+                        onSelect={onSelectZone}
+                        selectOnly
+                        labelPosition="top-right"
+                        className="w-[47%] flex justify-center"
+                        style={getZoneStyleCss(letter.zoneStyles?.closingName)}
+                      >
                         <LetterSignatureBlock
                           name={letter.content.signatureName || letter.sender.fullName}
                           role={letter.sender.title}
                           accent={accentTextOnWhite}
-                          cursive={useCursive}
                           align="center"
+                          hideBlock={letter.content.hideSignatureBlock}
                         />
-                      </div>
+                      </EditableLetterZone>
                     </div>
                   )}
                 </div>
               </div>
 
-              <div className="mt-auto px-9 pb-6 pt-2 flex items-end justify-between">
+              <div
+                className="mt-auto pb-6 pt-2 flex items-end justify-between"
+                style={{ paddingLeft: `${sidePad}px`, paddingRight: `${sidePad}px` }}
+              >
                 <div className="text-[7.5px] text-[#64748B]">
                   {slice.totalPages > 1
                     ? `Page ${slice.pageNumber} / ${slice.totalPages} · Pièce jointe : Curriculum Vitae`

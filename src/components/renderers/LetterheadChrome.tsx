@@ -367,30 +367,33 @@ export function LetterheadBackgroundSvg({
 }
 
 /**
- * Authentic handwritten cursive signature (or clean printed signature).
+ * Clean closing identity block with generous blank vertical space reserved
+ * for a manual handwritten signature after printing (no auto-generated script signature).
  */
 export function LetterSignatureBlock({
   name,
   role,
   accent,
-  cursive,
   align = 'left',
   showRule = false,
-  showSignatureLabel = false,
   fromPrefix,
   uppercaseName = false,
+  hideBlock = false,
 }: {
   name: string;
   role?: string;
   accent: string;
-  cursive: boolean;
+  cursive?: boolean;
   align?: 'left' | 'center' | 'right';
   showRule?: boolean;
   showSignatureLabel?: boolean;
   fromPrefix?: string;
   uppercaseName?: boolean;
+  hideBlock?: boolean;
 }) {
-  const displayName = (name || 'Nom Prénom').trim();
+  if (hideBlock) return null;
+
+  const displayName = (name || '').trim();
   const alignClass =
     align === 'right'
       ? 'text-right items-end'
@@ -405,64 +408,32 @@ export function LetterSignatureBlock({
           {fromPrefix}
         </span>
       )}
-      {fromPrefix && (
-        <span
-          className="text-[9.5px] font-extrabold uppercase tracking-wide leading-tight"
-          style={{ color: accent }}
-        >
-          {displayName}
-        </span>
-      )}
-      {fromPrefix && role && (
-        <span className="text-[7.5px] text-[#64748B] leading-tight mb-2">
-          {role}
-        </span>
-      )}
 
-      {cursive && (
-        <div
-          className="leading-none select-none pb-0.5"
-          style={{
-            fontFamily: 'var(--font-signature), "Dancing Script", "Playfair Display", cursive',
-            fontSize: '23px',
-            fontWeight: 600,
-            color: accent,
-          }}
-        >
-          {displayName}
-        </div>
-      )}
+      {/* Generous clean blank space reserved for manual handwritten signature */}
+      <div className="h-[34px] w-[112px]" aria-hidden="true" />
 
       {showRule && (
         <div
-          className={`h-[1px] w-[112px] bg-[#94A3B8] mb-1 ${
+          className={`h-[1px] w-[112px] bg-[#CBD5E1] mb-1.5 ${
             align === 'right' ? 'ml-auto' : align === 'center' ? 'mx-auto' : ''
           }`}
         />
       )}
 
-      {showSignatureLabel && (
-        <span className="text-[7px] uppercase tracking-[0.14em] text-[#64748B] font-semibold">
-          Signature
+      {displayName && (
+        <span
+          className={`text-[9.2px] font-bold leading-tight text-[#0B1F33] ${
+            uppercaseName ? 'uppercase tracking-wide' : ''
+          }`}
+          style={uppercaseName ? { color: accent } : undefined}
+        >
+          {displayName}
         </span>
       )}
-
-      {!fromPrefix && !showSignatureLabel && (
-        <>
-          <span
-            className={`text-[9.2px] font-bold leading-tight text-[#0B1F33] ${
-              uppercaseName ? 'uppercase tracking-wide' : ''
-            }`}
-            style={uppercaseName ? { color: accent } : undefined}
-          >
-            {displayName}
-          </span>
-          {role && (
-            <span className="text-[7.5px] text-[#64748B] leading-tight mt-0.5">
-              {role}
-            </span>
-          )}
-        </>
+      {role && (
+        <span className="text-[7.5px] text-[#64748B] leading-tight mt-0.5">
+          {role}
+        </span>
       )}
     </div>
   );
