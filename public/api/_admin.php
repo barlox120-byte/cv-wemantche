@@ -1027,6 +1027,7 @@ function ensureTemplatePricingSchemaPhp(PDO $pdo): void
     if ($ready) {
         return;
     }
+    $ready = true;
     try {
         $pdo->exec('CREATE TABLE IF NOT EXISTS cv_template_prices (
             template_id TEXT PRIMARY KEY,
@@ -1042,9 +1043,8 @@ function ensureTemplatePricingSchemaPhp(PDO $pdo): void
             unlocked_at TIMESTAMPTZ NOT NULL DEFAULT now(),
             PRIMARY KEY (user_id, template_id)
         )');
-        $ready = true;
-    } catch (Throwable) {
-        // Ignore DDL privilege issues if migration was already run by DB owner
+    } catch (Throwable $e) {
+        error_log('Template pricing schema bootstrap skipped: ' . $e->getMessage());
     }
 }
 
@@ -1115,7 +1115,35 @@ function handleUnlockTemplatePhp(PDO $pdo, string $templateId): never
         ? substr(trim($body['templateName']), 0, 80)
         : $cleanId;
 
+    // Run all DDL checks and optional lookups BEFORE opening the transaction,
+    // because any failing query inside a PostgreSQL transaction aborts it (SQLSTATE 25P02).
     ensureTemplatePricingSchemaPhp($pdo);
+    if (function_exists('ensureSubscriptionsSchemaPhp')) {
+        ensureSubscriptionsSchemaPhp($pdo);
+    }
+
+    $priceCredits = 100;
+    try {
+        $pStmt = $pdo->prepare('SELECT price_credits FROM cv_template_prices WHERE template_id = :tid LIMIT 1');
+        $pStmt->execute([':tid' => $cleanId]);
+        $rawPrice = (int) (($pStmt->fetch() ?: [])['price_credits'] ?? 0);
+        if ($rawPrice > 0) {
+            $priceCredits = $rawPrice;
+        }
+    } catch (Throwable $e) {
+        error_log('Template price lookup fallback (100 credits): ' . $e->getMessage());
+    }
+
+    $hasActivePass = false;
+    if (function_exists('getUserActiveEntitlementsPhp')) {
+        try {
+            $ent = getUserActiveEntitlementsPhp($pdo, $userId);
+            $hasActivePass = !empty($ent['hasAi']);
+        } catch (Throwable $e) {
+            error_log('Template unlock pass check skipped: ' . $e->getMessage());
+        }
+    }
+
     $pdo->beginTransaction();
     try {
         $uStmt = $pdo->prepare('SELECT id, role FROM users WHERE id = :id FOR UPDATE');
@@ -1126,25 +1154,28 @@ function handleUnlockTemplatePhp(PDO $pdo, string $templateId): never
             sendJson(404, ['error' => 'Utilisateur introuvable.']);
         }
 
-        $balStmt = $pdo->prepare('SELECT balance_after FROM credit_transactions WHERE user_id = :id ORDER BY created_at DESC, id DESC LIMIT 1');
+        $balStmt = $pdo->prepare('SELECT COALESCE(SUM(amount), 0)::int AS total FROM credit_transactions WHERE user_id = :id');
         $balStmt->execute([':id' => $userId]);
-        $currentBalance = (int) (($balStmt->fetch() ?: [])['balance_after'] ?? 0);
+        $currentBalance = (int) (($balStmt->fetch() ?: [])['total'] ?? 0);
 
-        $pStmt = $pdo->prepare('SELECT price_credits FROM cv_template_prices WHERE template_id = :tid LIMIT 1');
-        $pStmt->execute([':tid' => $cleanId]);
-        $rawPrice = (int) (($pStmt->fetch() ?: [])['price_credits'] ?? 0);
-        $priceCredits = $rawPrice > 0 ? $rawPrice : 100;
-
-        $eStmt = $pdo->prepare('SELECT template_id FROM user_unlocked_templates WHERE user_id = :uid AND template_id = :tid LIMIT 1');
-        $eStmt->execute([':uid' => $userId, ':tid' => $cleanId]);
-        $alreadyOwned = (bool) $eStmt->fetch();
-        $isAdmin = (($userRow['role'] ?? 'utilisateur') === 'administrateur');
-        $hasActivePass = false;
-        if (!$isAdmin && !$alreadyOwned && function_exists('getUserActiveEntitlementsPhp')) {
-            $ent = getUserActiveEntitlementsPhp($pdo, $userId);
-            $hasActivePass = !empty($ent['hasAi']);
+        $alreadyOwned = false;
+        $pdo->exec('SAVEPOINT sp_tpl_check');
+        try {
+            $eStmt = $pdo->prepare('SELECT template_id FROM user_unlocked_templates WHERE user_id = :uid AND template_id = :tid LIMIT 1');
+            $eStmt->execute([':uid' => $userId, ':tid' => $cleanId]);
+            $alreadyOwned = (bool) $eStmt->fetch();
+            $pdo->exec('RELEASE SAVEPOINT sp_tpl_check');
+        } catch (PDOException $checkErr) {
+            $pdo->exec('ROLLBACK TO SAVEPOINT sp_tpl_check');
+            $pdo->exec('RELEASE SAVEPOINT sp_tpl_check');
+            $sqlState = (string) $checkErr->getCode();
+            if ($sqlState !== '42P01' && $sqlState !== '42501') {
+                throw $checkErr;
+            }
+            error_log('user_unlocked_templates check skipped (' . $sqlState . '): ' . $checkErr->getMessage());
         }
 
+        $isAdmin = (($userRow['role'] ?? 'utilisateur') === 'administrateur');
         if ($alreadyOwned || $isAdmin || $hasActivePass) {
             $pdo->commit();
             sendJson(200, [
@@ -1164,7 +1195,10 @@ function handleUnlockTemplatePhp(PDO $pdo, string $templateId): never
 
         $nextBalance = $currentBalance - $priceCredits;
         $txId = 'tx-tpl-' . bin2hex(random_bytes(7));
-        $txLabel = mb_substr('Déblocage modèle CV : ' . $templateName . ' (' . ($priceCredits * 10) . ' FCFA)', 0, 140, 'UTF-8');
+        $rawLabel = 'Déblocage modèle CV : ' . $templateName . ' (' . ($priceCredits * 10) . ' FCFA)';
+        $txLabel = function_exists('mb_substr')
+            ? mb_substr($rawLabel, 0, 140, 'UTF-8')
+            : substr($rawLabel, 0, 140);
 
         $insTx = $pdo->prepare('INSERT INTO credit_transactions (id, user_id, type, amount, label, balance_after, created_at) VALUES (:id, :uid, :type, :amount, :label, :bal, now())');
         $insTx->execute([
@@ -1176,13 +1210,25 @@ function handleUnlockTemplatePhp(PDO $pdo, string $templateId): never
             ':bal' => $nextBalance,
         ]);
 
-        $insUnlock = $pdo->prepare('INSERT INTO user_unlocked_templates (user_id, template_id, price_credits, transaction_id, unlocked_at) VALUES (:uid, :tid, :price, :tx, now()) ON CONFLICT (user_id, template_id) DO NOTHING');
-        $insUnlock->execute([
-            ':uid' => $userId,
-            ':tid' => $cleanId,
-            ':price' => $priceCredits,
-            ':tx' => $txId,
-        ]);
+        try {
+            $insUnlock = $pdo->prepare('INSERT INTO user_unlocked_templates (user_id, template_id, price_credits, transaction_id, unlocked_at) VALUES (:uid, :tid, :price, :tx, now()) ON CONFLICT (user_id, template_id) DO NOTHING');
+            $insUnlock->execute([
+                ':uid' => $userId,
+                ':tid' => $cleanId,
+                ':price' => $priceCredits,
+                ':tx' => $txId,
+            ]);
+        } catch (PDOException $insErr) {
+            $sqlState = (string) $insErr->getCode();
+            if ($sqlState === '42P01' || $sqlState === '42501') {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                error_log('user_unlocked_templates insert failed (' . $sqlState . '): ' . $insErr->getMessage());
+                sendJson(503, ['error' => 'Table de déblocage des modèles absente ou sans droits. Exécutez database/migrations/cv_template_prices.sql sur PostgreSQL.']);
+            }
+            throw $insErr;
+        }
 
         $pdo->commit();
         sendJson(200, [
@@ -1196,6 +1242,7 @@ function handleUnlockTemplatePhp(PDO $pdo, string $templateId): never
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
+        error_log('Unlock template error: ' . $e->getMessage());
         throw $e;
     }
 }

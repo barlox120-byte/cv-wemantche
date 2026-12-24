@@ -180,8 +180,12 @@ let adminSchemaReady = false;
 export async function ensureAdminSchemaDb(pool: Pool): Promise<void> {
   if (adminSchemaReady) return;
   try {
-    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_suspended BOOLEAN NOT NULL DEFAULT false`);
-    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ`);
+    try {
+      await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_suspended BOOLEAN NOT NULL DEFAULT false`);
+      await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ`);
+    } catch (err) {
+      console.warn('Admin users ALTER skipped:', err instanceof Error ? err.message : err);
+    }
     await pool.query(`
       CREATE TABLE IF NOT EXISTS admin_audit_logs (
         id UUID PRIMARY KEY,
@@ -1379,6 +1383,36 @@ export async function unlockTemplateForUserDb(
     throw new AdminGuardError('Identifiant de modèle invalide.', 400);
   }
 
+  let priceCredits = 100;
+  try {
+    const priceRes = await pool.query(
+      `SELECT price_credits FROM cv_template_prices WHERE template_id = $1 LIMIT 1`,
+      [cleanId]
+    );
+    const rawPrice = Math.floor(Number(priceRes.rows[0]?.price_credits || 0));
+    if (rawPrice > 0) priceCredits = rawPrice;
+  } catch (err) {
+    console.warn('Template price lookup fallback (100 credits):', err instanceof Error ? err.message : err);
+  }
+
+  let hasActivePass = false;
+  try {
+    const passRes = await pool.query(
+      `SELECT 1
+       FROM user_subscriptions us
+       JOIN subscription_plans sp ON sp.plan_key = us.plan_key
+       WHERE us.user_id = $1
+         AND us.status = 'active'
+         AND us.expires_at > now()
+         AND sp.includes_ai = true
+       LIMIT 1`,
+      [userId]
+    );
+    hasActivePass = Boolean(passRes.rows[0]);
+  } catch (err) {
+    console.warn('Template unlock pass check skipped:', err instanceof Error ? err.message : err);
+  }
+
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -1389,40 +1423,32 @@ export async function unlockTemplateForUserDb(
     }
 
     const balRes = await client.query(
-      `SELECT balance_after FROM credit_transactions WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1`,
+      `SELECT COALESCE(SUM(amount), 0)::int AS total FROM credit_transactions WHERE user_id = $1`,
       [userId]
     );
-    const currentBalance = Number(balRes.rows[0]?.balance_after || 0);
+    const currentBalance = Number(balRes.rows[0]?.total || 0);
 
-    const priceRes = await client.query(
-      `SELECT price_credits FROM cv_template_prices WHERE template_id = $1 LIMIT 1`,
-      [cleanId]
-    );
-    const rawPrice = Math.floor(Number(priceRes.rows[0]?.price_credits || 0));
-    const priceCredits = rawPrice > 0 ? rawPrice : 100;
-
-    const existingRes = await client.query(
-      `SELECT template_id FROM user_unlocked_templates WHERE user_id = $1 AND template_id = $2 LIMIT 1`,
-      [userId, cleanId]
-    );
-    const isAdmin = userRow.role === 'administrateur';
-    let hasActivePass = false;
-    if (!isAdmin && !existingRes.rows[0]) {
-      const passRes = await client.query(
-        `SELECT 1
-         FROM user_subscriptions us
-         JOIN subscription_plans sp ON sp.plan_key = us.plan_key
-         WHERE us.user_id = $1
-           AND us.status = 'active'
-           AND us.expires_at > now()
-           AND sp.includes_ai = true
-         LIMIT 1`,
-        [userId]
+    let alreadyOwned = false;
+    await client.query('SAVEPOINT sp_tpl_check');
+    try {
+      const existingRes = await client.query(
+        `SELECT template_id FROM user_unlocked_templates WHERE user_id = $1 AND template_id = $2 LIMIT 1`,
+        [userId, cleanId]
       );
-      hasActivePass = Boolean(passRes.rows[0]);
+      alreadyOwned = Boolean(existingRes.rows[0]);
+      await client.query('RELEASE SAVEPOINT sp_tpl_check');
+    } catch (checkErr: any) {
+      await client.query('ROLLBACK TO SAVEPOINT sp_tpl_check');
+      await client.query('RELEASE SAVEPOINT sp_tpl_check');
+      const code = String(checkErr?.code || '');
+      if (code !== '42P01' && code !== '42501') {
+        throw checkErr;
+      }
+      console.warn(`user_unlocked_templates check skipped (${code}):`, checkErr?.message || checkErr);
     }
 
-    if (existingRes.rows[0] || isAdmin || hasActivePass) {
+    const isAdmin = userRow.role === 'administrateur';
+    if (alreadyOwned || isAdmin || hasActivePass) {
       await client.query('COMMIT');
       const unlockedTemplateIds = await listUserUnlockedTemplatesDb(pool, userId);
       return {
@@ -1450,12 +1476,23 @@ export async function unlockTemplateForUserDb(
        VALUES ($1, $2, 'credit.spend', $3, $4, $5, now())`,
       [txId, userId, -priceCredits, txLabel, nextBalance]
     );
-    await client.query(
-      `INSERT INTO user_unlocked_templates (user_id, template_id, price_credits, transaction_id, unlocked_at)
-       VALUES ($1, $2, $3, $4, now())
-       ON CONFLICT (user_id, template_id) DO NOTHING`,
-      [userId, cleanId, priceCredits, txId]
-    );
+    try {
+      await client.query(
+        `INSERT INTO user_unlocked_templates (user_id, template_id, price_credits, transaction_id, unlocked_at)
+         VALUES ($1, $2, $3, $4, now())
+         ON CONFLICT (user_id, template_id) DO NOTHING`,
+        [userId, cleanId, priceCredits, txId]
+      );
+    } catch (insErr: any) {
+      const code = String(insErr?.code || '');
+      if (code === '42P01' || code === '42501') {
+        throw new AdminGuardError(
+          'Table de déblocage des modèles absente ou sans droits. Exécutez database/migrations/cv_template_prices.sql sur PostgreSQL.',
+          503
+        );
+      }
+      throw insErr;
+    }
     await client.query('COMMIT');
 
     const unlockedTemplateIds = await listUserUnlockedTemplatesDb(pool, userId);
