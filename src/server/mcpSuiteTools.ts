@@ -31,10 +31,10 @@ import type {
 } from './mcpPortfolioService.ts';
 
 export const MCP_ACCESS_BLOCKED_MESSAGE =
-  'Accès ChatGPT bloqué : achetez au moins un modèle de CV (1 000 FCFA, avec 1 modèle de lettre au choix inclus) ou activez un Pass (Portfolio 30j, Pass Sprint 30j ou Pass Recherche 90j) dans votre compte Wemantche avant d’utiliser ChatGPT.';
+  'Accès ChatGPT bloqué : achetez au moins un modèle de CV (100 crédits, avec 1 modèle de lettre au choix inclus) ou activez un Pass (Portfolio 30j, Pass Sprint 30j ou Pass Recherche 90j) dans votre compte Wemantche avant d’utiliser ChatGPT.';
 
 export const MCP_CV_ACCESS_REQUIRED_MESSAGE =
-  'Accès refusé : achetez un modèle de CV (1 000 FCFA, avec 1 modèle de lettre inclus) ou activez un Pass Sprint 30j / Pass Recherche 90j pour créer ou modifier des CV A4, lettres, candidatures et analyses ATS via ChatGPT.';
+  'Accès refusé : achetez un modèle de CV (100 crédits, avec 1 modèle de lettre inclus) ou activez un Pass Sprint 30j / Pass Recherche 90j pour créer ou modifier des CV A4, lettres, candidatures et analyses ATS via ChatGPT.';
 
 export const MCP_PORTFOLIO_ACCESS_REQUIRED_MESSAGE =
   'Accès refusé : activez Portfolio 30j (1 000 FCFA) ou Pass Recherche 90j (6 000 FCFA) pour créer ou modifier un CV en ligne / portfolio via ChatGPT.';
@@ -1232,7 +1232,7 @@ export async function executeSuiteMcpTool(
         !isTemplateAllowedForMcp(requestedTpl, ent)
       ) {
         throw createError(
-          `Le modèle « ${requestedTpl} » n’est pas inclus dans votre Pass actif ni acheté à l’unité. Débloquez-le (1 000 FCFA) ou passez au Pass Recherche 90j (13 modèles inclus).`,
+          `Le modèle « ${requestedTpl} » n’est pas inclus dans votre Pass actif ni acheté à l’unité. Débloquez-le (100 crédits) ou passez au Pass Recherche 90j (13 modèles inclus).`,
           -32003
         );
       }

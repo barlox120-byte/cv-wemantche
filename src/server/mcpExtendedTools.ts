@@ -1606,7 +1606,7 @@ export async function executeExtendedMcpTool(
           const access = await store.checkTemplateAccess(tplId);
           if (!access.allowed) {
             throw h.createError(
-              `Ce modèle CV coûte ${access.priceCredits * 10} FCFA (${access.priceCredits} cr). Débloquez-le depuis la galerie avant de l’appliquer.`,
+              `Ce modèle CV coûte ${access.priceCredits} crédit${access.priceCredits > 1 ? 's' : ''}. Débloquez-le depuis la galerie ou le Studio CV avant de l’appliquer.`,
               -32003
             );
           }

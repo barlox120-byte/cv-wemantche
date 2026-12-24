@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 
-const MCP_ACCESS_BLOCKED_MESSAGE_PHP = 'Accès ChatGPT bloqué : achetez au moins un modèle de CV (1 000 FCFA, avec 1 modèle de lettre au choix inclus) ou activez un Pass (Portfolio 30j, Pass Sprint 30j ou Pass Recherche 90j) dans votre compte Wemantche avant d’utiliser ChatGPT.';
-const MCP_CV_ACCESS_REQUIRED_MESSAGE_PHP = 'Accès refusé : achetez un modèle de CV (1 000 FCFA, avec 1 modèle de lettre inclus) ou activez un Pass Sprint 30j / Pass Recherche 90j pour créer ou modifier des CV A4, lettres, candidatures et analyses ATS via ChatGPT.';
+const MCP_ACCESS_BLOCKED_MESSAGE_PHP = 'Accès ChatGPT bloqué : achetez au moins un modèle de CV (100 crédits, avec 1 modèle de lettre au choix inclus) ou activez un Pass (Portfolio 30j, Pass Sprint 30j ou Pass Recherche 90j) dans votre compte Wemantche avant d’utiliser ChatGPT.';
+const MCP_CV_ACCESS_REQUIRED_MESSAGE_PHP = 'Accès refusé : achetez un modèle de CV (100 crédits, avec 1 modèle de lettre inclus) ou activez un Pass Sprint 30j / Pass Recherche 90j pour créer ou modifier des CV A4, lettres, candidatures et analyses ATS via ChatGPT.';
 const MCP_PORTFOLIO_ACCESS_REQUIRED_MESSAGE_PHP = 'Accès refusé : activez Portfolio 30j (1 000 FCFA) ou Pass Recherche 90j (6 000 FCFA) pour créer ou modifier un CV en ligne / portfolio via ChatGPT.';
 
 const MCP_VALID_LETTER_LAYOUTS_PHP = [
@@ -1245,7 +1245,7 @@ function executeSuiteMcpToolPhp(PDO $pdo, string $userId, string $tokenId, strin
             if (isset($args['templateId']) && is_string($args['templateId'])) {
                 $reqTpl = trim($args['templateId']);
                 if ($reqTpl !== '' && !isMcpTemplateAllowedPhp($reqTpl, $ent)) {
-                    throw new McpPhpToolError("Le modèle « {$reqTpl} » n’est pas inclus dans votre Pass actif ni acheté à l’unité. Débloquez-le (1 000 FCFA) ou passez au Pass Recherche 90j (13 modèles inclus).", -32003);
+                    throw new McpPhpToolError("Le modèle « {$reqTpl} » n’est pas inclus dans votre Pass actif ni acheté à l’unité. Débloquez-le (100 crédits) ou passez au Pass Recherche 90j (13 modèles inclus).", -32003);
                 }
                 if ($reqTpl !== '') {
                     $ex['templateId'] = $reqTpl;

@@ -4,7 +4,7 @@ import { useWemantche } from '../../../context/WemantcheContext';
 import { CV_TEMPLATES } from '../../../data/cvTemplates';
 import { CREDIT_VALUE_XOF } from '../../../utils/adminCredits';
 import {
-  formatTemplatePriceLabel,
+  formatTemplatePriceCredits,
   validateTemplatePriceInput,
 } from '../../../utils/templatePricing';
 
@@ -13,7 +13,7 @@ type PricingUnit = 'xof' | 'credits';
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]/40 focus-visible:ring-offset-1';
 
-const QUICK_BULK_XOF = [0, 500, 1000, 2000];
+const QUICK_BULK_CREDITS = [0, 50, 100, 200];
 
 function toInputString(priceCredits: number, unit: PricingUnit): string {
   const safe = Number.isFinite(priceCredits) && priceCredits > 0 ? Math.floor(priceCredits) : 0;
@@ -39,9 +39,9 @@ export function AdminPricingPanel() {
     Record<string, { priceCredits: number; updatedAt: string | null }>
   >({});
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [unit, setUnit] = useState<PricingUnit>('xof');
+  const [unit, setUnit] = useState<PricingUnit>('credits');
   const [search, setSearch] = useState('');
-  const [bulkValue, setBulkValue] = useState('500');
+  const [bulkValue, setBulkValue] = useState('100');
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [savingBulk, setSavingBulk] = useState(false);
@@ -115,7 +115,7 @@ export function AdminPricingPanel() {
         [templateId]: toInputString(updated[templateId]?.priceCredits ?? targetCredits, unit),
       }));
       notify(
-        `${templateName} : ${formatTemplatePriceLabel(targetCredits)}.`,
+        `${templateName} : ${formatTemplatePriceCredits(targetCredits)}.`,
         'success'
       );
     } catch (err) {
@@ -152,7 +152,7 @@ export function AdminPricingPanel() {
       syncDraftsFromMeta(updated, unit);
       setBulkValue(toInputString(targetCredits, unit));
       notify(
-        `Tarif appliqué aux ${CV_TEMPLATES.length} modèles : ${formatTemplatePriceLabel(targetCredits)}.`,
+        `Tarif appliqué aux ${CV_TEMPLATES.length} modèles : ${formatTemplatePriceCredits(targetCredits)}.`,
         'success'
       );
     } catch (err) {
@@ -292,7 +292,7 @@ export function AdminPricingPanel() {
 
           <div className="text-xs text-[#64748B] font-mono tabular-nums md:ml-2">
             {bulkPreview.ok ? (
-              <span>Aperçu : {formatTemplatePriceLabel(bulkPreview.priceCredits)}</span>
+              <span>Aperçu : {formatTemplatePriceCredits(bulkPreview.priceCredits)}</span>
             ) : (
               <span className="text-[#B91C1C] font-sans">{bulkPreview.error}</span>
             )}
@@ -301,20 +301,17 @@ export function AdminPricingPanel() {
 
         <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#F1F5F9]">
           <span className="text-[11px] font-medium text-[#64748B]">Raccourcis :</span>
-          {QUICK_BULK_XOF.map((xof) => {
-            const credits = xof === 0 ? 0 : Math.floor(xof / CREDIT_VALUE_XOF);
-            return (
-              <button
-                key={xof}
-                type="button"
-                disabled={savingBulk}
-                onClick={() => void handleApplyBulk(credits)}
-                className={`h-7 px-2.5 rounded-md border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-xs font-medium text-[#0F172A] font-mono tabular-nums cursor-pointer disabled:opacity-60 ${FOCUS_RING}`}
-              >
-                {xof === 0 ? 'Tout gratuit' : `${xof.toLocaleString('fr-FR')} F`}
-              </button>
-            );
-          })}
+          {QUICK_BULK_CREDITS.map((credits) => (
+            <button
+              key={credits}
+              type="button"
+              disabled={savingBulk}
+              onClick={() => void handleApplyBulk(credits)}
+              className={`h-7 px-2.5 rounded-md border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-xs font-medium text-[#0F172A] font-mono tabular-nums cursor-pointer disabled:opacity-60 ${FOCUS_RING}`}
+            >
+              {credits === 0 ? 'Tout gratuit' : formatTemplatePriceCredits(credits)}
+            </button>
+          ))}
         </div>
       </section>
 
@@ -441,7 +438,7 @@ export function AdminPricingPanel() {
                         <td className="py-2.5 px-3 font-mono text-[11px] tabular-nums whitespace-nowrap">
                           {check.ok ? (
                             <span className="text-[#475569]">
-                              {formatTemplatePriceLabel(check.priceCredits)}
+                              {formatTemplatePriceCredits(check.priceCredits)}
                             </span>
                           ) : (
                             <span className="text-[#B91C1C] font-sans">{check.error}</span>

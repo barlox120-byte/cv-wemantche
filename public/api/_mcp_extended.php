@@ -1320,8 +1320,8 @@ function executeExtendedMcpToolPhp(
                         if (!$isAdmin) {
                             $unlocked = function_exists('fetchUserUnlockedTemplatesPhp') ? fetchUserUnlockedTemplatesPhp($pdo, $userId) : [];
                             if (!in_array($tplId, $unlocked, true)) {
-                                $fcfa = $priceCredits * 10;
-                                throw new McpPhpToolError("Ce modèle CV coûte {$fcfa} FCFA ({$priceCredits} cr). Débloquez-le depuis la galerie avant de l’appliquer.", -32003);
+                                $creditUnit = $priceCredits > 1 ? 'crédits' : 'crédit';
+                                throw new McpPhpToolError("Ce modèle CV coûte {$priceCredits} {$creditUnit}. Débloquez-le depuis la galerie ou le Studio CV avant de l’appliquer.", -32003);
                             }
                         }
                     }

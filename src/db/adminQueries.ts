@@ -1466,14 +1466,14 @@ export async function unlockTemplateForUserDb(
 
     if (currentBalance < priceCredits) {
       throw new AdminGuardError(
-        `Solde insuffisant : ${priceCredits} crédits (${priceCredits * 10} FCFA) requis, solde actuel ${currentBalance} crédits.`,
+        `Solde insuffisant : ${priceCredits} crédit${priceCredits > 1 ? 's' : ''} requis, solde actuel ${currentBalance} crédit${currentBalance > 1 ? 's' : ''}.`,
         402
       );
     }
 
     const nextBalance = currentBalance - priceCredits;
     const txId = `tx-tpl-${crypto.randomUUID().slice(0, 14)}`;
-    const txLabel = `Déblocage modèle CV : ${templateLabel || cleanId} (${priceCredits * 10} FCFA)`.slice(0, 140);
+    const txLabel = `Déblocage modèle CV : ${templateLabel || cleanId} (${priceCredits} crédit${priceCredits > 1 ? 's' : ''})`.slice(0, 140);
 
     await client.query(
       `INSERT INTO credit_transactions (id, user_id, type, amount, label, balance_after, created_at)

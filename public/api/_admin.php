@@ -1200,13 +1200,15 @@ function handleUnlockTemplatePhp(PDO $pdo, string $templateId): never
 
         if ($currentBalance < $priceCredits) {
             $pdo->rollBack();
-            $fcfa = $priceCredits * 10;
-            sendJson(402, ['error' => "Solde insuffisant : {$priceCredits} crédits ({$fcfa} FCFA) requis, solde actuel {$currentBalance} crédits."]);
+            $creditUnit = $priceCredits > 1 ? 'crédits' : 'crédit';
+            $balUnit = $currentBalance > 1 ? 'crédits' : 'crédit';
+            sendJson(402, ['error' => "Solde insuffisant : {$priceCredits} {$creditUnit} requis, solde actuel {$currentBalance} {$balUnit}."]);
         }
 
         $nextBalance = $currentBalance - $priceCredits;
         $txId = 'tx-tpl-' . bin2hex(random_bytes(7));
-        $rawLabel = 'Déblocage modèle CV : ' . $templateName . ' (' . ($priceCredits * 10) . ' FCFA)';
+        $creditUnit = $priceCredits > 1 ? 'crédits' : 'crédit';
+        $rawLabel = 'Déblocage modèle CV : ' . $templateName . ' (' . $priceCredits . ' ' . $creditUnit . ')';
         $txLabel = function_exists('mb_substr')
             ? mb_substr($rawLabel, 0, 140, 'UTF-8')
             : substr($rawLabel, 0, 140);

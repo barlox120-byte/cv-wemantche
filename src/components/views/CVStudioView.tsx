@@ -26,11 +26,14 @@ import {
 import { useWemantche } from '../../context/WemantcheContext';
 import { formatAiActionDelta } from '../../utils/aiCreditPricing';
 import { CVRenderer } from '../renderers/CVRenderer';
+import { CV_TEMPLATES } from '../../data/cvTemplates';
+import { CVTemplate } from '../../types/wemantche';
 import {
   StudioWorkbenchTabs,
   WorkbenchTab,
 } from '../studio/StudioWorkbenchTabs';
 import { StudioAIJsonPanel } from '../studio/StudioAIJsonPanel';
+import { UnlockTemplateModal } from '../modals/UnlockTemplateModal';
 import { apiUrl, parseApiJson, withUserGroqHeaders } from '../../utils/api';
 import { exportCvDocx } from '../../utils/docxExport';
 import { exportContainersToPdf, sanitizePdfFilename } from '../../utils/pdfExport';
@@ -72,20 +75,18 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
     spendCredits,
     getAiActionCost,
     canExportTemplate,
-    openDashboardTab,
   } = useWemantche();
 
   const canExportCurrentCv = canExportTemplate(activeCv.templateId);
+  const currentTemplate =
+    CV_TEMPLATES.find((t) => t.id === activeCv.templateId) || CV_TEMPLATES[0];
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [unlockModalTemplate, setUnlockModalTemplate] = useState<CVTemplate | null>(null);
   const pdfCaptureRef = useRef<HTMLDivElement | null>(null);
 
   const handlePrintPdf = async () => {
     if (!canExportCurrentCv) {
-      notify(
-        'Débloquez ce modèle (100 crédits) ou activez un Pass (30j / 90j) pour télécharger votre CV en PDF.',
-        'info'
-      );
-      openDashboardTab('credits');
+      setUnlockModalTemplate(currentTemplate);
       return;
     }
     if (downloadingPdf) return;
@@ -249,11 +250,7 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
 
   const handleExportDocx = async () => {
     if (!canExportCurrentCv) {
-      notify(
-        'Débloquez ce modèle (100 crédits) ou activez un Pass (30j / 90j) pour exporter votre CV en Word (.docx).',
-        'info'
-      );
-      openDashboardTab('credits');
+      setUnlockModalTemplate(currentTemplate);
       setActionsOpen(false);
       return;
     }
@@ -718,6 +715,13 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
           </div>
         </section>
       </div>
+      <UnlockTemplateModal
+        template={unlockModalTemplate}
+        onClose={() => setUnlockModalTemplate(null)}
+        onUnlocked={(templateId) => {
+          setActiveCv((prev) => ({ ...prev, templateId }));
+        }}
+      />
     </div>
   );
 }

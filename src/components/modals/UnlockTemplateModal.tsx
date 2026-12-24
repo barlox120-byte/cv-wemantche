@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Coins, Crown, Eye, Loader2, Lock, Smartphone, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useWemantche } from '../../context/WemantcheContext';
@@ -127,7 +128,7 @@ export function UnlockTemplateModal({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  return (
+  const modalContent = (
     <AnimatePresence>
       {template && (
         <motion.div
@@ -355,4 +356,7 @@ export function UnlockTemplateModal({
       )}
     </AnimatePresence>
   );
+
+  if (typeof document === 'undefined') return null;
+  return createPortal(modalContent, document.body);
 }

@@ -2635,7 +2635,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
           id: payload.transactionId,
           type: 'credit.spend',
           amount: -payload.priceCredits,
-          label: `Déblocage modèle CV : ${templateName || templateId} (${payload.priceCredits * 10} FCFA)`,
+          label: `Déblocage modèle CV : ${templateName || templateId} (${payload.priceCredits} crédit${payload.priceCredits > 1 ? 's' : ''})`,
           createdAt: new Date().toISOString(),
           balanceAfter:
             typeof payload.balanceAfter === 'number'
