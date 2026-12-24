@@ -94,7 +94,7 @@ export function buildPurchaseGateConfig(
     features: [
       '1 modèle de CV A4 au choix',
       '1 modèle de lettre (en-tête) au choix inclus',
-      'Téléchargement PDF illimité à vie',
+      'Jusqu’à 4 exports PDF par modèle (16 au total)',
     ],
     ctaLabel: 'Choisir mon modèle CV',
     action: 'templates',
@@ -109,8 +109,8 @@ export function buildPurchaseGateConfig(
     subLabel: `Accès complet ${sprintPeriod} · Paiement unique`,
     features: [
       `${PASS_SPRINT_TEMPLATE_COUNT} modèles de CV & 12 en-têtes de lettres`,
-      'Studio AI, Analyseur ATS & Entretien IA illimités',
-      'Export PDF A4 illimité sans filigrane',
+      'Studio AI, Analyseur ATS & Entretien IA inclus',
+      'Jusqu’à 4 exports PDF par modèle (16 au total)',
     ],
     ctaLabel: `Activer ${sprint.name || 'Pass Sprint 30j'}`,
     action: 'credits',
@@ -140,8 +140,8 @@ export function buildPurchaseGateConfig(
     priceLabel: formatXof(research.priceXof),
     subLabel: `Valable ${researchPeriod} · Sans renouvellement auto`,
     features: [
-      `${PASS_RESEARCH_TEMPLATE_COUNT} modèles CV, 12 en-têtes & PDF illimité`,
-      'Studio AI, Analyseur ATS & Entretien IA illimités',
+      `${PASS_RESEARCH_TEMPLATE_COUNT} modèles CV, 12 en-têtes & PDF (4/modèle, 16 max.)`,
+      'Studio AI, Analyseur ATS & Entretien IA inclus',
       'CV en ligne public hébergé + contact recruteur',
     ],
     ctaLabel: `Choisir ${research.name || 'Pass Recherche 90j'}`,
@@ -176,7 +176,7 @@ export function buildPurchaseGateConfig(
       'ai-studio': {
         title: 'Activez un Pass pour accéder au Studio AI',
         subtitle:
-          'Générez, importez et améliorez vos CV grâce à la suite IA illimitée (Pass Sprint 30j ou Pass Recherche 90j).',
+          'Générez, importez et améliorez vos CV grâce à la suite IA incluse (Pass Sprint 30j ou Pass Recherche 90j).',
       },
       ats: {
         title: 'Activez un Pass pour utiliser l’Analyseur ATS',
@@ -193,7 +193,7 @@ export function buildPurchaseGateConfig(
     const contextNote = access.hasActiveOnlineCvSubscription
       ? `Votre ${portfolio.name || 'Portfolio 30j'} couvre uniquement le CV en ligne public, pas la suite IA.`
       : (access.unlockedTemplateCount ?? 0) > 0
-        ? 'Votre modèle à l’unité inclut le Studio CV A4 et les lettres, mais pas les outils IA illimités.'
+        ? 'Votre modèle à l’unité inclut le Studio CV A4 et les lettres, mais pas les outils IA.'
         : null;
 
     return {

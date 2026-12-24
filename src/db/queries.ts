@@ -16,6 +16,7 @@ import {
   onlineCvViews,
   onlineCvs,
   portfolioRevisions,
+  userCvDownloadQuotas,
   users,
   type AtsResultPayload,
   type CoverLetterRow,
@@ -58,6 +59,13 @@ import {
   type TalentFilterParams,
 } from '../utils/talentDirectory.ts';
 import { classifyTrafficSource } from '../utils/portfolioNavbar.ts';
+import {
+  MAX_DOWNLOADS_PER_TEMPLATE,
+  MAX_TOTAL_CV_DOWNLOADS,
+  canDownloadWithQuota,
+  type CvDownloadQuotaMap,
+  type CvDownloadQuotaStatus,
+} from '../utils/cvDownloadQuotas.ts';
 
 export class InsufficientCreditsError extends Error {
   constructor(message = 'Solde de crédits insuffisant.') {
@@ -904,17 +912,90 @@ export async function updateJobApplicationStatusDb(
   appId: string,
   status: JobApplicationStatus
 ): Promise<JobApplication | null> {
+  return updateJobApplicationDb(db, userId, appId, { status });
+}
+
+export async function updateJobApplicationDb(
+  db: WemantcheDatabase,
+  userId: string,
+  appId: string,
+  patch: Partial<
+    Pick<
+      JobApplication,
+      'company' | 'role' | 'location' | 'salary' | 'status' | 'appliedAt' | 'jobUrl' | 'notes' | 'cvId'
+    >
+  >
+): Promise<JobApplication | null> {
+  const values: Partial<typeof jobApplications.$inferInsert> = {};
+  if (typeof patch.company === 'string') values.company = patch.company.trim();
+  if (typeof patch.role === 'string') values.role = patch.role.trim();
+  if (patch.location !== undefined) values.location = patch.location ? patch.location.trim() : null;
+  if (patch.salary !== undefined) values.salary = patch.salary ? patch.salary.trim() : null;
+  if (patch.status !== undefined) values.status = patch.status;
+  if (typeof patch.appliedAt === 'string' && patch.appliedAt.trim()) {
+    values.appliedAt = patch.appliedAt.trim();
+  }
+  if (patch.jobUrl !== undefined) values.jobUrl = patch.jobUrl ? patch.jobUrl.trim() : null;
+  if (patch.notes !== undefined) values.notes = patch.notes ? patch.notes.trim() : null;
+  if (typeof patch.cvId === 'string' && patch.cvId.trim()) values.cvId = patch.cvId.trim();
+
+  if (Object.keys(values).length === 0) {
+    const [existing] = await db
+      .select()
+      .from(jobApplications)
+      .where(and(eq(jobApplications.id, appId), eq(jobApplications.userId, userId)))
+      .limit(1);
+    return existing ? mapRowToApplication(existing) : null;
+  }
+
   try {
     const [updated] = await db
       .update(jobApplications)
-      .set({ status })
+      .set(values)
       .where(and(eq(jobApplications.id, appId), eq(jobApplications.userId, userId)))
       .returning();
     return updated ? mapRowToApplication(updated) : null;
   } catch (error) {
     console.error('Database job application update error:', error);
-    throw new Error('Impossible de mettre à jour le statut de candidature.', { cause: error });
+    throw new Error('Impossible de mettre à jour la candidature.', { cause: error });
   }
+}
+
+export async function updateUserProfileDb(
+  db: WemantcheDatabase,
+  userId: string,
+  params: { fullName: string; email: string }
+): Promise<UserAccount | null> {
+  const cleanName = params.fullName.trim();
+  const cleanEmail = params.email.trim().toLowerCase();
+
+  const existingWithEmail = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(sql`lower(${users.email}) = ${cleanEmail}`, sql`${users.id} <> ${userId}`))
+    .limit(1);
+  if (existingWithEmail.length > 0) {
+    throw new ConflictError('Cette adresse e-mail est déjà utilisée par un autre compte.');
+  }
+
+  const [updated] = await db
+    .update(users)
+    .set({
+      fullName: cleanName,
+      email: cleanEmail,
+      updatedAt: new Date(),
+    })
+    .where(eq(users.id, userId))
+    .returning();
+
+  if (!updated) return null;
+  return {
+    id: updated.id,
+    fullName: updated.fullName,
+    email: updated.email,
+    role: updated.role,
+    createdAt: updated.createdAt.toISOString(),
+  };
 }
 
 export async function deleteJobApplicationDb(
@@ -3024,4 +3105,171 @@ export async function searchPublicTalentsDb(
       immediateCount,
     },
   };
+}
+
+let cvDownloadQuotasEnsured = false;
+
+export async function ensureCvDownloadQuotasTableDb(db: WemantcheDatabase): Promise<void> {
+  if (cvDownloadQuotasEnsured) return;
+  try {
+    const exists = await relationExistsDb(db, 'user_cv_download_quotas');
+    if (exists) {
+      cvDownloadQuotasEnsured = true;
+      return;
+    }
+    const userIdType = await detectColumnTypeDb(db, 'users', 'id', 'UUID');
+    await db.execute(
+      sql.raw(`
+        CREATE TABLE IF NOT EXISTS user_cv_download_quotas (
+          user_id ${userIdType} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          template_id TEXT NOT NULL,
+          downloads_count INTEGER NOT NULL DEFAULT 0 CHECK (downloads_count >= 0),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          PRIMARY KEY (user_id, template_id)
+        );
+        CREATE INDEX IF NOT EXISTS user_cv_download_quotas_user_idx
+          ON user_cv_download_quotas (user_id);
+      `)
+    );
+    cvDownloadQuotasEnsured = true;
+  } catch (error) {
+    console.error('ensureCvDownloadQuotasTableDb error:', error);
+  }
+}
+
+export async function getUserCvDownloadQuotasDb(
+  db: WemantcheDatabase,
+  userId: string
+): Promise<CvDownloadQuotaMap> {
+  await ensureCvDownloadQuotasTableDb(db);
+  const rows = await db
+    .select({
+      templateId: userCvDownloadQuotas.templateId,
+      downloadsCount: userCvDownloadQuotas.downloadsCount,
+    })
+    .from(userCvDownloadQuotas)
+    .where(eq(userCvDownloadQuotas.userId, userId));
+  const map: CvDownloadQuotaMap = {};
+  for (const row of rows) {
+    if (row.templateId && row.downloadsCount > 0) {
+      map[row.templateId] = Math.floor(row.downloadsCount);
+    }
+  }
+  return map;
+}
+
+export async function consumeCvDownloadQuotaDb(
+  db: WemantcheDatabase,
+  userId: string,
+  templateId: string,
+  isAdmin: boolean
+): Promise<{
+  allowed: boolean;
+  quotas: CvDownloadQuotaMap;
+  status: CvDownloadQuotaStatus;
+}> {
+  await ensureCvDownloadQuotasTableDb(db);
+  const cleanTemplateId = templateId.trim();
+
+  if (isAdmin) {
+    const quotas = await getUserCvDownloadQuotasDb(db, userId);
+    return {
+      allowed: true,
+      quotas,
+      status: canDownloadWithQuota({ templateId: cleanTemplateId, quotas, isAdmin: true }),
+    };
+  }
+
+  return db.transaction(async (tx) => {
+    // Lock user row to serialize concurrent export requests safely
+    await tx.execute(sql`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`);
+
+    const rows = await tx
+      .select({
+        templateId: userCvDownloadQuotas.templateId,
+        downloadsCount: userCvDownloadQuotas.downloadsCount,
+      })
+      .from(userCvDownloadQuotas)
+      .where(eq(userCvDownloadQuotas.userId, userId));
+
+    const currentMap: CvDownloadQuotaMap = {};
+    for (const row of rows) {
+      if (row.templateId && row.downloadsCount > 0) {
+        currentMap[row.templateId] = Math.floor(row.downloadsCount);
+      }
+    }
+
+    const check = canDownloadWithQuota({
+      templateId: cleanTemplateId,
+      quotas: currentMap,
+      isAdmin: false,
+    });
+    if (!check.ok) {
+      return {
+        allowed: false,
+        quotas: currentMap,
+        status: check,
+      };
+    }
+
+    const nextCount = Math.min(
+      MAX_DOWNLOADS_PER_TEMPLATE,
+      (currentMap[cleanTemplateId] || 0) + 1
+    );
+    await tx
+      .insert(userCvDownloadQuotas)
+      .values({
+        userId,
+        templateId: cleanTemplateId,
+        downloadsCount: nextCount,
+        updatedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: [userCvDownloadQuotas.userId, userCvDownloadQuotas.templateId],
+        set: {
+          downloadsCount: nextCount,
+          updatedAt: new Date(),
+        },
+      });
+
+    const nextMap: CvDownloadQuotaMap = { ...currentMap, [cleanTemplateId]: nextCount };
+    const totalUsed = Object.values(nextMap).reduce((sum, n) => sum + (Number.isFinite(n) ? n : 0), 0);
+    return {
+      allowed: true,
+      quotas: nextMap,
+      status: {
+        ok: totalUsed < MAX_TOTAL_CV_DOWNLOADS && nextCount < MAX_DOWNLOADS_PER_TEMPLATE,
+        reason:
+          totalUsed >= MAX_TOTAL_CV_DOWNLOADS
+            ? 'total_limit'
+            : nextCount >= MAX_DOWNLOADS_PER_TEMPLATE
+              ? 'template_limit'
+              : undefined,
+        bypassed: false,
+        templateUsed: nextCount,
+        templateRemaining: Math.max(0, MAX_DOWNLOADS_PER_TEMPLATE - nextCount),
+        totalUsed,
+        totalRemaining: Math.max(0, MAX_TOTAL_CV_DOWNLOADS - totalUsed),
+        maxPerTemplate: MAX_DOWNLOADS_PER_TEMPLATE,
+        maxTotal: MAX_TOTAL_CV_DOWNLOADS,
+      },
+    };
+  });
+}
+
+export async function resetUserTemplateDownloadQuotaDb(
+  db: WemantcheDatabase,
+  userId: string,
+  templateId: string
+): Promise<CvDownloadQuotaMap> {
+  await ensureCvDownloadQuotasTableDb(db);
+  await db
+    .delete(userCvDownloadQuotas)
+    .where(
+      and(
+        eq(userCvDownloadQuotas.userId, userId),
+        eq(userCvDownloadQuotas.templateId, templateId.trim())
+      )
+    );
+  return getUserCvDownloadQuotasDb(db, userId);
 }

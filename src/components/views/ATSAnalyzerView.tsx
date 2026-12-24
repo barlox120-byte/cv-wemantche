@@ -45,12 +45,14 @@ export function ATSAnalyzerView() {
     ensureCredits,
     spendCredits,
     getAiActionCost,
+    atsPrefill,
+    clearAtsPrefill,
     notify,
   } = useWemantche();
 
-  const [selectedCvId, setSelectedCvId] = useState<string>(activeCv.id);
+  const [selectedCvId, setSelectedCvId] = useState<string>(activeCv?.id || cvList[0]?.id || '');
   const [selectedLetterId, setSelectedLetterId] = useState<string>(() => {
-    const linked = coverLetters.find((l) => l.linkedCvId === activeCv.id);
+    const linked = activeCv?.id ? coverLetters.find((l) => l.linkedCvId === activeCv.id) : undefined;
     return linked?.id || activeLetter?.id || coverLetters[0]?.id || '';
   });
   const [targetRole, setTargetRole] = useState('');
@@ -87,6 +89,26 @@ export function ATSAnalyzerView() {
       setSelectedLetterId(linked?.id || coverLetters[0]?.id || '');
     }
   }, [coverLetters, selectedLetterId, selectedCvId]);
+
+  useEffect(() => {
+    if (!atsPrefill) return;
+    if (atsPrefill.cvId && cvList.some((c) => c.id === atsPrefill.cvId)) {
+      setSelectedCvId(atsPrefill.cvId);
+      const linked = coverLetters.find((l) => l.linkedCvId === atsPrefill.cvId);
+      if (linked) {
+        setSelectedLetterId(linked.id);
+      }
+    }
+    setTargetRole(atsPrefill.role || '');
+    setCompany(atsPrefill.company || '');
+    if (atsPrefill.notes?.trim()) {
+      setJobDescription(
+        `Poste : ${atsPrefill.role}\nEntreprise : ${atsPrefill.company}${atsPrefill.location ? `\nLieu : ${atsPrefill.location}` : ''}\n\nNotes / extrait de l’offre :\n${atsPrefill.notes.trim()}`
+      );
+    }
+    setResult(null);
+    clearAtsPrefill();
+  }, [atsPrefill, clearAtsPrefill, coverLetters, cvList]);
 
   const handleCvChange = (nextCvId: string) => {
     setSelectedCvId(nextCvId);

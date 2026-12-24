@@ -43,7 +43,9 @@ import { CV_TEMPLATES } from '../../data/cvTemplates';
 import { LETTER_LAYOUT_CONFIGS } from '../../data/letterheads';
 import { summarizeActiveSubscriptions } from '../../utils/subscriptions';
 import { PurchaseGateTarget, canAccessGateTarget } from '../../utils/accessGates';
+import { getEffectiveTemplatePriceCredits } from '../../utils/templatePricing';
 import { StudioDocumentsHub } from '../studio/StudioDocumentsHub';
+import { CreateCvTemplateModal } from '../modals/CreateCvTemplateModal';
 
 const StudioAIView = lazyWithRetry(() =>
   import('./StudioAIView').then((m) => ({ default: m.StudioAIView }))
@@ -89,12 +91,15 @@ export function DashboardView() {
     cvList,
     coverLetters,
     applications,
-    activeCv,
     selectCv,
     selectLetter,
     createNewCv,
+    openCreateCvPicker,
+    isCreateCvPickerOpen,
+    closeCreateCvPicker,
     openImportModal,
     openStudioTab,
+    templatePrices,
     hasAnyPaidAccess,
     hasActiveAiSubscription,
     hasActiveOnlineCvSubscription,
@@ -110,10 +115,17 @@ export function DashboardView() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [activeSearchIndex, setActiveSearchIndex] = useState<number>(-1);
+  const [highlightedApplicationId, setHighlightedApplicationId] = useState<string | null>(null);
   const searchContainerRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const isAdmin = user?.role === 'administrateur';
+
+  const minUnitTemplateCredits = useMemo(() => {
+    const prices = CV_TEMPLATES.map((t) => getEffectiveTemplatePriceCredits(t.id, templatePrices));
+    return prices.length > 0 ? Math.min(...prices) : 100;
+  }, [templatePrices]);
 
   const accessFlags = useMemo(
     () => ({
@@ -408,7 +420,7 @@ export function DashboardView() {
       },
       documents: {
         title: 'Mes documents',
-        subtitle: 'Gérez, dupliquez et exportez vos CV et lettres de motivation A4.',
+        subtitle: 'Vue liste rapide de tous vos fichiers (CV et lettres) — ouvrez le Studio pour l’aperçu A4.',
       },
       'online-cv': {
         title: 'CV en ligne',
@@ -480,6 +492,54 @@ export function DashboardView() {
     quickResults.matchedCvs.length > 0 ||
     quickResults.matchedLetters.length > 0 ||
     quickResults.matchedApps.length > 0;
+
+  const flatSearchItems = useMemo(
+    () => [
+      ...quickResults.matchedCvs.map((doc) => ({
+        kind: 'cv' as const,
+        id: doc.id,
+        key: `cv-${doc.id}`,
+      })),
+      ...quickResults.matchedLetters.map((letter) => ({
+        kind: 'letter' as const,
+        id: letter.id,
+        key: `letter-${letter.id}`,
+      })),
+      ...quickResults.matchedApps.map((app) => ({
+        kind: 'app' as const,
+        id: app.id,
+        key: `app-${app.id}`,
+      })),
+    ],
+    [quickResults]
+  );
+
+  useEffect(() => {
+    setActiveSearchIndex(-1);
+  }, [searchQuery, searchOpen]);
+
+  const handleSelectQuickResult = (kind: 'cv' | 'letter' | 'app', id: string) => {
+    if (kind === 'cv') {
+      selectCv(id);
+    } else if (kind === 'letter') {
+      selectLetter(id);
+    } else {
+      setHighlightedApplicationId(id);
+      setDashboardTab('applications');
+      window.setTimeout(() => {
+        setHighlightedApplicationId((curr) => (curr === id ? null : curr));
+      }, 4000);
+    }
+    setSearchOpen(false);
+    setActiveSearchIndex(-1);
+  };
+
+  const isMacShortcut = useMemo(() => {
+    if (typeof navigator === 'undefined') return false;
+    const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+    const platformHint = nav.userAgentData?.platform || navigator.userAgent || '';
+    return /Mac|iPod|iPhone|iPad/i.test(platformHint);
+  }, []);
 
   const renderBrandLockup = (collapsed: boolean, onClick: () => void) => (
     <button
@@ -852,11 +912,45 @@ export function DashboardView() {
               <input
                 ref={searchInputRef}
                 type="search"
+                role="combobox"
+                aria-expanded={searchOpen}
+                aria-controls="dashboard-quick-search-listbox"
+                aria-activedescendant={
+                  searchOpen && activeSearchIndex >= 0 && flatSearchItems[activeSearchIndex]
+                    ? `quick-opt-${flatSearchItems[activeSearchIndex].key}`
+                    : undefined
+                }
                 value={searchQuery}
                 onFocus={() => setSearchOpen(true)}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
                   setSearchOpen(true);
+                }}
+                onKeyDown={(e) => {
+                  if (!searchOpen && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                    setSearchOpen(true);
+                    return;
+                  }
+                  if (e.key === 'ArrowDown' && flatSearchItems.length > 0) {
+                    e.preventDefault();
+                    setActiveSearchIndex((prev) =>
+                      prev < flatSearchItems.length - 1 ? prev + 1 : 0
+                    );
+                  } else if (e.key === 'ArrowUp' && flatSearchItems.length > 0) {
+                    e.preventDefault();
+                    setActiveSearchIndex((prev) =>
+                      prev > 0 ? prev - 1 : flatSearchItems.length - 1
+                    );
+                  } else if (
+                    e.key === 'Enter' &&
+                    searchOpen &&
+                    activeSearchIndex >= 0 &&
+                    flatSearchItems[activeSearchIndex]
+                  ) {
+                    e.preventDefault();
+                    const item = flatSearchItems[activeSearchIndex];
+                    handleSelectQuickResult(item.kind, item.id);
+                  }
                 }}
                 placeholder="Rechercher un CV, une lettre, une candidature…"
                 aria-label="Rechercher un CV, une lettre ou une candidature"
@@ -873,15 +967,14 @@ export function DashboardView() {
                 </button>
               ) : (
                 <kbd className="hidden sm:inline-flex items-center absolute right-2.5 top-1/2 -translate-y-1/2 px-2 py-0.5 text-[10px] font-mono text-[#64748B] bg-white border border-[#E1EAF8] rounded-md pointer-events-none">
-                  {typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/i.test(navigator.platform)
-                    ? '⌘K'
-                    : 'Ctrl K'}
+                  {isMacShortcut ? '⌘K' : 'Ctrl K'}
                 </kbd>
               )}
 
               {searchOpen && (
                 <div
-                  role="region"
+                  id="dashboard-quick-search-listbox"
+                  role="listbox"
                   aria-label="Résultats rapides"
                   className="absolute left-0 right-0 mt-2 bg-white border border-[#E1EAF8] rounded-2xl shadow-lg shadow-[#050A38]/8 p-2 z-50 space-y-2 max-h-[380px] overflow-y-auto"
                 >
@@ -896,27 +989,34 @@ export function DashboardView() {
                           <div className="px-2.5 py-1 text-[11px] font-semibold text-[#64748B]">
                             CV A4
                           </div>
-                          {quickResults.matchedCvs.map((doc) => (
-                            <button
-                              key={doc.id}
-                              type="button"
-                              onClick={() => {
-                                selectCv(doc.id);
-                                setSearchOpen(false);
-                              }}
-                              className={`w-full px-2.5 py-2 rounded-xl text-left hover:bg-[#F4F8FF] flex items-center gap-2.5 cursor-pointer ${FOCUS_RING}`}
-                            >
-                              <FileText size={14} className="text-[#0B56A4] shrink-0" />
-                              <div className="min-w-0">
-                                <div className="text-xs font-semibold text-[#050A38] truncate">
-                                  {doc.docTitle || doc.personal?.fullName || 'Sans titre'}
+                          {quickResults.matchedCvs.map((doc, idx) => {
+                            const optIndex = idx;
+                            const isSelectedOpt = activeSearchIndex === optIndex;
+                            return (
+                              <button
+                                key={doc.id}
+                                id={`quick-opt-cv-${doc.id}`}
+                                role="option"
+                                aria-selected={isSelectedOpt}
+                                type="button"
+                                onMouseEnter={() => setActiveSearchIndex(optIndex)}
+                                onClick={() => handleSelectQuickResult('cv', doc.id)}
+                                className={`w-full px-2.5 py-2 rounded-xl text-left flex items-center gap-2.5 cursor-pointer ${FOCUS_RING} ${
+                                  isSelectedOpt ? 'bg-[#E7F0FF]' : 'hover:bg-[#F4F8FF]'
+                                }`}
+                              >
+                                <FileText size={14} className="text-[#0B56A4] shrink-0" />
+                                <div className="min-w-0">
+                                  <div className="text-xs font-semibold text-[#050A38] truncate">
+                                    {doc.docTitle || doc.personal?.fullName || 'Sans titre'}
+                                  </div>
+                                  <div className="text-[11px] text-[#64748B] truncate">
+                                    {doc.personal?.title || 'CV A4'}
+                                  </div>
                                 </div>
-                                <div className="text-[11px] text-[#64748B] truncate">
-                                  {doc.personal?.title || 'CV A4'}
-                                </div>
-                              </div>
-                            </button>
-                          ))}
+                              </button>
+                            );
+                          })}
                         </div>
                       )}
 
@@ -925,27 +1025,34 @@ export function DashboardView() {
                           <div className="px-2.5 py-1 text-[11px] font-semibold text-[#64748B]">
                             Lettres de motivation
                           </div>
-                          {quickResults.matchedLetters.map((letter) => (
-                            <button
-                              key={letter.id}
-                              type="button"
-                              onClick={() => {
-                                selectLetter(letter.id);
-                                setSearchOpen(false);
-                              }}
-                              className={`w-full px-2.5 py-2 rounded-xl text-left hover:bg-[#F4F8FF] flex items-center gap-2.5 cursor-pointer ${FOCUS_RING}`}
-                            >
-                              <Mail size={14} className="text-[#0B56A4] shrink-0" />
-                              <div className="min-w-0">
-                                <div className="text-xs font-semibold text-[#050A38] truncate">
-                                  {letter.docTitle}
+                          {quickResults.matchedLetters.map((letter, idx) => {
+                            const optIndex = quickResults.matchedCvs.length + idx;
+                            const isSelectedOpt = activeSearchIndex === optIndex;
+                            return (
+                              <button
+                                key={letter.id}
+                                id={`quick-opt-letter-${letter.id}`}
+                                role="option"
+                                aria-selected={isSelectedOpt}
+                                type="button"
+                                onMouseEnter={() => setActiveSearchIndex(optIndex)}
+                                onClick={() => handleSelectQuickResult('letter', letter.id)}
+                                className={`w-full px-2.5 py-2 rounded-xl text-left flex items-center gap-2.5 cursor-pointer ${FOCUS_RING} ${
+                                  isSelectedOpt ? 'bg-[#E7F0FF]' : 'hover:bg-[#F4F8FF]'
+                                }`}
+                              >
+                                <Mail size={14} className="text-[#0B56A4] shrink-0" />
+                                <div className="min-w-0">
+                                  <div className="text-xs font-semibold text-[#050A38] truncate">
+                                    {letter.docTitle}
+                                  </div>
+                                  <div className="text-[11px] text-[#64748B] truncate">
+                                    {letter.recipient?.company || letter.meta?.objectLine || ''}
+                                  </div>
                                 </div>
-                                <div className="text-[11px] text-[#64748B] truncate">
-                                  {letter.recipient?.company || letter.meta?.objectLine || ''}
-                                </div>
-                              </div>
-                            </button>
-                          ))}
+                              </button>
+                            );
+                          })}
                         </div>
                       )}
 
@@ -954,27 +1061,37 @@ export function DashboardView() {
                           <div className="px-2.5 py-1 text-[11px] font-semibold text-[#64748B]">
                             Candidatures
                           </div>
-                          {quickResults.matchedApps.map((app) => (
-                            <button
-                              key={app.id}
-                              type="button"
-                              onClick={() => {
-                                setDashboardTab('applications');
-                                setSearchOpen(false);
-                              }}
-                              className={`w-full px-2.5 py-2 rounded-xl text-left hover:bg-[#F4F8FF] flex items-center gap-2.5 cursor-pointer ${FOCUS_RING}`}
-                            >
-                              <Briefcase size={14} className="text-[#64748B] shrink-0" />
-                              <div className="min-w-0">
-                                <div className="text-xs font-semibold text-[#050A38] truncate">
-                                  {app.company}
+                          {quickResults.matchedApps.map((app, idx) => {
+                            const optIndex =
+                              quickResults.matchedCvs.length +
+                              quickResults.matchedLetters.length +
+                              idx;
+                            const isSelectedOpt = activeSearchIndex === optIndex;
+                            return (
+                              <button
+                                key={app.id}
+                                id={`quick-opt-app-${app.id}`}
+                                role="option"
+                                aria-selected={isSelectedOpt}
+                                type="button"
+                                onMouseEnter={() => setActiveSearchIndex(optIndex)}
+                                onClick={() => handleSelectQuickResult('app', app.id)}
+                                className={`w-full px-2.5 py-2 rounded-xl text-left flex items-center gap-2.5 cursor-pointer ${FOCUS_RING} ${
+                                  isSelectedOpt ? 'bg-[#E7F0FF]' : 'hover:bg-[#F4F8FF]'
+                                }`}
+                              >
+                                <Briefcase size={14} className="text-[#64748B] shrink-0" />
+                                <div className="min-w-0">
+                                  <div className="text-xs font-semibold text-[#050A38] truncate">
+                                    {app.company}
+                                  </div>
+                                  <div className="text-[11px] text-[#64748B] truncate">
+                                    {app.role}
+                                  </div>
                                 </div>
-                                <div className="text-[11px] text-[#64748B] truncate">
-                                  {app.role}
-                                </div>
-                              </div>
-                            </button>
-                          ))}
+                              </button>
+                            );
+                          })}
                         </div>
                       )}
                     </>
@@ -1009,16 +1126,18 @@ export function DashboardView() {
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={() => setDashboardTab('credits')}
-              title="Voir mon solde de crédits IA"
-              className={`hidden sm:inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-[#F4F8FF] hover:bg-[#E7F0FF] border border-[#E1EAF8] text-xs font-semibold text-[#050A38] whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
-            >
-              <Coins size={14} className="text-[#0B56A4]" />
-              <span className="font-mono tabular-nums">{creditsBalance}</span>
-              <span className="text-[#64748B] font-medium">cr.</span>
-            </button>
+            {(!activeSubSummary.hasAny || creditsBalance > 0) && (
+              <button
+                type="button"
+                onClick={() => setDashboardTab('credits')}
+                title="Voir mon solde de crédits modèles"
+                className={`hidden sm:inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-[#F4F8FF] hover:bg-[#E7F0FF] border border-[#E1EAF8] text-xs font-semibold text-[#050A38] whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+              >
+                <Coins size={14} className="text-[#0B56A4]" />
+                <span className="font-mono tabular-nums">{creditsBalance}</span>
+                <span className="text-[#64748B] font-medium">cr.</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -1074,7 +1193,7 @@ export function DashboardView() {
 
                   <button
                     type="button"
-                    onClick={() => createNewCv(activeCv.templateId)}
+                    onClick={openCreateCvPicker}
                     className={`h-10 px-4 rounded-xl bg-[#050A38] hover:bg-[#0B56A4] text-white text-[13px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
                   >
                     <Plus size={15} />
@@ -1130,7 +1249,7 @@ export function DashboardView() {
                     description={
                       studioSubTab === 'interview'
                         ? 'Activez le Pass Sprint 30j ou le Pass Recherche 90j pour préparer vos entretiens avec l’IA.'
-                        : 'Achetez un modèle de CV (100 crédits, avec 1 modèle de lettre au choix inclus) ou activez un Pass 30j / 90j.'
+                        : `Achetez un modèle de CV (dès ${minUnitTemplateCredits} crédit${minUnitTemplateCredits > 1 ? 's' : ''}, avec 1 modèle de lettre au choix inclus) ou activez un Pass 30j / 90j.`
                     }
                     onOpenGate={openPurchaseGate}
                     onGoCredits={() => setDashboardTab('credits')}
@@ -1175,7 +1294,7 @@ export function DashboardView() {
                   <LockedTabFallback
                     target="letter"
                     title="Pass requis pour le Studio Lettre"
-                    description={`Achetez un modèle de CV (100 crédits, avec 1 en-tête inclus) ou activez un Pass 30j / 90j pour débloquer les ${LETTER_LAYOUT_CONFIGS.length} en-têtes.`}
+                    description={`Achetez un modèle de CV (dès ${minUnitTemplateCredits} crédit${minUnitTemplateCredits > 1 ? 's' : ''}, avec 1 en-tête inclus) ou activez un Pass 30j / 90j pour débloquer les ${LETTER_LAYOUT_CONFIGS.length} en-têtes.`}
                     onOpenGate={openPurchaseGate}
                     onGoCredits={() => setDashboardTab('credits')}
                     onGoTemplates={() => {
@@ -1229,7 +1348,10 @@ export function DashboardView() {
                   </SilentErrorBoundary>
                 ))}
               {dashboardTab === 'documents' && (
-                <DashboardDocumentsTab searchQuery={searchQuery} />
+                <DashboardDocumentsTab
+                  searchQuery={searchQuery}
+                  onClearGlobalSearch={() => setSearchQuery('')}
+                />
               )}
               {dashboardTab === 'online-cv' &&
                 (!canOnlineCv ? (
@@ -1244,7 +1366,11 @@ export function DashboardView() {
                   <DashboardOnlineCVTab />
                 ))}
               {dashboardTab === 'applications' && (
-                <DashboardApplicationsTab searchQuery={searchQuery} />
+                <DashboardApplicationsTab
+                  searchQuery={searchQuery}
+                  onClearGlobalSearch={() => setSearchQuery('')}
+                  highlightedApplicationId={highlightedApplicationId}
+                />
               )}
               {dashboardTab === 'credits' && <DashboardCreditsTab />}
               {dashboardTab === 'settings' && <DashboardSettingsTab />}
@@ -1252,6 +1378,15 @@ export function DashboardView() {
           </AnimatePresence>
         </div>
       </div>
+
+      <CreateCvTemplateModal
+        open={isCreateCvPickerOpen}
+        onClose={closeCreateCvPicker}
+        onSelectTemplate={(templateId, opts) => {
+          closeCreateCvPicker();
+          createNewCv(templateId, opts);
+        }}
+      />
     </div>
   );
 }
@@ -1314,6 +1449,9 @@ function LockedTabFallback({
             <span>Voir les Pass</span>
           </button>
         </div>
+        <p className="text-[11.5px] text-[#64748B]">
+          Astuce : l’aperçu gratuit des {CV_TEMPLATES.length} modèles reste accessible à tout moment dans « Modèles A4 ».
+        </p>
       </div>
     </div>
   );

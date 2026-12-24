@@ -23,6 +23,7 @@ import {
   type SubscriptionPlanKey,
 } from '../../utils/subscriptions';
 import { FedapayPaymentRecord } from '../../types/wemantche';
+import { CREDIT_PACKS } from '../../data/defaultData';
 import { PaymentReceiptModal } from '../modals/PaymentReceiptModal';
 
 function formatSafeDateFr(raw?: string | null): string {
@@ -63,12 +64,12 @@ export function DashboardCreditsTab() {
     creditsBalance,
     transactions,
     startSubscriptionCheckout,
+    startFedapayCheckout,
     verifyFedapayTransaction,
     listFedapayPayments,
     pendingFedapayTxId,
     subscriptionPlans,
     userSubscriptions,
-    subscriptionEntitlements,
     hasActiveAiSubscription,
     hasActiveOnlineCvSubscription,
     notify,
@@ -80,6 +81,7 @@ export function DashboardCreditsTab() {
   );
   const [filterType, setFilterType] = useState<TxFilter>('all');
   const [loadingPlanKey, setLoadingPlanKey] = useState<SubscriptionPlanKey | null>(null);
+  const [loadingPackId, setLoadingPackId] = useState<string | null>(null);
   const [verifyingPending, setVerifyingPending] = useState(false);
   const [payments, setPayments] = useState<FedapayPaymentRecord[]>([]);
   const [loadingPayments, setLoadingPayments] = useState(true);
@@ -150,8 +152,17 @@ export function DashboardCreditsTab() {
     [transactions, filterType]
   );
 
+  useEffect(() => {
+    const handlePageShow = () => {
+      setLoadingPlanKey(null);
+      setLoadingPackId(null);
+    };
+    window.addEventListener('pageshow', handlePageShow);
+    return () => window.removeEventListener('pageshow', handlePageShow);
+  }, []);
+
   const handleSubscribePlan = async (planKey: SubscriptionPlanKey) => {
-    if (loadingPlanKey) return;
+    if (loadingPlanKey || loadingPackId) return;
     setLoadingPlanKey(planKey);
     try {
       await startSubscriptionCheckout(planKey);
@@ -162,7 +173,25 @@ export function DashboardCreditsTab() {
           : 'Impossible d’ouvrir la page de paiement FedaPay.',
         'error'
       );
+    } finally {
       setLoadingPlanKey(null);
+    }
+  };
+
+  const handleBuyCreditPack = async (packId: string) => {
+    if (loadingPackId || loadingPlanKey) return;
+    setLoadingPackId(packId);
+    try {
+      await startFedapayCheckout(packId);
+    } catch (err: unknown) {
+      notify(
+        err instanceof Error
+          ? err.message
+          : 'Impossible d’ouvrir la page de paiement FedaPay.',
+        'error'
+      );
+    } finally {
+      setLoadingPackId(null);
     }
   };
 
@@ -240,7 +269,9 @@ export function DashboardCreditsTab() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white rounded-xl border border-[#E1EAF8] p-4 flex items-center justify-between gap-3">
           <div className="space-y-0.5 min-w-0">
-            <div className="text-xs font-medium text-[#64748B]">Solde de crédits</div>
+            <div className="text-xs font-medium text-[#64748B]">
+              {activeSubSummary.hasAny ? 'Crédits en réserve (modèles)' : 'Solde de crédits'}
+            </div>
             <div className="text-2xl font-bold text-[#050A38] font-mono tabular-nums">
               {creditsBalance.toLocaleString('fr-FR')}
               <span className="text-xs font-sans font-medium text-[#64748B] ml-1.5">
@@ -248,7 +279,9 @@ export function DashboardCreditsTab() {
               </span>
             </div>
             <div className="text-[11px] text-[#64748B]">
-              Utilisables pour débloquer vos modèles
+              {activeSubSummary.hasAny
+                ? 'Vos outils IA sont déjà inclus dans votre Pass actif.'
+                : 'Utilisables pour débloquer des modèles à l’unité.'}
             </div>
           </div>
           <div className="w-10 h-10 rounded-lg bg-[#E7F0FF] text-[#0B56A4] flex items-center justify-center shrink-0">
@@ -406,10 +439,10 @@ export function DashboardCreditsTab() {
                       }`}
                     >
                       {plan.planKey === 'ai_monthly'
-                        ? '5 modèles de CV · 12 en-têtes · MCP 17 outils'
+                        ? '5 modèles de CV · 12 en-têtes · 4 PDF/modèle (16 max.) · MCP 20 outils'
                         : plan.planKey === 'pro_bundle_monthly'
-                          ? '13 modèles de CV · 12 en-têtes · MCP 87 outils'
-                          : 'CV en ligne public · MCP 67 outils'}
+                          ? '13 modèles de CV · 12 en-têtes · 4 PDF/modèle (16 max.) · MCP 87 outils'
+                          : 'CV en ligne public · MCP 70 outils'}
                     </div>
 
                     {isActive && expiry && (
@@ -449,6 +482,56 @@ export function DashboardCreditsTab() {
                 </div>
               );
             })}
+        </div>
+      </section>
+
+      {/* Credit Packs Recharge Strip */}
+      <section
+        aria-labelledby="credit-packs-heading"
+        className="bg-white p-5 rounded-xl border border-[#E1EAF8] space-y-4"
+      >
+        <div className="space-y-0.5">
+          <h2
+            id="credit-packs-heading"
+            className="text-sm font-bold text-[#050A38] flex items-center gap-2"
+          >
+            <Coins size={16} className="text-[#0B56A4] shrink-0" />
+            <span>Recharger des crédits modèles (FedaPay)</span>
+          </h2>
+          <p className="text-xs text-[#64748B]">
+            Utiles pour acheter un modèle de CV à l’unité (sans Pass) ou recharger un modèle au-delà de son quota.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          {CREDIT_PACKS.map((pack) => {
+            const isBusy = loadingPackId === pack.id;
+            return (
+              <div
+                key={pack.id}
+                className="rounded-xl border border-[#E1EAF8] bg-[#F8FAFC] p-3.5 flex flex-col justify-between gap-3"
+              >
+                <div className="space-y-1">
+                  <div className="text-xs font-semibold text-[#64748B]">{pack.label}</div>
+                  <div className="font-mono text-lg font-extrabold text-[#050A38] tabular-nums leading-none">
+                    {pack.credits} <span className="text-xs font-sans font-medium text-[#64748B]">cr.</span>
+                  </div>
+                  <div className="text-xs font-semibold text-[#0B56A4] tabular-nums">
+                    {pack.price.toLocaleString('fr-FR')} FCFA
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={Boolean(loadingPackId || loadingPlanKey)}
+                  onClick={() => void handleBuyCreditPack(pack.id)}
+                  className={`w-full h-8 rounded-lg bg-white hover:bg-[#E7F0FF] border border-[#DCE9FD] text-[#0B56A4] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 transition-colors ${FOCUS_RING}`}
+                >
+                  {isBusy ? <Loader2 size={12} className="animate-spin" /> : <Smartphone size={12} />}
+                  <span>Recharger</span>
+                </button>
+              </div>
+            );
+          })}
         </div>
       </section>
 
@@ -502,8 +585,8 @@ export function DashboardCreditsTab() {
               <CheckCircle2 size={13} className="text-[#0B56A4] shrink-0 mt-0.5" />
               <span>
                 {hasActiveOnlineCvSubscription
-                  ? 'Votre CV en ligne public et le connecteur MCP Portfolio (67 outils) sont actifs.'
-                  : 'MCP CV / Lettres / Candidatures / ATS (17 outils) dès 1 modèle acheté ou Pass Sprint 30j. CV en ligne & MCP Portfolio (67 outils) avec Portfolio 30j ou Pass Recherche 90j.'}
+                  ? 'Votre CV en ligne public et les 87 outils MCP sont détaillés ci-dessous : 3 compte & catalogue + 17 suite CV/lettres/candidatures/ATS + 67 CV en ligne.'
+                  : 'Détail des 87 outils MCP : 3 compte & catalogue + 17 suite CV/lettres/candidatures/ATS (dès 1 modèle acheté ou Pass Sprint 30j) + 67 CV en ligne (Portfolio 30j ou Pass Recherche 90j).'}
               </span>
             </div>
           </section>
@@ -532,6 +615,17 @@ export function DashboardCreditsTab() {
               role="tablist"
               aria-label="Filtrer les opérations"
               className="inline-flex items-center p-1 bg-[#F4F8FF] border border-[#E1EAF8] rounded-lg self-start"
+              onKeyDown={(e) => {
+                const order: TxFilter[] = ['all', 'credit', 'debit'];
+                const idx = order.indexOf(filterType);
+                if (e.key === 'ArrowRight') {
+                  e.preventDefault();
+                  setFilterType(order[(idx + 1) % order.length]);
+                } else if (e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  setFilterType(order[(idx - 1 + order.length) % order.length]);
+                }
+              }}
             >
               {filterOptions.map((opt) => {
                 const active = filterType === opt.id;
@@ -541,6 +635,7 @@ export function DashboardCreditsTab() {
                     type="button"
                     role="tab"
                     aria-selected={active}
+                    tabIndex={active ? 0 : -1}
                     onClick={() => setFilterType(opt.id)}
                     className={`h-7 px-3 text-xs font-semibold rounded-md whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING} ${
                       active
@@ -681,76 +776,131 @@ export function DashboardCreditsTab() {
             Aucun paiement FedaPay enregistré pour le moment.
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-[#E2E8F0] text-[11px] font-semibold text-[#64748B]">
-                  <th scope="col" className="py-2.5 pr-3">Transaction</th>
-                  <th scope="col" className="py-2.5 px-3">Offre / Crédits</th>
-                  <th scope="col" className="py-2.5 px-3">Mode</th>
-                  <th scope="col" className="py-2.5 px-3">Statut</th>
-                  <th scope="col" className="py-2.5 px-3">Date</th>
-                  <th scope="col" className="py-2.5 px-3 text-right">Montant</th>
-                  <th scope="col" className="py-2.5 pl-3 text-right">Reçu</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#F1F5F9] text-xs">
-                {payments.map((p) => {
-                  const badge = getPaymentStatusBadge(p.status);
-                  const isPaid = ['approved', 'transferred', 'completed'].includes(
-                    (p.status || '').toLowerCase()
-                  );
-                  const matchedPlan = subscriptionPlans.find(
-                    (pl) => pl.planKey === p.packId || `sub_${pl.planKey}` === p.packId
-                  );
-                  return (
-                    <tr key={p.id} className="hover:bg-[#F8FAFC] transition-colors">
-                      <td className="py-3 pr-3 font-mono text-[#050A38] whitespace-nowrap">
-                        #{p.fedapayTxId}
-                      </td>
-                      <td className="py-3 px-3 text-[#050A38] whitespace-nowrap">
-                        <span className="font-semibold tabular-nums">
+          <>
+            {/* Desktop table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[#E2E8F0] text-[11px] font-semibold text-[#64748B]">
+                    <th scope="col" className="py-2.5 pr-3">Transaction</th>
+                    <th scope="col" className="py-2.5 px-3">Offre / Crédits</th>
+                    <th scope="col" className="py-2.5 px-3">Mode</th>
+                    <th scope="col" className="py-2.5 px-3">Statut</th>
+                    <th scope="col" className="py-2.5 px-3">Date</th>
+                    <th scope="col" className="py-2.5 px-3 text-right">Montant</th>
+                    <th scope="col" className="py-2.5 pl-3 text-right">Reçu</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F1F5F9] text-xs">
+                  {payments.map((p) => {
+                    const badge = getPaymentStatusBadge(p.status);
+                    const isPaid = ['approved', 'transferred', 'completed'].includes(
+                      (p.status || '').toLowerCase()
+                    );
+                    const matchedPlan = subscriptionPlans.find(
+                      (pl) => pl.planKey === p.packId || `sub_${pl.planKey}` === p.packId
+                    );
+                    return (
+                      <tr key={p.id} className="hover:bg-[#F8FAFC] transition-colors">
+                        <td className="py-3 pr-3 font-mono text-[#050A38] whitespace-nowrap">
+                          #{p.fedapayTxId}
+                        </td>
+                        <td className="py-3 px-3 text-[#050A38] whitespace-nowrap">
+                          <span className="font-semibold tabular-nums">
+                            {matchedPlan
+                              ? matchedPlan.name
+                              : p.credits > 0
+                                ? `${p.credits.toLocaleString('fr-FR')} cr.`
+                                : p.packId || '—'}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-[#64748B] whitespace-nowrap">
+                          {p.paymentMode || 'FedaPay'}
+                        </td>
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          <span className={`text-[12px] font-semibold ${badge.className}`}>
+                            {badge.label}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 font-mono tabular-nums text-[#64748B] whitespace-nowrap">
+                          {formatSafeDateFr(p.paidAt || p.createdAt)}
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono font-semibold tabular-nums text-[#050A38] whitespace-nowrap">
+                          {p.amountXof.toLocaleString('fr-FR')} FCFA
+                        </td>
+                        <td className="py-3 pl-3 text-right whitespace-nowrap">
+                          {isPaid ? (
+                            <button
+                              type="button"
+                              onClick={() => setReceiptTarget(p)}
+                              className="h-7 px-2.5 rounded-lg border border-[#DCE9FD] bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#0B56A4] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                            >
+                              <FileText size={12} />
+                              <span>Reçu</span>
+                            </button>
+                          ) : (
+                            <span className="text-[#94A3B8]">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile stacked cards */}
+            <ul className="md:hidden divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-xl overflow-hidden">
+              {payments.map((p) => {
+                const badge = getPaymentStatusBadge(p.status);
+                const isPaid = ['approved', 'transferred', 'completed'].includes(
+                  (p.status || '').toLowerCase()
+                );
+                const matchedPlan = subscriptionPlans.find(
+                  (pl) => pl.planKey === p.packId || `sub_${pl.planKey}` === p.packId
+                );
+                return (
+                  <li key={p.id} className="p-3.5 bg-white space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="text-xs font-semibold text-[#050A38] truncate">
                           {matchedPlan
                             ? matchedPlan.name
                             : p.credits > 0
                               ? `${p.credits.toLocaleString('fr-FR')} cr.`
                               : p.packId || '—'}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3 text-[#64748B] whitespace-nowrap">
-                        {p.paymentMode || 'FedaPay'}
-                      </td>
-                      <td className="py-3 px-3 whitespace-nowrap">
-                        <span className={`text-[12px] font-semibold ${badge.className}`}>
-                          {badge.label}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3 font-mono tabular-nums text-[#64748B] whitespace-nowrap">
-                        {formatSafeDateFr(p.paidAt || p.createdAt)}
-                      </td>
-                      <td className="py-3 px-3 text-right font-mono font-semibold tabular-nums text-[#050A38] whitespace-nowrap">
+                        </div>
+                        <div className="text-[11px] font-mono text-[#64748B]">
+                          #{p.fedapayTxId} · {formatSafeDateFr(p.paidAt || p.createdAt)}
+                        </div>
+                      </div>
+                      <span className={`text-[11px] font-semibold whitespace-nowrap shrink-0 ${badge.className}`}>
+                        {badge.label}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#F1F5F9]">
+                      <div className="text-xs font-mono font-bold text-[#050A38] tabular-nums">
                         {p.amountXof.toLocaleString('fr-FR')} FCFA
-                      </td>
-                      <td className="py-3 pl-3 text-right whitespace-nowrap">
-                        {isPaid ? (
-                          <button
-                            type="button"
-                            onClick={() => setReceiptTarget(p)}
-                            className="h-7 px-2.5 rounded-lg border border-[#DCE9FD] bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#0B56A4] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
-                          >
-                            <FileText size={12} />
-                            <span>Reçu</span>
-                          </button>
-                        ) : (
-                          <span className="text-[#94A3B8]">—</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                        <span className="ml-1.5 font-sans font-normal text-[11px] text-[#64748B]">
+                          ({p.paymentMode || 'FedaPay'})
+                        </span>
+                      </div>
+                      {isPaid && (
+                        <button
+                          type="button"
+                          onClick={() => setReceiptTarget(p)}
+                          className="h-8 px-2.5 rounded-lg border border-[#DCE9FD] bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#0B56A4] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                        >
+                          <FileText size={12} />
+                          <span>Reçu</span>
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
         )}
       </section>
 

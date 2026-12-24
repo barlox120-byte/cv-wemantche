@@ -102,7 +102,7 @@ export const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     planKey: 'ai_monthly',
     name: 'Pass Sprint 30j',
     description:
-      '5 modèles de CV & 12 en-têtes de lettres + export PDF illimité + outils IA illimités + connecteur MCP (CV A4, lettres, candidatures & ATS — 17 outils) pendant 30 jours. Paiement unique, sans prélèvement automatique.',
+      '5 modèles de CV & 12 en-têtes de lettres + jusqu’à 4 PDF/modèle (16 au total) + outils IA + connecteur MCP (3 compte + 17 suite CV/lettres/candidatures/ATS = 20 outils) pendant 30 jours. Paiement unique, sans prélèvement automatique.',
     priceXof: 3000,
     durationDays: 30,
     includesAi: true,
@@ -114,7 +114,7 @@ export const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     planKey: 'online_cv_monthly',
     name: 'Portfolio 30j',
     description:
-      'Publication et mise à jour de votre CV en ligne public (lien personnalisé, formulaire recruteur, statistiques) + connecteur MCP CV en ligne (67 outils : ChatGPT, Claude, Gemini) pendant 30 jours. Paiement unique.',
+      'Publication et mise à jour de votre CV en ligne public (lien personnalisé, formulaire recruteur, statistiques) + connecteur MCP CV en ligne (3 compte + 67 portfolio = 70 outils : ChatGPT, Claude, Gemini) pendant 30 jours. Paiement unique.',
     priceXof: 1000,
     durationDays: 30,
     includesAi: false,
@@ -126,7 +126,7 @@ export const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     planKey: 'pro_bundle_monthly',
     name: 'Pass Recherche 90j',
     description:
-      'Tout inclus pendant 90 jours : 13 modèles de CV & 12 en-têtes de lettres, export PDF illimité, IA illimitée, CV en ligne public hébergé et connecteur MCP complet (87 outils : ChatGPT, Claude, Gemini). Paiement unique, sans engagement.',
+      'Tout inclus pendant 90 jours : 13 modèles de CV & 12 en-têtes de lettres, jusqu’à 4 PDF/modèle (16 au total), IA complète, CV en ligne public hébergé et connecteur MCP complet (3 + 17 + 67 = 87 outils : ChatGPT, Claude, Gemini). Paiement unique, sans engagement.',
     priceXof: 6000,
     durationDays: 90,
     includesAi: true,
@@ -380,7 +380,7 @@ export function summarizeActiveSubscriptions(
     perks.push('12 en-têtes lettres');
   }
   if (entitlements.hasAi) {
-    perks.push('IA & PDF illimités');
+    perks.push('Outils IA & PDF (4/modèle, 16 max.)');
   }
   if (entitlements.hasOnlineCv) {
     perks.push('CV en ligne public');

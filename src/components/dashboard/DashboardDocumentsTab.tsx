@@ -22,16 +22,29 @@ import { computeCvCompleteness as computeCompleteness, safeLen } from '../../uti
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B56A4]/40 focus-visible:ring-offset-1';
 
+function formatSafeDateFr(raw?: string | null): string {
+  if (!raw) return 'Date inconnue';
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return 'Date inconnue';
+  return parsed.toLocaleDateString('fr-FR', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
 export function DashboardDocumentsTab({
   searchQuery = '',
+  onClearGlobalSearch,
 }: {
   searchQuery?: string;
+  onClearGlobalSearch?: () => void;
 }) {
   const {
     cvList,
     activeCv,
     selectCv,
-    createNewCv,
+    openCreateCvPicker,
     duplicateCv,
     deleteCv,
     coverLetters,
@@ -107,6 +120,17 @@ export function DashboardDocumentsTab({
             role="tablist"
             aria-label="Filtrer par type de document"
             className="inline-flex items-center gap-1 p-1 bg-white border border-[#E1EAF8] rounded-lg self-start shrink-0"
+            onKeyDown={(e) => {
+              const order: Array<'all' | 'cv' | 'letter'> = ['all', 'cv', 'letter'];
+              const idx = order.indexOf(viewFilter);
+              if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                setViewFilter(order[(idx + 1) % order.length]);
+              } else if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                setViewFilter(order[(idx - 1 + order.length) % order.length]);
+              }
+            }}
           >
             {(
               [
@@ -120,6 +144,7 @@ export function DashboardDocumentsTab({
                 type="button"
                 role="tab"
                 aria-selected={viewFilter === opt.id}
+                tabIndex={viewFilter === opt.id ? 0 : -1}
                 onClick={() => setViewFilter(opt.id)}
                 className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING} ${
                   viewFilter === opt.id
@@ -172,7 +197,7 @@ export function DashboardDocumentsTab({
 
           <button
             type="button"
-            onClick={() => createNewLetter({ cvId: activeCv.id })}
+            onClick={() => createNewLetter({ cvId: activeCv?.id })}
             className={`h-9 px-3 bg-[#E7F0FF] hover:bg-[#E1EAF8] text-[#0B56A4] text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
           >
             <Plus size={14} />
@@ -180,6 +205,23 @@ export function DashboardDocumentsTab({
           </button>
         </div>
       </div>
+
+      {searchQuery.trim() && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-lg bg-[#E7F0FF]/70 border border-[#BFDBFE] text-xs text-[#0B56A4]">
+          <span>
+            Recherche globale active : <strong className="font-semibold">« {searchQuery.trim()} »</strong>
+          </span>
+          {onClearGlobalSearch && (
+            <button
+              type="button"
+              onClick={onClearGlobalSearch}
+              className="font-semibold underline hover:text-[#082A73] cursor-pointer"
+            >
+              Effacer la recherche globale
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Favorite Templates Quiet Row */}
       {favoriteTemplates.length > 0 && showCvs && (
@@ -214,7 +256,7 @@ export function DashboardDocumentsTab({
             </h2>
             <button
               type="button"
-              onClick={() => createNewCv()}
+              onClick={openCreateCvPicker}
               className={`text-xs font-semibold text-[#0B56A4] hover:underline inline-flex items-center gap-1 cursor-pointer rounded ${FOCUS_RING}`}
             >
               <Plus size={13} />
@@ -231,7 +273,14 @@ export function DashboardDocumentsTab({
               </p>
               <button
                 type="button"
-                onClick={() => (cvList.length === 0 ? createNewCv() : setQuery(''))}
+                onClick={() => {
+                  if (cvList.length === 0) {
+                    openCreateCvPicker();
+                  } else {
+                    setQuery('');
+                    onClearGlobalSearch?.();
+                  }
+                }}
                 className={`h-9 px-4 text-xs font-semibold text-white bg-[#0B56A4] hover:bg-[#082A73] rounded-lg cursor-pointer ${FOCUS_RING}`}
               >
                 {cvList.length === 0 ? 'Créer mon premier CV' : 'Afficher tous mes CV'}
@@ -241,15 +290,11 @@ export function DashboardDocumentsTab({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {filteredCvs.map((doc) => {
                 const pct = computeCompleteness(doc);
-                const isActive = doc.id === activeCv.id;
+                const isActive = doc.id === activeCv?.id;
                 const tpl =
                   CV_TEMPLATES.find((t) => t.id === doc.templateId) || DEFAULT_CV_TEMPLATE;
                 const dotColor = doc.accentOverride || tpl.color.hex;
-                const formattedDate = new Date(doc.updatedAt).toLocaleDateString('fr-FR', {
-                  day: '2-digit',
-                  month: 'short',
-                  year: 'numeric',
-                });
+                const formattedDate = formatSafeDateFr(doc.updatedAt);
 
                 return (
                   <article
@@ -388,7 +433,7 @@ export function DashboardDocumentsTab({
             </h2>
             <button
               type="button"
-              onClick={() => createNewLetter({ cvId: activeCv.id })}
+              onClick={() => createNewLetter({ cvId: activeCv?.id })}
               className={`text-xs font-semibold text-[#0B56A4] hover:underline inline-flex items-center gap-1 cursor-pointer rounded ${FOCUS_RING}`}
             >
               <Plus size={13} />
@@ -406,7 +451,7 @@ export function DashboardDocumentsTab({
               {coverLetters.length === 0 && (
                 <button
                   type="button"
-                  onClick={() => createNewLetter({ cvId: activeCv.id })}
+                  onClick={() => createNewLetter({ cvId: activeCv?.id })}
                   className={`h-9 px-4 text-xs font-semibold text-white bg-[#0B56A4] hover:bg-[#082A73] rounded-lg cursor-pointer ${FOCUS_RING}`}
                 >
                   Créer ma première lettre
@@ -416,7 +461,7 @@ export function DashboardDocumentsTab({
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {filteredLetters.map((letter) => {
-                const isSelected = letter.id === activeLetter.id;
+                const isSelected = letter.id === activeLetter?.id;
                 const stats = computeLetterMetrics(letter);
                 const layout = getLetterLayoutConfig(letter.layoutStyle);
                 const pages = paginateCoverLetter(letter).length;

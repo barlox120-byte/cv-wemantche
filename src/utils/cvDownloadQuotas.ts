@@ -175,3 +175,21 @@ export function saveDownloadQuotas(
     // Ignore storage quota errors in restricted browsing contexts.
   }
 }
+
+export function clearAllDownloadQuotaStorage(): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith(`${STORAGE_PREFIX}.`)) {
+        keysToRemove.push(key);
+      }
+    }
+    for (const key of keysToRemove) {
+      localStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore storage access errors.
+  }
+}

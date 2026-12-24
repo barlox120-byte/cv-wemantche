@@ -14,6 +14,8 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
+import { CV_TEMPLATES } from '../../data/cvTemplates';
+import { getEffectiveTemplatePriceCredits } from '../../utils/templatePricing';
 import type { McpTokenRecord, PortfolioRevisionRecord } from '../../types/wemantche';
 
 const FOCUS_RING =
@@ -38,6 +40,7 @@ export function ChatGptMcpSettingsCard() {
     hasActiveAiSubscription,
     hasActiveOnlineCvSubscription,
     unlockedTemplateIds,
+    templatePrices,
     openDashboardTab,
     getMcpInfo,
     listMcpTokens,
@@ -49,6 +52,13 @@ export function ChatGptMcpSettingsCard() {
   } = useWemantche();
 
   const isAdmin = user?.role === 'administrateur';
+  const minUnitTemplateCredits = CV_TEMPLATES.reduce((min, tpl) => {
+    const p = getEffectiveTemplatePriceCredits(tpl.id, templatePrices);
+    return p < min ? p : min;
+  }, Infinity);
+  const displayMinUnitCredits = Number.isFinite(minUnitTemplateCredits)
+    ? minUnitTemplateCredits
+    : 100;
   const canUseCvMcp =
     isAdmin || hasActiveAiSubscription || unlockedTemplateIds.length > 0;
   const canUsePortfolioMcp = isAdmin || hasActiveOnlineCvSubscription;
@@ -238,8 +248,13 @@ export function ChatGptMcpSettingsCard() {
             </p>
           </div>
         </div>
-        <div className="text-xs font-medium text-[#64748B] whitespace-nowrap shrink-0">
-          {toolsCount} actions disponibles
+        <div className="text-right shrink-0">
+          <div className="text-xs font-semibold text-[#050A38] whitespace-nowrap">
+            {toolsCount} outils disponibles
+          </div>
+          <div className="text-[11px] text-[#64748B] whitespace-nowrap">
+            3 compte + 17 suite + 67 portfolio
+          </div>
         </div>
       </div>
 
@@ -255,7 +270,7 @@ export function ChatGptMcpSettingsCard() {
                 <Lock size={16} className="text-[#C2410C] shrink-0 mt-0.5" />
                 <div className="space-y-0.5 min-w-0">
                   <div className="text-xs font-bold text-[#9A3412]">
-                    Inclus dès 1 modèle de CV acheté (100 crédits) ou avec un Pass actif
+                    Inclus dès 1 modèle de CV acheté (dès {displayMinUnitCredits} crédit{displayMinUnitCredits > 1 ? 's' : ''}) ou avec un Pass actif
                   </div>
                   <p className="text-[11px] text-[#9A3412]/90">
                     Achetez un modèle de CV (CV A4, lettres, candidatures, ATS) ou activez Portfolio 30j / Pass Sprint 30j / Pass Recherche 90j pour connecter votre assistant IA via MCP.

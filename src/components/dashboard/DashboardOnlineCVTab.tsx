@@ -205,7 +205,7 @@ export function DashboardOnlineCVTab() {
     cvList,
     activeCv,
     selectCv,
-    createNewCv,
+    openCreateCvPicker,
     updateCvById,
     listOnlineCvs,
     saveOnlineCv,
@@ -791,10 +791,7 @@ export function DashboardOnlineCVTab() {
 
             <button
               type="button"
-              onClick={() => {
-                createNewCv(selectedCv?.templateId);
-                notify('Nouveau CV créé. Son propre lien en ligne est disponible.', 'info');
-              }}
+              onClick={openCreateCvPicker}
               title="Nouveau CV"
               aria-label="Nouveau CV"
               className={`w-8 h-8 rounded-lg bg-[#EAF2F8] hover:bg-[#DCE7F0] text-[#0057B8] flex items-center justify-center shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}

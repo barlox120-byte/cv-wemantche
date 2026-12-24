@@ -43,6 +43,7 @@ import {
   MAX_DOWNLOADS_PER_TEMPLATE,
   MAX_TOTAL_CV_DOWNLOADS,
 } from '../../utils/cvDownloadQuotas';
+import { getEffectiveTemplatePriceCredits } from '../../utils/templatePricing';
 
 type ActivePanelTab = WorkbenchTab | 'ia' | 'interview';
 
@@ -88,19 +89,29 @@ export function CVStudioView({
     getAiActionCost,
     canExportTemplate,
     getTemplateDownloadInfo,
-    recordCvDownload,
+    consumeCvDownload,
+    templatePrices,
   } = useWemantche();
 
-  const canExportCurrentCv = canExportTemplate(activeCv.templateId);
-  const currentQuota = getTemplateDownloadInfo(activeCv.templateId);
+  const safeTemplateId = activeCv?.templateId || CV_TEMPLATES[0].id;
+  const canExportCurrentCv = canExportTemplate(safeTemplateId);
+  const currentQuota = getTemplateDownloadInfo(safeTemplateId);
   const currentTemplate =
-    CV_TEMPLATES.find((t) => t.id === activeCv.templateId) || CV_TEMPLATES[0];
+    CV_TEMPLATES.find((t) => t.id === safeTemplateId) || CV_TEMPLATES[0];
+  const currentTemplateUnitCredits = getEffectiveTemplatePriceCredits(
+    currentTemplate.id,
+    templatePrices
+  );
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [unlockModalTemplate, setUnlockModalTemplate] = useState<CVTemplate | null>(null);
   const [createPickerOpen, setCreatePickerOpen] = useState(false);
   const pdfCaptureRef = useRef<HTMLDivElement | null>(null);
 
   const handlePrintPdf = async () => {
+    if (!activeCv?.id) {
+      notify('Créez ou sélectionnez un CV avant de télécharger le PDF.', 'error');
+      return;
+    }
     if (!canExportCurrentCv) {
       setUnlockModalTemplate(currentTemplate);
       return;
@@ -123,12 +134,27 @@ export function CVStudioView({
     if (downloadingPdf) return;
     setDownloadingPdf(true);
     try {
+      const consumeResult = await consumeCvDownload(safeTemplateId);
+      if (!consumeResult.ok) {
+        notify(
+          consumeResult.error ||
+            (consumeResult.status.reason === 'total_limit'
+              ? `Limite globale atteinte (${MAX_TOTAL_CV_DOWNLOADS}/${MAX_TOTAL_CV_DOWNLOADS} téléchargements CV utilisés).`
+              : `Limite atteinte pour « ${currentTemplate.name} » (${MAX_DOWNLOADS_PER_TEMPLATE}/${MAX_DOWNLOADS_PER_TEMPLATE}).`),
+          'error'
+        );
+        if (consumeResult.status.reason === 'template_limit') {
+          setCreatePickerOpen(true);
+        }
+        return;
+      }
+
       const filename = sanitizePdfFilename(
         `CV-${activeCv.docTitle || activeCv.personal.fullName || 'mon-cv'}`,
         'CV-Wemantche'
       );
       await exportContainersToPdf([pdfCaptureRef.current], { filename });
-      const updated = recordCvDownload(activeCv.templateId);
+      const updated = consumeResult.status;
       if (updated.bypassed) {
         notify(`PDF téléchargé : ${filename}`, 'success');
       } else {
@@ -412,7 +438,7 @@ export function CVStudioView({
               onClick={() => void handlePrintPdf()}
               title={
                 !canExportCurrentCv
-                  ? 'Modèle acheté (100 crédits) ou Pass actif requis pour exporter en PDF'
+                  ? `Modèle acheté (${currentTemplateUnitCredits} crédit${currentTemplateUnitCredits > 1 ? 's' : ''}) ou Pass actif requis pour exporter en PDF`
                   : currentQuota.bypassed
                     ? 'Télécharger ce CV au format PDF A4'
                     : currentQuota.ok

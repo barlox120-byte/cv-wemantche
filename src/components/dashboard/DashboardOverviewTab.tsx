@@ -67,7 +67,7 @@ export function DashboardOverviewTab({
     cvList,
     activeCv,
     selectCv,
-    createNewCv,
+    openCreateCvPicker,
     coverLetters,
     selectLetter,
     openCoverLetterForCv,
@@ -186,18 +186,13 @@ export function DashboardOverviewTab({
       rejected: applications.filter((a) => a.status === 'rejected').length,
     };
     return [
-      { label: 'À postuler', pct: Math.round((counts.todo / total) * 100) },
-      { label: 'Envoyées', pct: Math.round((counts.applied / total) * 100) },
-      { label: 'Entretien', pct: Math.round((counts.interview / total) * 100) },
-      { label: 'Offres', pct: Math.round((counts.offer / total) * 100) },
-      { label: 'Refusées', pct: Math.round((counts.rejected / total) * 100) },
-      { label: 'Lettres', pct: Math.min(100, coverLetters.length * 35) },
-      {
-        label: 'CV prêts',
-        pct: cvList.length > 0 ? Math.round((readyCvCount / cvList.length) * 100) : 0,
-      },
+      { label: 'À postuler', pct: applications.length ? Math.round((counts.todo / total) * 100) : 0, count: counts.todo },
+      { label: 'Envoyées', pct: applications.length ? Math.round((counts.applied / total) * 100) : 0, count: counts.applied },
+      { label: 'Entretien', pct: applications.length ? Math.round((counts.interview / total) * 100) : 0, count: counts.interview },
+      { label: 'Offres', pct: applications.length ? Math.round((counts.offer / total) * 100) : 0, count: counts.offer },
+      { label: 'Refusées', pct: applications.length ? Math.round((counts.rejected / total) * 100) : 0, count: counts.rejected },
     ];
-  }, [chartMode, hasAnyCv, activeCv, applications, coverLetters.length, cvList.length, readyCvCount]);
+  }, [chartMode, hasAnyCv, activeCv, applications]);
 
   const nextAction = useMemo(() => {
     if (interviewApps.length > 0) {
@@ -216,7 +211,7 @@ export function DashboardOverviewTab({
         meta: 'Choisissez un modèle A4 ou importez votre CV existant',
         cta: 'Créer mon premier CV',
         icon: FileText,
-        action: () => createNewCv(),
+        action: () => openCreateCvPicker(),
       };
     }
     if (activeDetails.pct < 100) {
@@ -235,7 +230,7 @@ export function DashboardOverviewTab({
       icon: Target,
       action: () => openDashboardTab('ats'),
     };
-  }, [hasAnyCv, interviewApps, activeDetails, createNewCv, openStudioTab, openDashboardTab]);
+  }, [hasAnyCv, interviewApps, activeDetails, openCreateCvPicker, openStudioTab, openDashboardTab]);
 
   const NextActionIcon = nextAction.icon;
 
@@ -382,7 +377,7 @@ export function DashboardOverviewTab({
         >
           <div className="flex items-start justify-between gap-2">
             <span className="text-[13.5px] font-medium text-[#475569]">
-              {activeSubSummary.hasAny ? 'Pass & Crédits IA' : 'Crédits IA'}
+              {activeSubSummary.hasAny ? 'Mon Pass actif' : 'Crédits modèles'}
             </span>
             {activeSubSummary.hasAny ? (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10.5px] font-bold shrink-0">
@@ -394,11 +389,13 @@ export function DashboardOverviewTab({
             )}
           </div>
           <div className="font-display text-4xl font-bold tabular-nums text-[#050A38] leading-none tracking-tight">
-            {creditsBalance}
+            {activeSubSummary.hasAny && activeSubSummary.primary
+              ? `${activeSubSummary.primary.remainingDays}j`
+              : creditsBalance}
           </div>
           <div className="text-xs text-[#64748B] truncate tabular-nums">
             {activeSubSummary.hasAny && activeSubSummary.primary
-              ? `${activeSubSummary.primary.name} · ${activeSubSummary.primary.remainingDays} j restant${activeSubSummary.primary.remainingDays > 1 ? 's' : ''}`
+              ? `${activeSubSummary.primary.name} · ${creditsBalance.toLocaleString('fr-FR')} cr. en réserve`
               : `${creditsBalance.toLocaleString('fr-FR')} crédit${creditsBalance > 1 ? 's' : ''} disponible${creditsBalance > 1 ? 's' : ''}`}
           </div>
         </button>
@@ -415,9 +412,9 @@ export function DashboardOverviewTab({
               <p className="text-xs text-[#64748B] mt-0.5">
                 {chartMode === 'cv'
                   ? hasAnyCv
-                    ? `Aperçu de complétion de « ${activeCv.docTitle || activeCv.personal?.fullName || 'Sans titre'} »`
+                    ? `Aperçu de complétion de « ${activeCv?.docTitle || activeCv?.personal?.fullName || 'Sans titre'} »`
                     : 'Aucun CV créé pour le moment — commencez par créer votre premier CV'
-                  : 'Répartition actuelle de vos démarches et documents'}
+                  : `Répartition par statut sur ${applications.length} candidature${applications.length > 1 ? 's' : ''}`}
               </p>
             </div>
 
@@ -447,7 +444,12 @@ export function DashboardOverviewTab({
             </div>
           </div>
 
-          <div className="grid grid-cols-7 gap-2.5 sm:gap-3.5 items-end h-[180px] pt-4">
+          <div
+            className={`grid gap-2.5 sm:gap-3.5 items-end h-[180px] pt-4 ${
+              chartMode === 'cv' ? 'grid-cols-7' : 'grid-cols-5'
+            }`}
+            aria-hidden="true"
+          >
             {chartBars.map((bar) => {
               const clampedHeight = bar.pct <= 0 ? 0 : Math.max(4, Math.min(100, bar.pct));
               const fillClass =
@@ -458,6 +460,7 @@ export function DashboardOverviewTab({
                     : bar.pct > 0
                       ? 'bg-[#60A5FA]'
                       : 'bg-[#E1EAF8]';
+              const barCount = 'count' in bar ? (bar as { count: number }).count : undefined;
 
               return (
                 <div
@@ -465,11 +468,15 @@ export function DashboardOverviewTab({
                   className="flex flex-col items-center gap-2 h-full justify-end min-w-0"
                 >
                   <span className="font-mono text-[11px] tabular-nums text-[#475569] font-medium">
-                    {bar.pct}%
+                    {barCount !== undefined ? `${barCount} (${bar.pct}%)` : `${bar.pct}%`}
                   </span>
                   <div className="w-full max-w-[46px] h-[126px] rounded-lg bg-[#F4F8FF] flex items-end overflow-hidden">
                     <div
-                      title={`${bar.label} : ${bar.pct}%`}
+                      title={
+                        barCount !== undefined
+                          ? `${bar.label} : ${barCount} (${bar.pct}%)`
+                          : `${bar.label} : ${bar.pct}%`
+                      }
                       className={`w-full rounded-t-lg transition-all duration-300 ${fillClass}`}
                       style={{ height: `${clampedHeight}%` }}
                     />
@@ -481,6 +488,43 @@ export function DashboardOverviewTab({
               );
             })}
           </div>
+
+          {chartMode === 'apps' && (
+            <div className="pt-2 border-t border-[#F1F5F9] flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]">
+              <span className="tabular-nums">
+                CV complets (100%) : <strong className="text-[#050A38]">{readyCvCount}/{cvList.length}</strong>
+              </span>
+              <span className="tabular-nums">
+                Lettres de motivation : <strong className="text-[#050A38]">{coverLetters.length}</strong>
+              </span>
+            </div>
+          )}
+
+          <table className="sr-only">
+            <caption>
+              {chartMode === 'cv'
+                ? 'Pourcentage de complétion par rubrique du CV actif'
+                : 'Répartition des candidatures par statut'}
+            </caption>
+            <thead>
+              <tr>
+                <th>Catégorie</th>
+                <th>Pourcentage</th>
+                {chartMode === 'apps' && <th>Nombre</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {chartBars.map((bar) => (
+                <tr key={bar.label}>
+                  <td>{bar.label}</td>
+                  <td>{bar.pct}%</td>
+                  {chartMode === 'apps' && (
+                    <td>{'count' in bar ? (bar as { count: number }).count : 0}</td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </section>
 
         <section className="lg:col-span-5 bg-white border border-[#E1EAF8] rounded-2xl p-5 flex flex-col justify-between gap-5">
@@ -543,7 +587,7 @@ export function DashboardOverviewTab({
             <h2 className="text-[15px] font-bold text-[#050A38]">Mes CV récents</h2>
             <button
               type="button"
-              onClick={() => createNewCv(activeCv.templateId)}
+              onClick={openCreateCvPicker}
               className={`h-8 px-2.5 rounded-lg bg-[#F4F8FF] hover:bg-[#E7F0FF] text-[12px] font-semibold text-[#0B56A4] inline-flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${FOCUS_RING}`}
             >
               <Plus size={13} />
@@ -688,7 +732,7 @@ export function DashboardOverviewTab({
           <div className="relative z-10 space-y-2">
             <button
               type="button"
-              onClick={() => openCoverLetterForCv(activeCv.id)}
+              onClick={() => openCoverLetterForCv(activeCv?.id || cvList[0]?.id || '')}
               className={`w-full h-10 px-3.5 rounded-xl bg-white/10 hover:bg-white/18 text-left text-[12.5px] font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
             >
               <span className="inline-flex items-center gap-2.5 truncate">

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Briefcase, Mail, Plus, Search, Target, Trash2, X } from 'lucide-react';
+import { Briefcase, Mail, Pencil, Plus, Search, Target, Trash2, X } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
-import { JobApplicationStatus } from '../../types/wemantche';
+import { JobApplication, JobApplicationStatus } from '../../types/wemantche';
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B56A4]/40 focus-visible:ring-offset-1';
@@ -34,39 +34,52 @@ const STATUS_META: Record<
 
 export function DashboardApplicationsTab({
   searchQuery = '',
+  onClearGlobalSearch,
+  highlightedApplicationId,
 }: {
   searchQuery?: string;
+  onClearGlobalSearch?: () => void;
+  highlightedApplicationId?: string | null;
 }) {
   const {
     applications,
     addApplication,
+    updateApplication,
     updateApplicationStatus,
     deleteApplication,
     cvList,
     activeCv,
-    openDashboardTab,
     openCoverLetterForCv,
-    selectCv,
-    notify,
+    openAtsForApplication,
   } = useWemantche();
 
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | JobApplicationStatus>('all');
   const [showAddForm, setShowAddForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const [company, setCompany] = useState('');
   const [role, setRole] = useState('');
   const [location, setLocation] = useState('');
-  const [cvId, setCvId] = useState(activeCv.id);
+  const [cvId, setCvId] = useState(activeCv?.id || cvList[0]?.id || '');
   const [status, setStatus] = useState<JobApplicationStatus>('applied');
   const [notes, setNotes] = useState('');
 
   useEffect(() => {
-    if (!cvList.some((c) => c.id === cvId)) {
-      setCvId(activeCv.id);
+    if (!editingId && !cvList.some((c) => c.id === cvId)) {
+      setCvId(activeCv?.id || cvList[0]?.id || '');
     }
-  }, [cvList, cvId, activeCv.id]);
+  }, [cvList, cvId, activeCv?.id, editingId]);
+
+  useEffect(() => {
+    if (!highlightedApplicationId) return;
+    setStatusFilter('all');
+    const el = document.getElementById(`application-row-${highlightedApplicationId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [highlightedApplicationId]);
 
   const counts = useMemo(() => {
     const map: Record<JobApplicationStatus, number> = {
@@ -94,22 +107,52 @@ export function DashboardApplicationsTab({
     });
   }, [applications, query, searchQuery, statusFilter]);
 
-  const handleAdd = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!company.trim() || !role.trim()) return;
-    addApplication({
-      company: company.trim(),
-      role: role.trim(),
-      location: location.trim(),
-      cvId: cvId || activeCv.id,
-      status,
-      appliedAt: new Date().toISOString().slice(0, 10),
-      notes: notes.trim(),
-    });
+  const resetForm = () => {
+    setEditingId(null);
     setCompany('');
     setRole('');
     setLocation('');
+    setCvId(activeCv?.id || cvList[0]?.id || '');
+    setStatus('applied');
     setNotes('');
+  };
+
+  const openEditForm = (app: JobApplication) => {
+    setEditingId(app.id);
+    setCompany(app.company);
+    setRole(app.role);
+    setLocation(app.location || '');
+    setCvId(app.cvId || '');
+    setStatus(app.status);
+    setNotes(app.notes || '');
+    setShowAddForm(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!company.trim() || !role.trim()) return;
+    if (editingId) {
+      updateApplication(editingId, {
+        company: company.trim(),
+        role: role.trim(),
+        location: location.trim(),
+        cvId: cvId || undefined,
+        status,
+        notes: notes.trim(),
+      });
+    } else {
+      addApplication({
+        company: company.trim(),
+        role: role.trim(),
+        location: location.trim(),
+        cvId: cvId || activeCv?.id || '',
+        status,
+        appliedAt: new Date().toISOString().slice(0, 10),
+        notes: notes.trim(),
+      });
+    }
+    resetForm();
     setShowAddForm(false);
   };
 
@@ -121,11 +164,30 @@ export function DashboardApplicationsTab({
           role="tablist"
           aria-label="Filtrer les candidatures par statut"
           className="flex flex-wrap items-center gap-1 p-1 bg-white border border-[#E1EAF8] rounded-lg"
+          onKeyDown={(e) => {
+            const order: Array<'all' | JobApplicationStatus> = [
+              'all',
+              'todo',
+              'applied',
+              'interview',
+              'offer',
+              'rejected',
+            ];
+            const idx = order.indexOf(statusFilter);
+            if (e.key === 'ArrowRight') {
+              e.preventDefault();
+              setStatusFilter(order[(idx + 1) % order.length]);
+            } else if (e.key === 'ArrowLeft') {
+              e.preventDefault();
+              setStatusFilter(order[(idx - 1 + order.length) % order.length]);
+            }
+          }}
         >
           <button
             type="button"
             role="tab"
             aria-selected={statusFilter === 'all'}
+            tabIndex={statusFilter === 'all' ? 0 : -1}
             onClick={() => setStatusFilter('all')}
             className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING} ${
               statusFilter === 'all'
@@ -142,6 +204,7 @@ export function DashboardApplicationsTab({
                 type="button"
                 role="tab"
                 aria-selected={statusFilter === st}
+                tabIndex={statusFilter === st ? 0 : -1}
                 onClick={() => setStatusFilter(st)}
                 className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING} ${
                   statusFilter === st
@@ -174,7 +237,15 @@ export function DashboardApplicationsTab({
 
           <button
             type="button"
-            onClick={() => setShowAddForm((v) => !v)}
+            onClick={() => {
+              if (showAddForm) {
+                resetForm();
+                setShowAddForm(false);
+              } else {
+                resetForm();
+                setShowAddForm(true);
+              }
+            }}
             className={`h-9 px-3.5 bg-[#0B56A4] hover:bg-[#082A73] text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
           >
             {showAddForm ? <X size={14} /> : <Plus size={14} />}
@@ -183,14 +254,31 @@ export function DashboardApplicationsTab({
         </div>
       </div>
 
+      {searchQuery.trim() && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-lg bg-[#E7F0FF]/70 border border-[#BFDBFE] text-xs text-[#0B56A4]">
+          <span>
+            Recherche globale active : <strong className="font-semibold">« {searchQuery.trim()} »</strong>
+          </span>
+          {onClearGlobalSearch && (
+            <button
+              type="button"
+              onClick={onClearGlobalSearch}
+              className="font-semibold underline hover:text-[#082A73] cursor-pointer"
+            >
+              Effacer la recherche globale
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Expandable Accessible Form */}
       {showAddForm && (
         <form
-          onSubmit={handleAdd}
+          onSubmit={handleSubmit}
           className="bg-white p-5 rounded-xl border border-[#E1EAF8] space-y-4"
         >
           <div className="text-sm font-semibold text-[#050A38]">
-            Nouvelle candidature
+            {editingId ? 'Modifier la candidature' : 'Nouvelle candidature'}
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
             <div>
@@ -291,7 +379,10 @@ export function DashboardApplicationsTab({
           <div className="flex items-center justify-end gap-2 pt-1">
             <button
               type="button"
-              onClick={() => setShowAddForm(false)}
+              onClick={() => {
+                resetForm();
+                setShowAddForm(false);
+              }}
               className={`h-9 px-3.5 rounded-lg border border-[#E1EAF8] text-xs font-semibold text-[#475569] hover:bg-[#F4F8FF] cursor-pointer ${FOCUS_RING}`}
             >
               Annuler
@@ -300,7 +391,7 @@ export function DashboardApplicationsTab({
               type="submit"
               className={`h-9 px-4 rounded-lg bg-[#0B56A4] hover:bg-[#082A73] text-white text-xs font-semibold cursor-pointer transition-colors ${FOCUS_RING}`}
             >
-              Enregistrer
+              {editingId ? 'Mettre à jour' : 'Enregistrer'}
             </button>
           </div>
         </form>
@@ -317,7 +408,9 @@ export function DashboardApplicationsTab({
             type="button"
             onClick={() => {
               setQuery('');
+              onClearGlobalSearch?.();
               setStatusFilter('all');
+              resetForm();
               setShowAddForm(true);
             }}
             className={`h-9 px-4 text-xs font-semibold text-white bg-[#0B56A4] hover:bg-[#082A73] rounded-lg cursor-pointer transition-colors ${FOCUS_RING}`}
@@ -341,11 +434,19 @@ export function DashboardApplicationsTab({
               </thead>
               <tbody className="divide-y divide-[#F1F5F9] text-xs">
                 {filtered.map((app) => {
-                  const linkedCv =
-                    cvList.find((c) => c.id === app.cvId)?.docTitle || 'CV Principal';
+                  const matchedCv = cvList.find((c) => c.id === app.cvId);
                   const stMeta = STATUS_META[app.status];
+                  const isHighlighted = highlightedApplicationId === app.id;
                   return (
-                    <tr key={app.id} className="hover:bg-[#F8FAFC] transition-colors">
+                    <tr
+                      key={app.id}
+                      id={`application-row-${app.id}`}
+                      className={`transition-colors ${
+                        isHighlighted
+                          ? 'bg-[#E7F0FF] ring-2 ring-inset ring-[#0B56A4]/50'
+                          : 'hover:bg-[#F8FAFC]'
+                      }`}
+                    >
                       <td className="py-3 px-4 align-middle">
                         <div className="font-semibold text-[#050A38] text-[13px]">
                           {app.role}
@@ -360,8 +461,14 @@ export function DashboardApplicationsTab({
                           </p>
                         )}
                       </td>
-                      <td className="py-3 px-4 align-middle text-[#334155]">
-                        {linkedCv}
+                      <td className="py-3 px-4 align-middle">
+                        {matchedCv ? (
+                          <span className="text-[#334155]">
+                            {matchedCv.docTitle || matchedCv.personal?.fullName || 'CV sans titre'}
+                          </span>
+                        ) : (
+                          <span className="italic text-[#94A3B8]">CV supprimé</span>
+                        )}
                       </td>
                       <td className="py-3 px-4 align-middle font-mono tabular-nums text-[#64748B] whitespace-nowrap">
                         {app.appliedAt}
@@ -391,8 +498,17 @@ export function DashboardApplicationsTab({
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
+                            onClick={() => openEditForm(app)}
+                            title="Modifier cette candidature"
+                            aria-label={`Modifier ${app.company}`}
+                            className={`w-8 h-8 text-[#64748B] hover:text-[#0B56A4] hover:bg-[#F4F8FF] rounded-lg flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
+                          >
+                            <Pencil size={13} />
+                          </button>
+                          <button
+                            type="button"
                             onClick={() =>
-                              openCoverLetterForCv(app.cvId || activeCv.id, {
+                              openCoverLetterForCv(app.cvId || activeCv?.id || '', {
                                 company: app.company,
                                 role: app.role,
                                 location: app.location,
@@ -406,14 +522,7 @@ export function DashboardApplicationsTab({
                           </button>
                           <button
                             type="button"
-                            onClick={() => {
-                              const targetCvId = app.cvId || activeCv.id;
-                              if (cvList.some((c) => c.id === targetCvId)) {
-                                selectCv(targetCvId);
-                              }
-                              openDashboardTab('ats');
-                              notify(`Collez l’offre « ${app.role} — ${app.company} » pour lancer l’analyse ATS.`, 'info');
-                            }}
+                            onClick={() => openAtsForApplication(app)}
                             title="Tester l’offre dans l’Analyseur ATS"
                             className={`h-8 px-2.5 text-[11px] font-semibold text-[#0B56A4] bg-[#E7F0FF] hover:bg-[#0B56A4] hover:text-white rounded-lg inline-flex items-center gap-1 cursor-pointer transition-colors ${FOCUS_RING}`}
                           >
@@ -462,11 +571,17 @@ export function DashboardApplicationsTab({
           {/* Mobile Stacked List */}
           <div className="md:hidden divide-y divide-[#F1F5F9]">
             {filtered.map((app) => {
-              const linkedCv =
-                cvList.find((c) => c.id === app.cvId)?.docTitle || 'CV Principal';
+              const matchedCv = cvList.find((c) => c.id === app.cvId);
               const stMeta = STATUS_META[app.status];
+              const isHighlighted = highlightedApplicationId === app.id;
               return (
-                <div key={app.id} className="p-4 space-y-3">
+                <div
+                  key={app.id}
+                  id={`application-card-${app.id}`}
+                  className={`p-4 space-y-3 transition-colors ${
+                    isHighlighted ? 'bg-[#E7F0FF] ring-2 ring-inset ring-[#0B56A4]/50' : ''
+                  }`}
+                >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="text-sm font-semibold text-[#050A38] truncate">
@@ -478,39 +593,54 @@ export function DashboardApplicationsTab({
                         <span className="font-mono tabular-nums">{app.appliedAt}</span>
                       </div>
                       <div className="text-[11px] text-[#64748B] mt-0.5">
-                        CV : {linkedCv}
+                        CV :{' '}
+                        {matchedCv ? (
+                          matchedCv.docTitle || matchedCv.personal?.fullName || 'CV sans titre'
+                        ) : (
+                          <span className="italic text-[#94A3B8]">CV supprimé</span>
+                        )}
                       </div>
                     </div>
-                    {confirmDeleteId === app.id ? (
-                      <div className="inline-flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            deleteApplication(app.id);
-                            setConfirmDeleteId(null);
-                          }}
-                          className={`h-8 px-2.5 text-[11px] font-semibold text-white bg-red-600 rounded-lg cursor-pointer ${FOCUS_RING}`}
-                        >
-                          Confirmer
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(null)}
-                          className={`h-8 px-2 text-[11px] font-semibold text-[#64748B] rounded-lg cursor-pointer ${FOCUS_RING}`}
-                        >
-                          Non
-                        </button>
-                      </div>
-                    ) : (
+                    <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
-                        onClick={() => setConfirmDeleteId(app.id)}
-                        aria-label={`Supprimer ${app.company}`}
-                        className={`w-9 h-9 text-[#64748B] hover:text-red-600 rounded-lg flex items-center justify-center shrink-0 cursor-pointer ${FOCUS_RING}`}
+                        onClick={() => openEditForm(app)}
+                        aria-label={`Modifier ${app.company}`}
+                        className={`w-9 h-9 text-[#64748B] hover:text-[#0B56A4] rounded-lg flex items-center justify-center shrink-0 cursor-pointer ${FOCUS_RING}`}
                       >
-                        <Trash2 size={15} />
+                        <Pencil size={14} />
                       </button>
-                    )}
+                      {confirmDeleteId === app.id ? (
+                        <div className="inline-flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              deleteApplication(app.id);
+                              setConfirmDeleteId(null);
+                            }}
+                            className={`h-8 px-2.5 text-[11px] font-semibold text-white bg-red-600 rounded-lg cursor-pointer ${FOCUS_RING}`}
+                          >
+                            Confirmer
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className={`h-8 px-2 text-[11px] font-semibold text-[#64748B] rounded-lg cursor-pointer ${FOCUS_RING}`}
+                          >
+                            Non
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(app.id)}
+                          aria-label={`Supprimer ${app.company}`}
+                          className={`w-9 h-9 text-[#64748B] hover:text-red-600 rounded-lg flex items-center justify-center shrink-0 cursor-pointer ${FOCUS_RING}`}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -536,7 +666,7 @@ export function DashboardApplicationsTab({
                       <button
                         type="button"
                         onClick={() =>
-                          openCoverLetterForCv(app.cvId || activeCv.id, {
+                          openCoverLetterForCv(app.cvId || activeCv?.id || '', {
                             company: app.company,
                             role: app.role,
                             location: app.location,
@@ -549,14 +679,7 @@ export function DashboardApplicationsTab({
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          const targetCvId = app.cvId || activeCv.id;
-                          if (cvList.some((c) => c.id === targetCvId)) {
-                            selectCv(targetCvId);
-                          }
-                          openDashboardTab('ats');
-                          notify(`Collez l’offre « ${app.role} — ${app.company} » pour lancer l’analyse ATS.`, 'info');
-                        }}
+                        onClick={() => openAtsForApplication(app)}
                         className={`h-9 px-3 text-xs font-semibold text-[#0B56A4] bg-[#E7F0FF] rounded-lg inline-flex items-center gap-1 cursor-pointer ${FOCUS_RING}`}
                       >
                         <Target size={13} />

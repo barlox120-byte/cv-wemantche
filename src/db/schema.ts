@@ -571,9 +571,26 @@ export const userSubscriptions = pgTable(
   ]
 );
 
+export const userCvDownloadQuotas = pgTable(
+  'user_cv_download_quotas',
+  {
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    templateId: text('template_id').notNull(),
+    downloadsCount: integer('downloads_count').notNull().default(0),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.templateId] }),
+    index('user_cv_download_quotas_user_idx').on(table.userId),
+  ]
+);
+
 export type AdminAuditLogRow = typeof adminAuditLogs.$inferSelect;
 export type CvTemplatePriceRow = typeof cvTemplatePrices.$inferSelect;
 export type UserUnlockedTemplateRow = typeof userUnlockedTemplates.$inferSelect;
 export type AiActionPriceRow = typeof aiActionPrices.$inferSelect;
 export type SubscriptionPlanRow = typeof subscriptionPlans.$inferSelect;
 export type UserSubscriptionRow = typeof userSubscriptions.$inferSelect;
+export type UserCvDownloadQuotaRow = typeof userCvDownloadQuotas.$inferSelect;

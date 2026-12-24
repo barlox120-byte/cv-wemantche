@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Download, Eye, EyeOff, KeyRound, LogOut, Save, Shield, Trash2, User } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Download, Eye, EyeOff, KeyRound, Loader2, LogOut, Save, Shield, Trash2, Upload, User } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
 import {
   clearUserGroqApiKey,
@@ -21,24 +21,30 @@ export function DashboardSettingsTab() {
     coverLetters,
     applications,
     transactions,
+    cvDownloadQuotas,
+    importWorkspaceBackup,
     clearAllData,
     notify,
   } = useWemantche();
 
   const [fullName, setFullName] = useState(user?.fullName || '');
   const [email, setEmail] = useState(user?.email || '');
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [importingBackup, setImportingBackup] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [groqKeyInput, setGroqKeyInput] = useState(() => getUserGroqApiKey());
   const [hasSavedGroqKey, setHasSavedGroqKey] = useState(() => Boolean(getUserGroqApiKey()));
   const [showGroqKey, setShowGroqKey] = useState(false);
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setFullName(user?.fullName || '');
     setEmail(user?.email || '');
   }, [user?.fullName, user?.email]);
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingProfile) return;
     const cleanName = fullName.trim();
     const cleanEmail = email.trim();
     if (!cleanName || !cleanEmail) {
@@ -49,7 +55,12 @@ export function DashboardSettingsTab() {
       notify('Veuillez saisir une adresse e-mail valide.', 'error');
       return;
     }
-    updateUserProfile(cleanName, cleanEmail);
+    setSavingProfile(true);
+    try {
+      await updateUserProfile(cleanName, cleanEmail);
+    } finally {
+      setSavingProfile(false);
+    }
   };
 
   const handleSaveGroqKey = (e: React.FormEvent) => {
@@ -79,12 +90,14 @@ export function DashboardSettingsTab() {
 
   const handleExportWorkspaceBackup = () => {
     const payload = {
+      schemaVersion: 1,
       exportedAt: new Date().toISOString(),
-      user,
+      accountInfo: user ? { fullName: user.fullName, email: user.email } : null,
       cvList,
       coverLetters,
       applications,
       transactions,
+      cvDownloadQuotas,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: 'application/json',
@@ -96,6 +109,25 @@ export function DashboardSettingsTab() {
     a.click();
     URL.revokeObjectURL(url);
     notify('Sauvegarde complète du tableau de bord téléchargée.', 'success');
+  };
+
+  const handleImportBackupFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || importingBackup) return;
+    setImportingBackup(true);
+    try {
+      const text = await file.text();
+      const parsed: unknown = JSON.parse(text);
+      const res = await importWorkspaceBackup(parsed);
+      if (!res.ok) {
+        notify(res.error || 'Impossible de restaurer cette sauvegarde.', 'error');
+      }
+    } catch {
+      notify('Fichier JSON illisible ou corrompu.', 'error');
+    } finally {
+      setImportingBackup(false);
+    }
   };
 
   const workspaceStats = [
@@ -168,10 +200,11 @@ export function DashboardSettingsTab() {
           <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#F1F5F9]">
             <button
               type="submit"
-              className={`h-9 px-4 bg-[#0B56A4] hover:bg-[#082A73] text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+              disabled={savingProfile}
+              className={`h-9 px-4 bg-[#0B56A4] hover:bg-[#082A73] disabled:opacity-60 text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
             >
-              <Save size={14} />
-              <span>Enregistrer les modifications</span>
+              {savingProfile ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+              <span>{savingProfile ? 'Enregistrement…' : 'Enregistrer les modifications'}</span>
             </button>
 
             <button
@@ -218,14 +251,36 @@ export function DashboardSettingsTab() {
             ))}
           </dl>
 
-          <button
-            type="button"
-            onClick={handleExportWorkspaceBackup}
-            className={`w-full h-10 px-4 bg-[#E7F0FF] hover:bg-[#E1EAF8] border border-[#E1EAF8] text-xs font-semibold text-[#0B56A4] rounded-lg inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
-          >
-            <Download size={14} />
-            <span>Exporter une sauvegarde JSON</span>
-          </button>
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={handleExportWorkspaceBackup}
+              className={`w-full h-10 px-4 bg-[#E7F0FF] hover:bg-[#E1EAF8] border border-[#E1EAF8] text-xs font-semibold text-[#0B56A4] rounded-lg inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+            >
+              <Download size={14} />
+              <span>Exporter une sauvegarde JSON</span>
+            </button>
+            <input
+              ref={backupInputRef}
+              type="file"
+              accept="application/json,.json"
+              onChange={(e) => void handleImportBackupFile(e)}
+              className="hidden"
+              aria-label="Importer un fichier de sauvegarde JSON"
+            />
+            <button
+              type="button"
+              disabled={importingBackup}
+              onClick={() => backupInputRef.current?.click()}
+              className={`w-full h-10 px-4 bg-white hover:bg-[#F4F8FF] border border-[#E1EAF8] text-xs font-semibold text-[#050A38] rounded-lg inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-60 transition-colors ${FOCUS_RING}`}
+            >
+              {importingBackup ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} className="text-[#0B56A4]" />}
+              <span>{importingBackup ? 'Restauration…' : 'Restaurer une sauvegarde JSON'}</span>
+            </button>
+            <p className="text-[11px] text-[#64748B] leading-relaxed">
+              L’export contient vos documents (CV, lettres, candidatures), vos compteurs PDF et votre nom/e-mail : gardez ce fichier en lieu sûr.
+            </p>
+          </div>
         </div>
 
         <div className="pt-4 border-t border-[#E2E8F0] space-y-3">
@@ -234,7 +289,7 @@ export function DashboardSettingsTab() {
               Cache du navigateur
             </div>
             <p className="text-[11px] text-[#64748B]">
-              Vide uniquement la copie locale de ce navigateur sans supprimer votre compte serveur.
+              Vide le cache local, les compteurs locaux et la clé Groq sans vous déconnecter ni supprimer votre compte serveur.
             </p>
           </div>
 
@@ -253,7 +308,7 @@ export function DashboardSettingsTab() {
               className="p-3 rounded-lg bg-red-50 border border-red-200 space-y-2.5"
             >
               <p className="text-xs font-medium text-red-800">
-                Confirmez-vous la suppression définitive du cache local ?
+                Vider le cache local (et la clé Groq locale) ? Votre session restera ouverte.
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 <button
@@ -297,10 +352,10 @@ export function DashboardSettingsTab() {
                 id="settings-groq-heading"
                 className="text-sm font-bold text-[#050A38]"
               >
-                Clé API Groq personnelle (optionnel)
+                Clé API Groq personnelle (avancé, facultatif)
               </h2>
               <p className="text-xs text-[#64748B]">
-                Optionnel : utilisez votre propre clé pour les tâches IA. Elle reste stockée uniquement dans ce navigateur.
+                Les outils IA fonctionnent déjà avec un Pass actif sans clé personnelle. Ajoutez une clé uniquement si vous souhaitez utiliser votre propre quota Groq.
               </p>
             </div>
           </div>
@@ -360,8 +415,8 @@ export function DashboardSettingsTab() {
 
           <p className="text-[11px] text-[#64748B]">
             {hasSavedGroqKey
-              ? 'Clé active dans ce navigateur. Elle n’est jamais enregistrée dans notre base de données.'
-              : 'Aucune clé personnelle enregistrée pour le moment. Renseignez-la pour activer le Studio AI, l’Analyseur ATS et la rédaction assistée.'}
+              ? 'Clé active dans ce navigateur uniquement (non stockée sur nos serveurs). Évitez les appareils partagés et cliquez sur « Effacer » après usage.'
+              : 'Aucune clé personnelle enregistrée : ce n’est pas nécessaire si vous disposez d’un Pass actif. Toute clé saisie reste stockée dans votre navigateur et est supprimée par « Effacer le cache local ».'}
           </p>
         </form>
       </section>

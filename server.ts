@@ -14,6 +14,7 @@ import {
   InsufficientCreditsError,
   OtpError,
   checkRegistrationAvailability,
+  consumeCvDownloadQuotaDb,
   createEmailOtpRecord,
   createJobApplication,
   createPublicContactMessageDb,
@@ -27,6 +28,7 @@ import {
   getOnlineCvAnalyticsDb,
   getPgErrorCode,
   getPublicOnlineCvAndTrackViewDb,
+  getUserCvDownloadQuotasDb,
   getWorkspaceForUser,
   listFedapayPaymentsDb,
   listOnlineCvMessagesDb,
@@ -37,13 +39,16 @@ import {
   recordPublicOnlineCvEventDb,
   registerUserWithWelcomeCredits,
   resetUserPasswordByEmail,
+  resetUserTemplateDownloadQuotaDb,
   rollbackPortfolioRevisionDb,
   saveAtsAnalysisDb,
   searchPublicTalentsDb,
   searchUserCvs,
+  updateJobApplicationDb,
   updateJobApplicationStatusDb,
   updateOnlineCvMessageReadDb,
   updateUserFavoritesDb,
+  updateUserProfileDb,
   upsertCoverLetterDb,
   upsertCvDocument,
   upsertFedapayPaymentDb,
@@ -1641,6 +1646,44 @@ app.post('/api/auth/login', async (req, res) => {
   }
 });
 
+app.patch('/api/auth/profile', requireSession, async (req: AuthenticatedRequest, res) => {
+  const db = getDb();
+  if (!db) {
+    return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  }
+
+  try {
+    const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName.trim() : '';
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+
+    if (fullName.length < 2 || fullName.length > 120) {
+      return res.status(400).json({ error: 'Le nom complet doit contenir entre 2 et 120 caractères.' });
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 180) {
+      return res.status(400).json({ error: 'Veuillez saisir une adresse e-mail valide.' });
+    }
+
+    const updated = await updateUserProfileDb(db, req.session!.uid, { fullName, email });
+    if (!updated) {
+      return res.status(404).json({ error: 'Compte introuvable.' });
+    }
+
+    const refreshedToken = signSessionToken({
+      uid: updated.id,
+      email: updated.email,
+      role: updated.role || 'utilisateur',
+    });
+
+    return res.json({ user: updated, token: refreshedToken });
+  } catch (error) {
+    if (error instanceof ConflictError) {
+      return res.status(409).json({ error: error.message });
+    }
+    console.error('Profile update error:', error);
+    return res.status(500).json({ error: 'Impossible de mettre à jour le profil.' });
+  }
+});
+
 app.get('/api/db/workspace', requireSession, async (req: AuthenticatedRequest, res) => {
   const db = getDb();
   if (!db) {
@@ -1904,16 +1947,44 @@ app.patch('/api/db/applications/:id', requireSession, async (req: AuthenticatedR
   }
 
   try {
-    const status = req.body?.status;
-    if (!['todo', 'applied', 'interview', 'offer', 'rejected'].includes(status)) {
-      return res.status(400).json({ error: 'Statut invalide.' });
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const patch: Record<string, unknown> = {};
+
+    if (body.status !== undefined) {
+      if (!['todo', 'applied', 'interview', 'offer', 'rejected'].includes(body.status)) {
+        return res.status(400).json({ error: 'Statut invalide.' });
+      }
+      patch.status = body.status;
     }
-    const updated = await updateJobApplicationStatusDb(
-      db,
-      req.session!.uid,
-      req.params.id,
-      status
-    );
+    if (body.company !== undefined) {
+      const clean = typeof body.company === 'string' ? body.company.trim() : '';
+      if (!clean) return res.status(400).json({ error: 'Le nom de l’entreprise est requis.' });
+      patch.company = clean.slice(0, 140);
+    }
+    if (body.role !== undefined) {
+      const clean = typeof body.role === 'string' ? body.role.trim() : '';
+      if (!clean) return res.status(400).json({ error: 'L’intitulé du poste est requis.' });
+      patch.role = clean.slice(0, 140);
+    }
+    if (body.location !== undefined) {
+      patch.location = typeof body.location === 'string' ? body.location.trim().slice(0, 120) : '';
+    }
+    if (body.notes !== undefined) {
+      patch.notes = typeof body.notes === 'string' ? body.notes.trim().slice(0, 2000) : '';
+    }
+    if (body.cvId !== undefined) {
+      const clean = typeof body.cvId === 'string' ? body.cvId.trim() : '';
+      if (clean) patch.cvId = clean.slice(0, 120);
+    }
+    if (body.appliedAt !== undefined) {
+      const clean = typeof body.appliedAt === 'string' ? body.appliedAt.trim() : '';
+      if (clean) patch.appliedAt = clean.slice(0, 32);
+    }
+
+    const updated =
+      Object.keys(patch).length === 1 && typeof patch.status === 'string'
+        ? await updateJobApplicationStatusDb(db, req.session!.uid, req.params.id, patch.status as any)
+        : await updateJobApplicationDb(db, req.session!.uid, req.params.id, patch as any);
     if (!updated) {
       return res.status(404).json({ error: 'Candidature introuvable.' });
     }
@@ -1921,6 +1992,70 @@ app.patch('/api/db/applications/:id', requireSession, async (req: AuthenticatedR
   } catch (error) {
     console.error('Update application error:', error);
     return res.status(500).json({ error: 'Erreur lors de la mise à jour.' });
+  }
+});
+
+app.get('/api/db/cv-download-quotas', requireSession, async (req: AuthenticatedRequest, res) => {
+  const db = getDb();
+  if (!db) {
+    return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  }
+  try {
+    const quotas = await getUserCvDownloadQuotasDb(db, req.session!.uid);
+    return res.json({ quotas });
+  } catch (error) {
+    console.error('Get download quotas error:', error);
+    return res.status(500).json({ error: 'Impossible de charger les quotas PDF.' });
+  }
+});
+
+app.post('/api/db/cv-download-quotas/consume', requireSession, async (req: AuthenticatedRequest, res) => {
+  const db = getDb();
+  if (!db) {
+    return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  }
+  try {
+    const templateId = typeof req.body?.templateId === 'string' ? req.body.templateId.trim() : '';
+    if (!templateId || templateId.length > 80) {
+      return res.status(400).json({ error: 'Identifiant de modèle invalide.' });
+    }
+    const isAdmin = req.session!.role === 'administrateur';
+    const result = await consumeCvDownloadQuotaDb(db, req.session!.uid, templateId, isAdmin);
+    if (!result.allowed) {
+      return res.status(429).json({
+        error:
+          result.status.reason === 'total_limit'
+            ? `Limite globale atteinte (${result.status.maxTotal}/${result.status.maxTotal} téléchargements CV utilisés).`
+            : `Limite atteinte pour ce modèle (${result.status.maxPerTemplate}/${result.status.maxPerTemplate} téléchargements utilisés).`,
+        ...result,
+      });
+    }
+    return res.json(result);
+  } catch (error) {
+    console.error('Consume download quota error:', error);
+    return res.status(500).json({ error: 'Impossible de vérifier le quota de téléchargement PDF.' });
+  }
+});
+
+app.post('/api/db/cv-download-quotas/reset', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  const db = getDb();
+  if (!db) {
+    return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  }
+  try {
+    const targetUserId =
+      typeof req.body?.userId === 'string' && req.body.userId.trim()
+        ? req.body.userId.trim()
+        : req.session!.uid;
+    const templateId = typeof req.body?.templateId === 'string' ? req.body.templateId.trim() : '';
+    if (!templateId) {
+      return res.status(400).json({ error: 'Identifiant de modèle requis.' });
+    }
+    const quotas = await resetUserTemplateDownloadQuotaDb(db, targetUserId, templateId);
+    return res.json({ quotas });
+  } catch (error) {
+    console.error('Reset download quota error:', error);
+    return res.status(500).json({ error: 'Impossible de réinitialiser le quota PDF.' });
   }
 });
 
@@ -3345,6 +3480,12 @@ app.post('/api/templates/:templateId/unlock', requireSession, async (req: Authen
     const templateLabel =
       typeof req.body?.templateName === 'string' ? req.body.templateName.trim().slice(0, 80) : undefined;
     const result = await unlockTemplateForUserDb(pool, req.session!.uid, req.params.templateId, templateLabel);
+    const db = getDb();
+    if (db && !result.alreadyUnlocked) {
+      await resetUserTemplateDownloadQuotaDb(db, req.session!.uid, req.params.templateId).catch((err) =>
+        console.error('Reset quota after unlock error:', err)
+      );
+    }
     return res.json(result);
   } catch (error) {
     if (error instanceof AdminGuardError) {

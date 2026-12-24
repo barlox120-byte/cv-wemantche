@@ -207,7 +207,7 @@ test('summarizeActiveSubscriptions prioritizes bundle, deduplicates by plan, and
   assert.deepEqual(summary.perks, [
     '5 modèles CV',
     '12 en-têtes lettres',
-    'IA & PDF illimités',
+    'Outils IA & PDF (4/modèle, 16 max.)',
     'CV en ligne public',
   ]);
 });

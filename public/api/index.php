@@ -507,6 +507,57 @@ try {
     }
 
     // -------------------------------------------------------------------------
+    // PATCH /api/auth/profile
+    // -------------------------------------------------------------------------
+    if ($method === 'PATCH' && $route === 'auth/profile') {
+        $session = requireSession();
+        $pdo = requireDatabase();
+        $body = readJsonBody();
+
+        $fullName = isset($body['fullName']) && is_string($body['fullName']) ? trim($body['fullName']) : '';
+        $email = isset($body['email']) && is_string($body['email']) ? strtolower(trim($body['email'])) : '';
+
+        if (mb_strlen($fullName) < 2 || mb_strlen($fullName) > 120) {
+            sendJson(400, ['error' => 'Le nom complet doit contenir entre 2 et 120 caractères.']);
+        }
+        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 180) {
+            sendJson(400, ['error' => 'Veuillez saisir une adresse e-mail valide.']);
+        }
+
+        $dupStmt = $pdo->prepare('SELECT id FROM users WHERE LOWER(email) = :email AND id <> :uid LIMIT 1');
+        $dupStmt->execute([':email' => $email, ':uid' => (string) $session['uid']]);
+        if ($dupStmt->fetchColumn()) {
+            sendJson(409, ['error' => 'Cette adresse e-mail est déjà utilisée par un autre compte.']);
+        }
+
+        $updStmt = $pdo->prepare('UPDATE users SET full_name = :full_name, email = :email, updated_at = NOW() WHERE id = :uid RETURNING id, full_name, email, username, role, created_at');
+        $updStmt->execute([
+            ':full_name' => $fullName,
+            ':email' => $email,
+            ':uid' => (string) $session['uid'],
+        ]);
+        $row = $updStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            sendJson(404, ['error' => 'Compte introuvable.']);
+        }
+
+        $updatedUser = [
+            'id' => (string) $row['id'],
+            'fullName' => (string) $row['full_name'],
+            'email' => (string) $row['email'],
+            'username' => isset($row['username']) && $row['username'] !== '' ? (string) $row['username'] : null,
+            'role' => (string) ($row['role'] ?? 'utilisateur'),
+            'createdAt' => (string) $row['created_at'],
+        ];
+        $refreshedToken = signSessionToken([
+            'uid' => $updatedUser['id'],
+            'email' => $updatedUser['email'],
+            'role' => $updatedUser['role'],
+        ]);
+        sendJson(200, ['user' => $updatedUser, 'token' => $refreshedToken]);
+    }
+
+    // -------------------------------------------------------------------------
     // POST /api/auth/forgot-password
     // -------------------------------------------------------------------------
     if ($method === 'POST' && $route === 'auth/forgot-password') {
@@ -803,16 +854,192 @@ try {
         $appId = rawurldecode($m[1]);
         $body = readJsonBody();
 
-        $status = isset($body['status']) && is_string($body['status']) ? $body['status'] : '';
-        if (!in_array($status, ['todo', 'applied', 'interview', 'offer', 'rejected'], true)) {
-            sendJson(400, ['error' => 'Statut invalide.']);
+        $fields = [];
+        $params = [':uid' => (string) $session['uid'], ':id' => $appId];
+
+        if (array_key_exists('status', $body)) {
+            $status = is_string($body['status']) ? $body['status'] : '';
+            if (!in_array($status, ['todo', 'applied', 'interview', 'offer', 'rejected'], true)) {
+                sendJson(400, ['error' => 'Statut invalide.']);
+            }
+            $fields[] = 'status = :status';
+            $params[':status'] = $status;
+        }
+        if (array_key_exists('company', $body)) {
+            $company = is_string($body['company']) ? trim($body['company']) : '';
+            if ($company === '') sendJson(400, ['error' => 'Le nom de l’entreprise est requis.']);
+            $fields[] = 'company = :company';
+            $params[':company'] = mb_substr($company, 0, 140);
+        }
+        if (array_key_exists('role', $body)) {
+            $role = is_string($body['role']) ? trim($body['role']) : '';
+            if ($role === '') sendJson(400, ['error' => 'L’intitulé du poste est requis.']);
+            $fields[] = 'role = :role';
+            $params[':role'] = mb_substr($role, 0, 140);
+        }
+        if (array_key_exists('location', $body)) {
+            $location = is_string($body['location']) ? trim($body['location']) : '';
+            $fields[] = 'location = :location';
+            $params[':location'] = $location === '' ? null : mb_substr($location, 0, 120);
+        }
+        if (array_key_exists('notes', $body)) {
+            $notes = is_string($body['notes']) ? trim($body['notes']) : '';
+            $fields[] = 'notes = :notes';
+            $params[':notes'] = $notes === '' ? null : mb_substr($notes, 0, 2000);
+        }
+        if (array_key_exists('cvId', $body) && is_string($body['cvId']) && trim($body['cvId']) !== '') {
+            $fields[] = 'cv_id = :cv_id';
+            $params[':cv_id'] = mb_substr(trim($body['cvId']), 0, 120);
+        }
+        if (array_key_exists('appliedAt', $body) && is_string($body['appliedAt']) && trim($body['appliedAt']) !== '') {
+            $fields[] = 'applied_at = :applied_at';
+            $params[':applied_at'] = mb_substr(trim($body['appliedAt']), 0, 32);
         }
 
-        $updated = updateJobApplicationStatusDb($pdo, (string) $session['uid'], $appId, $status);
-        if (!$updated) {
+        if (empty($fields)) {
+            sendJson(400, ['error' => 'Aucune modification fournie.']);
+        }
+
+        $sql = 'UPDATE job_applications SET ' . implode(', ', $fields) . ' WHERE id = :id AND user_id = :uid RETURNING *';
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
             sendJson(404, ['error' => 'Candidature introuvable.']);
         }
-        sendJson(200, ['application' => $updated]);
+        sendJson(200, ['application' => [
+            'id' => (string) $row['id'],
+            'cvId' => (string) $row['cv_id'],
+            'company' => (string) $row['company'],
+            'role' => (string) $row['role'],
+            'location' => $row['location'] ?? '',
+            'salary' => $row['salary'] ?? '',
+            'status' => (string) $row['status'],
+            'appliedAt' => (string) $row['applied_at'],
+            'jobUrl' => $row['job_url'] ?? '',
+            'notes' => $row['notes'] ?? '',
+        ]]);
+    }
+
+    // -------------------------------------------------------------------------
+    // GET /api/db/cv-download-quotas
+    // -------------------------------------------------------------------------
+    if ($method === 'GET' && $route === 'db/cv-download-quotas') {
+        $session = requireSession();
+        $pdo = requireDatabase();
+        $pdo->exec('CREATE TABLE IF NOT EXISTS user_cv_download_quotas (user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE, template_id TEXT NOT NULL, downloads_count INTEGER NOT NULL DEFAULT 0 CHECK (downloads_count >= 0), updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (user_id, template_id))');
+        $stmt = $pdo->prepare('SELECT template_id, downloads_count FROM user_cv_download_quotas WHERE user_id = :uid');
+        $stmt->execute([':uid' => (string) $session['uid']]);
+        $quotas = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $cnt = (int) ($r['downloads_count'] ?? 0);
+            if ($cnt > 0) $quotas[(string) $r['template_id']] = $cnt;
+        }
+        sendJson(200, ['quotas' => (object) $quotas]);
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /api/db/cv-download-quotas/consume
+    // -------------------------------------------------------------------------
+    if ($method === 'POST' && $route === 'db/cv-download-quotas/consume') {
+        $session = requireSession();
+        $pdo = requireDatabase();
+        $body = readJsonBody();
+        $templateId = isset($body['templateId']) && is_string($body['templateId']) ? trim($body['templateId']) : '';
+        if ($templateId === '' || strlen($templateId) > 80) {
+            sendJson(400, ['error' => 'Identifiant de modèle invalide.']);
+        }
+        $pdo->exec('CREATE TABLE IF NOT EXISTS user_cv_download_quotas (user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE, template_id TEXT NOT NULL, downloads_count INTEGER NOT NULL DEFAULT 0 CHECK (downloads_count >= 0), updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (user_id, template_id))');
+
+        $maxPerTemplate = 4;
+        $maxTotal = 16;
+        $isAdmin = (($session['role'] ?? '') === 'administrateur');
+        $uid = (string) $session['uid'];
+
+        $pdo->beginTransaction();
+        try {
+            $lock = $pdo->prepare('SELECT id FROM users WHERE id = :uid FOR UPDATE');
+            $lock->execute([':uid' => $uid]);
+
+            $stmt = $pdo->prepare('SELECT template_id, downloads_count FROM user_cv_download_quotas WHERE user_id = :uid');
+            $stmt->execute([':uid' => $uid]);
+            $quotas = [];
+            $totalUsed = 0;
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $cnt = max(0, (int) ($r['downloads_count'] ?? 0));
+                if ($cnt > 0) {
+                    $quotas[(string) $r['template_id']] = $cnt;
+                    $totalUsed += $cnt;
+                }
+            }
+            $tplUsed = $quotas[$templateId] ?? 0;
+
+            if ($isAdmin) {
+                $pdo->commit();
+                sendJson(200, [
+                    'allowed' => true,
+                    'quotas' => (object) $quotas,
+                    'status' => [
+                        'ok' => true, 'bypassed' => true,
+                        'templateUsed' => $tplUsed, 'templateRemaining' => max(0, $maxPerTemplate - $tplUsed),
+                        'totalUsed' => $totalUsed, 'totalRemaining' => max(0, $maxTotal - $totalUsed),
+                        'maxPerTemplate' => $maxPerTemplate, 'maxTotal' => $maxTotal,
+                    ],
+                ]);
+            }
+
+            if ($totalUsed >= $maxTotal) {
+                $pdo->rollBack();
+                sendJson(429, [
+                    'error' => "Limite globale atteinte ({$maxTotal}/{$maxTotal} téléchargements CV utilisés).",
+                    'allowed' => false,
+                    'quotas' => (object) $quotas,
+                    'status' => [
+                        'ok' => false, 'reason' => 'total_limit', 'bypassed' => false,
+                        'templateUsed' => $tplUsed, 'templateRemaining' => max(0, $maxPerTemplate - $tplUsed),
+                        'totalUsed' => $totalUsed, 'totalRemaining' => 0,
+                        'maxPerTemplate' => $maxPerTemplate, 'maxTotal' => $maxTotal,
+                    ],
+                ]);
+            }
+            if ($tplUsed >= $maxPerTemplate) {
+                $pdo->rollBack();
+                sendJson(429, [
+                    'error' => "Limite atteinte pour ce modèle ({$maxPerTemplate}/{$maxPerTemplate} téléchargements utilisés).",
+                    'allowed' => false,
+                    'quotas' => (object) $quotas,
+                    'status' => [
+                        'ok' => false, 'reason' => 'template_limit', 'bypassed' => false,
+                        'templateUsed' => $tplUsed, 'templateRemaining' => 0,
+                        'totalUsed' => $totalUsed, 'totalRemaining' => max(0, $maxTotal - $totalUsed),
+                        'maxPerTemplate' => $maxPerTemplate, 'maxTotal' => $maxTotal,
+                    ],
+                ]);
+            }
+
+            $nextCount = $tplUsed + 1;
+            $up = $pdo->prepare('INSERT INTO user_cv_download_quotas (user_id, template_id, downloads_count, updated_at) VALUES (:uid, :tpl, :cnt, NOW()) ON CONFLICT (user_id, template_id) DO UPDATE SET downloads_count = :cnt, updated_at = NOW()');
+            $up->execute([':uid' => $uid, ':tpl' => $templateId, ':cnt' => $nextCount]);
+            $pdo->commit();
+
+            $quotas[$templateId] = $nextCount;
+            $nextTotal = $totalUsed + 1;
+            sendJson(200, [
+                'allowed' => true,
+                'quotas' => (object) $quotas,
+                'status' => [
+                    'ok' => ($nextTotal < $maxTotal && $nextCount < $maxPerTemplate),
+                    'reason' => $nextTotal >= $maxTotal ? 'total_limit' : ($nextCount >= $maxPerTemplate ? 'template_limit' : null),
+                    'bypassed' => false,
+                    'templateUsed' => $nextCount, 'templateRemaining' => max(0, $maxPerTemplate - $nextCount),
+                    'totalUsed' => $nextTotal, 'totalRemaining' => max(0, $maxTotal - $nextTotal),
+                    'maxPerTemplate' => $maxPerTemplate, 'maxTotal' => $maxTotal,
+                ],
+            ]);
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
     }
 
     // -------------------------------------------------------------------------

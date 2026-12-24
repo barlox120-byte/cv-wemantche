@@ -38,18 +38,25 @@ import {
 } from '../data/defaultData';
 import { CV_TEMPLATES, DEFAULT_CV_TEMPLATE } from '../data/cvTemplates';
 import { buildDefaultCoverLetter } from '../utils/coverLetterHelpers';
-import { apiUrl, fetchWithTimeout, isAbortTimeoutError, parseApiJson } from '../utils/api';
 import {
-  getTemplatePriceCredits,
-  isTemplateUnlockedForUser,
+  apiUrl,
+  clearUserGroqApiKey,
+  fetchWithTimeout,
+  isAbortTimeoutError,
+  parseApiJson,
+} from '../utils/api';
+import {
+  getEffectiveTemplatePriceCredits,
 } from '../utils/templatePricing';
 import {
   type CvDownloadQuotaMap,
   type CvDownloadQuotaStatus,
   canDownloadWithQuota,
+  clearAllDownloadQuotaStorage,
   incrementTemplateDownload,
   loadDownloadQuotas,
   resetTemplateDownloads,
+  sanitizeDownloadQuotas,
   saveDownloadQuotas,
 } from '../utils/cvDownloadQuotas';
 import {
@@ -92,6 +99,23 @@ export interface ToastMessage {
   kind: 'info' | 'success' | 'error';
 }
 
+export interface AtsPrefillPayload {
+  applicationId: string;
+  cvId?: string;
+  company: string;
+  role: string;
+  location?: string;
+  notes?: string;
+}
+
+export interface WorkspaceBackupImportResult {
+  ok: boolean;
+  cvsImported: number;
+  lettersImported: number;
+  applicationsImported: number;
+  error?: string;
+}
+
 interface WemantcheContextValue {
   route: AppRoute;
   setRoute: (r: AppRoute) => void;
@@ -132,7 +156,7 @@ interface WemantcheContextValue {
     otpCode?: string;
   }) => Promise<UserAccount>;
   searchCvsInDb: (query: string, skill?: string) => Promise<CVDocument[] | null>;
-  updateUserProfile: (fullName: string, email: string) => void;
+  updateUserProfile: (fullName: string, email: string) => Promise<boolean>;
   logoutUser: () => void;
   purchaseCredits: (credits: number, priceFcfa: number, label: string) => void;
   startFedapayCheckout: (
@@ -292,6 +316,10 @@ interface WemantcheContextValue {
   canExportTemplate: (templateId: string) => boolean;
   cvDownloadQuotas: CvDownloadQuotaMap;
   getTemplateDownloadInfo: (templateId: string) => CvDownloadQuotaStatus;
+  refreshCvDownloadQuotas: () => Promise<void>;
+  consumeCvDownload: (
+    templateId: string
+  ) => Promise<{ ok: boolean; status: CvDownloadQuotaStatus; error?: string }>;
   recordCvDownload: (templateId: string) => CvDownloadQuotaStatus;
   resetTemplateDownloadQuota: (templateId: string) => void;
   refreshSubscriptionPlans: () => Promise<void>;
@@ -342,6 +370,12 @@ interface WemantcheContextValue {
   isImportModalOpen: boolean;
   openImportModal: () => void;
   closeImportModal: () => void;
+  isCreateCvPickerOpen: boolean;
+  openCreateCvPicker: () => void;
+  closeCreateCvPicker: () => void;
+  atsPrefill: AtsPrefillPayload | null;
+  openAtsForApplication: (app: JobApplication) => void;
+  clearAtsPrefill: () => void;
   duplicateCv: (id: string) => void;
   deleteCv: (id: string) => void;
   favoriteTemplateIds: string[];
@@ -378,12 +412,14 @@ interface WemantcheContextValue {
   addApplication: (
     payload: Omit<JobApplication, 'id'>
   ) => void;
+  updateApplication: (id: string, patch: Partial<Omit<JobApplication, 'id'>>) => void;
   updateApplicationStatus: (id: string, status: JobApplicationStatus) => void;
   deleteApplication: (id: string) => void;
 
   // Toasts & Local Data
   toasts: ToastMessage[];
   notify: (text: string, kind?: 'info' | 'success' | 'error') => void;
+  importWorkspaceBackup: (raw: unknown) => Promise<WorkspaceBackupImportResult>;
   clearAllData: () => void;
 }
 
@@ -504,6 +540,8 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
   const syncingFromHistoryRef = useRef(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [isCreateCvPickerOpen, setIsCreateCvPickerOpen] = useState(false);
+  const [atsPrefill, setAtsPrefill] = useState<AtsPrefillPayload | null>(null);
 
   const loadPersisted = () => {
     try {
@@ -827,6 +865,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         // ignore transient network errors
       }
     })();
+    void refreshCvDownloadQuotas();
     return () => {
       cancelled = true;
     };
@@ -893,6 +932,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         setFavoriteTemplateIds(data.favoriteTemplateIds);
       }
       void refreshSubscriptions();
+      void refreshCvDownloadQuotas();
     } catch {
       // ignore network errors on background sync so user stays logged in
     }
@@ -1005,17 +1045,63 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const updateUserProfile = (fullName: string, email: string) => {
-    setUser((prev) =>
-      prev
-        ? {
-            ...prev,
-            fullName: fullName.trim() || prev.fullName,
-            email: email.trim() || prev.email,
-          }
-        : prev
-    );
-    notify('Profil du compte mis à jour.', 'success');
+  const updateUserProfile = async (fullName: string, email: string): Promise<boolean> => {
+    const cleanName = fullName.trim();
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanName || cleanName.length < 2) {
+      notify('Le nom complet doit contenir au moins 2 caractères.', 'error');
+      return false;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      notify('Veuillez saisir une adresse e-mail valide.', 'error');
+      return false;
+    }
+
+    if (!sessionToken || !userRef.current) {
+      setUser((prev) =>
+        prev ? { ...prev, fullName: cleanName, email: cleanEmail } : prev
+      );
+      notify('Profil mis à jour localement.', 'info');
+      return true;
+    }
+
+    try {
+      const res = await dbFetch('/api/auth/profile', {
+        method: 'PATCH',
+        body: JSON.stringify({ fullName: cleanName, email: cleanEmail }),
+      });
+      if (!res) {
+        notify('Session expirée. Veuillez vous reconnecter.', 'error');
+        return false;
+      }
+      const data = await parseApiJson<{
+        user: UserAccount;
+        token?: string;
+      }>(res, 'Impossible de mettre à jour votre profil.');
+
+      const nextToken =
+        typeof data.token === 'string' && data.token.trim().length > 0
+          ? data.token.trim()
+          : sessionToken;
+      userRef.current = data.user;
+      setUser(data.user);
+      if (nextToken !== sessionToken) {
+        setSessionToken(nextToken);
+      }
+      savePersistedSession({
+        token: nextToken,
+        user: data.user,
+        lastRoute: RESTORABLE_ROUTES.has(route) ? route : 'workspace',
+      });
+      notify('Profil du compte enregistré sur le serveur.', 'success');
+      return true;
+    } catch (err) {
+      notify(
+        err instanceof Error ? err.message : 'Erreur lors de la sauvegarde du profil.',
+        'error'
+      );
+      return false;
+    }
   };
 
   const requestSignupOtp = async ({
@@ -1506,8 +1592,31 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     unlockedTemplateIds.length > 0;
 
   useEffect(() => {
-    setCvDownloadQuotas(loadDownloadQuotas(user?.id ?? null));
-  }, [user?.id]);
+    if (!sessionToken) {
+      setCvDownloadQuotas(loadDownloadQuotas(user?.id ?? null));
+    }
+  }, [user?.id, sessionToken]);
+
+  const refreshCvDownloadQuotas = async (): Promise<void> => {
+    if (!sessionToken) {
+      setCvDownloadQuotas(loadDownloadQuotas(userRef.current?.id ?? null));
+      return;
+    }
+    try {
+      const res = await fetch(apiUrl('/api/db/cv-download-quotas'), {
+        headers: { Authorization: `Bearer ${sessionToken}` },
+      });
+      if (!res.ok) return;
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) return;
+      const data = (await res.json()) as { quotas?: unknown };
+      const sanitized = sanitizeDownloadQuotas(data?.quotas);
+      setCvDownloadQuotas(sanitized);
+      saveDownloadQuotas(userRef.current?.id ?? null, sanitized);
+    } catch {
+      // keep existing cache on transient network error
+    }
+  };
 
   const canExportTemplate = (templateId: string): boolean => {
     if (user?.role === 'administrateur') return true;
@@ -1521,6 +1630,83 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       quotas: cvDownloadQuotas,
       isAdmin: user?.role === 'administrateur',
     });
+
+  const consumeCvDownload = async (
+    templateId: string
+  ): Promise<{ ok: boolean; status: CvDownloadQuotaStatus; error?: string }> => {
+    const isAdmin = userRef.current?.role === 'administrateur';
+    if (!sessionToken || !userRef.current) {
+      const pre = canDownloadWithQuota({
+        templateId,
+        quotas: cvDownloadQuotas,
+        isAdmin,
+      });
+      if (!pre.ok) {
+        return {
+          ok: false,
+          status: pre,
+          error:
+            pre.reason === 'total_limit'
+              ? `Limite globale atteinte (${pre.totalUsed}/${pre.maxTotal} téléchargements PDF).`
+              : `Limite atteinte pour ce modèle (${pre.templateUsed}/${pre.maxPerTemplate}).`,
+        };
+      }
+      const next = recordCvDownload(templateId);
+      return { ok: true, status: next };
+    }
+
+    try {
+      const res = await dbFetch('/api/db/cv-download-quotas/consume', {
+        method: 'POST',
+        body: JSON.stringify({ templateId }),
+      });
+      if (!res) {
+        return {
+          ok: false,
+          status: getTemplateDownloadInfo(templateId),
+          error: 'Session expirée. Veuillez vous reconnecter.',
+        };
+      }
+      const data = (await res.json().catch(() => ({}))) as {
+        allowed?: boolean;
+        ok?: boolean;
+        reason?: 'template_limit' | 'total_limit';
+        quotas?: unknown;
+        status?: CvDownloadQuotaStatus;
+        error?: string;
+      };
+      if (data.quotas !== undefined) {
+        const sanitized = sanitizeDownloadQuotas(data.quotas);
+        setCvDownloadQuotas(sanitized);
+        saveDownloadQuotas(userRef.current?.id ?? null, sanitized);
+      }
+      const nextStatus: CvDownloadQuotaStatus =
+        data.status ||
+        canDownloadWithQuota({
+          templateId,
+          quotas: data.quotas ? sanitizeDownloadQuotas(data.quotas) : cvDownloadQuotas,
+          isAdmin,
+        });
+      if (res.status === 429 || data.allowed === false || !res.ok) {
+        return {
+          ok: false,
+          status: nextStatus,
+          error:
+            data.error ||
+            (nextStatus.reason === 'total_limit'
+              ? `Limite globale atteinte (${nextStatus.totalUsed}/${nextStatus.maxTotal} téléchargements PDF).`
+              : `Limite atteinte pour ce modèle (${nextStatus.templateUsed}/${nextStatus.maxPerTemplate}).`),
+        };
+      }
+      return { ok: true, status: nextStatus };
+    } catch {
+      return {
+        ok: false,
+        status: getTemplateDownloadInfo(templateId),
+        error: 'Impossible de vérifier votre quota PDF côté serveur. Vérifiez votre connexion.',
+      };
+    }
+  };
 
   const recordCvDownload = (templateId: string): CvDownloadQuotaStatus => {
     const isAdmin = user?.role === 'administrateur';
@@ -1692,6 +1878,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
   };
 
   const setActiveCv = (updater: CVDocument | ((prev: CVDocument) => CVDocument)) => {
+    if (!activeCv?.id) return;
     updateCvById(activeCv.id, updater);
   };
 
@@ -1783,10 +1970,51 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
   };
   const closeImportModal = () => setIsImportModalOpen(false);
 
+  const openCreateCvPicker = () => {
+    if (userRef.current && !hasAnyPaidAccess) {
+      setPurchaseGateTarget('cv');
+      return;
+    }
+    setIsCreateCvPickerOpen(true);
+  };
+  const closeCreateCvPicker = () => setIsCreateCvPickerOpen(false);
+
+  const openAtsForApplication = (app: JobApplication) => {
+    if (!userRef.current) {
+      setRouteState('login');
+      notify('Connectez-vous pour utiliser l’analyseur ATS CV + Lettre.', 'info');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (
+      !canAccessGateTarget('ats', {
+        isAdmin: userRef.current.role === 'administrateur',
+        hasActiveAiSubscription,
+        hasActiveOnlineCvSubscription,
+        hasAnyPaidAccess,
+      })
+    ) {
+      setPurchaseGateTarget('ats');
+      return;
+    }
+    setAtsPrefill({
+      applicationId: app.id,
+      cvId: app.cvId && cvList.some((c) => c.id === app.cvId) ? app.cvId : undefined,
+      company: app.company,
+      role: app.role,
+      location: app.location,
+      notes: app.notes,
+    });
+    setDashboardTab('ats');
+    setRouteState('workspace');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  const clearAtsPrefill = () => setAtsPrefill(null);
+
   // Agent 3: Effecteur — injecte le JSON strict dans un nouveau CV et ouvre le Studio A4
   const importStructuredCv = (
     payload: ImportedStructuredCvPayload,
-    templateId = activeCv.templateId || DEFAULT_TEMPLATE_ID,
+    templateId = activeCv?.templateId || DEFAULT_TEMPLATE_ID,
     opts?: { openStudio?: boolean }
   ): CVDocument => {
     const uid = (prefix: string, idx: number) =>
@@ -1969,8 +2197,9 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     if (unlocked) {
       notify('Modèle appliqué sans perte de vos données.', 'success');
     } else {
+      const unitCredits = getEffectiveTemplatePriceCredits(safeId, templatePrices);
       notify(
-        'Mode aperçu & édition activé. Débloquez ce modèle (100 crédits) ou activez un Pass pour télécharger le PDF.',
+        `Mode aperçu & édition activé. Débloquez ce modèle (${unitCredits} crédit${unitCredits > 1 ? 's' : ''}) ou activez un Pass pour télécharger le PDF.`,
         'info'
       );
     }
@@ -2012,6 +2241,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
   const setActiveLetter = (
     updater: CoverLetterDocument | ((prev: CoverLetterDocument) => CoverLetterDocument)
   ) => {
+    if (!activeLetter?.id) return;
     updateLetterById(activeLetter.id, updater);
   };
 
@@ -2163,6 +2393,20 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       void dbFetch('/api/db/applications', {
         method: 'POST',
         body: JSON.stringify({ application: item }),
+      }).catch(() => {});
+    }
+  };
+
+  const updateApplication = (id: string, patch: Partial<Omit<JobApplication, 'id'>>) => {
+    const cleanPatch: Partial<Omit<JobApplication, 'id'>> = { ...patch };
+    setApplications((prev) =>
+      prev.map((a) => (a.id === id ? { ...a, ...cleanPatch } : a))
+    );
+    notify('Candidature mise à jour.', 'success');
+    if (sessionToken) {
+      void dbFetch(`/api/db/applications/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(cleanPatch),
       }).catch(() => {});
     }
   };
@@ -2897,23 +3141,160 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     return data.subscription;
   };
 
+  const importWorkspaceBackup = async (raw: unknown): Promise<WorkspaceBackupImportResult> => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return {
+        ok: false,
+        cvsImported: 0,
+        lettersImported: 0,
+        applicationsImported: 0,
+        error: 'Fichier de sauvegarde JSON invalide.',
+      };
+    }
+    const obj = raw as Record<string, unknown>;
+    const rawCvs = Array.isArray(obj.cvList) ? obj.cvList : [];
+    const rawLetters = Array.isArray(obj.coverLetters) ? obj.coverLetters : [];
+    const rawApps = Array.isArray(obj.applications) ? obj.applications : [];
+
+    if (rawCvs.length === 0 && rawLetters.length === 0 && rawApps.length === 0) {
+      return {
+        ok: false,
+        cvsImported: 0,
+        lettersImported: 0,
+        applicationsImported: 0,
+        error: 'Cette sauvegarde ne contient aucun CV, lettre ni candidature.',
+      };
+    }
+
+    const validCvs: CVDocument[] = rawCvs
+      .filter((item): item is CVDocument =>
+        Boolean(item && typeof item === 'object' && typeof (item as CVDocument).id === 'string' && (item as CVDocument).personal)
+      )
+      .map((doc) => ({
+        ...doc,
+        templateId: VALID_TEMPLATE_IDS.has(doc.templateId) ? doc.templateId : DEFAULT_TEMPLATE_ID,
+        updatedAt:
+          typeof doc.updatedAt === 'string' && !Number.isNaN(new Date(doc.updatedAt).getTime())
+            ? doc.updatedAt
+            : new Date().toISOString(),
+      }));
+
+    const validLetters: CoverLetterDocument[] = rawLetters
+      .filter((item): item is CoverLetterDocument =>
+        Boolean(item && typeof item === 'object' && typeof (item as CoverLetterDocument).id === 'string')
+      )
+      .map((letter) => ({
+        ...letter,
+        templateId: VALID_TEMPLATE_IDS.has(letter.templateId)
+          ? letter.templateId
+          : DEFAULT_TEMPLATE_ID,
+        updatedAt:
+          typeof letter.updatedAt === 'string' && !Number.isNaN(new Date(letter.updatedAt).getTime())
+            ? letter.updatedAt
+            : new Date().toISOString(),
+      }));
+
+    const validStatuses = new Set<JobApplicationStatus>([
+      'todo',
+      'applied',
+      'interview',
+      'offer',
+      'rejected',
+    ]);
+    const validApps: JobApplication[] = rawApps
+      .filter((item): item is JobApplication =>
+        Boolean(
+          item &&
+            typeof item === 'object' &&
+            typeof (item as JobApplication).id === 'string' &&
+            typeof (item as JobApplication).company === 'string' &&
+            typeof (item as JobApplication).role === 'string'
+        )
+      )
+      .map((app) => ({
+        ...app,
+        status: validStatuses.has(app.status) ? app.status : 'todo',
+        appliedAt:
+          typeof app.appliedAt === 'string' && !Number.isNaN(new Date(app.appliedAt).getTime())
+            ? app.appliedAt
+            : new Date().toISOString(),
+      }));
+
+    if (validCvs.length > 0) {
+      setCvList(validCvs);
+      setActiveCvId(validCvs[0].id);
+    }
+    if (validLetters.length > 0) {
+      setCoverLetters(validLetters);
+      setActiveLetterId(validLetters[0].id);
+    }
+    if (validApps.length > 0) {
+      setApplications(validApps);
+    }
+
+    if (sessionToken) {
+      await Promise.allSettled([
+        ...validCvs.map((cv) =>
+          dbFetch(`/api/db/cvs/${encodeURIComponent(cv.id)}`, {
+            method: 'PUT',
+            body: JSON.stringify({ cv }),
+          })
+        ),
+        ...validLetters.map((letter) =>
+          dbFetch(`/api/db/letters/${encodeURIComponent(letter.id)}`, {
+            method: 'PUT',
+            body: JSON.stringify({ letter }),
+          })
+        ),
+        ...validApps.map((application) =>
+          dbFetch('/api/db/applications', {
+            method: 'POST',
+            body: JSON.stringify({ application }),
+          })
+        ),
+      ]);
+    }
+
+    notify(
+      `Sauvegarde restaurée : ${validCvs.length} CV, ${validLetters.length} lettre${validLetters.length > 1 ? 's' : ''}, ${validApps.length} candidature${validApps.length > 1 ? 's' : ''}.`,
+      'success'
+    );
+    return {
+      ok: true,
+      cvsImported: validCvs.length,
+      lettersImported: validLetters.length,
+      applicationsImported: validApps.length,
+    };
+  };
+
   const clearAllData = () => {
-    localStorage.removeItem(STORAGE_KEY);
-    localStorage.removeItem(NAV_STORAGE_KEY);
-    savePersistedSession(null);
-    setSessionToken(null);
-    userRef.current = null;
-    setUser(null);
-    setUnlockedTemplateIds([]);
-    setUserSubscriptions([]);
-    setTransactions([]);
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(NAV_STORAGE_KEY);
+    } catch {
+      // ignore storage access errors
+    }
+    clearAllDownloadQuotaStorage();
+    clearUserGroqApiKey();
+
+    if (sessionToken && userRef.current) {
+      // Keep the user signed in and re-sync clean data from the server
+      void refreshWorkspace();
+      void refreshCvDownloadQuotas();
+      notify(
+        'Cache local vidé (documents en cache, quotas locaux et clé Groq). Votre session reste active.',
+        'success'
+      );
+      return;
+    }
+
+    setCvDownloadQuotas({});
     setCvList([INITIAL_CV_DOCUMENT]);
     setActiveCvId(INITIAL_CV_DOCUMENT.id);
     setCoverLetters([INITIAL_COVER_LETTER_DOCUMENT]);
     setActiveLetterId(INITIAL_COVER_LETTER_DOCUMENT.id);
     setApplications(INITIAL_APPLICATIONS);
-    setRouteState('home');
-    notify('Toutes les données locales ont été effacées.', 'info');
+    notify('Cache local, quotas locaux et clé Groq effacés.', 'info');
   };
 
   return (
@@ -3006,6 +3387,8 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         canExportTemplate,
         cvDownloadQuotas,
         getTemplateDownloadInfo,
+        refreshCvDownloadQuotas,
+        consumeCvDownload,
         recordCvDownload,
         resetTemplateDownloadQuota,
         refreshSubscriptionPlans,
@@ -3028,6 +3411,12 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         isImportModalOpen,
         openImportModal,
         closeImportModal,
+        isCreateCvPickerOpen,
+        openCreateCvPicker,
+        closeCreateCvPicker,
+        atsPrefill,
+        openAtsForApplication,
+        clearAtsPrefill,
         duplicateCv,
         deleteCv,
         favoriteTemplateIds,
@@ -3044,10 +3433,12 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         deleteLetter,
         applications,
         addApplication,
+        updateApplication,
         updateApplicationStatus,
         deleteApplication,
         toasts,
         notify,
+        importWorkspaceBackup,
         clearAllData,
       }}
     >

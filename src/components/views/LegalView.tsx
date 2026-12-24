@@ -193,24 +193,28 @@ export function LegalView({ initialTab = 'mentions' }: { initialTab?: LegalTabId
             <ul className="list-disc pl-5 space-y-1.5">
               <li>
                 <strong>Modèle à l’unité (dès 100 crédits) :</strong> achat unique valable à
-                vie pour 1 modèle de CV A4 et les 12 modèles de lettres avec papiers à
-                en-tête, modifications manuelles illimitées et export PDF/Word sans filigrane.
+                vie pour 1 modèle de CV A4 et 1 modèle de lettre (en-tête) au choix,
+                modifications manuelles libres dans le Studio et export PDF/Word sans
+                filigrane (quota de 4 exports PDF par modèle, 16 au total par compte).
               </li>
               <li>
                 <strong>Pass Sprint 30j (3 000 FCFA) :</strong> accès de 30 jours à 5 modèles
-                de CV &amp; 12 en-têtes de lettres, exports PDF/Word illimités, outils IA
-                complets (rédaction, import, ATS, entretien) et connecteur MCP (17 outils).
+                de CV &amp; 12 en-têtes de lettres, exports PDF/Word sans filigrane (4 exports
+                PDF par modèle, 16 au total par compte), outils IA complets (rédaction, import,
+                ATS, entretien) et connecteur MCP (3 compte + 17 suite = 20 outils).
               </li>
               <li>
                 <strong>Pass Recherche 90j (6 000 FCFA) :</strong> tout inclus pendant 90
-                jours : 13 modèles de CV &amp; 12 en-têtes de lettres, IA illimitée,
-                publication et hébergement du CV en ligne public et connecteur MCP complet
-                (87 outils).
+                jours : 13 modèles de CV &amp; 12 en-têtes de lettres, exports PDF/Word sans
+                filigrane (4 par modèle, 16 au total), outils IA inclus, publication et
+                hébergement du CV en ligne public et connecteur MCP complet (3 compte + 17
+                suite + 67 portfolio = 87 outils).
               </li>
               <li>
                 <strong>Portfolio 30j (1 000 FCFA) :</strong> publication et hébergement du
                 CV en ligne public (lien personnalisé, formulaire recruteur, statistiques)
-                et connecteur MCP CV en ligne (67 outils) pendant 30 jours.
+                et connecteur MCP CV en ligne (3 compte + 67 portfolio = 70 outils) pendant
+                30 jours.
               </li>
             </ul>
 

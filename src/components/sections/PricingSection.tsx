@@ -105,9 +105,9 @@ export function PricingSection() {
           '1 modèle de CV A4 au choix',
           '1 modèle de lettre (en-tête) au choix inclus',
           'En-têtes vectoriels propres, prêts à envoyer',
-          'Modifications manuelles illimitées à vie',
-          'Export PDF A4 & Word (.docx) sans filigrane',
-          'Connecteur MCP (CV A4, lettres, candidatures & ATS — 17 outils)',
+          'Modifications manuelles libres dans le Studio',
+          'Export PDF A4 (4/modèle, 16 au total) & Word (.docx) sans filigrane',
+          'Connecteur MCP (3 compte + 17 suite CV/lettres/ATS = 20 outils)',
         ],
         ctaLabel: 'Choisir un modèle',
         tier: 'subtle',
@@ -121,14 +121,14 @@ export function PricingSection() {
         periodLabel: formatPeriodSuffix(sprintDays),
         metaNote: 'Paiement unique · sans prélèvement auto',
         description:
-          `Pour une campagne intensive : ${PASS_SPRINT_TEMPLATE_COUNT} modèles de CV, PDF illimité et suite IA complète.`,
+          `Pour une campagne intensive : ${PASS_SPRINT_TEMPLATE_COUNT} modèles de CV, exports PDF inclus et suite IA complète.`,
         features: [
           `${PASS_SPRINT_TEMPLATE_COUNT} modèles de CV & 12 en-têtes de lettres`,
-          'Exports PDF A4 illimités sans filigrane',
-          'Rédaction & import IA illimités (PDF, Word)',
+          'Exports PDF A4 sans filigrane (4/modèle, 16 au total)',
+          'Rédaction & import IA inclus (PDF, Word)',
           'Analyseur ATS ciblé par offre d’emploi',
           'Coach de simulation d’entretien IA',
-          'Connecteur MCP (CV A4, lettres, candidatures & ATS — 17 outils)',
+          'Connecteur MCP (3 compte + 17 suite CV/lettres/ATS = 20 outils)',
         ],
         ctaLabel: 'Activer ce Pass',
         tier: 'standard',
@@ -148,11 +148,11 @@ export function PricingSection() {
           'La formule la plus complète pour décrocher un poste avec CV, IA et portfolio public.',
         features: [
           `${PASS_RESEARCH_TEMPLATE_COUNT} modèles de CV & 12 en-têtes de lettres`,
-          'Exports PDF A4 illimités sans filigrane',
-          'IA illimitée (ATS, lettres & entretien)',
+          'Exports PDF A4 sans filigrane (4/modèle, 16 au total)',
+          'Suite IA incluse (ATS, lettres & entretien)',
           'CV en ligne public hébergé 24/7',
           'Lien personnalisé, contact recruteur & stats',
-          'Connecteur MCP complet — 87 outils (CV, lettres, candidatures, ATS & portfolio)',
+          'Connecteur MCP complet — 87 outils (3 compte + 17 suite + 67 portfolio)',
         ],
         ctaLabel: 'Choisir ce Pass',
         tier: 'highlighted',
@@ -455,7 +455,7 @@ export function PricingSection() {
               <p className="text-[13px] text-[#475569] leading-snug">
                 Besoin uniquement d’un lien web ? Hébergez votre CV en ligne public 24/7
                 avec adresse personnalisée, formulaire de contact recruteur, statistiques
-                de vues et connecteur MCP CV en ligne (67 outils : ChatGPT, Claude, Gemini).
+                de vues et connecteur MCP CV en ligne (3 compte + 67 portfolio = 70 outils).
               </p>
             </div>
           </div>
