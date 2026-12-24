@@ -278,17 +278,6 @@ export function HomeView() {
             transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
             className="relative z-10 max-w-3xl mx-auto text-center space-y-5"
           >
-            {/* Refined kicker with softly rounded square corners */}
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white/90 backdrop-blur-md border border-[#DCE9FD] shadow-[0_4px_14px_rgba(11,86,164,0.08)]">
-              <span
-                aria-hidden="true"
-                className="w-1.5 h-1.5 rounded-full bg-[#0B56A4]"
-              />
-              <span className="text-[11.5px] font-semibold text-[#0B56A4] tracking-[-0.01em]">
-                20 CV A4 &amp; 12 en-têtes de lettres · Analyseur ATS IA
-              </span>
-            </div>
-
             <h1 className="font-display text-[1.85rem] sm:text-[3.05rem] lg:text-[3.8rem] font-extrabold tracking-[-0.038em] leading-[1.09] sm:leading-[1.07] text-[#050A38] text-balance">
               Créez Votre CV Parfait,
               <br className="hidden sm:inline" /> À Tout Moment.
