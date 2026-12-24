@@ -285,7 +285,7 @@ export function HomeView() {
                 className="w-1.5 h-1.5 rounded-full bg-[#0B56A4]"
               />
               <span className="text-[11.5px] font-semibold text-[#0B56A4] tracking-[-0.01em]">
-                20 CV A4 &amp; 20 lettres assorties · Analyseur ATS IA
+                20 CV A4 &amp; 12 en-têtes de lettres · Analyseur ATS IA
               </span>
             </div>
 

@@ -95,13 +95,13 @@ export function PricingSection() {
         priceLabel: formatXof(minUnitPriceXof),
         metaNote: 'Valable à vie · sans renouvellement',
         description:
-          'Débloquez un design de CV A4 avec sa lettre de motivation assortie 1-à-1.',
+          'Débloquez un design de CV A4 avec les papiers à en-tête pour vos lettres.',
         features: [
           '1 modèle de CV A4 au choix',
-          'Lettre de motivation assortie 1-à-1 incluse',
-          'En-tête assorti sobre, prêt à envoyer',
+          '8 papiers à en-tête & 4 lettres classiques inclus',
+          'En-têtes vectoriels propres, prêts à envoyer',
           'Modifications manuelles illimitées à vie',
-          'Export PDF A4 net sans filigrane',
+          'Export PDF A4 & Word (.docx) sans filigrane',
         ],
         ctaLabel: 'Choisir un modèle',
         tier: 'subtle',
@@ -117,7 +117,7 @@ export function PricingSection() {
         description:
           'Pour une campagne intensive : tous les modèles, PDF illimité et suite IA complète.',
         features: [
-          `${templateCount} modèles de CV & ${templateCount} lettres assorties`,
+          `${templateCount} modèles de CV & 12 en-têtes de lettres`,
           'Exports PDF A4 illimités sans filigrane',
           'Rédaction & import IA illimités (PDF, Word)',
           'Analyseur ATS ciblé par offre d’emploi',
@@ -140,7 +140,7 @@ export function PricingSection() {
         description:
           'La formule la plus complète pour décrocher un poste avec CV, IA et portfolio public.',
         features: [
-          `${templateCount} modèles de CV & ${templateCount} lettres assorties`,
+          `${templateCount} modèles de CV & 12 en-têtes de lettres`,
           'Exports PDF A4 illimités sans filigrane',
           'IA illimitée (ATS, lettres & entretien)',
           'CV en ligne public hébergé 24/7',
@@ -474,7 +474,7 @@ export function PricingSection() {
             <span aria-hidden="true" className="text-[#CBD5E1]">
               ·
             </span>
-            <span>{templateCount} paires CV + lettre assortie</span>
+            <span>{templateCount} modèles CV &amp; 12 en-têtes de lettres</span>
           </div>
           <button
             type="button"

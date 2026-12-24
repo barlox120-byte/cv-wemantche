@@ -8,7 +8,6 @@ import {
   FileEdit,
   FileText,
   LayoutTemplate,
-  Lock,
   Minus,
   MoreHorizontal,
   Palette,
@@ -38,10 +37,8 @@ import {
 } from '../../utils/coverLetterHelpers';
 import {
   LETTER_LAYOUT_CONFIGS,
-  LETTER_LAYOUT_GROUPS,
-  type LetterLayoutGroup,
   getLetterLayoutConfig,
-  resolveLetterLayoutId,
+  isCorporateLetterhead,
 } from '../../data/letterheads';
 import { paginateCoverLetter } from '../../utils/coverLetterPagination';
 import { apiUrl, parseApiJson, withUserGroqHeaders } from '../../utils/api';
@@ -70,9 +67,8 @@ const INPUT_CLS =
 
 const LABEL_CLS = 'block text-[11px] font-medium text-[#64748B] mb-1';
 
-const CV_TEMPLATE_NAME_MAP = new Map<string, string>(
-  CV_TEMPLATES.map((t) => [t.id, t.name])
-);
+const LETTERHEAD_LAYOUTS = LETTER_LAYOUT_CONFIGS.filter((l) => l.group === 'letterhead');
+const CLASSIC_LAYOUTS = LETTER_LAYOUT_CONFIGS.filter((l) => l.group === 'classic');
 
 const LETTER_TONES: { id: CoverLetterTone; label: string }[] = [
   { id: 'moderne', label: 'Moderne & direct' },
@@ -129,7 +125,6 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
   const [mobileView, setMobileView] = useState<'editor' | 'preview'>('editor');
   const [actionsOpen, setActionsOpen] = useState(false);
   const [copiedText, setCopiedText] = useState(false);
-  const [layoutGroupFilter, setLayoutGroupFilter] = useState<'all' | LetterLayoutGroup>('all');
   const [dossierOpen, setDossierOpen] = useState(false);
 
   // Preview auto-zoom state (mirrors CVStudioView)
@@ -207,16 +202,10 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
 
   const metrics = useMemo(() => computeLetterMetrics(activeLetter), [activeLetter]);
   const layoutConfig = useMemo(
-    () => getLetterLayoutConfig(activeLetter.layoutStyle, activeLetter.templateId),
-    [activeLetter.layoutStyle, activeLetter.templateId]
+    () => getLetterLayoutConfig(activeLetter.layoutStyle),
+    [activeLetter.layoutStyle]
   );
-  const filteredLetterLayouts = useMemo(
-    () =>
-      layoutGroupFilter === 'all'
-        ? LETTER_LAYOUT_CONFIGS
-        : LETTER_LAYOUT_CONFIGS.filter((l) => l.group === layoutGroupFilter),
-    [layoutGroupFilter]
-  );
+  const isLetterhead = isCorporateLetterhead(activeLetter.layoutStyle);
   const computedPageCount = useMemo(
     () => paginateCoverLetter(activeLetter).length,
     [activeLetter]
@@ -412,7 +401,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
               onClick={() => {
                 if (!canExportTemplate(linkedCv.templateId)) {
                   notify(
-                    'Débloquez le modèle associé (1 000 FCFA) ou activez un Pass (30j / 90j) pour télécharger la lettre en PDF.',
+                    'Débloquez le modèle associé (1 000 FCFA) ou activez un Pass (30j / 90j) pour exporter votre lettre en PDF.',
                     'info'
                   );
                   openDashboardTab('credits');
@@ -420,25 +409,10 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                 }
                 window.print();
               }}
-              title={
-                canExportTemplate(linkedCv.templateId)
-                  ? 'Télécharger cette lettre au format PDF A4'
-                  : 'Modèle acheté (1 000 FCFA) ou Pass actif requis pour exporter en PDF'
-              }
-              className={`h-8 px-3 rounded-lg text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors shadow-xs ${FOCUS_RING} ${
-                canExportTemplate(linkedCv.templateId)
-                  ? 'bg-[#0B56A4] hover:bg-[#082A73]'
-                  : 'bg-[#050A38] hover:bg-[#0B56A4]'
-              }`}
+              className={`h-8 px-3 rounded-lg bg-[#0B56A4] hover:bg-[#082A73] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors shadow-xs ${FOCUS_RING}`}
             >
-              {canExportTemplate(linkedCv.templateId) ? (
-                <Printer size={13} />
-              ) : (
-                <Lock size={13} />
-              )}
-              <span>
-                {canExportTemplate(linkedCv.templateId) ? 'Télécharger PDF' : 'Exporter PDF'}
-              </span>
+              <Printer size={13} />
+              <span>Télécharger PDF</span>
             </button>
           </div>
 
@@ -1356,57 +1330,15 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#050A38]">
                       <LayoutTemplate size={13} className="text-[#0B56A4]" />
-                      <span>En-têtes assortis aux CV (20)</span>
+                      <span>Papiers à en-tête officiels</span>
                     </span>
                     <span className="text-[11px] font-mono tabular-nums text-[#64748B]">
-                      {filteredLetterLayouts.length}
+                      {LETTERHEAD_LAYOUTS.length}
                     </span>
                   </div>
-
-                  <div className="flex flex-wrap gap-1.5">
-                    {LETTER_LAYOUT_GROUPS.map((grp) => {
-                      const active = layoutGroupFilter === grp.id;
-                      return (
-                        <button
-                          key={grp.id}
-                          type="button"
-                          onClick={() => setLayoutGroupFilter(grp.id)}
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${FOCUS_RING} ${
-                            active
-                              ? 'bg-[#0B56A4] text-white'
-                              : 'bg-white text-[#475569] border border-[#E1EAF8] hover:border-[#0B56A4]/40 hover:text-[#050A38]'
-                          }`}
-                        >
-                          {grp.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const matched = resolveLetterLayoutId(linkedCv.templateId);
-                      setActiveLetter((prev) => ({
-                        ...prev,
-                        templateId: linkedCv.templateId,
-                        layoutStyle: matched,
-                        accentOverride: linkedCv.accentOverride,
-                      }));
-                      notify(`En-tête assorti au modèle CV « ${linkedCvTemplateName} ».`, 'success');
-                    }}
-                    className={`w-full h-8 px-3 rounded-lg bg-[#E7F0FF] hover:bg-[#DCE8FD] text-[#0B56A4] text-[11.5px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
-                  >
-                    <RefreshCw size={12} />
-                    <span className="truncate">
-                      Assortir à mon CV lié ({linkedCvTemplateName})
-                    </span>
-                  </button>
-
-                  <div className="grid grid-cols-2 gap-2.5 pt-0.5">
-                    {filteredLetterLayouts.map((layout) => {
-                      const active = layoutConfig.id === layout.id;
-                      const cvName = CV_TEMPLATE_NAME_MAP.get(layout.cvTemplateId) || layout.label;
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {LETTERHEAD_LAYOUTS.map((layout) => {
+                      const active = activeLetter.layoutStyle === layout.id;
                       return (
                         <button
                           key={layout.id}
@@ -1415,7 +1347,6 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                             setActiveLetter((prev) => ({
                               ...prev,
                               layoutStyle: layout.id,
-                              templateId: layout.id,
                               accentOverride: undefined,
                             }))
                           }
@@ -1426,13 +1357,51 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                           }`}
                         >
                           <LetterheadThumbnail style={layout.id} />
-                          <div className="min-w-0">
-                            <div className="text-[11px] font-bold text-[#050A38] truncate">
-                              {layout.label}
-                            </div>
-                            <div className="text-[10px] text-[#64748B] truncate">
-                              CV : {cvName}
-                            </div>
+                          <div className="text-[11px] font-bold text-[#050A38] truncate">
+                            {layout.label}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="bg-[#F4F8FF] border border-[#E1EAF8] rounded-xl p-3 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#050A38]">
+                      Mises en page classiques &amp; assorties
+                    </span>
+                    <span className="text-[11px] font-mono tabular-nums text-[#64748B]">
+                      {CLASSIC_LAYOUTS.length}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {CLASSIC_LAYOUTS.map((layout) => {
+                      const active = activeLetter.layoutStyle === layout.id;
+                      return (
+                        <button
+                          key={layout.id}
+                          type="button"
+                          onClick={() =>
+                            setActiveLetter((prev) => ({
+                              ...prev,
+                              layoutStyle: layout.id,
+                            }))
+                          }
+                          className={`p-2 rounded-xl border text-left transition-all cursor-pointer flex flex-col gap-1.5 ${FOCUS_RING} ${
+                            active
+                              ? 'bg-[#E7F0FF] border-[#0B56A4] ring-1 ring-[#0B56A4]/30'
+                              : 'bg-white border-[#E1EAF8] hover:border-[#0B56A4]/40'
+                          }`}
+                        >
+                          <LetterheadThumbnail
+                            style={layout.id}
+                            accentOverride={
+                              activeLetter.accentOverride || activeTemplate.vars.accent
+                            }
+                          />
+                          <div className="text-[11px] font-bold text-[#050A38] truncate">
+                            {layout.label}
                           </div>
                         </button>
                       );
@@ -1454,7 +1423,10 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                   <div className="flex flex-wrap items-center gap-2">
                     {ACCENT_PALETTE.map((swatch) => {
                       const currentHex =
-                        activeLetter.accentOverride || layoutConfig.defaultPrimary;
+                        activeLetter.accentOverride ||
+                        (isLetterhead
+                          ? layoutConfig.defaultPrimary
+                          : activeTemplate.vars.accent);
                       const selected =
                         currentHex.toLowerCase() === swatch.hex.toLowerCase();
                       return (
@@ -1481,31 +1453,32 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                   </div>
 
                   <div className="flex flex-wrap gap-2 pt-0.5">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setActiveLetter((prev) => ({
-                          ...prev,
-                          accentOverride: undefined,
-                        }))
-                      }
-                      className="px-2.5 py-1.5 text-[11px] font-semibold text-[#050A38] bg-white hover:bg-[#E7F0FF] border border-[#E1EAF8] rounded-lg cursor-pointer transition-colors"
-                    >
-                      Couleurs d&apos;origine
-                    </button>
+                    {isLetterhead && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActiveLetter((prev) => ({
+                            ...prev,
+                            accentOverride: undefined,
+                          }))
+                        }
+                        className="px-2.5 py-1.5 text-[11px] font-semibold text-[#050A38] bg-white hover:bg-[#E7F0FF] border border-[#E1EAF8] rounded-lg cursor-pointer transition-colors"
+                      >
+                        Couleurs d&apos;origine
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() =>
                         setActiveLetter((prev) => ({
                           ...prev,
                           templateId: linkedCv.templateId,
-                          layoutStyle: resolveLetterLayoutId(linkedCv.templateId),
                           accentOverride: linkedCv.accentOverride,
                         }))
                       }
                       className="px-2.5 py-1.5 text-[11px] font-semibold text-[#0B56A4] bg-[#E7F0FF] hover:bg-[#E1EAF8] rounded-lg cursor-pointer transition-colors"
                     >
-                      Assortir au CV ({linkedCvTemplateName})
+                      Couleur du CV ({linkedCvTemplateName})
                     </button>
                   </div>
                 </div>
@@ -1522,7 +1495,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
 
                   <div className="grid grid-cols-2 gap-2">
                     {CV_TEMPLATES.map((tpl) => {
-                      const active = layoutConfig.id === tpl.id;
+                      const active = activeLetter.templateId === tpl.id;
                       return (
                         <button
                           key={tpl.id}
@@ -1531,7 +1504,6 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                             setActiveLetter((prev) => ({
                               ...prev,
                               templateId: tpl.id,
-                              layoutStyle: resolveLetterLayoutId(tpl.id),
                               accentOverride: undefined,
                             }))
                           }

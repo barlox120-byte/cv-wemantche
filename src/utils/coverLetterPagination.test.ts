@@ -4,7 +4,7 @@ import {
   expandLetterParagraphs,
   paginateCoverLetter,
 } from './coverLetterPagination.ts';
-import { LETTER_LAYOUT_CONFIGS, resolveLetterLayoutId } from '../data/letterheads.ts';
+import { LETTER_LAYOUT_CONFIGS } from '../data/letterheads.ts';
 import type { CoverLetterDocument } from '../types/wemantche.ts';
 
 function makeLetter(overrides: Partial<CoverLetterDocument> = {}): CoverLetterDocument {
@@ -13,7 +13,7 @@ function makeLetter(overrides: Partial<CoverLetterDocument> = {}): CoverLetterDo
     docTitle: 'Lettre test pagination',
     linkedCvId: 'cv-1',
     templateId: 'mathew-gold',
-    layoutStyle: 'mathew-gold',
+    layoutStyle: 'crimson-chevron',
     tone: 'moderne',
     updatedAt: '2026-12-19T00:00:00.000Z',
     sender: {
@@ -69,8 +69,7 @@ test('expandLetterParagraphs splits double newlines cleanly', () => {
   ]);
 });
 
-test('short standard letter fits cleanly on 1 A4 page across all 20 CV-matched layouts', () => {
-  assert.equal(LETTER_LAYOUT_CONFIGS.length, 20);
+test('short standard letter fits cleanly on 1 A4 page across all 12 layouts', () => {
   for (const layout of LETTER_LAYOUT_CONFIGS) {
     const letter = makeLetter({ layoutStyle: layout.id });
     const pages = paginateCoverLetter(letter);
@@ -85,7 +84,7 @@ test('short standard letter fits cleanly on 1 A4 page across all 20 CV-matched l
 test('long multi-paragraph letter paginates cleanly across 2+ pages without losing any words', () => {
   const extraParagraphs = Array.from({ length: 6 }, (_, i) => `Paragraphe ${i + 1}. ${LONG_PARA}`);
   const letter = makeLetter({
-    layoutStyle: 'baxter-cyan',
+    layoutStyle: 'cyan-ribbon',
     content: {
       ...makeLetter().content,
       extraParagraphs,
@@ -110,7 +109,7 @@ test('long multi-paragraph letter paginates cleanly across 2+ pages without losi
 test('very long letter spans 3+ pages and every page stays valid', () => {
   const extraParagraphs = Array.from({ length: 12 }, (_, i) => `Section ${i + 1}. ${LONG_PARA}`);
   const letter = makeLetter({
-    layoutStyle: 'sam-monochrome',
+    layoutStyle: 'emerald-origami',
     content: {
       ...makeLetter().content,
       extraParagraphs,
@@ -131,7 +130,7 @@ test('very long letter spans 3+ pages and every page stays valid', () => {
 test('single massive paragraph splits cleanly across pages instead of overflowing', () => {
   const hugeParagraph = Array.from({ length: 30 }, (_, i) => `Phrase numéro ${i + 1} qui décrit un accomplissement opérationnel majeur et mesurable au sein d’une équipe internationale exigeante.`).join(' ');
   const letter = makeLetter({
-    layoutStyle: 'jon-waves',
+    layoutStyle: 'charcoal-crimson',
     content: {
       salutation: 'Madame, Monsieur,',
       hook: hugeParagraph,
@@ -147,11 +146,4 @@ test('single massive paragraph splits cleanly across pages instead of overflowin
   const joined = pages.flatMap((p) => p.paragraphs).join(' ');
   assert.match(joined, /Phrase numéro 1\b/);
   assert.match(joined, /Phrase numéro 30\b/);
-});
-
-test('resolveLetterLayoutId maps legacy saved layout IDs to fallback CV template', () => {
-  assert.equal(resolveLetterLayoutId('assorti-cv', 'cobalt-studio'), 'cobalt-studio');
-  assert.equal(resolveLetterLayoutId('crimson-chevron', 'sarah-bordeaux'), 'sarah-bordeaux');
-  assert.equal(resolveLetterLayoutId('unknown-legacy', null), 'mathew-gold');
-  assert.equal(resolveLetterLayoutId('jonathan-navy', 'mathew-gold'), 'jonathan-navy');
 });

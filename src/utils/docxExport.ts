@@ -40,7 +40,7 @@ function triggerBlobDownload(blob: Blob, filename: string): void {
  * Exports a Cover Letter as an editable, clean Word (.docx) letterhead document.
  */
 export async function exportCoverLetterDocx(letter: CoverLetterDocument): Promise<void> {
-  const config = getLetterLayoutConfig(letter.layoutStyle, letter.templateId);
+  const config = getLetterLayoutConfig(letter.layoutStyle);
   const accentHex = safeHex(letter.accentOverride || config.defaultPrimary, '0B56A4');
   const senderName = (letter.sender.fullName || 'Candidat').trim();
   const senderTitle = (letter.sender.title || '').trim();

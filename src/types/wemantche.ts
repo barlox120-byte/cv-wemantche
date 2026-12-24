@@ -421,26 +421,18 @@ export interface AtsAnalysisResult {
 export type CoverLetterTone = 'formel' | 'moderne' | 'percutant' | 'academique';
 
 export type CoverLetterStyle =
-  | 'mathew-gold'
-  | 'jonathan-navy'
-  | 'jon-waves'
-  | 'hanif-amber'
-  | 'crimson-tabs'
-  | 'sam-monochrome'
-  | 'helene-grid'
-  | 'cobalt-studio'
-  | 'lime-bento'
-  | 'confetti-bento'
-  | 'periwinkle-dark'
-  | 'amber-cream'
-  | 'ethan-atelier'
-  | 'sarah-bordeaux'
-  | 'henson-sable'
-  | 'executive-bandeau'
-  | 'anderson-terracotta'
-  | 'baxter-cyan'
-  | 'saleh-slate'
-  | 'morgan-royal';
+  | 'assorti-cv'
+  | 'classique-francais'
+  | 'executif-epure'
+  | 'editorial-bicolonne'
+  | 'crimson-chevron'
+  | 'charcoal-crimson'
+  | 'azure-frame'
+  | 'apex-sunset'
+  | 'lime-diagonal'
+  | 'forest-capsule'
+  | 'emerald-origami'
+  | 'cyan-ribbon';
 
 export type CoverLetterPresetId =
   | 'candidature-ciblee'

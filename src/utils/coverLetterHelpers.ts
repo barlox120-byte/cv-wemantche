@@ -121,8 +121,6 @@ export function buildDefaultCoverLetter(
   const senderLocation = cv?.personal.location?.trim() || '';
   const now = overrides.now ?? new Date();
 
-  const matchedTemplateId = cv?.templateId || 'mathew-gold';
-
   return {
     id: overrides.id || `lm_${Date.now().toString(36)}`,
     docTitle:
@@ -131,9 +129,9 @@ export function buildDefaultCoverLetter(
         ? `Lettre — ${overrides.company.trim()}`
         : `Lettre — ${targetRole}`),
     linkedCvId: cv?.id || '',
-    templateId: matchedTemplateId,
+    templateId: cv?.templateId || 'mathew-gold',
     accentOverride: cv?.accentOverride,
-    layoutStyle: matchedTemplateId as CoverLetterDocument['layoutStyle'],
+    layoutStyle: 'assorti-cv',
     tone: 'moderne',
     updatedAt: now.toISOString(),
     sender: {
