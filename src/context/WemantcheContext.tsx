@@ -890,8 +890,8 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
   const openDashboardTab = (tab: DashboardTab) => {
     const safeTab: DashboardTab =
       tab === 'admin' && userRef.current?.role !== 'administrateur' ? 'overview' : tab;
-    setDashboardTab(safeTab);
     if (!userRef.current) {
+      setDashboardTab(safeTab);
       setRouteState('login');
       notify(
         safeTab === 'letter'
@@ -904,6 +904,15 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
+    if (safeTab === 'studio' && !hasAnyPaidAccess) {
+      setPurchaseGateTarget('cv');
+      return;
+    }
+    if (safeTab === 'letter' && !hasAnyPaidAccess) {
+      setPurchaseGateTarget('letter');
+      return;
+    }
+    setDashboardTab(safeTab);
     setRouteState('workspace');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -913,14 +922,20 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       openDashboardTab('ats');
       return;
     }
-    setStudioSubTab(tab);
-    setDashboardTab('studio');
     if (!userRef.current) {
+      setStudioSubTab(tab);
+      setDashboardTab('studio');
       setRouteState('login');
       notify('Connectez-vous pour accéder au Studio CV.', 'info');
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
+    if (!hasAnyPaidAccess) {
+      setPurchaseGateTarget('cv');
+      return;
+    }
+    setStudioSubTab(tab);
+    setDashboardTab('studio');
     setRouteState('workspace');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -1091,7 +1106,10 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     }
 
     if (mode === 'signup') {
-      // Newly registered accounts always start completely empty (never inherit demo or prior localStorage CVs)
+      // Newly registered accounts always start completely empty (never inherit demo or prior localStorage CVs/entitlements)
+      setUserSubscriptions([]);
+      setUnlockedTemplateIds([]);
+      setPurchaseGateTarget(null);
       setCvList([]);
       setActiveCvId('');
       setCoverLetters([]);
@@ -1141,6 +1159,15 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     userRef.current = null;
     setUser(null);
     setUnlockedTemplateIds([]);
+    setUserSubscriptions([]);
+    setPurchaseGateTarget(null);
+    setCvList([]);
+    setActiveCvId('');
+    setCoverLetters([]);
+    setActiveLetterId('');
+    setApplications([]);
+    setFavoriteTemplateIds([]);
+    setTransactions([]);
     adminInitialTabAppliedRef.current = false;
     setDashboardTab('overview');
     setRouteState('login');
@@ -1634,7 +1661,13 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const openImportModal = () => setIsImportModalOpen(true);
+  const openImportModal = () => {
+    if (userRef.current && !hasAnyPaidAccess) {
+      setPurchaseGateTarget('cv');
+      return;
+    }
+    setIsImportModalOpen(true);
+  };
   const closeImportModal = () => setIsImportModalOpen(false);
 
   // Agent 3: Effecteur — injecte le JSON strict dans un nouveau CV et ouvre le Studio A4
@@ -1810,6 +1843,10 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       isAdmin ||
       subscriptionEntitlements.hasAi ||
       unlockedTemplateIds.includes(safeId);
+    if (userRef.current && !hasAnyPaidAccess && !unlocked) {
+      setPurchaseGateTarget('cv');
+      return;
+    }
     setActiveCv((prev) => ({ ...prev, templateId: safeId }));
     setStudioSubTab('editor');
     setDashboardTab('studio');
@@ -1923,6 +1960,10 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     cvId: string,
     opts?: { company?: string; role?: string; location?: string }
   ) => {
+    if (userRef.current && !hasAnyPaidAccess) {
+      setPurchaseGateTarget('letter');
+      return;
+    }
     if (!opts?.company && !opts?.role) {
       const existing = coverLetters.find((l) => l.linkedCvId === cvId);
       if (existing) {

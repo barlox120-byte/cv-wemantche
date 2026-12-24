@@ -29,7 +29,7 @@ export function PurchaseGateModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#050A38]/65 backdrop-blur-xs"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-[#050A38]/65 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-labelledby="purchase-gate-title"

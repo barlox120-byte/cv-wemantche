@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   Briefcase,
   Coins,
+  Crown,
   FileEdit,
   FileText,
   FileUp,
@@ -10,7 +11,9 @@ import {
   Globe,
   Home,
   LayoutDashboard,
+  LayoutGrid,
   LayoutTemplate,
+  Lock,
   LogOut,
   Mail,
   Menu,
@@ -81,6 +84,8 @@ export function DashboardView() {
     createNewCv,
     openImportModal,
     openStudioTab,
+    hasAnyPaidAccess,
+    openPurchaseGate,
     logoutUser,
     setRoute,
   } = useWemantche();
@@ -207,6 +212,11 @@ export function DashboardView() {
       meta: coverLetters.length,
       isActive: dashboardTab === 'letter',
       onSelect: () => {
+        if (!hasAnyPaidAccess) {
+          openPurchaseGate('letter');
+          closeMobile();
+          return;
+        }
         setDashboardTab('letter');
         closeMobile();
       },
@@ -902,32 +912,110 @@ export function DashboardView() {
                   </Suspense>
                 </SilentErrorBoundary>
               )}
-              {dashboardTab === 'studio' && (
-                <SilentErrorBoundary>
-                  <Suspense
-                    fallback={
-                      <div className="min-h-[60vh] flex items-center justify-center">
-                        <div className="w-7 h-7 rounded-full border-2 border-[#E1EAF8] border-t-[#0B56A4] animate-spin" />
+              {dashboardTab === 'studio' &&
+                (!hasAnyPaidAccess ? (
+                  <div className="min-h-[55vh] flex items-center justify-center p-6">
+                    <div className="w-full max-w-lg rounded-2xl border border-[#E1EAF8] bg-[#F8FAFF] p-8 text-center space-y-5">
+                      <div className="w-12 h-12 rounded-2xl bg-[#E7F0FF] text-[#0B56A4] flex items-center justify-center mx-auto">
+                        <Lock size={22} />
                       </div>
-                    }
-                  >
-                    <CVStudioView embedded />
-                  </Suspense>
-                </SilentErrorBoundary>
-              )}
-              {dashboardTab === 'letter' && (
-                <SilentErrorBoundary>
-                  <Suspense
-                    fallback={
-                      <div className="min-h-[60vh] flex items-center justify-center">
-                        <div className="w-7 h-7 rounded-full border-2 border-[#E1EAF8] border-t-[#0B56A4] animate-spin" />
+                      <div className="space-y-1.5">
+                        <h2 className="text-xl font-bold text-[#050A38]">
+                          Activez un accès pour créer votre premier CV
+                        </h2>
+                        <p className="text-xs sm:text-[13px] text-[#64748B] leading-relaxed">
+                          Achetez un modèle de CV à 1 000 FCFA (avec 1 modèle de lettre au choix
+                          inclus) ou activez un Pass 30j / 90j pour débloquer tous les modèles.
+                        </p>
                       </div>
-                    }
-                  >
-                    <CoverLetterView embedded />
-                  </Suspense>
-                </SilentErrorBoundary>
-              )}
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRoute('templates');
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                          className={`h-10 px-4 rounded-xl bg-white hover:bg-[#EFF6FF] border border-[#0B56A4]/35 text-[#0B56A4] text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
+                        >
+                          <LayoutGrid size={14} />
+                          <span>Choisir un modèle (1 000 FCFA)</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDashboardTab('credits')}
+                          className={`h-10 px-4 rounded-xl bg-[#0B56A4] hover:bg-[#082A73] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
+                        >
+                          <Crown size={14} />
+                          <span>Voir les Pass (30j / 90j)</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <SilentErrorBoundary>
+                    <Suspense
+                      fallback={
+                        <div className="min-h-[60vh] flex items-center justify-center">
+                          <div className="w-7 h-7 rounded-full border-2 border-[#E1EAF8] border-t-[#0B56A4] animate-spin" />
+                        </div>
+                      }
+                    >
+                      <CVStudioView embedded />
+                    </Suspense>
+                  </SilentErrorBoundary>
+                ))}
+              {dashboardTab === 'letter' &&
+                (!hasAnyPaidAccess ? (
+                  <div className="min-h-[55vh] flex items-center justify-center p-6">
+                    <div className="w-full max-w-lg rounded-2xl border border-[#E1EAF8] bg-[#F8FAFF] p-8 text-center space-y-5">
+                      <div className="w-12 h-12 rounded-2xl bg-[#E7F0FF] text-[#0B56A4] flex items-center justify-center mx-auto">
+                        <Lock size={22} />
+                      </div>
+                      <div className="space-y-1.5">
+                        <h2 className="text-xl font-bold text-[#050A38]">
+                          Activez un accès pour créer votre lettre
+                        </h2>
+                        <p className="text-xs sm:text-[13px] text-[#64748B] leading-relaxed">
+                          Achetez un modèle de CV à 1 000 FCFA (avec 1 modèle de lettre au choix
+                          inclus) ou activez un Pass 30j / 90j pour débloquer les 12 en-têtes.
+                        </p>
+                      </div>
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRoute('templates');
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                          className={`h-10 px-4 rounded-xl bg-white hover:bg-[#EFF6FF] border border-[#0B56A4]/35 text-[#0B56A4] text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
+                        >
+                          <LayoutGrid size={14} />
+                          <span>Choisir un modèle (1 000 FCFA)</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDashboardTab('credits')}
+                          className={`h-10 px-4 rounded-xl bg-[#0B56A4] hover:bg-[#082A73] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
+                        >
+                          <Crown size={14} />
+                          <span>Voir les Pass (30j / 90j)</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <SilentErrorBoundary>
+                    <Suspense
+                      fallback={
+                        <div className="min-h-[60vh] flex items-center justify-center">
+                          <div className="w-7 h-7 rounded-full border-2 border-[#E1EAF8] border-t-[#0B56A4] animate-spin" />
+                        </div>
+                      }
+                    >
+                      <CoverLetterView embedded />
+                    </Suspense>
+                  </SilentErrorBoundary>
+                ))}
               {dashboardTab === 'ats' && (
                 <SilentErrorBoundary>
                   <Suspense

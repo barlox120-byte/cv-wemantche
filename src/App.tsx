@@ -5,6 +5,7 @@ import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { ToastStack } from './components/ToastStack';
 import { HomeView } from './components/views/HomeView';
+import { PurchaseGateModal } from './components/modals/PurchaseGateModal';
 import { lazyWithRetry } from './components/SilentErrorBoundary';
 
 const TemplatesGalleryView = lazyWithRetry(() =>
@@ -25,11 +26,6 @@ const LoginView = lazyWithRetry(() =>
 const CVImportAgentsModal = lazyWithRetry(() =>
   import('./components/modals/CVImportAgentsModal').then((m) => ({
     default: m.CVImportAgentsModal,
-  }))
-);
-const PurchaseGateModal = lazyWithRetry(() =>
-  import('./components/modals/PurchaseGateModal').then((m) => ({
-    default: m.PurchaseGateModal,
   }))
 );
 const PublicCVView = lazyWithRetry(() =>
@@ -111,11 +107,7 @@ function AppShell() {
           <CVImportAgentsModal />
         </Suspense>
       )}
-      {purchaseGateTarget && (
-        <Suspense fallback={null}>
-          <PurchaseGateModal />
-        </Suspense>
-      )}
+      {purchaseGateTarget && <PurchaseGateModal />}
       <ToastStack />
     </div>
   );
