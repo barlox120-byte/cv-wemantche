@@ -10,6 +10,10 @@ export interface LetterPageSlice {
   paragraphs: string[];
   showClosingAndSignature: boolean;
   closingText: string;
+  fontSizePx: number;
+  lineHeight: number;
+  paragraphGapPx: number;
+  signatureMarginTopPx: number;
 }
 
 /**
@@ -49,13 +53,15 @@ export function collectLetterBodyParagraphs(letter: CoverLetterDocument): string
 export function estimateParagraphHeightPx(
   text: string,
   metrics: LetterLayoutMetrics,
-  indentPx = 0
+  indentPx = 0,
+  isSerif = false
 ): number {
   const clean = text.trim();
   if (!clean) return 0;
 
-  // Conservative average glyph advance for DM Sans / Plus Jakarta Sans / Lora in French prose
-  const avgCharWidth = metrics.fontSizePx * 0.515;
+  // Realistic average glyph advance for DM Sans / Plus Jakarta Sans / Lora in French prose
+  // (slightly conservative so text never clips inside letterhead frames)
+  const avgCharWidth = metrics.fontSizePx * (isSerif ? 0.495 : 0.472);
   const lineHeightPx = metrics.fontSizePx * metrics.lineHeight;
   const explicitLines = clean.split('\n');
 
@@ -110,7 +116,8 @@ function splitParagraphToFit(
   paragraph: string,
   maxHeightPx: number,
   metrics: LetterLayoutMetrics,
-  indentPx = 0
+  indentPx = 0,
+  isSerif = false
 ): { head: string; tail: string } | null {
   const clean = paragraph.trim();
   if (!clean) return null;
@@ -125,7 +132,7 @@ function splitParagraphToFit(
     let headParts: string[] = [];
     for (let i = 0; i < sentenceUnits.length; i++) {
       const candidate = [...headParts, sentenceUnits[i]].join(' ');
-      if (estimateParagraphHeightPx(candidate, metrics, indentPx) <= maxHeightPx) {
+      if (estimateParagraphHeightPx(candidate, metrics, indentPx, isSerif) <= maxHeightPx) {
         headParts.push(sentenceUnits[i]);
       } else {
         break;
@@ -149,7 +156,7 @@ function splitParagraphToFit(
   while (lo <= hi) {
     const mid = Math.floor((lo + hi) / 2);
     const candidate = words.slice(0, mid).join(' ');
-    if (estimateParagraphHeightPx(candidate, metrics, indentPx) <= maxHeightPx) {
+    if (estimateParagraphHeightPx(candidate, metrics, indentPx, isSerif) <= maxHeightPx) {
       best = mid;
       lo = mid + 1;
     } else {
@@ -170,10 +177,13 @@ function splitParagraphToFit(
  * Pure deterministic multi-page A4 cover letter paginator.
  * Works identically in Node.js unit tests and React browser rendering.
  */
-export function paginateCoverLetter(letter: CoverLetterDocument): LetterPageSlice[] {
-  const config = getLetterLayoutConfig(letter.layoutStyle);
-  const metrics = config.metrics;
-  const indentPx = letter.layoutStyle === 'classique-francais' ? 18 : 0;
+function paginateWithMetrics(
+  letter: CoverLetterDocument,
+  metrics: LetterLayoutMetrics,
+  signatureMarginTopPx: number
+): LetterPageSlice[] {
+  const isSerif = letter.layoutStyle === 'classique-francais';
+  const indentPx = isSerif ? 20 : 0;
 
   const salutation = (letter.content.salutation || 'Madame, Monsieur,').trim();
   const closingText = (letter.content.closing || '').trim();
@@ -181,12 +191,12 @@ export function paginateCoverLetter(letter: CoverLetterDocument): LetterPageSlic
 
   // Account for an extra wrapped object line when object title is long
   const objectChars = (letter.meta.objectLine || '').trim().length;
-  const objectReserve = objectChars > 56 ? metrics.objectExtraLineReservePx : 0;
+  const objectReserve = objectChars > 68 ? metrics.objectExtraLineReservePx : 0;
   const salutationHeight =
-    estimateParagraphHeightPx(salutation, metrics, 0) + metrics.paragraphGapPx;
+    estimateParagraphHeightPx(salutation, metrics, 0, isSerif) + metrics.paragraphGapPx;
 
   const closingHeight = closingText
-    ? estimateParagraphHeightPx(closingText, metrics, indentPx) + metrics.paragraphGapPx
+    ? estimateParagraphHeightPx(closingText, metrics, indentPx, isSerif) + metrics.paragraphGapPx
     : 0;
   const totalClosingSignatureHeight =
     closingHeight + metrics.signatureBlockReservePx;
@@ -223,7 +233,7 @@ export function paginateCoverLetter(letter: CoverLetterDocument): LetterPageSlic
     const p = queue.shift()!;
     const page = pages[pages.length - 1];
     const gap = page.paragraphs.length > 0 ? metrics.paragraphGapPx : 0;
-    const pHeight = estimateParagraphHeightPx(p, metrics, indentPx);
+    const pHeight = estimateParagraphHeightPx(p, metrics, indentPx, isSerif);
     const remaining = page.budget - page.usedHeight - gap;
 
     if (pHeight <= remaining) {
@@ -232,12 +242,12 @@ export function paginateCoverLetter(letter: CoverLetterDocument): LetterPageSlic
       continue;
     }
 
-    // Try splitting paragraph to make good use of remaining space on this page
-    const minSplitRoom = metrics.fontSizePx * metrics.lineHeight * 2.5;
+    // Try splitting paragraph to make full use of remaining space on this page without big gaps
+    const minSplitRoom = metrics.fontSizePx * metrics.lineHeight * 2.0;
     if (remaining >= minSplitRoom) {
-      const split = splitParagraphToFit(p, remaining, metrics, indentPx);
+      const split = splitParagraphToFit(p, remaining, metrics, indentPx, isSerif);
       if (split) {
-        const headH = estimateParagraphHeightPx(split.head, metrics, indentPx);
+        const headH = estimateParagraphHeightPx(split.head, metrics, indentPx, isSerif);
         page.paragraphs.push(split.head);
         page.usedHeight += gap + headH;
         queue.unshift(split.tail);
@@ -264,9 +274,9 @@ export function paginateCoverLetter(letter: CoverLetterDocument): LetterPageSlic
       queue.unshift(p);
     } else {
       // Single ultra-tall paragraph on an empty page: force-split or emit directly
-      const forcedSplit = splitParagraphToFit(p, page.budget, metrics, indentPx);
+      const forcedSplit = splitParagraphToFit(p, page.budget, metrics, indentPx, isSerif);
       if (forcedSplit) {
-        const headH = estimateParagraphHeightPx(forcedSplit.head, metrics, indentPx);
+        const headH = estimateParagraphHeightPx(forcedSplit.head, metrics, indentPx, isSerif);
         page.paragraphs.push(forcedSplit.head);
         page.usedHeight += headH;
         queue.unshift(forcedSplit.tail);
@@ -304,26 +314,32 @@ export function paginateCoverLetter(letter: CoverLetterDocument): LetterPageSlic
 
     if (lastPage.paragraphs.length > 1) {
       const movedParagraph = lastPage.paragraphs[lastPage.paragraphs.length - 1];
-      const movedH = estimateParagraphHeightPx(movedParagraph, metrics, indentPx);
-      if (movedH + metrics.paragraphGapPx + totalClosingSignatureHeight <= contBudget) {
-        lastPage.paragraphs.pop();
-        nextPage.paragraphs.push(movedParagraph);
-        nextPage.usedHeight = movedH + metrics.paragraphGapPx + totalClosingSignatureHeight;
-      } else {
-        // Split the last paragraph so the trailing sentences anchor the signature on the final page
-        const tailSplitTarget = Math.max(
-          metrics.fontSizePx * metrics.lineHeight * 3,
-          movedH * 0.55
-        );
-        const split = splitParagraphToFit(movedParagraph, tailSplitTarget, metrics, indentPx);
+      const movedH = estimateParagraphHeightPx(movedParagraph, metrics, indentPx, isSerif);
+      const lineH = metrics.fontSizePx * metrics.lineHeight;
+      // Avoid leaving a giant hole on the previous page when the last paragraph is tall:
+      // split it if it exceeds ~4 lines so most text fills the current page while trailing lines anchor the signature.
+      if (movedH > lineH * 4.5) {
+        const tailSplitTarget = Math.max(lineH * 2.5, movedH * 0.55);
+        const split = splitParagraphToFit(movedParagraph, tailSplitTarget, metrics, indentPx, isSerif);
         if (split) {
-          const tailH = estimateParagraphHeightPx(split.tail, metrics, indentPx);
+          const tailH = estimateParagraphHeightPx(split.tail, metrics, indentPx, isSerif);
           if (tailH + metrics.paragraphGapPx + totalClosingSignatureHeight <= contBudget) {
             lastPage.paragraphs[lastPage.paragraphs.length - 1] = split.head;
             nextPage.paragraphs.push(split.tail);
             nextPage.usedHeight = tailH + metrics.paragraphGapPx + totalClosingSignatureHeight;
           }
         }
+      }
+
+      // If not split and the paragraph is compact, move it with the closing+signature to prevent an orphan signature page
+      if (
+        nextPage.paragraphs.length === 0 &&
+        movedH <= lastPage.budget * 0.28 &&
+        movedH + metrics.paragraphGapPx + totalClosingSignatureHeight <= contBudget
+      ) {
+        lastPage.paragraphs.pop();
+        nextPage.paragraphs.push(movedParagraph);
+        nextPage.usedHeight = movedH + metrics.paragraphGapPx + totalClosingSignatureHeight;
       }
     }
 
@@ -340,5 +356,59 @@ export function paginateCoverLetter(letter: CoverLetterDocument): LetterPageSlic
     paragraphs: page.paragraphs,
     showClosingAndSignature: page.hasClosing,
     closingText,
+    fontSizePx: metrics.fontSizePx,
+    lineHeight: metrics.lineHeight,
+    paragraphGapPx: metrics.paragraphGapPx,
+    signatureMarginTopPx,
   }));
+}
+
+/**
+ * Pure deterministic multi-page A4 cover letter paginator.
+ * Works identically in Node.js unit tests and React browser rendering.
+ *
+ * When a letter barely misses fitting on a single A4 sheet (e.g. a 320–360 word
+ * French cover letter spilling just 1–3 lines onto page 2), tries up to two gentle
+ * typography tightening passes before splitting cleanly across multiple pages.
+ */
+export function paginateCoverLetter(letter: CoverLetterDocument): LetterPageSlice[] {
+  const config = getLetterLayoutConfig(letter.layoutStyle);
+  const base = config.metrics;
+
+  const defaultResult = paginateWithMetrics(letter, base, 20);
+  if (defaultResult.length <= 1) {
+    return defaultResult;
+  }
+
+  // Only attempt gentle fit-to-one-page tightening when the letter is close to fitting on 1 page
+  const attempts: { metrics: LetterLayoutMetrics; sigGap: number }[] = [
+    {
+      metrics: {
+        ...base,
+        lineHeight: Math.max(1.38, Number((base.lineHeight - 0.08).toFixed(2))),
+        paragraphGapPx: Math.max(6, Number((base.paragraphGapPx - 1.5).toFixed(1))),
+        signatureBlockReservePx: Math.max(46, base.signatureBlockReservePx - 6),
+      },
+      sigGap: 14,
+    },
+    {
+      metrics: {
+        ...base,
+        fontSizePx: Math.max(8.2, Number((base.fontSizePx - 0.4).toFixed(2))),
+        lineHeight: Math.max(1.36, Number((base.lineHeight - 0.12).toFixed(2))),
+        paragraphGapPx: Math.max(5.5, Number((base.paragraphGapPx - 2.5).toFixed(1))),
+        signatureBlockReservePx: Math.max(44, base.signatureBlockReservePx - 8),
+      },
+      sigGap: 12,
+    },
+  ];
+
+  for (const attempt of attempts) {
+    const fitted = paginateWithMetrics(letter, attempt.metrics, attempt.sigGap);
+    if (fitted.length === 1) {
+      return fitted;
+    }
+  }
+
+  return defaultResult;
 }
