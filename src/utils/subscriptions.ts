@@ -299,6 +299,103 @@ export function computeRemainingDays(
   return Math.max(1, Math.ceil((exp - nowMs) / (1000 * 60 * 60 * 24)));
 }
 
+export interface ActiveSubscriptionItem {
+  id: string;
+  planKey: SubscriptionPlanKey;
+  name: string;
+  expiresAt: string;
+  remainingDays: number;
+  expiryDateLabel: string;
+  includesAi: boolean;
+  includesOnlineCv: boolean;
+  templateCount: number;
+}
+
+export interface ActiveSubscriptionsSummary {
+  hasAny: boolean;
+  primary: ActiveSubscriptionItem | null;
+  items: ActiveSubscriptionItem[];
+  totalCount: number;
+  entitlements: SubscriptionEntitlements;
+  perks: string[];
+}
+
+const PLAN_DISPLAY_PRIORITY: Record<SubscriptionPlanKey, number> = {
+  pro_bundle_monthly: 3,
+  ai_monthly: 2,
+  online_cv_monthly: 1,
+};
+
+export function summarizeActiveSubscriptions(
+  subscriptions: UserSubscriptionRecord[],
+  plans: SubscriptionPlan[] = DEFAULT_SUBSCRIPTION_PLANS,
+  nowMs: number = Date.now()
+): ActiveSubscriptionsSummary {
+  const entitlements = computeSubscriptionEntitlements(subscriptions, nowMs);
+  const planByKey = new Map<SubscriptionPlanKey, SubscriptionPlan>();
+  for (const plan of plans) {
+    planByKey.set(plan.planKey, plan);
+  }
+
+  // Deduplicate active records by planKey keeping the furthest expiry date
+  const bestByPlanKey = new Map<SubscriptionPlanKey, UserSubscriptionRecord>();
+  for (const sub of subscriptions) {
+    if (!isSubscriptionRecordActive(sub, nowMs)) continue;
+    if (!isValidSubscriptionPlanKey(sub.planKey)) continue;
+    const current = bestByPlanKey.get(sub.planKey);
+    if (
+      !current ||
+      new Date(sub.expiresAt).getTime() > new Date(current.expiresAt).getTime()
+    ) {
+      bestByPlanKey.set(sub.planKey, sub);
+    }
+  }
+
+  const items: ActiveSubscriptionItem[] = Array.from(bestByPlanKey.values())
+    .sort((a, b) => {
+      const prioDiff =
+        (PLAN_DISPLAY_PRIORITY[b.planKey] || 0) - (PLAN_DISPLAY_PRIORITY[a.planKey] || 0);
+      if (prioDiff !== 0) return prioDiff;
+      return new Date(b.expiresAt).getTime() - new Date(a.expiresAt).getTime();
+    })
+    .map((sub) => {
+      const matchedPlan = planByKey.get(sub.planKey) ?? getDefaultSubscriptionPlan(sub.planKey);
+      const name = (matchedPlan?.name || sub.planName || sub.planKey).trim();
+      return {
+        id: sub.id,
+        planKey: sub.planKey,
+        name,
+        expiresAt: sub.expiresAt,
+        remainingDays: computeRemainingDays(sub.expiresAt, nowMs),
+        expiryDateLabel: formatExpiryDateFr(sub.expiresAt),
+        includesAi: sub.includesAi,
+        includesOnlineCv: sub.includesOnlineCv,
+        templateCount: getPassTemplateLimit(sub.planKey),
+      };
+    });
+
+  const perks: string[] = [];
+  if (entitlements.passTemplateLimit > 0) {
+    perks.push(`${entitlements.passTemplateLimit} modèles CV`);
+    perks.push('12 en-têtes lettres');
+  }
+  if (entitlements.hasAi) {
+    perks.push('IA & PDF illimités');
+  }
+  if (entitlements.hasOnlineCv) {
+    perks.push('CV en ligne public');
+  }
+
+  return {
+    hasAny: items.length > 0,
+    primary: items[0] ?? null,
+    items,
+    totalCount: items.length,
+    entitlements,
+    perks,
+  };
+}
+
 export function validateSubscriptionPlanInput(input: {
   name?: unknown;
   description?: unknown;

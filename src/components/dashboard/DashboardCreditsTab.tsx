@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   Coins,
   CreditCard,
+  Crown,
   FileText,
   Globe,
   Layers,
@@ -17,6 +18,7 @@ import {
   computeRemainingDays,
   formatExpiryDateFr,
   formatSubscriptionPriceLabel,
+  summarizeActiveSubscriptions,
   type SubscriptionPlanKey,
 } from '../../utils/subscriptions';
 import { FedapayPaymentRecord } from '../../types/wemantche';
@@ -57,11 +59,17 @@ export function DashboardCreditsTab() {
     listFedapayPayments,
     pendingFedapayTxId,
     subscriptionPlans,
+    userSubscriptions,
     subscriptionEntitlements,
     hasActiveAiSubscription,
     hasActiveOnlineCvSubscription,
     notify,
   } = useWemantche();
+
+  const activeSubSummary = useMemo(
+    () => summarizeActiveSubscriptions(userSubscriptions, subscriptionPlans),
+    [userSubscriptions, subscriptionPlans]
+  );
   const [filterType, setFilterType] = useState<TxFilter>('all');
   const [loadingPlanKey, setLoadingPlanKey] = useState<SubscriptionPlanKey | null>(null);
   const [verifyingPending, setVerifyingPending] = useState(false);
@@ -143,6 +151,57 @@ export function DashboardCreditsTab() {
 
   return (
     <div className="space-y-6">
+      {activeSubSummary.hasAny && activeSubSummary.primary && (
+        <section
+          aria-label="Abonnement actif"
+          className="rounded-xl border border-emerald-200 bg-gradient-to-r from-emerald-50/90 via-white to-[#F4F8FF] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="flex items-start gap-3 min-w-0">
+            <span className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+              <Crown size={18} />
+            </span>
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10.5px] font-bold">
+                  <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600" />
+                  </span>
+                  <span>Actif</span>
+                </span>
+                <span className="text-sm font-bold text-[#050A38]">
+                  {activeSubSummary.items.map((item) => item.name).join(' + ')}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#475569]">
+                {activeSubSummary.items.map((item) => (
+                  <span key={item.id} className="inline-flex items-center gap-1.5 tabular-nums">
+                    <CheckCircle2 size={13} className="text-emerald-600 shrink-0" />
+                    <span>
+                      {activeSubSummary.totalCount > 1 ? (
+                        <strong className="font-semibold text-[#050A38]">{item.name} :</strong>
+                      ) : null}{' '}
+                      jusqu’au{' '}
+                      <strong className="font-semibold text-[#050A38]">
+                        {item.expiryDateLabel}
+                      </strong>{' '}
+                      <span className="text-emerald-700 font-semibold">
+                        ({item.remainingDays} j restant{item.remainingDays > 1 ? 's' : ''})
+                      </span>
+                    </span>
+                  </span>
+                ))}
+              </div>
+              {activeSubSummary.perks.length > 0 && (
+                <div className="text-[11px] font-medium text-[#0B56A4]">
+                  Inclus : {activeSubSummary.perks.join(' · ')}
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Compact flat balance summary row */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white rounded-xl border border-[#E1EAF8] p-4 flex items-center justify-between gap-3">

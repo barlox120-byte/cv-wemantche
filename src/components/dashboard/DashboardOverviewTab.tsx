@@ -3,7 +3,9 @@ import {
   ArrowRight,
   ArrowUpRight,
   Briefcase,
+  CheckCircle2,
   Coins,
+  Crown,
   FileText,
   Globe,
   Mail,
@@ -15,6 +17,7 @@ import { useWemantche } from '../../context/WemantcheContext';
 import { CV_TEMPLATES, DEFAULT_CV_TEMPLATE } from '../../data/cvTemplates';
 import { getLetterLayoutConfig } from '../../data/letterheads';
 import { CVDocument, JobApplicationStatus } from '../../types/wemantche';
+import { summarizeActiveSubscriptions } from '../../utils/subscriptions';
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B56A4]/35 focus-visible:ring-offset-1';
@@ -88,11 +91,18 @@ export function DashboardOverviewTab({
     openCoverLetterForCv,
     applications,
     creditsBalance,
+    userSubscriptions,
+    subscriptionPlans,
     openDashboardTab,
     openStudioTab,
   } = useWemantche();
 
   const [chartMode, setChartMode] = useState<'cv' | 'apps'>('cv');
+
+  const activeSubSummary = useMemo(
+    () => summarizeActiveSubscriptions(userSubscriptions, subscriptionPlans),
+    [userSubscriptions, subscriptionPlans]
+  );
 
   const q = searchQuery.trim().toLowerCase();
 
@@ -246,6 +256,81 @@ export function DashboardOverviewTab({
 
   return (
     <div className="space-y-4">
+      {/* Active Subscription Banner */}
+      {activeSubSummary.hasAny && activeSubSummary.primary && (
+        <section
+          aria-label="Abonnement actif"
+          className="rounded-2xl border border-emerald-200/90 bg-gradient-to-r from-emerald-50/90 via-white to-[#F4F8FF] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+        >
+          <div className="flex items-start gap-3.5 min-w-0">
+            <span className="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+              <Crown size={20} />
+            </span>
+            <div className="min-w-0 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[11px] font-bold">
+                  <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600" />
+                  </span>
+                  <span>Abonnement actif</span>
+                </span>
+                <h2 className="font-display text-base sm:text-lg font-bold text-[#050A38] leading-tight">
+                  {activeSubSummary.items.map((item) => item.name).join(' + ')}
+                </h2>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#475569]">
+                {activeSubSummary.items.map((item) => (
+                  <span key={item.id} className="inline-flex items-center gap-1.5 tabular-nums">
+                    <CheckCircle2 size={13} className="text-emerald-600 shrink-0" />
+                    <span>
+                      {activeSubSummary.totalCount > 1 ? (
+                        <strong className="font-semibold text-[#050A38]">{item.name} :</strong>
+                      ) : null}{' '}
+                      valide jusqu’au{' '}
+                      <strong className="font-semibold text-[#050A38]">
+                        {item.expiryDateLabel}
+                      </strong>{' '}
+                      <span className="text-emerald-700 font-semibold">
+                        ({item.remainingDays} j restant{item.remainingDays > 1 ? 's' : ''})
+                      </span>
+                    </span>
+                  </span>
+                ))}
+              </div>
+
+              {activeSubSummary.perks.length > 0 && (
+                <div className="text-[11.5px] font-medium text-[#0B56A4]">
+                  Inclus : {activeSubSummary.perks.join(' · ')}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0 lg:self-center">
+            {activeSubSummary.entitlements.hasOnlineCv && (
+              <button
+                type="button"
+                onClick={() => openDashboardTab('online-cv')}
+                className={`h-9 px-3.5 rounded-xl bg-white hover:bg-[#E7F0FF] border border-[#E1EAF8] text-[#050A38] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+              >
+                <Globe size={14} className="text-[#0B56A4]" />
+                <span>Mon CV en ligne</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => openDashboardTab('credits')}
+              className={`h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+            >
+              <span>Gérer mon Pass</span>
+              <ArrowRight size={14} />
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* Row 1: 4 Clean Wemantche KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
         <button
@@ -304,17 +389,32 @@ export function DashboardOverviewTab({
         <button
           type="button"
           onClick={() => openDashboardTab('credits')}
-          className={`bg-white border border-[#E1EAF8] hover:border-[#0B56A4]/40 rounded-2xl p-5 text-left cursor-pointer flex flex-col justify-between gap-4 transition-colors ${FOCUS_RING}`}
+          className={`bg-white border rounded-2xl p-5 text-left cursor-pointer flex flex-col justify-between gap-4 transition-colors ${FOCUS_RING} ${
+            activeSubSummary.hasAny
+              ? 'border-emerald-200 hover:border-emerald-300'
+              : 'border-[#E1EAF8] hover:border-[#0B56A4]/40'
+          }`}
         >
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[13.5px] font-medium text-[#475569]">Crédits IA</span>
-            <ArrowUpRight size={16} className="text-[#64748B] shrink-0" />
+            <span className="text-[13.5px] font-medium text-[#475569]">
+              {activeSubSummary.hasAny ? 'Pass & Crédits IA' : 'Crédits IA'}
+            </span>
+            {activeSubSummary.hasAny ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10.5px] font-bold shrink-0">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                Actif
+              </span>
+            ) : (
+              <ArrowUpRight size={16} className="text-[#64748B] shrink-0" />
+            )}
           </div>
           <div className="font-display text-4xl font-bold tabular-nums text-[#050A38] leading-none tracking-tight">
             {creditsBalance}
           </div>
           <div className="text-xs text-[#64748B] truncate tabular-nums">
-            Solde disponible · ≈ {(creditsBalance * 10).toLocaleString('fr-FR')} FCFA
+            {activeSubSummary.hasAny && activeSubSummary.primary
+              ? `${activeSubSummary.primary.name} · ${activeSubSummary.primary.remainingDays} j restant${activeSubSummary.primary.remainingDays > 1 ? 's' : ''}`
+              : `Solde disponible · ≈ ${(creditsBalance * 10).toLocaleString('fr-FR')} FCFA`}
           </div>
         </button>
       </div>

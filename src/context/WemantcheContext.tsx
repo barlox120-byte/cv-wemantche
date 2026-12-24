@@ -92,6 +92,8 @@ interface WemantcheContextValue {
 
   // User & Credits
   user: UserAccount | null;
+  sessionToken: string | null;
+  refreshWorkspace: () => Promise<void>;
   creditsBalance: number;
   transactions: CreditTransaction[];
   requestSignupOtp: (params: {
@@ -796,73 +798,78 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     };
   }, [sessionToken]);
 
+  const refreshWorkspace = async (): Promise<void> => {
+    if (!sessionToken) return;
+    try {
+      const res = await fetch(apiUrl('/api/db/workspace'), {
+        headers: { Authorization: `Bearer ${sessionToken}` },
+      });
+      const contentType = res.headers.get('content-type') || '';
+      if (res.status === 401 && contentType.includes('application/json')) {
+        savePersistedSession(null);
+        setSessionToken(null);
+        userRef.current = null;
+        setUser(null);
+        notify('Votre session doit être renouvelée. Veuillez vous reconnecter.', 'info');
+        return;
+      }
+      if (!res.ok || !contentType.includes('application/json')) return;
+      const data = (await res.json()) as {
+        user: UserAccount;
+        cvList?: CVDocument[];
+        coverLetters?: CoverLetterDocument[];
+        transactions?: CreditTransaction[];
+        applications?: JobApplication[];
+        favoriteTemplateIds?: string[];
+        activeCvId?: string | null;
+      };
+      const prevRole = userRef.current?.role;
+      userRef.current = data.user;
+      setUser(data.user);
+      if (
+        data.user.role === 'administrateur' &&
+        (!adminInitialTabAppliedRef.current || prevRole !== 'administrateur')
+      ) {
+        adminInitialTabAppliedRef.current = true;
+        setDashboardTab((curr) => (curr === 'overview' ? 'admin' : curr));
+      }
+      if (Array.isArray(data.transactions)) setTransactions(data.transactions);
+      if (Array.isArray(data.cvList)) {
+        setCvList(data.cvList);
+        setActiveCvId((prev) =>
+          data.cvList!.length === 0
+            ? ''
+            : data.cvList!.some((c) => c.id === prev)
+              ? prev
+              : data.activeCvId || data.cvList![0].id
+        );
+      }
+      if (Array.isArray(data.coverLetters)) {
+        setCoverLetters(data.coverLetters);
+        setActiveLetterId((prev) =>
+          data.coverLetters!.length === 0
+            ? ''
+            : data.coverLetters!.some((l) => l.id === prev)
+              ? prev
+              : data.coverLetters![0].id
+        );
+      }
+      if (Array.isArray(data.applications)) setApplications(data.applications);
+      if (Array.isArray(data.favoriteTemplateIds) && data.favoriteTemplateIds.length > 0) {
+        setFavoriteTemplateIds(data.favoriteTemplateIds);
+      }
+      void refreshSubscriptions();
+    } catch {
+      // ignore network errors on background sync so user stays logged in
+    }
+  };
+
   useEffect(() => {
     if (!sessionToken) return;
     let cancelled = false;
     void (async () => {
-      try {
-        const res = await fetch(apiUrl('/api/db/workspace'), {
-          headers: { Authorization: `Bearer ${sessionToken}` },
-        });
-        if (cancelled) return;
-        const contentType = res.headers.get('content-type') || '';
-        if (res.status === 401 && contentType.includes('application/json')) {
-          savePersistedSession(null);
-          setSessionToken(null);
-          userRef.current = null;
-          setUser(null);
-          notify('Votre session doit être renouvelée. Veuillez vous reconnecter.', 'info');
-          return;
-        }
-        if (!res.ok || !contentType.includes('application/json')) return;
-        const data = (await res.json()) as {
-          user: UserAccount;
-          cvList?: CVDocument[];
-          coverLetters?: CoverLetterDocument[];
-          transactions?: CreditTransaction[];
-          applications?: JobApplication[];
-          favoriteTemplateIds?: string[];
-          activeCvId?: string | null;
-        };
-        if (cancelled) return;
-        const prevRole = userRef.current?.role;
-        userRef.current = data.user;
-        setUser(data.user);
-        if (
-          data.user.role === 'administrateur' &&
-          (!adminInitialTabAppliedRef.current || prevRole !== 'administrateur')
-        ) {
-          adminInitialTabAppliedRef.current = true;
-          setDashboardTab((curr) => (curr === 'overview' ? 'admin' : curr));
-        }
-        if (Array.isArray(data.transactions)) setTransactions(data.transactions);
-        if (Array.isArray(data.cvList)) {
-          setCvList(data.cvList);
-          setActiveCvId((prev) =>
-            data.cvList!.length === 0
-              ? ''
-              : data.cvList!.some((c) => c.id === prev)
-                ? prev
-                : data.activeCvId || data.cvList![0].id
-          );
-        }
-        if (Array.isArray(data.coverLetters)) {
-          setCoverLetters(data.coverLetters);
-          setActiveLetterId((prev) =>
-            data.coverLetters!.length === 0
-              ? ''
-              : data.coverLetters!.some((l) => l.id === prev)
-                ? prev
-                : data.coverLetters![0].id
-          );
-        }
-        if (Array.isArray(data.applications)) setApplications(data.applications);
-        if (Array.isArray(data.favoriteTemplateIds) && data.favoriteTemplateIds.length > 0) {
-          setFavoriteTemplateIds(data.favoriteTemplateIds);
-        }
-      } catch {
-        // ignore network errors on background sync so user stays logged in
-      }
+      if (cancelled) return;
+      await refreshWorkspace();
     })();
     return () => {
       cancelled = true;
@@ -1218,6 +1225,10 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         } catch {
           // ignore storage errors
         }
+        setUserSubscriptions((prev) => {
+          const next = prev.filter((s) => s.id !== data.subscription!.id);
+          return [data.subscription!, ...next];
+        });
         await refreshSubscriptions();
         setDashboardTab('credits');
         setRouteState('workspace');
@@ -2739,6 +2750,9 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       { method: 'POST', body: JSON.stringify(params) },
       'Impossible d’accorder cet abonnement.'
     );
+    if (params.userId === userRef.current?.id) {
+      await refreshSubscriptions();
+    }
     return data.subscription;
   };
 
@@ -2750,6 +2764,9 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       { method: 'POST' },
       'Impossible de révoquer cet abonnement.'
     );
+    if (data.subscription.userId === userRef.current?.id) {
+      await refreshSubscriptions();
+    }
     return data.subscription;
   };
 
@@ -2784,6 +2801,8 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         setStudioSubTab,
         openStudioTab,
         user,
+        sessionToken,
+        refreshWorkspace,
         creditsBalance,
         transactions,
         requestSignupOtp,

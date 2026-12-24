@@ -39,6 +39,7 @@ import { DashboardCreditsTab } from '../dashboard/DashboardCreditsTab';
 import { DashboardSettingsTab } from '../dashboard/DashboardSettingsTab';
 import { SilentErrorBoundary, lazyWithRetry } from '../SilentErrorBoundary';
 import { LETTER_LAYOUT_CONFIGS } from '../../data/letterheads';
+import { summarizeActiveSubscriptions } from '../../utils/subscriptions';
 
 const StudioAIView = lazyWithRetry(() =>
   import('./StudioAIView').then((m) => ({ default: m.StudioAIView }))
@@ -61,6 +62,7 @@ interface SidebarNavItem {
   label: string;
   icon: React.ComponentType<{ size?: number; className?: string }>;
   meta?: string | number;
+  activeDot?: boolean;
   isActive: boolean;
   onSelect: () => void;
 }
@@ -86,6 +88,9 @@ export function DashboardView() {
     openStudioTab,
     hasAnyPaidAccess,
     openPurchaseGate,
+    userSubscriptions,
+    subscriptionPlans,
+    subscriptionEntitlements,
     logoutUser,
     setRoute,
   } = useWemantche();
@@ -98,6 +103,11 @@ export function DashboardView() {
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const isAdmin = user?.role === 'administrateur';
+
+  const activeSubSummary = useMemo(
+    () => summarizeActiveSubscriptions(userSubscriptions, subscriptionPlans),
+    [userSubscriptions, subscriptionPlans]
+  );
 
   // Ensure non-admins cannot stay on the admin tab
   useEffect(() => {
@@ -179,6 +189,7 @@ export function DashboardView() {
       id: 'online-cv',
       label: 'CV en ligne',
       icon: Globe,
+      activeDot: subscriptionEntitlements.hasOnlineCv,
       isActive: dashboardTab === 'online-cv',
       onSelect: () => {
         setDashboardTab('online-cv');
@@ -260,9 +271,10 @@ export function DashboardView() {
   const generalItems: SidebarNavItem[] = [
     {
       id: 'credits',
-      label: 'Crédits IA',
+      label: 'Pass & Crédits',
       icon: Coins,
-      meta: creditsBalance,
+      meta: activeSubSummary.hasAny ? 'Actif' : creditsBalance,
+      activeDot: activeSubSummary.hasAny,
       isActive: dashboardTab === 'credits',
       onSelect: () => {
         setDashboardTab('credits');
@@ -324,7 +336,7 @@ export function DashboardView() {
       },
       'ai-studio': {
         title: 'Studio AI',
-        subtitle: 'Créez un CV par IA en important un ancien fichier ou en décrivant votre parcours.',
+        subtitle: 'Assistant complet avec les 87 outils Wemantche (CV, lettres, candidatures, ATS et CV en ligne).',
       },
       letter: {
         title: 'Studio Lettre',
@@ -347,8 +359,9 @@ export function DashboardView() {
         subtitle: 'Suivez chaque offre envoyée, associez un CV et préparez vos entretiens.',
       },
       credits: {
-        title: 'Crédits IA',
-        subtitle: 'Rechargez par FedaPay et consultez l’historique de vos opérations (1 crédit = 10 FCFA).',
+        title: 'Pass & Crédits IA',
+        subtitle:
+          'Suivez vos abonnements actifs, rechargez par FedaPay et consultez votre historique (1 crédit = 10 FCFA).',
       },
       settings: {
         title: 'Paramètres',
@@ -470,21 +483,41 @@ export function DashboardView() {
             }`}
           >
             <span className="inline-flex items-center gap-2.5 min-w-0">
-              <Icon
-                size={16}
-                className={`shrink-0 ${
-                  item.isActive ? 'text-[#0B56A4]' : 'text-[#64748B]'
-                }`}
-              />
+              <span className="relative inline-flex shrink-0">
+                <Icon
+                  size={16}
+                  className={item.isActive ? 'text-[#0B56A4]' : 'text-[#64748B]'}
+                />
+                {collapsed && item.activeDot && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white"
+                  />
+                )}
+              </span>
               {!collapsed && <span className="truncate">{item.label}</span>}
             </span>
-            {!collapsed && item.meta !== undefined && (
-              <span
-                className={`font-mono text-[11px] tabular-nums shrink-0 ${
-                  item.isActive ? 'text-[#0B56A4] font-semibold' : 'text-[#64748B]'
-                }`}
-              >
-                {item.meta}
+            {!collapsed && (item.meta !== undefined || item.activeDot) && (
+              <span className="inline-flex items-center gap-1.5 shrink-0">
+                {item.activeDot && (
+                  <span
+                    aria-hidden="true"
+                    className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"
+                  />
+                )}
+                {item.meta !== undefined && (
+                  <span
+                    className={`text-[11px] tabular-nums shrink-0 ${
+                      item.activeDot && item.meta === 'Actif'
+                        ? 'font-semibold text-emerald-700'
+                        : item.isActive
+                          ? 'font-mono text-[#0B56A4] font-semibold'
+                          : 'font-mono text-[#64748B]'
+                    }`}
+                  >
+                    {item.meta}
+                  </span>
+                )}
               </span>
             )}
           </button>
@@ -492,6 +525,64 @@ export function DashboardView() {
       })}
     </div>
   );
+
+  const renderActiveSubscriptionCard = (collapsed: boolean) => {
+    if (!activeSubSummary.hasAny || !activeSubSummary.primary) return null;
+    const primary = activeSubSummary.primary;
+    const extraCount = activeSubSummary.totalCount - 1;
+    const tooltip = `${primary.name}${extraCount > 0 ? ` (+${extraCount})` : ''} — valide jusqu'au ${primary.expiryDateLabel} (${primary.remainingDays} j restant${primary.remainingDays > 1 ? 's' : ''})`;
+
+    if (collapsed) {
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            setDashboardTab('credits');
+            closeMobile();
+          }}
+          title={tooltip}
+          aria-label={tooltip}
+          className={`relative w-full h-10 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
+        >
+          <Crown size={16} />
+          <span
+            aria-hidden="true"
+            className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-emerald-50"
+          />
+        </button>
+      );
+    }
+
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setDashboardTab('credits');
+          closeMobile();
+        }}
+        className={`w-full text-left rounded-2xl border border-emerald-200 bg-emerald-50/90 hover:bg-emerald-100/80 p-3.5 transition-colors cursor-pointer space-y-1.5 ${FOCUS_RING}`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wide text-emerald-700">
+            <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+            </span>
+            <span>Abonnement actif</span>
+          </span>
+          <Crown size={13} className="text-emerald-700 shrink-0" />
+        </div>
+        <div className="text-[13px] font-bold text-[#050A38] leading-tight truncate">
+          {primary.name}
+          {extraCount > 0 ? ` +${extraCount}` : ''}
+        </div>
+        <div className="text-[11px] font-medium text-emerald-800/90 tabular-nums">
+          {primary.remainingDays} j restant{primary.remainingDays > 1 ? 's' : ''} · jusqu’au{' '}
+          {primary.expiryDateLabel}
+        </div>
+      </button>
+    );
+  };
 
   const renderSidebarFooterCard = (collapsed: boolean) => {
     if (collapsed) return null;
@@ -578,6 +669,7 @@ export function DashboardView() {
         </div>
 
         <div className="pt-4 mt-4 border-t border-[#E1EAF8] space-y-3">
+          {renderActiveSubscriptionCard(sidebarCollapsed)}
           <button
             type="button"
             onClick={logoutUser}
@@ -643,6 +735,7 @@ export function DashboardView() {
               </div>
 
               <div className="pt-4 mt-4 border-t border-[#E1EAF8] space-y-3">
+                {renderActiveSubscriptionCard(false)}
                 <button
                   type="button"
                   onClick={() => {
@@ -814,6 +907,30 @@ export function DashboardView() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {activeSubSummary.hasAny && activeSubSummary.primary && (
+              <button
+                type="button"
+                onClick={() => setDashboardTab('credits')}
+                title={`Abonnement actif : ${activeSubSummary.primary.name} — valide jusqu'au ${activeSubSummary.primary.expiryDateLabel}`}
+                className={`inline-flex items-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xs font-semibold text-emerald-800 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+              >
+                <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                </span>
+                <Crown size={13} className="text-emerald-700 shrink-0" />
+                <span className="hidden sm:inline truncate max-w-[140px]">
+                  {activeSubSummary.primary.name}
+                  {activeSubSummary.totalCount > 1
+                    ? ` +${activeSubSummary.totalCount - 1}`
+                    : ''}
+                </span>
+                <span className="font-mono tabular-nums text-[11px] text-emerald-700">
+                  {activeSubSummary.primary.remainingDays}j
+                </span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setDashboardTab('credits')}

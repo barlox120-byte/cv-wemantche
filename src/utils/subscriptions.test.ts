@@ -12,6 +12,7 @@ import {
   hasActiveAiSubscription,
   hasActiveOnlineCvSubscription,
   parseSubscriptionPlanKeyFromPackId,
+  summarizeActiveSubscriptions,
   validateSubscriptionPlanInput,
   type UserSubscriptionRecord,
 } from './subscriptions.ts';
@@ -138,4 +139,75 @@ test('formatSubscriptionPriceLabel handles 30j, 90j, and annual passes', () => {
   assert.match(formatSubscriptionPriceLabel(6000, 90), /6[\s\u00a0\u202f]000 FCFA \/ 90 jours/);
   assert.match(formatSubscriptionPriceLabel(8000, 365), /8[\s\u00a0\u202f]000 FCFA \/ an/);
   assert.match(formatSubscriptionPriceLabel(1000, 1), /1[\s\u00a0\u202f]000 FCFA \/ jour/);
+});
+
+test('summarizeActiveSubscriptions prioritizes bundle, deduplicates by plan, and lists perks', () => {
+  const now = Date.parse('2026-06-01T12:00:00.000Z');
+  const empty = summarizeActiveSubscriptions([], undefined, now);
+  assert.equal(empty.hasAny, false);
+  assert.equal(empty.primary, null);
+  assert.equal(empty.totalCount, 0);
+
+  const summary = summarizeActiveSubscriptions(
+    [
+      {
+        id: 'o1',
+        userId: 'u1',
+        planKey: 'online_cv_monthly',
+        status: 'active',
+        priceXof: 1000,
+        startsAt: '2026-06-01T00:00:00.000Z',
+        expiresAt: '2026-07-01T12:00:00.000Z',
+        includesAi: false,
+        includesOnlineCv: true,
+      },
+      {
+        id: 'a1',
+        userId: 'u1',
+        planKey: 'ai_monthly',
+        status: 'active',
+        priceXof: 3000,
+        startsAt: '2026-05-01T00:00:00.000Z',
+        expiresAt: '2026-06-11T12:00:00.000Z',
+        includesAi: true,
+        includesOnlineCv: false,
+      },
+      {
+        id: 'a2',
+        userId: 'u1',
+        planKey: 'ai_monthly',
+        status: 'active',
+        priceXof: 3000,
+        startsAt: '2026-06-01T00:00:00.000Z',
+        expiresAt: '2026-07-11T12:00:00.000Z',
+        includesAi: true,
+        includesOnlineCv: false,
+      },
+      {
+        id: 'exp1',
+        userId: 'u1',
+        planKey: 'pro_bundle_monthly',
+        status: 'active',
+        priceXof: 6000,
+        startsAt: '2026-01-01T00:00:00.000Z',
+        expiresAt: '2026-04-01T00:00:00.000Z',
+        includesAi: true,
+        includesOnlineCv: true,
+      },
+    ],
+    undefined,
+    now
+  );
+
+  assert.equal(summary.hasAny, true);
+  assert.equal(summary.totalCount, 2);
+  assert.equal(summary.primary?.planKey, 'ai_monthly');
+  assert.equal(summary.primary?.remainingDays, 40);
+  assert.equal(summary.items[1]?.planKey, 'online_cv_monthly');
+  assert.deepEqual(summary.perks, [
+    '5 modèles CV',
+    '12 en-têtes lettres',
+    'IA & PDF illimités',
+    'CV en ligne public',
+  ]);
 });
