@@ -24,12 +24,10 @@ import {
   SquarePen,
   Target,
   Undo2,
-  Wrench,
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { apiUrl, parseApiJson, withUserGroqHeaders } from '../../utils/api';
-import type { StudioDrawerTab } from './StudioToolsDrawer';
 
 export interface AgentTraceStep {
   tool: string;
@@ -78,7 +76,6 @@ interface StudioAgentPanelProps {
   onOpenDesktopSidebar: () => void;
   onOpenMobileSidebar: () => void;
   onNewChat: () => void;
-  toolsCount: number;
   sessionToken: string | null;
   availableCvs: StudioTargetOption[];
   availableLetters: StudioTargetOption[];
@@ -98,7 +95,6 @@ interface StudioAgentPanelProps {
     updater: (prev: AgentMessage[]) => AgentMessage[]
   ) => void;
   activeThreadId: string | null;
-  onOpenToolsDrawer: (tab?: StudioDrawerTab) => void;
   onSwitchToCvImporter: () => void;
   onRefreshWorkspace: () => Promise<void>;
   onOpenCv: (cvId: string) => void;
@@ -365,7 +361,6 @@ export function StudioAgentPanel({
   onOpenDesktopSidebar,
   onOpenMobileSidebar,
   onNewChat,
-  toolsCount,
   sessionToken,
   availableCvs,
   availableLetters,
@@ -382,7 +377,6 @@ export function StudioAgentPanel({
   onCommitMessage,
   onUpdateThreadMessages,
   activeThreadId,
-  onOpenToolsDrawer,
   onSwitchToCvImporter,
   onRefreshWorkspace,
   onOpenCv,
@@ -784,22 +778,6 @@ export function StudioAgentPanel({
                     type="button"
                     onClick={() => {
                       setPlusMenuOpen(false);
-                      onOpenToolsDrawer('tools');
-                    }}
-                    className="w-full h-9 px-3 rounded-xl hover:bg-[#F4F8FF] text-xs font-medium text-[#050A38] flex items-center justify-between gap-2 cursor-pointer"
-                  >
-                    <span className="inline-flex items-center gap-2.5">
-                      <Wrench size={14} className="text-[#64748B] shrink-0" />
-                      <span>Catalogue d’outils</span>
-                    </span>
-                    <span className="font-mono text-[11px] tabular-nums text-[#64748B]">
-                      {toolsCount}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPlusMenuOpen(false);
                       onSwitchToCvImporter();
                     }}
                     className="w-full h-9 px-3 rounded-xl hover:bg-[#F4F8FF] text-xs font-medium text-[#050A38] flex items-center gap-2.5 cursor-pointer"
@@ -1039,18 +1017,6 @@ export function StudioAgentPanel({
               </AnimatePresence>
             </div>
           )}
-
-          <button
-            type="button"
-            onClick={() => onOpenToolsDrawer('tools')}
-            className={`h-8 px-2.5 rounded-lg hover:bg-[#F4F8FF] text-xs font-medium text-[#334155] hover:text-[#050A38] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
-          >
-            <Wrench size={13} className="text-[#0B56A4]" />
-            <span className="hidden sm:inline">Catalogue</span>
-            <span className="font-mono text-[11px] tabular-nums text-[#64748B]">
-              {toolsCount}
-            </span>
-          </button>
         </div>
       </header>
 

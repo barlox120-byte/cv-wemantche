@@ -23,7 +23,6 @@ import {
   Plus,
   RotateCcw,
   SquarePen,
-  Wrench,
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -41,14 +40,6 @@ import {
   saveThreads,
   type StudioThread,
 } from '../studio/studioThreads';
-import {
-  StudioToolsDrawer,
-  type StudioDrawerTab,
-  type StudioPromptItem,
-  type StudioResourceItem,
-  type StudioToolCatalogItem,
-  type StudioToolCategory,
-} from '../studio/StudioToolsDrawer';
 import { useWemantche } from '../../context/WemantcheContext';
 import { CVDocument, ImportedStructuredCvPayload, OnlineCVRecord } from '../../types/wemantche';
 import { CV_TEMPLATES, DEFAULT_CV_TEMPLATE } from '../../data/cvTemplates';
@@ -138,14 +129,6 @@ export function StudioAIView() {
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => loadSidebarOpenPreference());
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [agentPrompt, setAgentPrompt] = useState('');
-  const [toolsDrawerOpen, setToolsDrawerOpen] = useState(false);
-  const [toolsDrawerTab, setToolsDrawerTab] = useState<StudioDrawerTab>('tools');
-  const [toolsLoading, setToolsLoading] = useState(false);
-  const [toolsCount, setToolsCount] = useState<number>(87);
-  const [toolCategories, setToolCategories] = useState<StudioToolCategory[]>([]);
-  const [toolCatalog, setToolCatalog] = useState<StudioToolCatalogItem[]>([]);
-  const [resourceCatalog, setResourceCatalog] = useState<StudioResourceItem[]>([]);
-  const [promptCatalog, setPromptCatalog] = useState<StudioPromptItem[]>([]);
   const [onlineCvs, setOnlineCvs] = useState<OnlineCVRecord[]>([]);
   const [agentCvId, setAgentCvId] = useState<string>(activeCv?.id || '');
   const [agentLetterId, setAgentLetterId] = useState<string>(activeLetter?.id || '');
@@ -356,39 +339,7 @@ export function StudioAIView() {
 
   useEffect(() => {
     if (!sessionToken) return;
-    let cancelled = false;
-    setToolsLoading(true);
-    void (async () => {
-      try {
-        const res = await fetch(apiUrl('/api/ai/tools'), {
-          headers: { Authorization: `Bearer ${sessionToken}` },
-        });
-        if (!res.ok || cancelled) return;
-        const data = (await res.json()) as {
-          toolsCount?: number;
-          categories?: StudioToolCategory[];
-          tools?: StudioToolCatalogItem[];
-          resources?: StudioResourceItem[];
-          prompts?: StudioPromptItem[];
-        };
-        if (cancelled) return;
-        if (typeof data.toolsCount === 'number' && data.toolsCount > 0) {
-          setToolsCount(data.toolsCount);
-        }
-        if (Array.isArray(data.categories)) setToolCategories(data.categories);
-        if (Array.isArray(data.tools)) setToolCatalog(data.tools);
-        if (Array.isArray(data.resources)) setResourceCatalog(data.resources);
-        if (Array.isArray(data.prompts)) setPromptCatalog(data.prompts);
-      } catch {
-        // ignore transient network error
-      } finally {
-        if (!cancelled) setToolsLoading(false);
-      }
-    })();
     void refreshOnlineCvsList();
-    return () => {
-      cancelled = true;
-    };
   }, [sessionToken]);
 
   const handlePreviewCvById = (cvId: string) => {
@@ -761,11 +712,6 @@ export function StudioAIView() {
               onRenameThread={handleRenameThread}
               onTogglePinThread={handleTogglePinThread}
               onDeleteThread={handleDeleteThread}
-              toolsCount={toolsCount}
-              onOpenCatalog={() => {
-                setToolsDrawerTab('tools');
-                setToolsDrawerOpen(true);
-              }}
               availableCvs={availableCvOptions}
               availableLetters={availableLetterOptions}
               availablePortfolios={availablePortfolioOptions}
@@ -792,7 +738,6 @@ export function StudioAIView() {
                 onOpenDesktopSidebar={() => setSidebarOpen(true)}
                 onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
                 onNewChat={handleNewChat}
-                toolsCount={toolsCount}
                 sessionToken={sessionToken}
                 availableCvs={availableCvOptions}
                 availableLetters={availableLetterOptions}
@@ -809,10 +754,6 @@ export function StudioAIView() {
                 onCommitMessage={handleCommitMessage}
                 onUpdateThreadMessages={handleUpdateThreadMessages}
                 activeThreadId={activeThreadId}
-                onOpenToolsDrawer={(tab = 'tools') => {
-                  setToolsDrawerTab(tab);
-                  setToolsDrawerOpen(true);
-                }}
                 onSwitchToCvImporter={() => setWorkspaceMode('cv')}
                 onRefreshWorkspace={async () => {
                   await refreshWorkspace();
@@ -1642,39 +1583,6 @@ export function StudioAIView() {
           </motion.div>
         )}
       </AnimatePresence>
-
-      <StudioToolsDrawer
-        open={toolsDrawerOpen}
-        initialTab={toolsDrawerTab}
-        onClose={() => setToolsDrawerOpen(false)}
-        sessionToken={sessionToken}
-        toolsCount={toolsCount}
-        categories={toolCategories}
-        tools={toolCatalog}
-        resources={resourceCatalog}
-        prompts={promptCatalog}
-        availableCvs={availableCvOptions}
-        availablePortfolios={availablePortfolioOptions}
-        loading={toolsLoading}
-        onAskAiWithTool={(tool) => {
-          setWorkspaceMode('agent');
-          setResultCv(null);
-          setAgentPrompt(`Utilise l’outil « ${tool.name} » (${tool.description.slice(0, 90)}) : `);
-        }}
-        onAskAiWithPrompt={(text) => {
-          setWorkspaceMode('agent');
-          setResultCv(null);
-          setAgentPrompt(text);
-          notify('Prompt guidé chargé dans Studio AI — envoyez-le pour l’exécuter.', 'info');
-        }}
-        onToolExecuted={(payload) => {
-          if (payload.isMutation) {
-            void refreshWorkspace();
-            void refreshOnlineCvsList();
-          }
-          notify(payload.summary, 'success');
-        }}
-      />
     </div>
   );
 }

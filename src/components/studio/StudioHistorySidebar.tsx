@@ -12,7 +12,6 @@ import {
   SlidersHorizontal,
   SquarePen,
   Trash2,
-  Wrench,
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -33,8 +32,6 @@ interface StudioHistorySidebarProps {
   onRenameThread: (threadId: string, newTitle: string) => void;
   onTogglePinThread: (threadId: string) => void;
   onDeleteThread: (threadId: string) => void;
-  toolsCount: number;
-  onOpenCatalog: () => void;
   availableCvs: StudioTargetOption[];
   availableLetters: StudioTargetOption[];
   availablePortfolios: StudioTargetOption[];
@@ -67,8 +64,6 @@ export function StudioHistorySidebar({
   onRenameThread,
   onTogglePinThread,
   onDeleteThread,
-  toolsCount,
-  onOpenCatalog,
   availableCvs,
   availableLetters,
   availablePortfolios,
@@ -210,23 +205,6 @@ export function StudioHistorySidebar({
         >
           <FileEdit size={15} className="text-[#475569] shrink-0" />
           <span className="truncate">Import &amp; Création CV</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            onOpenCatalog();
-            if (isMobileDrawer) onCloseMobile();
-          }}
-          className={`w-full h-9 px-2.5 rounded-lg text-[13px] font-medium flex items-center justify-between gap-2 text-left text-[#1E293B] hover:bg-[#EEF4FC] transition-colors cursor-pointer ${FOCUS_RING}`}
-        >
-          <span className="inline-flex items-center gap-2.5 min-w-0">
-            <Wrench size={15} className="text-[#475569] shrink-0" />
-            <span className="truncate">Outils &amp; Prompts</span>
-          </span>
-          <span className="font-mono text-[11px] tabular-nums text-[#64748B] shrink-0">
-            {toolsCount}
-          </span>
         </button>
       </div>
 
