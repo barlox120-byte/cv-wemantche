@@ -16,17 +16,12 @@ import {
   Plus,
   RefreshCw,
   SlidersHorizontal,
-  Sparkles,
   Trash2,
   User,
 } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
-import { formatAiActionCostShort, formatAiActionDelta } from '../../utils/aiCreditPricing';
 import { CV_TEMPLATES } from '../../data/cvTemplates';
-import {
-  CoverLetterPresetId,
-  CoverLetterTone,
-} from '../../types/wemantche';
+import { CoverLetterPresetId } from '../../types/wemantche';
 import {
   COVER_LETTER_PRESETS,
   applyLetterPreset,
@@ -41,7 +36,6 @@ import {
   isCorporateLetterhead,
 } from '../../data/letterheads';
 import { paginateCoverLetter } from '../../utils/coverLetterPagination';
-import { apiUrl, parseApiJson, withUserGroqHeaders } from '../../utils/api';
 import { CoverLetterRenderer } from '../renderers/CoverLetterRenderer';
 import { LetterheadThumbnail } from '../renderers/LetterheadChrome';
 import { DossierPreviewModal } from '../modals/DossierPreviewModal';
@@ -56,8 +50,6 @@ type LetterWorkbenchTab =
   | 'entetes'
   | 'style';
 
-type ActiveLetterTab = LetterWorkbenchTab | 'ia';
-
 const A4_BASE_PX = 794;
 
 const FOCUS_RING =
@@ -70,13 +62,6 @@ const LABEL_CLS = 'block text-[11px] font-medium text-[#64748B] mb-1';
 
 const LETTERHEAD_LAYOUTS = LETTER_LAYOUT_CONFIGS.filter((l) => l.group === 'letterhead');
 const CLASSIC_LAYOUTS = LETTER_LAYOUT_CONFIGS.filter((l) => l.group === 'classic');
-
-const LETTER_TONES: { id: CoverLetterTone; label: string }[] = [
-  { id: 'moderne', label: 'Moderne & direct' },
-  { id: 'formel', label: 'Formel / Direction' },
-  { id: 'percutant', label: 'Percutant / Résultats' },
-  { id: 'academique', label: 'Stage / Académique' },
-];
 
 const ACCENT_PALETTE = [
   { label: 'Cobalt Wemantche', hex: '#0B56A4' },
@@ -114,9 +99,6 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
     duplicateLetter,
     deleteLetter,
     selectCv,
-    ensureCredits,
-    spendCredits,
-    getAiActionCost,
     canExportTemplate,
     openDashboardTab,
     notify,
@@ -124,7 +106,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const pdfCaptureRef = useRef<HTMLDivElement | null>(null);
 
-  const [activeTab, setActiveTab] = useState<ActiveLetterTab>('redaction');
+  const [activeTab, setActiveTab] = useState<LetterWorkbenchTab>('redaction');
   const [mobileView, setMobileView] = useState<'editor' | 'preview'>('editor');
   const [actionsOpen, setActionsOpen] = useState(false);
   const [copiedText, setCopiedText] = useState(false);
@@ -134,17 +116,6 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
   const [manualZoom, setManualZoom] = useState<number | null>(null);
   const [autoZoom, setAutoZoom] = useState<number>(68);
   const [renderedPageCount, setRenderedPageCount] = useState<number | null>(null);
-
-  // AI Assistant state
-  const [aiTargetRole, setAiTargetRole] = useState('');
-  const [aiCompany, setAiCompany] = useState('');
-  const [aiJobDesc, setAiJobDesc] = useState('');
-  const [aiInstructions, setAiInstructions] = useState('');
-  const [aiRefineCurrent, setAiRefineCurrent] = useState(false);
-  const [aiLoading, setAiLoading] = useState(false);
-  const [aiFeedback, setAiFeedback] = useState<{ type: 'error' | 'success'; message: string } | null>(null);
-  const [rewriteMenuKey, setRewriteMenuKey] = useState<string | null>(null);
-  const [rewritingKey, setRewritingKey] = useState<string | null>(null);
 
   const previewScrollRef = useRef<HTMLDivElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -225,7 +196,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
       ? activeLetter.content.showCursiveSignature
       : layoutConfig.defaultCursiveSignature;
 
-  const selectPanelTab = (next: ActiveLetterTab) => {
+  const selectPanelTab = (next: LetterWorkbenchTab) => {
     setActiveTab(next);
     setMobileView('editor');
   };
@@ -251,211 +222,6 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
   const handleApplyPreset = (presetId: CoverLetterPresetId) => {
     setActiveLetter((prev) => applyLetterPreset(prev, presetId, linkedCv));
     notify('Structure de lettre appliquée avec vos données CV.', 'success');
-  };
-
-  const handleGenerateWithAi = async () => {
-    const targetRole =
-      aiTargetRole.trim() ||
-      activeLetter.meta.objectLine.replace(/^Candidature\s+(au\s+poste\s+de\s+)?/i, '').trim() ||
-      linkedCv.personal.title;
-    const targetCompany = aiCompany.trim() || activeLetter.recipient.company;
-
-    if (!targetRole && !targetCompany && !aiJobDesc.trim() && !aiInstructions.trim()) {
-      const msg = 'Précisez au moins le poste, l’entreprise, l’offre ou une consigne.';
-      setAiFeedback({ type: 'error', message: msg });
-      notify(msg, 'error');
-      return;
-    }
-
-    const coverLetterCost = getAiActionCost('ai_cover_letter');
-    if (!ensureCredits(coverLetterCost, 'Rédaction lettre de motivation IA')) {
-      return;
-    }
-
-    setAiLoading(true);
-    setAiFeedback(null);
-    try {
-      const res = await fetch(apiUrl('/api/ai/cover-letter'), {
-        method: 'POST',
-        headers: withUserGroqHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({
-          cvData: linkedCv,
-          targetRole,
-          company: targetCompany,
-          recipientName: activeLetter.recipient.recipientName,
-          tone: activeLetter.tone,
-          jobDescription: aiJobDesc,
-          instructions: aiInstructions,
-          currentLetter: aiRefineCurrent
-            ? {
-                objectLine: activeLetter.meta.objectLine,
-                hook: activeLetter.content.hook,
-                valuePitch: activeLetter.content.valuePitch,
-                companyFit: activeLetter.content.companyFit,
-                closing: activeLetter.content.closing,
-              }
-            : undefined,
-        }),
-      });
-      const data = await parseApiJson<{
-        objectLine?: string;
-        salutation?: string;
-        hook?: string;
-        valuePitch?: string;
-        companyFit?: string;
-        closing?: string;
-      }>(res, 'Impossible de rédiger la lettre par IA');
-
-      spendCredits(coverLetterCost, 'Studio Lettre · Rédaction IA', 'ai_cover_letter');
-      setActiveLetter((prev) => ({
-        ...prev,
-        recipient: {
-          ...prev.recipient,
-          company: targetCompany || prev.recipient.company,
-        },
-        meta: {
-          ...prev.meta,
-          objectLine: data.objectLine?.trim() || prev.meta.objectLine,
-        },
-        content: {
-          ...prev.content,
-          salutation: data.salutation?.trim() || prev.content.salutation,
-          hook: data.hook?.trim() || prev.content.hook,
-          valuePitch: data.valuePitch?.trim() || prev.content.valuePitch,
-          companyFit: data.companyFit?.trim() || prev.content.companyFit,
-          closing: data.closing?.trim() || prev.content.closing,
-        },
-      }));
-      const okMsg = `Lettre rédigée à partir de votre CV (${formatAiActionDelta(coverLetterCost)}).`;
-      setAiFeedback({ type: 'success', message: okMsg });
-      notify(okMsg, 'success');
-    } catch (err: unknown) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'Service IA indisponible pour le moment.';
-      setAiFeedback({ type: 'error', message: msg });
-      notify(msg, 'error');
-    } finally {
-      setAiLoading(false);
-    }
-  };
-
-  const handleRewriteParagraph = async (
-    key: 'hook' | 'valuePitch' | 'companyFit' | 'closing' | `extra-${number}`,
-    sectionLabel: string,
-    currentText: string,
-    action: 'improve' | 'concise' | 'impactful'
-  ) => {
-    if (!currentText.trim()) {
-      notify('Écrivez d’abord quelques mots dans ce paragraphe.', 'info');
-      return;
-    }
-
-    const rewriteCost = getAiActionCost('ai_bullet_enhance');
-    if (!ensureCredits(rewriteCost, 'Réécriture IA paragraphe lettre')) {
-      return;
-    }
-
-    setRewritingKey(key);
-    setRewriteMenuKey(null);
-    try {
-      const targetRole =
-        aiTargetRole.trim() ||
-        activeLetter.meta.objectLine.replace(/^Candidature\s+(au\s+poste\s+de\s+)?/i, '').trim() ||
-        linkedCv.personal.title;
-
-      const res = await fetch(apiUrl('/api/ai/cover-letter/rewrite'), {
-        method: 'POST',
-        headers: withUserGroqHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({
-          text: currentText,
-          sectionLabel,
-          action,
-          tone: activeLetter.tone,
-          targetRole,
-          company: activeLetter.recipient.company,
-          cvData: linkedCv,
-        }),
-      });
-      const data = await parseApiJson<{ rewritten?: string }>(
-        res,
-        'Impossible de reformuler ce paragraphe.'
-      );
-      const rewritten = data.rewritten?.trim();
-      if (!rewritten) {
-        throw new Error('Aucun texte renvoyé par l’IA.');
-      }
-
-      spendCredits(rewriteCost, 'Studio Lettre · Reformulation IA', 'ai_bullet_enhance');
-      setActiveLetter((prev) => {
-        if (key.startsWith('extra-')) {
-          const idx = Number(key.slice(6));
-          const next = [...(prev.content.extraParagraphs || [])];
-          next[idx] = rewritten;
-          return { ...prev, content: { ...prev.content, extraParagraphs: next } };
-        }
-        return {
-          ...prev,
-          content: { ...prev.content, [key]: rewritten },
-        };
-      });
-      notify(`Paragraphe reformulé (${formatAiActionDelta(rewriteCost)}).`, 'success');
-    } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : 'Erreur lors de la reformulation IA.';
-      notify(msg, 'error');
-    } finally {
-      setRewritingKey(null);
-    }
-  };
-
-  const renderParagraphAiControl = (
-    key: 'hook' | 'valuePitch' | 'companyFit' | 'closing' | `extra-${number}`,
-    sectionLabel: string,
-    currentText: string
-  ) => {
-    const isBusy = rewritingKey === key;
-    const isOpen = rewriteMenuKey === key;
-    return (
-      <div className="relative flex items-center gap-1 shrink-0">
-        {isOpen && (
-          <div className="flex items-center gap-1 bg-white border border-[#E1EAF8] rounded-md p-0.5 shadow-sm">
-            {(
-              [
-                { id: 'improve', label: 'Améliorer' },
-                { id: 'concise', label: 'Plus court' },
-                { id: 'impactful', label: 'Percutant' },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                disabled={Boolean(rewritingKey)}
-                onClick={() => handleRewriteParagraph(key, sectionLabel, currentText, opt.id)}
-                className="px-1.5 py-0.5 text-[10px] font-semibold text-[#0B56A4] hover:bg-[#E7F0FF] rounded whitespace-nowrap cursor-pointer disabled:opacity-50"
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        )}
-        <button
-          type="button"
-          disabled={isBusy || !currentText.trim()}
-          onClick={() => setRewriteMenuKey((prev) => (prev === key ? null : key))}
-          title="Reformuler ce paragraphe avec l'IA"
-          className={`px-1.5 py-0.5 text-[10px] font-semibold rounded-md border inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${FOCUS_RING} ${
-            isOpen
-              ? 'bg-[#0B56A4] text-white border-[#0B56A4]'
-              : 'bg-white text-[#0B56A4] border-[#DCE7F5] hover:bg-[#E7F0FF]'
-          }`}
-        >
-          {isBusy ? <Loader2 size={10} className="animate-spin" /> : <Sparkles size={10} />}
-          <span>{isBusy ? 'IA…' : 'IA'}</span>
-        </button>
-      </div>
-    );
   };
 
   const handleCopyPlainText = async () => {
@@ -787,7 +553,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
             </div>
           </div>
 
-          {/* 3. Signature 3-Column Icon+Label Tab Grid + Full-Width Assistant IA Row */}
+          {/* 3. Signature 3-Column Icon+Label Tab Grid */}
           <div
             role="tablist"
             aria-label="Sections de l'éditeur Lettre"
@@ -814,22 +580,6 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                 </button>
               );
             })}
-
-            {/* Full-width Rédaction par IA bar */}
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'ia'}
-              onClick={() => selectPanelTab('ia')}
-              className={`col-span-3 py-2.5 px-3 border-t border-[#E1EAF8] border-b-2 flex items-center justify-center gap-1.5 text-[12px] font-bold cursor-pointer transition-colors ${FOCUS_RING} ${
-                activeTab === 'ia'
-                  ? 'bg-[#0B56A4] text-white border-b-[#082A73]'
-                  : 'bg-[#E7F0FF] hover:bg-[#D8E7FF] text-[#0B56A4] border-b-[#0B56A4]/25'
-              }`}
-            >
-              <Sparkles size={13.5} />
-              <span>Rédaction par IA</span>
-            </button>
           </div>
 
           {/* 4. Scrollable Tab Body */}
@@ -1199,40 +949,11 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                   </div>
                 </div>
 
-                {/* Prominent AI Drafting Entry Banner */}
-                <button
-                  type="button"
-                  onClick={() => selectPanelTab('ia')}
-                  className={`w-full p-3 rounded-xl bg-[#0B56A4] hover:bg-[#082A73] text-white flex items-center justify-between gap-2.5 text-left cursor-pointer transition-colors shadow-xs ${FOCUS_RING}`}
-                >
-                  <div className="min-w-0 flex items-center gap-2.5">
-                    <span className="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
-                      <Sparkles size={15} />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold leading-tight">
-                        Rédiger ma lettre par IA
-                      </div>
-                      <div className="text-[11px] text-white/80 truncate mt-0.5">
-                        Générée depuis votre CV et l&apos;offre visée
-                      </div>
-                    </div>
-                  </div>
-                  <span className="text-[11px] font-semibold bg-white/15 px-2 py-1 rounded-md shrink-0 whitespace-nowrap">
-                    Ouvrir
-                  </span>
-                </button>
-
                 {/* Body Card */}
                 <div className="bg-[#F4F8FF] border border-[#E1EAF8] rounded-xl p-3 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#050A38]">
-                      <FileEdit size={13} className="text-[#0B56A4]" />
-                      <span>Corps de la lettre</span>
-                    </span>
-                    <span className="text-[10.5px] text-[#64748B]">
-                      Cliquez « IA » sur un paragraphe
-                    </span>
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#050A38]">
+                    <FileEdit size={13} className="text-[#0B56A4]" />
+                    <span>Corps de la lettre</span>
                   </div>
 
                   <div>
@@ -1254,12 +975,9 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                   </div>
 
                   <div>
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <label htmlFor="lm-hook" className="text-[11px] font-medium text-[#64748B]">
-                        Paragraphe 1 · Accroche
-                      </label>
-                      {renderParagraphAiControl('hook', 'Paragraphe 1 (Accroche)', activeLetter.content.hook)}
-                    </div>
+                    <label htmlFor="lm-hook" className={LABEL_CLS}>
+                      Paragraphe 1 · Accroche
+                    </label>
                     <textarea
                       id="lm-hook"
                       rows={3}
@@ -1275,12 +993,9 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                   </div>
 
                   <div>
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <label htmlFor="lm-pitch" className="text-[11px] font-medium text-[#64748B]">
-                        Paragraphe 2 · Valeur ajoutée
-                      </label>
-                      {renderParagraphAiControl('valuePitch', 'Paragraphe 2 (Expériences et valeur)', activeLetter.content.valuePitch)}
-                    </div>
+                    <label htmlFor="lm-pitch" className={LABEL_CLS}>
+                      Paragraphe 2 · Valeur ajoutée
+                    </label>
                     <textarea
                       id="lm-pitch"
                       rows={4}
@@ -1296,12 +1011,9 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                   </div>
 
                   <div>
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <label htmlFor="lm-fit" className="text-[11px] font-medium text-[#64748B]">
-                        Paragraphe 3 · Adéquation
-                      </label>
-                      {renderParagraphAiControl('companyFit', 'Paragraphe 3 (Projection et entreprise)', activeLetter.content.companyFit)}
-                    </div>
+                    <label htmlFor="lm-fit" className={LABEL_CLS}>
+                      Paragraphe 3 · Adéquation
+                    </label>
                     <textarea
                       id="lm-fit"
                       rows={3}
@@ -1328,27 +1040,24 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                         >
                           Paragraphe {idx + 4}
                         </label>
-                        <div className="flex items-center gap-1 shrink-0">
-                          {renderParagraphAiControl(`extra-${idx}`, `Paragraphe supplémentaire ${idx + 1}`, para)}
-                          <button
-                            type="button"
-                            aria-label={`Supprimer paragraphe ${idx + 1}`}
-                            onClick={() =>
-                              setActiveLetter((prev) => ({
-                                ...prev,
-                                content: {
-                                  ...prev.content,
-                                  extraParagraphs: (prev.content.extraParagraphs || []).filter(
-                                    (_, i) => i !== idx
-                                  ),
-                                },
-                              }))
-                            }
-                            className="w-6 h-6 rounded-md bg-red-50 hover:bg-red-100 text-red-600 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          aria-label={`Supprimer paragraphe ${idx + 1}`}
+                          onClick={() =>
+                            setActiveLetter((prev) => ({
+                              ...prev,
+                              content: {
+                                ...prev.content,
+                                extraParagraphs: (prev.content.extraParagraphs || []).filter(
+                                  (_, i) => i !== idx
+                                ),
+                              },
+                            }))
+                          }
+                          className="w-6 h-6 rounded-md bg-red-50 hover:bg-red-100 text-red-600 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                        >
+                          <Trash2 size={12} />
+                        </button>
                       </div>
                       <textarea
                         id={`lm-extra-${idx}`}
@@ -1388,12 +1097,9 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                   </button>
 
                   <div>
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <label htmlFor="lm-closing" className="text-[11px] font-medium text-[#64748B]">
-                        Formule de politesse
-                      </label>
-                      {renderParagraphAiControl('closing', 'Formule de politesse et disponibilité', activeLetter.content.closing)}
-                    </div>
+                    <label htmlFor="lm-closing" className={LABEL_CLS}>
+                      Formule de politesse
+                    </label>
                     <textarea
                       id="lm-closing"
                       rows={3}
@@ -1406,6 +1112,36 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                       }
                       className={`${INPUT_CLS} resize-y leading-relaxed`}
                     />
+                  </div>
+                </div>
+
+                {/* Local Non-AI Instant Presets */}
+                <div className="bg-[#F4F8FF] border border-[#E1EAF8] rounded-xl p-3 space-y-2.5">
+                  <div>
+                    <div className="text-xs font-bold text-[#050A38]">
+                      Structures types instantanées
+                    </div>
+                    <p className="text-[11px] text-[#64748B] mt-0.5 leading-relaxed">
+                      Pré-remplit les paragraphes avec vos expériences du CV actif.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2">
+                    {COVER_LETTER_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => handleApplyPreset(preset.id)}
+                        className={`w-full p-2.5 rounded-lg bg-white hover:bg-[#E7F0FF] border border-[#E1EAF8] hover:border-[#0B56A4]/50 text-left transition-colors cursor-pointer ${FOCUS_RING}`}
+                      >
+                        <div className="text-xs font-bold text-[#050A38]">
+                          {preset.label}
+                        </div>
+                        <p className="text-[11px] text-[#64748B] mt-0.5 leading-relaxed">
+                          {preset.desc}
+                        </p>
+                      </button>
+                    ))}
                   </div>
                 </div>
               </div>
@@ -1717,183 +1453,6 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                         </button>
                       );
                     })}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* ── TAB 7 : ASSISTANT IA & STRUCTURES ── */}
-            {activeTab === 'ia' && (
-              <div className="space-y-3">
-                <div className="bg-[#F4F8FF] border border-[#E1EAF8] rounded-xl p-3 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#050A38] truncate">
-                      <Sparkles size={13} className="text-[#0B56A4] shrink-0" />
-                      <span className="truncate">
-                        Rédaction IA · {linkedCv.docTitle}
-                      </span>
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label htmlFor="lm-ai-role" className={LABEL_CLS}>
-                        Poste ciblé
-                      </label>
-                      <input
-                        id="lm-ai-role"
-                        type="text"
-                        value={aiTargetRole}
-                        onChange={(e) => setAiTargetRole(e.target.value)}
-                        placeholder={linkedCv.personal.title || 'Chef de projet'}
-                        className={INPUT_CLS}
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="lm-ai-company" className={LABEL_CLS}>
-                        Entreprise visée
-                      </label>
-                      <input
-                        id="lm-ai-company"
-                        type="text"
-                        value={aiCompany}
-                        onChange={(e) => setAiCompany(e.target.value)}
-                        placeholder={activeLetter.recipient.company || 'AfriTech'}
-                        className={INPUT_CLS}
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className={LABEL_CLS}>Ton de la lettre</div>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      {LETTER_TONES.map((t) => {
-                        const active = activeLetter.tone === t.id;
-                        return (
-                          <button
-                            key={t.id}
-                            type="button"
-                            onClick={() =>
-                              setActiveLetter((prev) => ({ ...prev, tone: t.id }))
-                            }
-                            className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${FOCUS_RING} ${
-                              active
-                                ? 'bg-[#0B56A4] text-white'
-                                : 'bg-white text-[#64748B] hover:text-[#050A38] border border-[#E1EAF8]'
-                            }`}
-                          >
-                            {t.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label htmlFor="lm-ai-job" className={LABEL_CLS}>
-                      Offre d&apos;emploi ou contexte (optionnel)
-                    </label>
-                    <textarea
-                      id="lm-ai-job"
-                      rows={3}
-                      value={aiJobDesc}
-                      onChange={(e) => setAiJobDesc(e.target.value)}
-                      placeholder="Collez ici les missions clés de l'offre pour adapter vos arguments…"
-                      className={`${INPUT_CLS} resize-y leading-relaxed`}
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="lm-ai-instructions" className={LABEL_CLS}>
-                      Consignes personnalisées (optionnel)
-                    </label>
-                    <input
-                      id="lm-ai-instructions"
-                      type="text"
-                      value={aiInstructions}
-                      onChange={(e) => setAiInstructions(e.target.value)}
-                      placeholder="Ex. Insister sur mon anglais courant et ma disponibilité immédiate"
-                      className={INPUT_CLS}
-                    />
-                  </div>
-
-                  <label className="flex items-center gap-2 text-[11.5px] text-[#334155] cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={aiRefineCurrent}
-                      onChange={(e) => setAiRefineCurrent(e.target.checked)}
-                      className="rounded border-[#CBD5E1] text-[#0B56A4] focus:ring-[#0B56A4]"
-                    />
-                    <span>Améliorer mon brouillon actuel au lieu de repartir de zéro</span>
-                  </label>
-
-                  <button
-                    type="button"
-                    onClick={handleGenerateWithAi}
-                    disabled={aiLoading}
-                    className={`w-full h-9 px-4 bg-[#0B56A4] hover:bg-[#082A73] text-white text-xs font-semibold rounded-lg inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 transition-colors ${FOCUS_RING}`}
-                  >
-                    {aiLoading ? (
-                      <Loader2 size={14} className="animate-spin" />
-                    ) : (
-                      <Sparkles size={14} />
-                    )}
-                    <span>
-                      {aiLoading
-                        ? 'Rédaction en cours…'
-                        : `Rédiger ma lettre avec l’IA · ${formatAiActionCostShort(getAiActionCost('ai_cover_letter'))}`}
-                    </span>
-                  </button>
-
-                  {aiFeedback && (
-                    <div
-                      className={`p-2.5 rounded-lg border text-[11.5px] leading-snug ${
-                        aiFeedback.type === 'success'
-                          ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                          : 'bg-red-50 border-red-200 text-red-700'
-                      }`}
-                    >
-                      <div>{aiFeedback.message}</div>
-                      {aiFeedback.type === 'success' && (
-                        <button
-                          type="button"
-                          onClick={() => selectPanelTab('redaction')}
-                          className="mt-1.5 font-semibold text-emerald-900 underline cursor-pointer"
-                        >
-                          Voir et modifier les paragraphes
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* Instant Presets */}
-                <div className="bg-[#F4F8FF] border border-[#E1EAF8] rounded-xl p-3 space-y-2.5">
-                  <div>
-                    <div className="text-xs font-bold text-[#050A38]">
-                      Structures types instantanées
-                    </div>
-                    <p className="text-[11px] text-[#64748B] mt-0.5 leading-relaxed">
-                      Remplit les 4 paragraphes avec vos expériences du CV actif.
-                    </p>
-                  </div>
-
-                  <div className="space-y-2">
-                    {COVER_LETTER_PRESETS.map((preset) => (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => handleApplyPreset(preset.id)}
-                        className={`w-full p-2.5 rounded-lg bg-white hover:bg-[#E7F0FF] border border-[#E1EAF8] hover:border-[#0B56A4]/50 text-left transition-colors cursor-pointer ${FOCUS_RING}`}
-                      >
-                        <div className="text-xs font-bold text-[#050A38]">
-                          {preset.label}
-                        </div>
-                        <p className="text-[11px] text-[#64748B] mt-0.5 leading-relaxed">
-                          {preset.desc}
-                        </p>
-                      </button>
-                    ))}
                   </div>
                 </div>
               </div>
