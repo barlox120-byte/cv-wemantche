@@ -713,11 +713,14 @@ test('no-code catalog, global motion preset, and animated custom section bluepri
   );
 });
 
-test('MCP_SERVER_INSTRUCTIONS mandates target selection before discussion or modification', () => {
+test('MCP_SERVER_INSTRUCTIONS mandates target selection and forbids generating documents outside Wemantche', () => {
   assert.match(MCP_SERVER_INSTRUCTIONS, /list_mcp_targets/);
   assert.match(MCP_SERVER_INSTRUCTIONS, /1 CV = 1 CV en ligne/);
   assert.match(MCP_SERVER_INSTRUCTIONS, /create_online_cv_from_cv/);
   assert.match(MCP_SERVER_INSTRUCTIONS, /Avant de commencer toute discussion/i);
+  assert.match(MCP_SERVER_INSTRUCTIONS, /INTERDICTION DE GÉNÉRER EN DEHORS DE WEMANTCHE/i);
+  assert.match(MCP_SERVER_INSTRUCTIONS, /get_account_entitlements/);
+  assert.match(MCP_SERVER_INSTRUCTIONS, /ne contourne JAMAIS ce blocage/i);
 });
 
 test('list_mcp_targets returns unpublished availableCvs and existing onlineCvs with selectionRequired', async () => {

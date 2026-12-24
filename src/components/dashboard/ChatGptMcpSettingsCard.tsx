@@ -370,7 +370,7 @@ export function ChatGptMcpSettingsCard() {
                 type="button"
                 onClick={() =>
                   void handleCopy(
-                    'Gérer mes CV A4, lettres de motivation, candidatures, analyses ATS et CV en ligne Wemantche',
+                    'Suite Wemantche CV : créer/modifier tout CV A4, lettre, candidature, ATS et portfolio uniquement sur cv.wemantche.com via ce MCP (jamais dans le chat, Canvas, Python ou fichier local).',
                     'desc'
                   )
                 }
@@ -378,7 +378,7 @@ export function ChatGptMcpSettingsCard() {
               >
                 <span className="truncate">
                   <span className="font-semibold text-[#64748B]">Description : </span>
-                  Gérer mes CV A4, lettres, candidatures…
+                  Créer/modifier uniquement sur Wemantche…
                 </span>
                 {copiedField === 'desc' ? (
                   <Check size={13} className="text-[#0B56A4] shrink-0" />
