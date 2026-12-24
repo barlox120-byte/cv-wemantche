@@ -925,7 +925,7 @@ export function DashboardView() {
                         </h2>
                         <p className="text-xs sm:text-[13px] text-[#64748B] leading-relaxed">
                           Achetez un modèle de CV à 1 000 FCFA (avec 1 modèle de lettre au choix
-                          inclus) ou activez un Pass 30j / 90j pour débloquer tous les modèles.
+                          inclus) ou activez un Pass 30j / 90j (5 ou 13 modèles de CV inclus).
                         </p>
                       </div>
                       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 pt-1">

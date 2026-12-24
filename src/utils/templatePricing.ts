@@ -50,10 +50,15 @@ export function isTemplateUnlockedForUser(input: {
   unlockedIds: string[];
   isAdmin?: boolean;
   hasActivePass?: boolean;
+  passIncludedTemplateIds?: string[];
 }): boolean {
-  if (input.isAdmin || input.hasActivePass) return true;
+  if (input.isAdmin) return true;
   if (input.priceCredits <= 0) return true;
-  return input.unlockedIds.includes(input.templateId);
+  if (input.unlockedIds.includes(input.templateId)) return true;
+  if (Array.isArray(input.passIncludedTemplateIds)) {
+    return input.passIncludedTemplateIds.includes(input.templateId);
+  }
+  return Boolean(input.hasActivePass);
 }
 
 export function validateTemplatePriceInput(input: {

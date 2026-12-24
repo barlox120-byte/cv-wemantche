@@ -64,6 +64,7 @@ export function LiveA4PreviewSection({
     templatePrices,
     unlockedTemplateIds,
     hasActivePass,
+    subscriptionEntitlements,
   } = useWemantche();
   const isAdmin = user?.role === 'administrateur';
   const shouldReduceMotion = useReducedMotion();
@@ -130,6 +131,7 @@ export function LiveA4PreviewSection({
     unlockedIds: unlockedTemplateIds,
     isAdmin,
     hasActivePass,
+    passIncludedTemplateIds: subscriptionEntitlements.passIncludedTemplateIds,
   });
 
   const handleOpenPreviewedInStudio = () => {
@@ -196,6 +198,7 @@ export function LiveA4PreviewSection({
                   unlockedIds: unlockedTemplateIds,
                   isAdmin,
                   hasActivePass,
+                  passIncludedTemplateIds: subscriptionEntitlements.passIncludedTemplateIds,
                 });
                 return (
                   <SpotlightCard

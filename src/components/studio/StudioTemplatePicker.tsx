@@ -42,7 +42,7 @@ export function StudioTemplatePicker({
   setActiveCv,
   notify,
 }: StudioTemplatePickerProps) {
-  const { user, templatePrices, unlockedTemplateIds, hasActivePass } = useWemantche();
+  const { user, templatePrices, unlockedTemplateIds, hasActivePass, subscriptionEntitlements } = useWemantche();
   const isAdmin = user?.role === 'administrateur';
   const currentTemplate: CVTemplate =
     CV_TEMPLATES.find((t) => t.id === activeCv.templateId) || CV_TEMPLATES[0];
@@ -55,6 +55,7 @@ export function StudioTemplatePicker({
       unlockedIds: unlockedTemplateIds,
       isAdmin,
       hasActivePass,
+      passIncludedTemplateIds: subscriptionEntitlements.passIncludedTemplateIds,
     });
     setActiveCv((prev) => ({
       ...prev,
@@ -178,10 +179,15 @@ export function StudioTemplatePicker({
               unlockedIds: unlockedTemplateIds,
               isAdmin,
               hasActivePass,
+              passIncludedTemplateIds: subscriptionEntitlements.passIncludedTemplateIds,
             });
+            const unlockedByPass =
+              !unlockedTemplateIds.includes(tpl.id) &&
+              !isAdmin &&
+              subscriptionEntitlements.passIncludedTemplateIds.includes(tpl.id);
             const priceLabel = unlockedTemplateIds.includes(tpl.id)
               ? 'Acquis'
-              : hasActivePass && !isAdmin
+              : unlockedByPass
                 ? 'Inclus (Pass)'
                 : isAdmin
                   ? 'Admin'

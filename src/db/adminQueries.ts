@@ -25,6 +25,7 @@ import {
 import {
   DEFAULT_SUBSCRIPTION_PLANS,
   computeSubscriptionEntitlements,
+  getPassIncludedTemplateIds,
   isValidSubscriptionPlanKey,
   mergeSubscriptionPlans,
   validateSubscriptionPlanInput,
@@ -1395,20 +1396,23 @@ export async function unlockTemplateForUserDb(
     console.warn('Template price lookup fallback (100 credits):', err instanceof Error ? err.message : err);
   }
 
-  let hasActivePass = false;
+  let includedByActivePass = false;
   try {
     const passRes = await pool.query(
-      `SELECT 1
+      `SELECT us.plan_key
        FROM user_subscriptions us
-       JOIN subscription_plans sp ON sp.plan_key = us.plan_key
        WHERE us.user_id = $1
          AND us.status = 'active'
-         AND us.expires_at > now()
-         AND sp.includes_ai = true
-       LIMIT 1`,
+         AND us.expires_at > now()`,
       [userId]
     );
-    hasActivePass = Boolean(passRes.rows[0]);
+    for (const row of passRes.rows) {
+      const pk = String(row.plan_key || '');
+      if (isValidSubscriptionPlanKey(pk) && getPassIncludedTemplateIds(pk).includes(cleanId)) {
+        includedByActivePass = true;
+        break;
+      }
+    }
   } catch (err) {
     console.warn('Template unlock pass check skipped:', err instanceof Error ? err.message : err);
   }
@@ -1448,7 +1452,7 @@ export async function unlockTemplateForUserDb(
     }
 
     const isAdmin = userRow.role === 'administrateur';
-    if (alreadyOwned || isAdmin || hasActivePass) {
+    if (alreadyOwned || isAdmin || includedByActivePass) {
       await client.query('COMMIT');
       const unlockedTemplateIds = await listUserUnlockedTemplatesDb(pool, userId);
       return {

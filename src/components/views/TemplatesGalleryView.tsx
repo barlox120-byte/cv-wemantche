@@ -12,6 +12,10 @@ import {
   isTemplateUnlockedForUser,
   recommendCreditPackForShortfall,
 } from '../../utils/templatePricing';
+import {
+  PASS_RESEARCH_TEMPLATE_IDS,
+  PASS_SPRINT_TEMPLATE_IDS,
+} from '../../utils/subscriptions';
 import { CVRenderer } from '../renderers/CVRenderer';
 
 export function TemplatesGalleryView() {
@@ -23,6 +27,7 @@ export function TemplatesGalleryView() {
     templatePrices,
     unlockedTemplateIds,
     hasActivePass,
+    subscriptionEntitlements,
     toggleFavoriteTemplate,
     openTemplateInStudio,
     openImportModal,
@@ -57,16 +62,20 @@ export function TemplatesGalleryView() {
 
   const getTemplateAccess = (tpl: CVTemplate) => {
     const priceCredits = getEffectiveTemplatePriceCredits(tpl.id, templatePrices);
+    const passIncludedIds = subscriptionEntitlements.passIncludedTemplateIds;
     const unlocked = isTemplateUnlockedForUser({
       templateId: tpl.id,
       priceCredits,
       unlockedIds: unlockedTemplateIds,
       isAdmin,
       hasActivePass,
+      passIncludedTemplateIds: passIncludedIds,
     });
     const ownedPaid = unlockedTemplateIds.includes(tpl.id);
-    const unlockedByPass = !ownedPaid && !isAdmin && hasActivePass;
-    return { priceCredits, unlocked, ownedPaid, unlockedByPass };
+    const unlockedByPass = !ownedPaid && !isAdmin && passIncludedIds.includes(tpl.id);
+    const inSprintPass = (PASS_SPRINT_TEMPLATE_IDS as readonly string[]).includes(tpl.id);
+    const inResearchPass = (PASS_RESEARCH_TEMPLATE_IDS as readonly string[]).includes(tpl.id);
+    return { priceCredits, unlocked, ownedPaid, unlockedByPass, inSprintPass, inResearchPass };
   };
 
   const handleUseTemplate = (tpl: CVTemplate) => {
@@ -161,7 +170,7 @@ export function TemplatesGalleryView() {
               Choisissez votre architecture CV A4
             </h1>
             <p className="text-sm sm:text-base text-[#5B7083] leading-relaxed">
-              Prévisualisez et personnalisez librement chaque modèle dans le studio, puis débloquez-le à vie (1 000 FCFA = 100 crédits) ou accédez aux {CV_TEMPLATES.length} modèles en illimité avec un Pass Sprint 30j ou Recherche 90j.
+              Prévisualisez et personnalisez librement chaque modèle dans le studio, puis débloquez-le à vie (1 000 FCFA = 100 crédits) ou accédez à 5 modèles avec Pass Sprint 30j et 13 modèles avec Pass Recherche 90j.
             </p>
           </div>
 
@@ -264,14 +273,18 @@ export function TemplatesGalleryView() {
           {filteredTemplates.map((tpl) => {
             const isActive = activeCv.templateId === tpl.id;
             const isFav = favoriteTemplateIds.includes(tpl.id);
-            const { priceCredits, unlocked, ownedPaid, unlockedByPass } = getTemplateAccess(tpl);
+            const { priceCredits, unlocked, ownedPaid, unlockedByPass, inSprintPass, inResearchPass } = getTemplateAccess(tpl);
             const priceLabel = ownedPaid
               ? 'Acquis à vie'
               : unlockedByPass
                 ? 'Inclus (Pass)'
                 : isAdmin
                   ? 'Accès admin'
-                  : `${formatTemplatePriceShort(priceCredits)} = ${priceCredits} crédits`;
+                  : inSprintPass
+                    ? `${formatTemplatePriceShort(priceCredits)} · Sprint & Recherche`
+                    : inResearchPass
+                      ? `${formatTemplatePriceShort(priceCredits)} · Pass Recherche`
+                      : `${formatTemplatePriceShort(priceCredits)} · À l’unité`;
 
             return (
               <article
@@ -499,7 +512,7 @@ export function TemplatesGalleryView() {
                             ? 'Inclus pendant toute la durée de votre Pass actif.'
                             : isAdmin
                               ? 'Accès complet inclus pour votre rôle administrateur.'
-                              : 'Achat unique (1 modèle CV + 1 modèle de lettre au choix) ou tout inclus via Pass 30j / 90j.'}
+                              : 'Achat unique (1 modèle CV + 1 modèle de lettre au choix). Inclus selon le modèle dans Pass Sprint 30j (5) ou Pass Recherche 90j (13).'}
                       </p>
                     </div>
 

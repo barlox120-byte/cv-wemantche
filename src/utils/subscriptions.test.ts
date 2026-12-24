@@ -1,10 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  PASS_RESEARCH_TEMPLATE_IDS,
+  PASS_SPRINT_TEMPLATE_IDS,
   buildSubscriptionPackId,
   computeRemainingDays,
   computeSubscriptionEntitlements,
   formatSubscriptionPriceLabel,
+  getPassIncludedTemplateIds,
+  getPassTemplateLimit,
   hasActiveAiSubscription,
   hasActiveOnlineCvSubscription,
   parseSubscriptionPlanKeyFromPackId,
@@ -69,8 +73,44 @@ test('entitlements detect active AI and online CV subscriptions accurately', () 
   const ent = computeSubscriptionEntitlements(subs, now);
   assert.equal(ent.aiExpiresAt, futureAi);
   assert.equal(ent.onlineCvExpiresAt, null);
+  assert.equal(ent.passTemplateLimit, 5);
+  assert.deepEqual(ent.passIncludedTemplateIds, [...PASS_SPRINT_TEMPLATE_IDS]);
+  assert.deepEqual(ent.activePlanKeys, ['ai_monthly']);
   assert.equal(computeRemainingDays(futureAi, now), 30);
   assert.equal(computeRemainingDays(expiredOnline, now), 0);
+});
+
+test('pass template limits grant 5 templates for Sprint, 13 for Research, and 0 for Portfolio', () => {
+  assert.equal(getPassTemplateLimit('ai_monthly'), 5);
+  assert.equal(getPassTemplateLimit('pro_bundle_monthly'), 13);
+  assert.equal(getPassTemplateLimit('online_cv_monthly'), 0);
+  assert.equal(PASS_SPRINT_TEMPLATE_IDS.length, 5);
+  assert.equal(PASS_RESEARCH_TEMPLATE_IDS.length, 13);
+  for (const id of PASS_SPRINT_TEMPLATE_IDS) {
+    assert.ok(
+      getPassIncludedTemplateIds('pro_bundle_monthly').includes(id),
+      `Research pass should include Sprint template ${id}`
+    );
+  }
+  const now = Date.parse('2026-06-01T12:00:00.000Z');
+  const entResearch = computeSubscriptionEntitlements(
+    [
+      {
+        id: 'r1',
+        userId: 'u1',
+        planKey: 'pro_bundle_monthly',
+        status: 'active',
+        priceXof: 6000,
+        startsAt: '2026-06-01T00:00:00.000Z',
+        expiresAt: '2026-08-30T12:00:00.000Z',
+        includesAi: true,
+        includesOnlineCv: true,
+      },
+    ],
+    now
+  );
+  assert.equal(entResearch.passTemplateLimit, 13);
+  assert.equal(entResearch.passIncludedTemplateIds.length, 13);
 });
 
 test('validateSubscriptionPlanInput enforces integer bounds', () => {

@@ -42,11 +42,59 @@ export interface UserSubscriptionRecord {
   updatedAt?: string | null;
 }
 
+/**
+ * Modèles de CV inclus dans chaque Pass (les 5 du Pass Sprint 30j sont un sous-ensemble
+ * des 13 du Pass Recherche 90j). Les achats à l'unité s'ajoutent à vie par-dessus.
+ */
+export const PASS_SPRINT_TEMPLATE_IDS = [
+  'mathew-gold',
+  'jonathan-navy',
+  'jon-waves',
+  'hanif-amber',
+  'crimson-tabs',
+] as const;
+
+export const PASS_RESEARCH_TEMPLATE_IDS = [
+  'mathew-gold',
+  'jonathan-navy',
+  'jon-waves',
+  'hanif-amber',
+  'crimson-tabs',
+  'sam-monochrome',
+  'helene-grid',
+  'cobalt-studio',
+  'lime-bento',
+  'confetti-bento',
+  'periwinkle-dark',
+  'amber-cream',
+  'ethan-atelier',
+] as const;
+
+export const PASS_SPRINT_TEMPLATE_COUNT = PASS_SPRINT_TEMPLATE_IDS.length;
+export const PASS_RESEARCH_TEMPLATE_COUNT = PASS_RESEARCH_TEMPLATE_IDS.length;
+
+export function getPassIncludedTemplateIds(planKey: SubscriptionPlanKey): string[] {
+  if (planKey === 'pro_bundle_monthly') {
+    return [...PASS_RESEARCH_TEMPLATE_IDS];
+  }
+  if (planKey === 'ai_monthly') {
+    return [...PASS_SPRINT_TEMPLATE_IDS];
+  }
+  return [];
+}
+
+export function getPassTemplateLimit(planKey: SubscriptionPlanKey): number {
+  return getPassIncludedTemplateIds(planKey).length;
+}
+
 export interface SubscriptionEntitlements {
   hasAi: boolean;
   hasOnlineCv: boolean;
   aiExpiresAt: string | null;
   onlineCvExpiresAt: string | null;
+  activePlanKeys: SubscriptionPlanKey[];
+  passTemplateLimit: number;
+  passIncludedTemplateIds: string[];
 }
 
 export const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
@@ -54,7 +102,7 @@ export const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     planKey: 'ai_monthly',
     name: 'Pass Sprint 30j',
     description:
-      'Tous les modèles de CV et lettres débloqués + export PDF illimité + outils IA illimités pendant 30 jours. Paiement unique, sans prélèvement automatique.',
+      '5 modèles de CV & 12 en-têtes de lettres + export PDF illimité + outils IA illimités + connecteur MCP (CV A4, lettres, candidatures & ATS — 17 outils) pendant 30 jours. Paiement unique, sans prélèvement automatique.',
     priceXof: 3000,
     durationDays: 30,
     includesAi: true,
@@ -66,7 +114,7 @@ export const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     planKey: 'online_cv_monthly',
     name: 'Portfolio 30j',
     description:
-      'Publication et mise à jour de votre CV en ligne public (lien personnalisé, formulaire recruteur, statistiques) + connecteur MCP (ChatGPT, Claude, Gemini) pendant 30 jours. Paiement unique.',
+      'Publication et mise à jour de votre CV en ligne public (lien personnalisé, formulaire recruteur, statistiques) + connecteur MCP CV en ligne (67 outils : ChatGPT, Claude, Gemini) pendant 30 jours. Paiement unique.',
     priceXof: 1000,
     durationDays: 30,
     includesAi: false,
@@ -78,7 +126,7 @@ export const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     planKey: 'pro_bundle_monthly',
     name: 'Pass Recherche 90j',
     description:
-      'Tout inclus pendant 90 jours : tous les modèles, export PDF illimité, IA illimitée, CV en ligne public hébergé et connecteur MCP (ChatGPT, Claude, Gemini). Paiement unique, sans engagement.',
+      'Tout inclus pendant 90 jours : 13 modèles de CV & 12 en-têtes de lettres, export PDF illimité, IA illimitée, CV en ligne public hébergé et connecteur MCP complet (87 outils : ChatGPT, Claude, Gemini). Paiement unique, sans engagement.',
     priceXof: 6000,
     durationDays: 90,
     includesAi: true,
@@ -171,10 +219,18 @@ export function computeSubscriptionEntitlements(
 ): SubscriptionEntitlements {
   let aiExpiryMs = 0;
   let onlineExpiryMs = 0;
+  const activePlanKeySet = new Set<SubscriptionPlanKey>();
+  const includedSet = new Set<string>();
 
   for (const sub of subscriptions) {
     if (!isSubscriptionRecordActive(sub, nowMs)) continue;
     const exp = new Date(sub.expiresAt).getTime();
+    if (isValidSubscriptionPlanKey(sub.planKey)) {
+      activePlanKeySet.add(sub.planKey);
+      for (const tplId of getPassIncludedTemplateIds(sub.planKey)) {
+        includedSet.add(tplId);
+      }
+    }
     if (sub.includesAi && exp > aiExpiryMs) {
       aiExpiryMs = exp;
     }
@@ -183,11 +239,15 @@ export function computeSubscriptionEntitlements(
     }
   }
 
+  const passIncludedTemplateIds = Array.from(includedSet);
   return {
     hasAi: aiExpiryMs > nowMs,
     hasOnlineCv: onlineExpiryMs > nowMs,
     aiExpiresAt: aiExpiryMs > nowMs ? new Date(aiExpiryMs).toISOString() : null,
     onlineCvExpiresAt: onlineExpiryMs > nowMs ? new Date(onlineExpiryMs).toISOString() : null,
+    activePlanKeys: Array.from(activePlanKeySet),
+    passTemplateLimit: passIncludedTemplateIds.length,
+    passIncludedTemplateIds,
   };
 }
 

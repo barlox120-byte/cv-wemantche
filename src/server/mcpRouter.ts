@@ -59,6 +59,16 @@ import {
   PortfolioImageUploadError,
   savePortfolioImageFromInput,
 } from './portfolioImageStorage.ts';
+import { CV_TEMPLATES } from '../data/cvTemplates.ts';
+import { LETTER_LAYOUT_CONFIGS } from '../data/letterheads.ts';
+import {
+  computeRemainingDays,
+  getPassIncludedTemplateIds,
+  isValidSubscriptionPlanKey,
+} from '../utils/subscriptions.ts';
+
+const CV_TEMPLATE_NAME_BY_ID = new Map(CV_TEMPLATES.map((t) => [t.id, t.name]));
+const ALL_CV_TEMPLATE_IDS = CV_TEMPLATES.map((t) => t.id);
 
 async function getUserMcpEntitlementsDb(userId: string): Promise<McpEntitlementsSummary> {
   const pool = getPool();
@@ -67,39 +77,171 @@ async function getUserMcpEntitlementsDb(userId: string): Promise<McpEntitlements
       isAdmin: false,
       hasAi: false,
       hasOnlineCv: false,
+      aiExpiresAt: null,
+      onlineCvExpiresAt: null,
       unlockedTemplateIds: [],
+      purchasedTemplates: [],
+      passTemplateLimit: 0,
+      passIncludedTemplateIds: [],
+      accessibleTemplateIds: [],
+      lockedTemplateIds: ALL_CV_TEMPLATE_IDS,
+      cvTemplatesCatalog: {
+        total: ALL_CV_TEMPLATE_IDS.length,
+        accessibleCount: 0,
+        purchasedCount: 0,
+        passIncludedCount: 0,
+        lockedCount: ALL_CV_TEMPLATE_IDS.length,
+        availableLetterLayoutsCount: LETTER_LAYOUT_CONFIGS.length,
+      },
       creditsBalance: 0,
       canUseMcp: false,
       canUseCvTools: false,
       canUsePortfolioTools: false,
+      mcpAccess: {
+        toolsTotal: MCP_TOOL_DEFINITIONS.length,
+        canUseCvTools: false,
+        cvToolsCount: 17,
+        canUsePortfolioTools: false,
+        portfolioToolsCount: 67,
+        openToolsCount: 3,
+      },
       activePlans: [],
+      recentPastPlans: [],
+      subscriptionsSummary: { activeCount: 0, expiredCount: 0, revokedCount: 0 },
     };
   }
   const roleRes = await pool.query(`SELECT role FROM users WHERE id = $1 LIMIT 1`, [userId]);
   const role = String(roleRes.rows[0]?.role || '');
   const isAdmin = role === 'administrateur';
-  const [entitlements, unlockedTemplateIds, balRes, subsRes] = await Promise.all([
+  const [entitlements, unlockedRowsRes, balRes, subsRes] = await Promise.all([
     getUserActiveEntitlementsDb(pool, userId).catch(() => ({
       hasAi: false,
       hasOnlineCv: false,
       aiExpiresAt: null,
       onlineCvExpiresAt: null,
+      activePlanKeys: [],
+      passTemplateLimit: 0,
+      passIncludedTemplateIds: [] as string[],
     })),
-    listUserUnlockedTemplatesDb(pool, userId).catch(() => [] as string[]),
+    pool
+      .query(
+        `SELECT template_id, price_credits, unlocked_at
+         FROM user_unlocked_templates
+         WHERE user_id = $1
+         ORDER BY unlocked_at DESC`,
+        [userId]
+      )
+      .catch(async () => {
+        const ids = await listUserUnlockedTemplatesDb(pool, userId).catch(() => [] as string[]);
+        return {
+          rows: ids.map((id) => ({ template_id: id, price_credits: 100, unlocked_at: null })),
+        };
+      }),
     pool
       .query(`SELECT COALESCE(SUM(amount), 0)::int AS balance FROM credit_transactions WHERE user_id = $1`, [userId])
       .catch(() => ({ rows: [{ balance: 0 }] })),
     pool
       .query(
-        `SELECT us.plan_key, us.expires_at, sp.name
+        `SELECT us.plan_key, us.status, us.price_xof, us.starts_at, us.expires_at,
+                sp.name, sp.includes_ai, sp.includes_online_cv
          FROM user_subscriptions us
          LEFT JOIN subscription_plans sp ON sp.plan_key = us.plan_key
-         WHERE us.user_id = $1 AND us.status = 'active' AND us.expires_at > now()
-         ORDER BY us.expires_at DESC`,
+         WHERE us.user_id = $1
+         ORDER BY us.expires_at DESC, us.created_at DESC
+         LIMIT 25`,
         [userId]
       )
-      .catch(() => ({ rows: [] as Array<{ plan_key: string; name?: string; expires_at: Date | string }> })),
+      .catch(() => ({
+        rows: [] as Array<{
+          plan_key: string;
+          status: string;
+          price_xof: number;
+          starts_at: Date | string | null;
+          expires_at: Date | string;
+          name?: string;
+          includes_ai?: boolean;
+          includes_online_cv?: boolean;
+        }>,
+      })),
   ]);
+
+  const nowMs = Date.now();
+  const activePlans: McpEntitlementsSummary['activePlans'] = [];
+  const recentPastPlans: NonNullable<McpEntitlementsSummary['recentPastPlans']> = [];
+  let expiredCount = 0;
+  let revokedCount = 0;
+
+  for (const r of subsRes.rows) {
+    const planKey = String(r.plan_key || '');
+    const status = String(r.status || 'active');
+    const startsAt =
+      r.starts_at instanceof Date ? r.starts_at.toISOString() : r.starts_at ? String(r.starts_at) : null;
+    const expiresAt = r.expires_at instanceof Date ? r.expires_at.toISOString() : String(r.expires_at);
+    const expMs = new Date(expiresAt).getTime();
+    const isRunning = status === 'active' && Number.isFinite(expMs) && expMs > nowMs;
+    const includedIds = isValidSubscriptionPlanKey(planKey)
+      ? getPassIncludedTemplateIds(planKey)
+      : [];
+
+    if (isRunning) {
+      activePlans.push({
+        planKey,
+        name: r.name ? String(r.name) : undefined,
+        status: 'active',
+        priceXof: Math.max(0, Math.floor(Number(r.price_xof) || 0)),
+        startsAt,
+        expiresAt,
+        remainingDays: computeRemainingDays(expiresAt, nowMs),
+        includesAi: Boolean(r.includes_ai),
+        includesOnlineCv: Boolean(r.includes_online_cv),
+        includedCvTemplatesCount: includedIds.length,
+        includedCvTemplateIds: includedIds,
+      });
+    } else {
+      if (status === 'revoked') revokedCount += 1;
+      else expiredCount += 1;
+      if (recentPastPlans.length < 10) {
+        recentPastPlans.push({
+          planKey,
+          name: r.name ? String(r.name) : undefined,
+          status: status === 'revoked' ? 'revoked' : 'expired',
+          priceXof: Math.max(0, Math.floor(Number(r.price_xof) || 0)),
+          startsAt,
+          expiresAt,
+        });
+      }
+    }
+  }
+
+  const purchasedTemplates = unlockedRowsRes.rows
+    .map((row) => {
+      const id = String(row.template_id || '').trim();
+      if (!id) return null;
+      return {
+        id,
+        name: CV_TEMPLATE_NAME_BY_ID.get(id) || id,
+        priceCredits: Math.max(0, Math.floor(Number(row.price_credits) || 0)),
+        unlockedAt:
+          row.unlocked_at instanceof Date
+            ? row.unlocked_at.toISOString()
+            : row.unlocked_at
+              ? String(row.unlocked_at)
+              : null,
+      };
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null);
+  const unlockedTemplateIds = purchasedTemplates.map((t) => t.id);
+
+  const passIncludedTemplateIds = isAdmin
+    ? [...ALL_CV_TEMPLATE_IDS]
+    : Array.isArray(entitlements.passIncludedTemplateIds)
+      ? entitlements.passIncludedTemplateIds
+      : [];
+  const accessibleSet = new Set<string>([...unlockedTemplateIds, ...passIncludedTemplateIds]);
+  const accessibleTemplateIds = ALL_CV_TEMPLATE_IDS.filter((id) => accessibleSet.has(id));
+  const lockedTemplateIds = isAdmin
+    ? []
+    : ALL_CV_TEMPLATE_IDS.filter((id) => !accessibleSet.has(id));
 
   const hasAi = isAdmin || Boolean(entitlements.hasAi);
   const hasOnlineCv = isAdmin || Boolean(entitlements.hasOnlineCv);
@@ -111,16 +253,41 @@ async function getUserMcpEntitlementsDb(userId: string): Promise<McpEntitlements
     isAdmin,
     hasAi,
     hasOnlineCv,
+    aiExpiresAt: entitlements.aiExpiresAt ?? null,
+    onlineCvExpiresAt: entitlements.onlineCvExpiresAt ?? null,
     unlockedTemplateIds,
+    purchasedTemplates,
+    passTemplateLimit: passIncludedTemplateIds.length,
+    passIncludedTemplateIds,
+    accessibleTemplateIds,
+    lockedTemplateIds,
+    cvTemplatesCatalog: {
+      total: ALL_CV_TEMPLATE_IDS.length,
+      accessibleCount: accessibleTemplateIds.length,
+      purchasedCount: unlockedTemplateIds.length,
+      passIncludedCount: passIncludedTemplateIds.length,
+      lockedCount: lockedTemplateIds.length,
+      availableLetterLayoutsCount: LETTER_LAYOUT_CONFIGS.length,
+    },
     creditsBalance: Number(balRes.rows[0]?.balance ?? 0),
     canUseMcp,
     canUseCvTools,
     canUsePortfolioTools,
-    activePlans: subsRes.rows.map((r) => ({
-      planKey: String(r.plan_key),
-      name: r.name ? String(r.name) : undefined,
-      expiresAt: r.expires_at instanceof Date ? r.expires_at.toISOString() : String(r.expires_at),
-    })),
+    mcpAccess: {
+      toolsTotal: MCP_TOOL_DEFINITIONS.length,
+      canUseCvTools,
+      cvToolsCount: 17,
+      canUsePortfolioTools,
+      portfolioToolsCount: 67,
+      openToolsCount: 3,
+    },
+    activePlans,
+    recentPastPlans,
+    subscriptionsSummary: {
+      activeCount: activePlans.length,
+      expiredCount,
+      revokedCount,
+    },
   };
 }
 
@@ -354,12 +521,14 @@ function createDbToolStore(userId: string, tokenId: string, publicBaseUrl?: stri
       const prices = await getPublicTemplatePricesDb(pool);
       const priceCredits = Math.max(0, Math.floor(Number(prices[templateId] || 0)));
       if (priceCredits === 0) return { allowed: true, priceCredits: 0 };
-      const roleRes = await pool.query(`SELECT role FROM users WHERE id = $1 LIMIT 1`, [userId]);
-      if (roleRes.rows[0]?.role === 'administrateur') {
+      const ent = await getUserMcpEntitlementsDb(userId);
+      if (ent.isAdmin) {
         return { allowed: true, priceCredits };
       }
-      const unlocked = await listUserUnlockedTemplatesDb(pool, userId);
-      return { allowed: unlocked.includes(templateId), priceCredits };
+      const allowed =
+        ent.unlockedTemplateIds.includes(templateId) ||
+        (ent.passIncludedTemplateIds?.includes(templateId) ?? false);
+      return { allowed, priceCredits };
     },
     async getEntitlements() {
       return getUserMcpEntitlementsDb(userId);

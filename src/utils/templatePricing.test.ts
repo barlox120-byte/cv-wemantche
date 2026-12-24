@@ -53,6 +53,36 @@ test('isTemplateUnlockedForUser handles free, admin, active pass, unlocked, and 
     isTemplateUnlockedForUser({ templateId: 'a', priceCredits: 100, unlockedIds: ['b'] }),
     false
   );
+  assert.equal(
+    isTemplateUnlockedForUser({
+      templateId: 'sprint-1',
+      priceCredits: 100,
+      unlockedIds: [],
+      hasActivePass: true,
+      passIncludedTemplateIds: ['sprint-1', 'sprint-2'],
+    }),
+    true
+  );
+  assert.equal(
+    isTemplateUnlockedForUser({
+      templateId: 'extra-20',
+      priceCredits: 100,
+      unlockedIds: [],
+      hasActivePass: true,
+      passIncludedTemplateIds: ['sprint-1', 'sprint-2'],
+    }),
+    false
+  );
+  assert.equal(
+    isTemplateUnlockedForUser({
+      templateId: 'extra-20',
+      priceCredits: 100,
+      unlockedIds: ['extra-20'],
+      hasActivePass: true,
+      passIncludedTemplateIds: ['sprint-1', 'sprint-2'],
+    }),
+    true
+  );
 });
 
 test('validateTemplatePriceInput validates credits and FCFA sums', () => {

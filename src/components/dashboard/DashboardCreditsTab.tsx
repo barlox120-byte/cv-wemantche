@@ -222,7 +222,7 @@ export function DashboardCreditsTab() {
               <span>Pass &amp; Formules (paiement unique)</span>
             </h2>
             <p className="text-xs text-[#64748B]">
-              Aucun prélèvement automatique. Activez un Pass pour débloquer tous les modèles, l&apos;export PDF, l&apos;IA et votre CV en ligne.
+              Aucun prélèvement automatique. Activez un Pass pour débloquer 5 ou 13 modèles de CV, l&apos;export PDF, l&apos;IA et votre CV en ligne.
             </p>
           </div>
           {user?.role === 'administrateur' && (
@@ -298,6 +298,18 @@ export function DashboardCreditsTab() {
                     >
                       {plan.description}
                     </p>
+
+                    <div
+                      className={`text-[11px] font-semibold ${
+                        isBundle ? 'text-white/95' : 'text-[#050A38]'
+                      }`}
+                    >
+                      {plan.planKey === 'ai_monthly'
+                        ? '5 modèles de CV · 12 en-têtes · MCP 17 outils'
+                        : plan.planKey === 'pro_bundle_monthly'
+                          ? '13 modèles de CV · 12 en-têtes · MCP 87 outils'
+                          : 'CV en ligne public · MCP 67 outils'}
+                    </div>
 
                     {isActive && expiry && (
                       <div
@@ -385,8 +397,8 @@ export function DashboardCreditsTab() {
               <CheckCircle2 size={13} className="text-[#0B56A4] shrink-0 mt-0.5" />
               <span>
                 {hasActiveOnlineCvSubscription
-                  ? 'Votre CV en ligne public (Portfolio) est actif.'
-                  : 'La publication publique du CV en ligne nécessite Portfolio 30j ou Pass Recherche 90j.'}
+                  ? 'Votre CV en ligne public et le connecteur MCP Portfolio (67 outils) sont actifs.'
+                  : 'MCP CV / Lettres / Candidatures / ATS (17 outils) dès 1 modèle acheté ou Pass Sprint 30j. CV en ligne & MCP Portfolio (67 outils) avec Portfolio 30j ou Pass Recherche 90j.'}
               </span>
             </div>
           </section>

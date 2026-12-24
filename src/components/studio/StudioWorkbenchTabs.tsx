@@ -189,6 +189,7 @@ export function StudioWorkbenchTabs({
     templatePrices,
     unlockedTemplateIds,
     hasActivePass,
+    subscriptionEntitlements,
   } = useWemantche();
   const isAdmin = user?.role === 'administrateur';
   const [showStructure, setShowStructure] = useState(false);
@@ -1662,6 +1663,7 @@ export function StudioWorkbenchTabs({
               unlockedIds: unlockedTemplateIds,
               isAdmin,
               hasActivePass,
+              passIncludedTemplateIds: subscriptionEntitlements.passIncludedTemplateIds,
             });
             return (
               <button

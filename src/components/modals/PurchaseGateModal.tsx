@@ -51,8 +51,8 @@ export function PurchaseGateModal() {
             </h2>
             <p className="text-xs sm:text-[13px] text-[#64748B] leading-relaxed">
               {isLetter
-                ? 'Achetez un modèle de CV (avec 1 modèle de lettre au choix inclus) ou passez à un Pass 30j / 90j pour débloquer tous les modèles.'
-                : 'Choisissez un modèle de CV à l’unité (avec 1 modèle de lettre au choix inclus) ou activez un Pass 30j / 90j.'}
+                ? 'Achetez un modèle de CV (avec 1 modèle de lettre au choix inclus) ou activez un Pass (5 ou 13 modèles de CV + 12 en-têtes).'
+                : 'Choisissez un modèle de CV à l’unité (avec 1 modèle de lettre au choix inclus) ou activez un Pass 30j / 90j (5 ou 13 modèles inclus).'}
             </p>
           </div>
           <button
@@ -137,7 +137,7 @@ export function PurchaseGateModal() {
               <ul className="space-y-2 text-xs text-white/90">
                 <li className="flex items-start gap-2">
                   <Check size={14} className="text-white shrink-0 mt-0.5" />
-                  <span>Tous les 20 modèles CV + 12 en-têtes de lettres</span>
+                  <span>5 modèles CV (Sprint 30j) ou 13 (Recherche 90j) + 12 en-têtes</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check size={14} className="text-white shrink-0 mt-0.5" />

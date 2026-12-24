@@ -19,6 +19,10 @@ import { ALL_CV_SECTIONS, CV_TEMPLATES, DEFAULT_CV_TEMPLATE } from '../data/cvTe
 import { LETTER_LAYOUT_CONFIGS } from '../data/letterheads.ts';
 import { normalizePortfolioData } from '../utils/portfolioHelpers.ts';
 import { normalizeSections } from '../utils/portfolioSchema.ts';
+import {
+  PASS_RESEARCH_TEMPLATE_IDS,
+  PASS_SPRINT_TEMPLATE_IDS,
+} from '../utils/subscriptions.ts';
 import type {
   McpAuthContext,
   McpPortfolioRow,
@@ -39,12 +43,65 @@ export interface McpEntitlementsSummary {
   isAdmin: boolean;
   hasAi: boolean;
   hasOnlineCv: boolean;
+  aiExpiresAt?: string | null;
+  onlineCvExpiresAt?: string | null;
   unlockedTemplateIds: string[];
+  purchasedTemplates?: Array<{
+    id: string;
+    name: string;
+    priceCredits: number;
+    unlockedAt: string | null;
+  }>;
+  passTemplateLimit?: number;
+  passIncludedTemplateIds?: string[];
+  accessibleTemplateIds?: string[];
+  lockedTemplateIds?: string[];
+  cvTemplatesCatalog?: {
+    total: number;
+    accessibleCount: number;
+    purchasedCount: number;
+    passIncludedCount: number;
+    lockedCount: number;
+    availableLetterLayoutsCount: number;
+  };
   creditsBalance: number;
   canUseMcp: boolean;
   canUseCvTools: boolean;
   canUsePortfolioTools: boolean;
-  activePlans: Array<{ planKey: string; name?: string; expiresAt: string }>;
+  mcpAccess?: {
+    toolsTotal: number;
+    canUseCvTools: boolean;
+    cvToolsCount: number;
+    canUsePortfolioTools: boolean;
+    portfolioToolsCount: number;
+    openToolsCount: number;
+  };
+  activePlans: Array<{
+    planKey: string;
+    name?: string;
+    status?: string;
+    priceXof?: number;
+    startsAt?: string | null;
+    expiresAt: string;
+    remainingDays?: number;
+    includesAi?: boolean;
+    includesOnlineCv?: boolean;
+    includedCvTemplatesCount?: number;
+    includedCvTemplateIds?: string[];
+  }>;
+  recentPastPlans?: Array<{
+    planKey: string;
+    name?: string;
+    status: string;
+    priceXof: number;
+    startsAt: string | null;
+    expiresAt: string;
+  }>;
+  subscriptionsSummary?: {
+    activeCount: number;
+    expiredCount: number;
+    revokedCount: number;
+  };
 }
 
 export interface PortfolioSeoConfig {
@@ -167,7 +224,7 @@ export const MCP_SUITE_TOOL_DEFINITIONS: McpToolDefinition[] = [
   {
     name: 'get_account_entitlements',
     description:
-      'Retourne les droits du compte connecté : solde de crédits IA, Pass actifs, modèles de CV débloqués, et accès autorisés dans ChatGPT (CV A4 / Lettres / Portfolio).',
+      'Retourne l’état complet du compte connecté : abonnements/Pass actifs (dates d’expiration, jours restants, prix, modèles inclus), historique récent des Pass expirés/révoqués, modèles de CV achetés à l’unité (avec prix et date), modèles inclus par le Pass (5 pour Pass Sprint 30j, 13 pour Pass Recherche 90j), modèles accessibles/verrouillés, solde de crédits IA et outils MCP autorisés.',
     requiredScope: 'portfolio:read',
     inputSchema: { type: 'object', properties: {} },
   },
@@ -643,6 +700,8 @@ export async function readMcpResource(
           name: t.name,
           group: t.group,
           color: t.color,
+          includedInSprintPass: (PASS_SPRINT_TEMPLATE_IDS as readonly string[]).includes(t.id),
+          includedInResearchPass: (PASS_RESEARCH_TEMPLATE_IDS as readonly string[]).includes(t.id),
         }))
       );
     case 'wemantche://catalog/letter-layouts':
@@ -966,6 +1025,18 @@ function makeId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
+function isTemplateAllowedForMcp(
+  templateId: string,
+  entitlements: McpEntitlementsSummary | null
+): boolean {
+  if (!entitlements || entitlements.isAdmin) return true;
+  if (entitlements.unlockedTemplateIds.includes(templateId)) return true;
+  if (Array.isArray(entitlements.passIncludedTemplateIds)) {
+    return entitlements.passIncludedTemplateIds.includes(templateId);
+  }
+  return Boolean(entitlements.hasAi);
+}
+
 function resolveTemplateChoice(
   requestedId: string | undefined,
   entitlements: McpEntitlementsSummary | null,
@@ -977,14 +1048,18 @@ function resolveTemplateChoice(
       : fallbackId && VALID_CV_TEMPLATE_IDS.has(fallbackId)
         ? fallbackId
         : DEFAULT_CV_TEMPLATE.id;
-  if (!entitlements || entitlements.isAdmin || entitlements.hasAi) {
+  if (isTemplateAllowedForMcp(candidate, entitlements)) {
     return candidate;
   }
-  if (entitlements.unlockedTemplateIds.includes(candidate)) {
-    return candidate;
-  }
-  if (entitlements.unlockedTemplateIds.length > 0) {
+  if (entitlements && entitlements.unlockedTemplateIds.length > 0) {
     return entitlements.unlockedTemplateIds[0];
+  }
+  if (
+    entitlements &&
+    Array.isArray(entitlements.passIncludedTemplateIds) &&
+    entitlements.passIncludedTemplateIds.length > 0
+  ) {
+    return entitlements.passIncludedTemplateIds[0];
   }
   return candidate;
 }
@@ -1149,13 +1224,10 @@ export async function executeSuiteMcpTool(
       if (
         requestedTpl &&
         VALID_CV_TEMPLATE_IDS.has(requestedTpl) &&
-        ent &&
-        !ent.isAdmin &&
-        !ent.hasAi &&
-        !ent.unlockedTemplateIds.includes(requestedTpl)
+        !isTemplateAllowedForMcp(requestedTpl, ent)
       ) {
         throw createError(
-          `Le modèle « ${requestedTpl} » n’est pas encore débloqué sur votre compte. Achetez-le (1 000 FCFA) ou activez un Pass.`,
+          `Le modèle « ${requestedTpl} » n’est pas inclus dans votre Pass actif ni acheté à l’unité. Débloquez-le (1 000 FCFA) ou passez au Pass Recherche 90j (13 modèles inclus).`,
           -32003
         );
       }

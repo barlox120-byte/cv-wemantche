@@ -219,8 +219,8 @@ export function AdminSubscriptionsPanel() {
           <div>
             <h2 className="text-sm font-bold text-[#0F172A]">Pass &amp; Formules (sans prélèvement auto)</h2>
             <p className="text-xs text-[#64748B] mt-0.5">
-              Configurez les tarifs FedaPay et durées en jours : Pass Sprint 30j (tous modèles + IA),
-              Portfolio 30j (CV en ligne) et Pass Recherche 90j (tout inclus).
+              Configurez les tarifs FedaPay et durées en jours : Pass Sprint 30j (5 modèles + IA),
+              Portfolio 30j (CV en ligne) et Pass Recherche 90j (13 modèles + IA + portfolio).
             </p>
           </div>
           <button

@@ -5,6 +5,10 @@ import { useWemantche } from '../../context/WemantcheContext';
 import { CV_TEMPLATES } from '../../data/cvTemplates';
 import { CREDIT_VALUE_XOF } from '../../utils/adminCredits';
 import { getEffectiveTemplatePriceCredits } from '../../utils/templatePricing';
+import {
+  PASS_RESEARCH_TEMPLATE_COUNT,
+  PASS_SPRINT_TEMPLATE_COUNT,
+} from '../../utils/subscriptions';
 
 const PRO_EASE = [0.16, 1, 0.3, 1] as const;
 const REVEAL_VIEWPORT = { once: true, amount: 0.14 } as const;
@@ -103,6 +107,7 @@ export function PricingSection() {
           'En-têtes vectoriels propres, prêts à envoyer',
           'Modifications manuelles illimitées à vie',
           'Export PDF A4 & Word (.docx) sans filigrane',
+          'Connecteur MCP (CV A4, lettres, candidatures & ATS — 17 outils)',
         ],
         ctaLabel: 'Choisir un modèle',
         tier: 'subtle',
@@ -110,19 +115,20 @@ export function PricingSection() {
       },
       {
         id: 'pass-sprint',
-        kicker: `Accès complet · ${sprintDays} jours`,
+        kicker: `Accès intensif · ${sprintDays} jours`,
         title: sprintPlan?.name || 'Pass Sprint 30j',
         priceLabel: formatXof(sprintPrice),
         periodLabel: formatPeriodSuffix(sprintDays),
         metaNote: 'Paiement unique · sans prélèvement auto',
         description:
-          'Pour une campagne intensive : tous les modèles, PDF illimité et suite IA complète.',
+          `Pour une campagne intensive : ${PASS_SPRINT_TEMPLATE_COUNT} modèles de CV, PDF illimité et suite IA complète.`,
         features: [
-          `${templateCount} modèles de CV & 12 en-têtes de lettres`,
+          `${PASS_SPRINT_TEMPLATE_COUNT} modèles de CV & 12 en-têtes de lettres`,
           'Exports PDF A4 illimités sans filigrane',
           'Rédaction & import IA illimités (PDF, Word)',
           'Analyseur ATS ciblé par offre d’emploi',
           'Coach de simulation d’entretien IA',
+          'Connecteur MCP (CV A4, lettres, candidatures & ATS — 17 outils)',
         ],
         ctaLabel: 'Activer ce Pass',
         tier: 'standard',
@@ -141,12 +147,12 @@ export function PricingSection() {
         description:
           'La formule la plus complète pour décrocher un poste avec CV, IA et portfolio public.',
         features: [
-          `${templateCount} modèles de CV & 12 en-têtes de lettres`,
+          `${PASS_RESEARCH_TEMPLATE_COUNT} modèles de CV & 12 en-têtes de lettres`,
           'Exports PDF A4 illimités sans filigrane',
           'IA illimitée (ATS, lettres & entretien)',
           'CV en ligne public hébergé 24/7',
           'Lien personnalisé, contact recruteur & stats',
-          'Connecteur MCP inclus (ChatGPT, Claude, Gemini)',
+          'Connecteur MCP complet — 87 outils (CV, lettres, candidatures, ATS & portfolio)',
         ],
         ctaLabel: 'Choisir ce Pass',
         tier: 'highlighted',
@@ -449,7 +455,7 @@ export function PricingSection() {
               <p className="text-[13px] text-[#475569] leading-snug">
                 Besoin uniquement d’un lien web ? Hébergez votre CV en ligne public 24/7
                 avec adresse personnalisée, formulaire de contact recruteur, statistiques
-                de vues et connecteur MCP (ChatGPT, Claude, Gemini).
+                de vues et connecteur MCP CV en ligne (67 outils : ChatGPT, Claude, Gemini).
               </p>
             </div>
           </div>

@@ -75,8 +75,65 @@ function classifyMcpToolAccessPhp(string $toolName): string
     return 'portfolio';
 }
 
+function getMcpCvTemplateCatalogPhp(): array
+{
+    return [
+        'mathew-gold' => 'Obsidienne Or',
+        'jonathan-navy' => 'Arche Marine',
+        'jon-waves' => 'Facettes Nuit',
+        'hanif-amber' => 'Chronologie Ambre',
+        'crimson-tabs' => 'Onglets Carmin',
+        'sam-monochrome' => 'Dôme Graphite',
+        'helene-grid' => 'Grille Créative',
+        'cobalt-studio' => 'Studio Cobalt',
+        'lime-bento' => 'Bento Lime',
+        'confetti-bento' => 'Bento Modulaire',
+        'periwinkle-dark' => 'Charbon Pervenche',
+        'amber-cream' => 'Crème Abricot',
+        'ethan-atelier' => 'Atelier Bronze',
+        'sarah-bordeaux' => 'Atelier Bordeaux',
+        'henson-sable' => 'Équerre Sable',
+        'executive-bandeau' => 'Exécutif Bandeau',
+        'anderson-terracotta' => 'Ruban Terracotta',
+        'baxter-cyan' => 'Cadre Cyan',
+        'saleh-slate' => 'Ligne Ardoise',
+        'morgan-royal' => 'Exécutif Royal',
+    ];
+}
+
+function getMcpPassIncludedTemplatesPhp(string $planKey): array
+{
+    if (function_exists('getPassIncludedTemplateIdsPhp')) {
+        return getPassIncludedTemplateIdsPhp($planKey);
+    }
+    if ($planKey === 'pro_bundle_monthly') {
+        return array_slice(array_keys(getMcpCvTemplateCatalogPhp()), 0, 13);
+    }
+    if ($planKey === 'ai_monthly') {
+        return array_slice(array_keys(getMcpCvTemplateCatalogPhp()), 0, 5);
+    }
+    return [];
+}
+
+function isMcpTemplateAllowedPhp(string $templateId, array $ent): bool
+{
+    if (!empty($ent['isAdmin'])) {
+        return true;
+    }
+    if (in_array($templateId, $ent['unlockedTemplateIds'] ?? [], true)) {
+        return true;
+    }
+    if (isset($ent['passIncludedTemplateIds']) && is_array($ent['passIncludedTemplateIds'])) {
+        return in_array($templateId, $ent['passIncludedTemplateIds'], true);
+    }
+    return !empty($ent['hasAi']);
+}
+
 function getUserMcpEntitlementsPhp(PDO $pdo, string $userId): array
 {
+    $catalog = getMcpCvTemplateCatalogPhp();
+    $allIds = array_keys($catalog);
+
     $isAdmin = false;
     try {
         $stmt = $pdo->prepare('SELECT role FROM users WHERE CAST(id AS TEXT) = :uid LIMIT 1');
@@ -87,26 +144,59 @@ function getUserMcpEntitlementsPhp(PDO $pdo, string $userId): array
         $isAdmin = false;
     }
 
-    $ent = ['hasAi' => false, 'hasOnlineCv' => false];
+    $ent = [
+        'hasAi' => false,
+        'hasOnlineCv' => false,
+        'aiExpiresAt' => null,
+        'onlineCvExpiresAt' => null,
+        'passIncludedTemplateIds' => [],
+    ];
     if (function_exists('getUserActiveEntitlementsPhp')) {
         try {
             $ent = getUserActiveEntitlementsPhp($pdo, $userId);
         } catch (Throwable) {
-            $ent = ['hasAi' => false, 'hasOnlineCv' => false];
+            // Keep default empty entitlements
         }
     }
 
+    $purchasedTemplates = [];
     $unlocked = [];
     try {
-        $uStmt = $pdo->prepare('SELECT template_id FROM user_unlocked_templates WHERE CAST(user_id AS TEXT) = :uid ORDER BY unlocked_at DESC');
+        $uStmt = $pdo->prepare('SELECT template_id, price_credits, unlocked_at FROM user_unlocked_templates WHERE CAST(user_id AS TEXT) = :uid ORDER BY unlocked_at DESC');
         $uStmt->execute([':uid' => $userId]);
         foreach ($uStmt->fetchAll() as $ur) {
-            if (!empty($ur['template_id'])) {
-                $unlocked[] = (string) $ur['template_id'];
+            $tid = trim((string) ($ur['template_id'] ?? ''));
+            if ($tid === '') {
+                continue;
             }
+            $unlocked[] = $tid;
+            $purchasedTemplates[] = [
+                'id' => $tid,
+                'name' => $catalog[$tid] ?? $tid,
+                'priceCredits' => max(0, (int) ($ur['price_credits'] ?? 0)),
+                'unlockedAt' => toIsoString(isset($ur['unlocked_at']) ? (string) $ur['unlocked_at'] : null),
+            ];
         }
     } catch (Throwable) {
-        $unlocked = [];
+        try {
+            $uStmt = $pdo->prepare('SELECT template_id FROM user_unlocked_templates WHERE CAST(user_id AS TEXT) = :uid ORDER BY unlocked_at DESC');
+            $uStmt->execute([':uid' => $userId]);
+            foreach ($uStmt->fetchAll() as $ur) {
+                $tid = trim((string) ($ur['template_id'] ?? ''));
+                if ($tid !== '') {
+                    $unlocked[] = $tid;
+                    $purchasedTemplates[] = [
+                        'id' => $tid,
+                        'name' => $catalog[$tid] ?? $tid,
+                        'priceCredits' => 100,
+                        'unlockedAt' => null,
+                    ];
+                }
+            }
+        } catch (Throwable) {
+            $unlocked = [];
+            $purchasedTemplates = [];
+        }
     }
 
     $balance = 0;
@@ -120,25 +210,82 @@ function getUserMcpEntitlementsPhp(PDO $pdo, string $userId): array
     }
 
     $activePlans = [];
+    $recentPastPlans = [];
+    $expiredCount = 0;
+    $revokedCount = 0;
+    $nowTs = time();
     try {
         $pStmt = $pdo->prepare(
-            "SELECT us.plan_key, us.expires_at, sp.name
+            "SELECT us.plan_key, us.status, us.price_xof, us.starts_at, us.expires_at,
+                    sp.name, sp.includes_ai, sp.includes_online_cv
              FROM user_subscriptions us
              LEFT JOIN subscription_plans sp ON sp.plan_key = us.plan_key
-             WHERE CAST(us.user_id AS TEXT) = :uid AND us.status = 'active' AND us.expires_at > now()
-             ORDER BY us.expires_at DESC"
+             WHERE CAST(us.user_id AS TEXT) = :uid
+             ORDER BY us.expires_at DESC, us.created_at DESC
+             LIMIT 25"
         );
         $pStmt->execute([':uid' => $userId]);
         foreach ($pStmt->fetchAll() as $pr) {
-            $activePlans[] = [
-                'planKey' => (string) ($pr['plan_key'] ?? ''),
-                'name' => isset($pr['name']) ? (string) $pr['name'] : null,
-                'expiresAt' => toIsoString(isset($pr['expires_at']) ? (string) $pr['expires_at'] : null),
-            ];
+            $planKey = (string) ($pr['plan_key'] ?? '');
+            $status = (string) ($pr['status'] ?? 'active');
+            $startsAt = toIsoString(isset($pr['starts_at']) ? (string) $pr['starts_at'] : null);
+            $expiresAt = toIsoString(isset($pr['expires_at']) ? (string) $pr['expires_at'] : null);
+            $expTs = $expiresAt !== null ? strtotime($expiresAt) : false;
+            $isRunning = $status === 'active' && $expTs !== false && $expTs > $nowTs;
+            $includedIds = getMcpPassIncludedTemplatesPhp($planKey);
+            if ($isRunning) {
+                $remainingDays = max(1, (int) ceil(($expTs - $nowTs) / 86400));
+                $activePlans[] = [
+                    'planKey' => $planKey,
+                    'name' => isset($pr['name']) ? (string) $pr['name'] : null,
+                    'status' => 'active',
+                    'priceXof' => max(0, (int) ($pr['price_xof'] ?? 0)),
+                    'startsAt' => $startsAt,
+                    'expiresAt' => $expiresAt,
+                    'remainingDays' => $remainingDays,
+                    'includesAi' => !empty($pr['includes_ai']),
+                    'includesOnlineCv' => !empty($pr['includes_online_cv']),
+                    'includedCvTemplatesCount' => count($includedIds),
+                    'includedCvTemplateIds' => $includedIds,
+                ];
+            } else {
+                if ($status === 'revoked') {
+                    $revokedCount++;
+                } else {
+                    $expiredCount++;
+                }
+                if (count($recentPastPlans) < 10) {
+                    $recentPastPlans[] = [
+                        'planKey' => $planKey,
+                        'name' => isset($pr['name']) ? (string) $pr['name'] : null,
+                        'status' => $status === 'revoked' ? 'revoked' : 'expired',
+                        'priceXof' => max(0, (int) ($pr['price_xof'] ?? 0)),
+                        'startsAt' => $startsAt,
+                        'expiresAt' => $expiresAt,
+                    ];
+                }
+            }
         }
     } catch (Throwable) {
         $activePlans = [];
     }
+
+    $passIncludedIds = $isAdmin
+        ? $allIds
+        : (isset($ent['passIncludedTemplateIds']) && is_array($ent['passIncludedTemplateIds'])
+            ? array_values($ent['passIncludedTemplateIds'])
+            : []);
+    $accessibleMap = [];
+    foreach ($unlocked as $tid) {
+        $accessibleMap[$tid] = true;
+    }
+    foreach ($passIncludedIds as $tid) {
+        $accessibleMap[$tid] = true;
+    }
+    $accessibleIds = array_values(array_filter($allIds, static fn(string $id): bool => isset($accessibleMap[$id])));
+    $lockedIds = $isAdmin
+        ? []
+        : array_values(array_filter($allIds, static fn(string $id): bool => !isset($accessibleMap[$id])));
 
     $hasAi = $isAdmin || !empty($ent['hasAi']);
     $hasOnlineCv = $isAdmin || !empty($ent['hasOnlineCv']);
@@ -150,12 +297,41 @@ function getUserMcpEntitlementsPhp(PDO $pdo, string $userId): array
         'isAdmin' => $isAdmin,
         'hasAi' => $hasAi,
         'hasOnlineCv' => $hasOnlineCv,
+        'aiExpiresAt' => $ent['aiExpiresAt'] ?? null,
+        'onlineCvExpiresAt' => $ent['onlineCvExpiresAt'] ?? null,
         'unlockedTemplateIds' => $unlocked,
+        'purchasedTemplates' => $purchasedTemplates,
+        'passTemplateLimit' => count($passIncludedIds),
+        'passIncludedTemplateIds' => $passIncludedIds,
+        'accessibleTemplateIds' => $accessibleIds,
+        'lockedTemplateIds' => $lockedIds,
+        'cvTemplatesCatalog' => [
+            'total' => count($allIds),
+            'accessibleCount' => count($accessibleIds),
+            'purchasedCount' => count($unlocked),
+            'passIncludedCount' => count($passIncludedIds),
+            'lockedCount' => count($lockedIds),
+            'availableLetterLayoutsCount' => count(MCP_VALID_LETTER_LAYOUTS_PHP),
+        ],
         'creditsBalance' => $balance,
         'canUseMcp' => $canUseMcp,
         'canUseCvTools' => $canUseCvTools,
         'canUsePortfolioTools' => $canUsePortfolioTools,
+        'mcpAccess' => [
+            'toolsTotal' => 87,
+            'canUseCvTools' => $canUseCvTools,
+            'cvToolsCount' => 17,
+            'canUsePortfolioTools' => $canUsePortfolioTools,
+            'portfolioToolsCount' => 67,
+            'openToolsCount' => 3,
+        ],
         'activePlans' => $activePlans,
+        'recentPastPlans' => $recentPastPlans,
+        'subscriptionsSummary' => [
+            'activeCount' => count($activePlans),
+            'expiredCount' => $expiredCount,
+            'revokedCount' => $revokedCount,
+        ],
     ];
 }
 
@@ -165,7 +341,7 @@ function getSuiteMcpToolDefinitionsPhp(): array
     return [
         [
             'name' => 'get_account_entitlements',
-            'description' => 'Retourne les droits du compte connecté : solde de crédits IA, Pass actifs, modèles de CV débloqués et accès autorisés dans ChatGPT.',
+            'description' => 'Retourne l’état complet du compte connecté : abonnements/Pass actifs (dates d’expiration, jours restants, prix, modèles inclus), historique récent des Pass expirés/révoqués, modèles de CV achetés à l’unité (avec prix et date), modèles inclus par le Pass (5 pour Pass Sprint 30j, 13 pour Pass Recherche 90j), modèles accessibles/verrouillés, solde de crédits IA et outils MCP autorisés.',
             'requiredScope' => 'portfolio:read',
             'inputSchema' => $emptyObj,
         ],
@@ -520,11 +696,18 @@ function readMcpResourcePhp(PDO $pdo, string $userId, string $uri): ?array
 
     switch ($uri) {
         case 'wemantche://catalog/cv-templates': {
-            $ids = [];
-            foreach (['mathew-gold', 'jonathan-navy', 'crimson-tabs', 'executive-slate', 'modern-blue', 'clean-emerald', 'minimal-mono', 'corporate-burgundy', 'azure-sidebar', 'royal-indigo', 'charcoal-accent', 'forest-executive', 'nordic-light', 'classic-serif', 'sunset-creative', 'tech-cyan', 'amber-grid', 'obsidian-pro', 'ivory-editorial', 'cobalt-split'] as $tid) {
-                $ids[] = ['id' => $tid];
+            $sprintIds = getMcpPassIncludedTemplatesPhp('ai_monthly');
+            $researchIds = getMcpPassIncludedTemplatesPhp('pro_bundle_monthly');
+            $items = [];
+            foreach (getMcpCvTemplateCatalogPhp() as $tid => $tname) {
+                $items[] = [
+                    'id' => $tid,
+                    'name' => $tname,
+                    'includedInSprintPass' => in_array($tid, $sprintIds, true),
+                    'includedInResearchPass' => in_array($tid, $researchIds, true),
+                ];
             }
-            return $wrap($ids);
+            return $wrap($items);
         }
         case 'wemantche://catalog/letter-layouts':
             return $wrap(array_map(static fn(string $id): array => ['id' => $id], MCP_VALID_LETTER_LAYOUTS_PHP));
@@ -986,8 +1169,14 @@ function executeSuiteMcpToolPhp(PDO $pdo, string $userId, string $tokenId, strin
         case 'create_cv_document': {
             $ent = getUserMcpEntitlementsPhp($pdo, $userId);
             $tpl = trim((string) ($args['templateId'] ?? ''));
-            if ($tpl === '' || (!$ent['isAdmin'] && !$ent['hasAi'] && !in_array($tpl, $ent['unlockedTemplateIds'], true))) {
-                $tpl = count($ent['unlockedTemplateIds']) > 0 ? $ent['unlockedTemplateIds'][0] : 'mathew-gold';
+            if ($tpl === '' || !isMcpTemplateAllowedPhp($tpl, $ent)) {
+                if (count($ent['unlockedTemplateIds']) > 0) {
+                    $tpl = $ent['unlockedTemplateIds'][0];
+                } elseif (!empty($ent['passIncludedTemplateIds'])) {
+                    $tpl = $ent['passIncludedTemplateIds'][0];
+                } else {
+                    $tpl = 'mathew-gold';
+                }
             }
             $doc = [
                 'id' => 'cv_' . substr(bin2hex(random_bytes(6)), 0, 10),
@@ -1025,8 +1214,8 @@ function executeSuiteMcpToolPhp(PDO $pdo, string $userId, string $tokenId, strin
             $ent = getUserMcpEntitlementsPhp($pdo, $userId);
             if (isset($args['templateId']) && is_string($args['templateId'])) {
                 $reqTpl = trim($args['templateId']);
-                if ($reqTpl !== '' && !$ent['isAdmin'] && !$ent['hasAi'] && !in_array($reqTpl, $ent['unlockedTemplateIds'], true)) {
-                    throw new McpPhpToolError("Le modèle « {$reqTpl} » n’est pas encore débloqué sur votre compte.", -32003);
+                if ($reqTpl !== '' && !isMcpTemplateAllowedPhp($reqTpl, $ent)) {
+                    throw new McpPhpToolError("Le modèle « {$reqTpl} » n’est pas inclus dans votre Pass actif ni acheté à l’unité. Débloquez-le (1 000 FCFA) ou passez au Pass Recherche 90j (13 modèles inclus).", -32003);
                 }
                 if ($reqTpl !== '') {
                     $ex['templateId'] = $reqTpl;

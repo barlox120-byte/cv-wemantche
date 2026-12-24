@@ -1437,8 +1437,9 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     unlockedTemplateIds.length > 0;
 
   const canExportTemplate = (templateId: string): boolean => {
-    if (user?.role === 'administrateur' || subscriptionEntitlements.hasAi) return true;
-    return unlockedTemplateIds.includes(templateId);
+    if (user?.role === 'administrateur') return true;
+    if (unlockedTemplateIds.includes(templateId)) return true;
+    return subscriptionEntitlements.passIncludedTemplateIds.includes(templateId);
   };
 
   const purchaseCredits = (_credits: number, _priceFcfa: number, _label: string) => {
@@ -1604,10 +1605,12 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     }
     const resolvedTemplateId =
       user &&
-      !hasActiveAiSubscription &&
-      unlockedTemplateIds.length > 0 &&
-      !unlockedTemplateIds.includes(templateId)
-        ? unlockedTemplateIds[0]
+      user.role !== 'administrateur' &&
+      !unlockedTemplateIds.includes(templateId) &&
+      !subscriptionEntitlements.passIncludedTemplateIds.includes(templateId)
+        ? unlockedTemplateIds[0] ||
+          subscriptionEntitlements.passIncludedTemplateIds[0] ||
+          templateId
         : templateId;
     const newDoc: CVDocument = user
       ? {
@@ -1841,8 +1844,8 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     const isAdmin = userRef.current?.role === 'administrateur';
     const unlocked =
       isAdmin ||
-      subscriptionEntitlements.hasAi ||
-      unlockedTemplateIds.includes(safeId);
+      unlockedTemplateIds.includes(safeId) ||
+      subscriptionEntitlements.passIncludedTemplateIds.includes(safeId);
     if (userRef.current && !hasAnyPaidAccess && !unlocked) {
       setPurchaseGateTarget('cv');
       return;
@@ -1925,10 +1928,16 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       (opts?.cvId ? cvList.find((c) => c.id === opts.cvId) : undefined) || activeCv;
     const resolvedSourceCv =
       user &&
-      !hasActiveAiSubscription &&
-      unlockedTemplateIds.length > 0 &&
-      !unlockedTemplateIds.includes(sourceCv.templateId)
-        ? { ...sourceCv, templateId: unlockedTemplateIds[0] }
+      user.role !== 'administrateur' &&
+      !unlockedTemplateIds.includes(sourceCv.templateId) &&
+      !subscriptionEntitlements.passIncludedTemplateIds.includes(sourceCv.templateId)
+        ? {
+            ...sourceCv,
+            templateId:
+              unlockedTemplateIds[0] ||
+              subscriptionEntitlements.passIncludedTemplateIds[0] ||
+              sourceCv.templateId,
+          }
         : sourceCv;
     const newLetter = buildDefaultCoverLetter(resolvedSourceCv, {
       id: `lm_${Date.now().toString(36)}`,

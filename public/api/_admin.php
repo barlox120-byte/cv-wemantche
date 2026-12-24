@@ -1134,14 +1134,25 @@ function handleUnlockTemplatePhp(PDO $pdo, string $templateId): never
         error_log('Template price lookup fallback (100 credits): ' . $e->getMessage());
     }
 
-    $hasActivePass = false;
-    if (function_exists('getUserActiveEntitlementsPhp')) {
-        try {
-            $ent = getUserActiveEntitlementsPhp($pdo, $userId);
-            $hasActivePass = !empty($ent['hasAi']);
-        } catch (Throwable $e) {
-            error_log('Template unlock pass check skipped: ' . $e->getMessage());
+    $includedByActivePass = false;
+    try {
+        $passStmt = $pdo->prepare(
+            "SELECT us.plan_key
+             FROM user_subscriptions us
+             WHERE us.user_id = :uid
+               AND us.status = 'active'
+               AND us.expires_at > now()"
+        );
+        $passStmt->execute([':uid' => $userId]);
+        foreach ($passStmt->fetchAll() as $pRow) {
+            $pk = (string) ($pRow['plan_key'] ?? '');
+            if (in_array($cleanId, getPassIncludedTemplateIdsPhp($pk), true)) {
+                $includedByActivePass = true;
+                break;
+            }
         }
+    } catch (Throwable $e) {
+        error_log('Template unlock pass check skipped: ' . $e->getMessage());
     }
 
     $pdo->beginTransaction();
@@ -1176,7 +1187,7 @@ function handleUnlockTemplatePhp(PDO $pdo, string $templateId): never
         }
 
         $isAdmin = (($userRow['role'] ?? 'utilisateur') === 'administrateur');
-        if ($alreadyOwned || $isAdmin || $hasActivePass) {
+        if ($alreadyOwned || $isAdmin || $includedByActivePass) {
             $pdo->commit();
             sendJson(200, [
                 'alreadyUnlocked' => true,
@@ -1510,13 +1521,54 @@ function handleAdminUpdateAiActionCostPhp(PDO $pdo, string $actionKey): never
 // ---------------------------------------------------------------------------
 // Monthly Subscriptions (AI modifications & Online CV)
 // ---------------------------------------------------------------------------
+function getPassSprintTemplateIdsPhp(): array
+{
+    return [
+        'mathew-gold',
+        'jonathan-navy',
+        'jon-waves',
+        'hanif-amber',
+        'crimson-tabs',
+    ];
+}
+
+function getPassResearchTemplateIdsPhp(): array
+{
+    return [
+        'mathew-gold',
+        'jonathan-navy',
+        'jon-waves',
+        'hanif-amber',
+        'crimson-tabs',
+        'sam-monochrome',
+        'helene-grid',
+        'cobalt-studio',
+        'lime-bento',
+        'confetti-bento',
+        'periwinkle-dark',
+        'amber-cream',
+        'ethan-atelier',
+    ];
+}
+
+function getPassIncludedTemplateIdsPhp(string $planKey): array
+{
+    if ($planKey === 'pro_bundle_monthly') {
+        return getPassResearchTemplateIdsPhp();
+    }
+    if ($planKey === 'ai_monthly') {
+        return getPassSprintTemplateIdsPhp();
+    }
+    return [];
+}
+
 function defaultSubscriptionPlansPhp(): array
 {
     return [
         [
             'planKey' => 'ai_monthly',
             'name' => 'Pass Sprint 30j',
-            'description' => 'Tous les modèles de CV et lettres débloqués + export PDF illimité + outils IA illimités pendant 30 jours. Paiement unique, sans prélèvement automatique.',
+            'description' => '5 modèles de CV & 12 en-têtes de lettres + export PDF illimité + outils IA illimités + connecteur MCP (CV A4, lettres, candidatures & ATS — 17 outils) pendant 30 jours. Paiement unique, sans prélèvement automatique.',
             'priceXof' => 3000,
             'durationDays' => 30,
             'includesAi' => true,
@@ -1527,7 +1579,7 @@ function defaultSubscriptionPlansPhp(): array
         [
             'planKey' => 'online_cv_monthly',
             'name' => 'Portfolio 30j',
-            'description' => 'Publication et mise à jour de votre CV en ligne public (lien personnalisé, formulaire recruteur et statistiques) pendant 30 jours. Paiement unique.',
+            'description' => 'Publication et mise à jour de votre CV en ligne public (lien personnalisé, formulaire recruteur, statistiques) + connecteur MCP CV en ligne (67 outils : ChatGPT, Claude, Gemini) pendant 30 jours. Paiement unique.',
             'priceXof' => 1000,
             'durationDays' => 30,
             'includesAi' => false,
@@ -1538,7 +1590,7 @@ function defaultSubscriptionPlansPhp(): array
         [
             'planKey' => 'pro_bundle_monthly',
             'name' => 'Pass Recherche 90j',
-            'description' => 'Tout inclus pendant 90 jours : tous les modèles, export PDF illimité, IA illimitée et CV en ligne public hébergé. Paiement unique, sans engagement.',
+            'description' => 'Tout inclus pendant 90 jours : 13 modèles de CV & 12 en-têtes de lettres, export PDF illimité, IA illimitée, CV en ligne public hébergé et connecteur MCP complet (87 outils : ChatGPT, Claude, Gemini). Paiement unique, sans engagement.',
             'priceXof' => 6000,
             'durationDays' => 90,
             'includesAi' => true,
@@ -1726,6 +1778,8 @@ function computeEntitlementsPhp(array $subscriptions): array
     $now = time();
     $aiExp = 0;
     $onlineExp = 0;
+    $activePlanKeys = [];
+    $includedMap = [];
     foreach ($subscriptions as $sub) {
         if (($sub['status'] ?? '') !== 'active') {
             continue;
@@ -1734,6 +1788,13 @@ function computeEntitlementsPhp(array $subscriptions): array
         if ($ts === false || $ts <= $now) {
             continue;
         }
+        $pk = (string) ($sub['planKey'] ?? '');
+        if ($pk !== '' && isValidSubscriptionPlanKeyPhp($pk)) {
+            $activePlanKeys[$pk] = true;
+            foreach (getPassIncludedTemplateIdsPhp($pk) as $tid) {
+                $includedMap[$tid] = true;
+            }
+        }
         if (!empty($sub['includesAi']) && $ts > $aiExp) {
             $aiExp = $ts;
         }
@@ -1741,11 +1802,15 @@ function computeEntitlementsPhp(array $subscriptions): array
             $onlineExp = $ts;
         }
     }
+    $passIncludedIds = array_keys($includedMap);
     return [
         'hasAi' => $aiExp > $now,
         'hasOnlineCv' => $onlineExp > $now,
         'aiExpiresAt' => $aiExp > $now ? gmdate('c', $aiExp) : null,
         'onlineCvExpiresAt' => $onlineExp > $now ? gmdate('c', $onlineExp) : null,
+        'activePlanKeys' => array_keys($activePlanKeys),
+        'passTemplateLimit' => count($passIncludedIds),
+        'passIncludedTemplateIds' => $passIncludedIds,
     ];
 }
 
