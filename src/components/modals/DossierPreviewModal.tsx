@@ -53,7 +53,7 @@ export function DossierPreviewModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#050A38]/65 flex flex-col dossier-print-root"
+      className="fixed inset-0 z-50 bg-[#050A38]/65 backdrop-blur-xs flex flex-col dossier-print-root"
       onClick={onClose}
     >
       <div

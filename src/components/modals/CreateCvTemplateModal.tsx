@@ -4,9 +4,9 @@ import {
   AlertTriangle,
   Check,
   Eye,
-  LayoutTemplate,
   Lock,
   Search,
+  Sparkles,
   Unlock,
   X,
 } from 'lucide-react';
@@ -397,7 +397,7 @@ export function CreateCvTemplateModal({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.16 }}
-              className="fixed inset-0 z-[120] bg-[#050A38]/55 flex items-center justify-center p-3 sm:p-5"
+              className="fixed inset-0 z-[120] bg-[#050A38]/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
               onClick={onClose}
             >
               <motion.div
@@ -717,7 +717,7 @@ export function CreateCvTemplateModal({
                 {/* Footer Hint */}
                 <div className="shrink-0 bg-white border-t border-[#E1EAF8] px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#64748B]">
                   <span className="inline-flex items-center gap-1.5">
-                    <LayoutTemplate size={13} className="text-[#0B56A4]" />
+                    <Sparkles size={13} className="text-[#0B56A4]" />
                     <span>
                       Chaque téléchargement PDF décompte 1 utilisation sur le modèle choisi (max {MAX_DOWNLOADS_PER_TEMPLATE}/modèle, {MAX_DISTINCT_TEMPLATES} modèles max., {MAX_TOTAL_CV_DOWNLOADS} au total).
                     </span>
@@ -741,7 +741,7 @@ export function CreateCvTemplateModal({
       {previewTarget &&
         createPortal(
           <div
-            className="fixed inset-0 z-[130] bg-[#050A38]/65 flex items-center justify-center p-3 sm:p-6"
+            className="fixed inset-0 z-[130] bg-[#050A38]/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6"
             onClick={() => setPreviewTarget(null)}
           >
             <div

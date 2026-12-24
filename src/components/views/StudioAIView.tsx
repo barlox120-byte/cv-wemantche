@@ -390,7 +390,7 @@ export function StudioAIView() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="no-print absolute inset-0 z-40 bg-white/90 flex items-center justify-center p-6 pointer-events-none"
+            className="no-print absolute inset-0 z-40 bg-white/90 backdrop-blur-xs flex items-center justify-center p-6 pointer-events-none"
           >
             <div className="max-w-md w-full rounded-2xl border-2 border-dashed border-[#0B56A4] bg-[#F4F8FF] px-8 py-10 text-center space-y-2">
               <FileUp size={28} className="mx-auto text-[#0B56A4]" />
@@ -801,7 +801,7 @@ export function StudioAIView() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#050A38]/40"
+            className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#050A38]/40 backdrop-blur-[1px]"
             role="dialog"
             aria-modal="true"
             aria-labelledby="studio-ai-key-title"

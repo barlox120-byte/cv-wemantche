@@ -212,7 +212,22 @@
 }
 
 /* Studio AI iridescent orb subtle rotation (compositor-only) */
-/* Decorative orb animation removed */
+@keyframes wm-orb-spin {
+  from {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.04);
+  }
+  to {
+    transform: rotate(360deg) scale(1);
+  }
+}
+
+.wm-ai-orb-swirl {
+  animation: wm-orb-spin 18s linear infinite;
+  will-change: transform;
+}
 
 /* Portfolio No-Code Animations & Effects (compositor-only, respects prefers-reduced-motion) */
 @keyframes pf-fade-up {

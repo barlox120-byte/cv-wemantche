@@ -4,11 +4,11 @@ import {
   Braces,
   Check,
   CheckCircle2,
-  Code2,
   Copy,
   Download,
   RefreshCw,
   RotateCcw,
+  Sparkles,
   Upload,
 } from 'lucide-react';
 import { CVDocument, ImportedStructuredCvPayload } from '../../types/wemantche';
@@ -354,7 +354,7 @@ export function StudioAIJsonPanel({
             {generating ? (
               <RefreshCw size={14} className="animate-spin" />
             ) : (
-              <Code2 size={14} />
+              <Sparkles size={14} />
             )}
             <span>
               {generating ? 'Génération JSON…' : 'Remplir le CV par IA'}

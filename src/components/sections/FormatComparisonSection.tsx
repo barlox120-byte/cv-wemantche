@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Copy, ExternalLink, FileEdit, Globe, Mail, MapPin, X } from 'lucide-react';
+import { Check, Copy, ExternalLink, Globe, Mail, MapPin, Sparkles, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useWemantche } from '../../context/WemantcheContext';
 import { INITIAL_CV_DOCUMENT } from '../../data/defaultData';
@@ -101,7 +101,7 @@ export function FormatComparisonSection() {
             <button
               type="button"
               onClick={() => openStudioTab('editor')}
-              className="px-6 py-2.5 rounded-lg bg-[#0B56A4] hover:bg-[#050A38] text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B56A4]"
+              className="px-6 py-2.5 rounded-full bg-[#2E5BFF] hover:bg-[#0057B8] text-white text-xs sm:text-sm font-semibold shadow-[0_8px_20px_rgba(46,91,255,0.26)] hover:-translate-y-0.5 transition-all whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E5BFF]"
             >
               Créer mon CV PDF
             </button>
@@ -162,7 +162,7 @@ export function FormatComparisonSection() {
             <button
               type="button"
               onClick={() => setShowOnlineModal(true)}
-              className="px-6 py-2.5 rounded-lg bg-[#0B56A4] hover:bg-[#050A38] text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B56A4]"
+              className="px-6 py-2.5 rounded-full bg-[#2E5BFF] hover:bg-[#0057B8] text-white text-xs sm:text-sm font-semibold shadow-[0_8px_20px_rgba(46,91,255,0.26)] hover:-translate-y-0.5 transition-all whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E5BFF]"
             >
               Créer mon CV en ligne
             </button>
@@ -224,7 +224,7 @@ export function FormatComparisonSection() {
             <button
               type="button"
               onClick={() => openDashboardTab('credits')}
-              className="text-[#0B56A4] hover:text-[#050A38] underline underline-offset-2 font-medium cursor-pointer"
+              className="text-[#2E5BFF] hover:text-[#0057B8] underline underline-offset-2 font-medium cursor-pointer"
             >
               tarifs
             </button>
@@ -241,7 +241,7 @@ export function FormatComparisonSection() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setShowOnlineModal(false)}
-            className="fixed inset-0 z-50 bg-[#050A38]/55 flex items-center justify-center p-4"
+            className="fixed inset-0 z-50 bg-[#0B1F33]/55 backdrop-blur-xs flex items-center justify-center p-4"
           >
             <motion.div
               initial={{ scale: 0.96, opacity: 0 }}
@@ -253,7 +253,7 @@ export function FormatComparisonSection() {
             >
               <div className="px-5 py-4 border-b border-[#DCE7F0] flex items-center justify-between gap-3 bg-[#F4F8FC]">
                 <div className="flex items-center gap-2 min-w-0">
-                  <Globe size={16} strokeWidth={1.75} className="text-[#0B56A4] shrink-0" />
+                  <Globe size={16} className="text-[#2E5BFF] shrink-0" />
                   <h4 className="text-sm font-bold text-[#0B1F33] truncate">
                     Aperçu de votre CV en ligne
                   </h4>
@@ -286,7 +286,7 @@ export function FormatComparisonSection() {
 
                 {/* Live Mobile Web Profile Card */}
                 <div className="rounded-2xl border border-[#DCE7F0] overflow-hidden shadow-xs">
-                  <div className="bg-[#050A38] text-white p-5 text-center space-y-2">
+                  <div className="bg-gradient-to-br from-[#0B1F33] to-[#0057B8] text-white p-5 text-center space-y-2">
                     <div className="mx-auto w-14 h-14 rounded-full bg-white/15 border-2 border-white/70 overflow-hidden flex items-center justify-center text-sm font-bold">
                       {activeCv.personal.photoDataUrl ? (
                         <img
@@ -354,11 +354,11 @@ export function FormatComparisonSection() {
                       setShowOnlineModal(false);
                       openStudioTab('editor');
                     }}
-                    className="flex-1 py-2.5 px-4 rounded-lg bg-[#0B56A4] hover:bg-[#050A38] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="flex-1 py-2.5 px-4 rounded-xl bg-[#2E5BFF] hover:bg-[#0057B8] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    <FileEdit size={13} strokeWidth={1.75} />
+                    <Sparkles size={13} />
                     <span>Modifier mon contenu dans le Studio</span>
-                    <ExternalLink size={12} strokeWidth={1.75} />
+                    <ExternalLink size={12} />
                   </button>
                 </div>
               </div>

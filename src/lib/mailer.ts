@@ -79,16 +79,16 @@ function wrapEmailLayout(params: {
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>${safeTitle}</title>
 </head>
-<body style="margin:0;padding:0;background-color:#F6F8FC;font-family:'DM Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#050A38;">
+<body style="margin:0;padding:0;background-color:#F4F8FC;font-family:'Segoe UI',Arial,sans-serif;color:#0B1F33;">
   <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${safePreheader}</div>
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F6F8FC;padding:32px 16px;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F4F8FC;padding:32px 16px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background-color:#FFFFFF;border:1px solid #DCE5F2;border-radius:12px;overflow:hidden;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background-color:#FFFFFF;border:1px solid #DCE7F0;border-radius:18px;overflow:hidden;">
           <tr>
-            <td style="background-color:#050A38;padding:24px 28px;color:#FFFFFF;">
-              <div style="font-size:18px;font-weight:700;letter-spacing:-0.02em;">Wemantche CV Go</div>
-              <div style="font-size:12px;opacity:0.8;margin-top:4px;">Studio CV A4 et lettres assorties</div>
+            <td style="background:linear-gradient(135deg,#063B73 0%,#0057B8 100%);padding:24px 28px;color:#FFFFFF;">
+              <div style="font-size:18px;font-weight:800;letter-spacing:-0.02em;">Wemantche CV Go</div>
+              <div style="font-size:12px;opacity:0.88;margin-top:4px;">Studio CV A4 &amp; Assistants Carrière IA</div>
             </td>
           </tr>
           <tr>

@@ -121,7 +121,7 @@ export function LegalView({ initialTab = 'mentions' }: { initialTab?: LegalTabId
         </div>
       </div>
 
-      <article className="bg-white rounded-xl border border-[#DCE5F2] p-6 sm:p-10 space-y-6 text-[14px] leading-relaxed text-[#334155]">
+      <article className="bg-white rounded-2xl border border-[#E1EAF8] p-6 sm:p-10 space-y-6 text-[14px] leading-relaxed text-[#334155] shadow-[0_8px_28px_rgba(11,86,164,0.05)]">
         {tab === 'mentions' && (
           <>
             <h2 className="font-display text-xl font-bold text-[#050A38]">

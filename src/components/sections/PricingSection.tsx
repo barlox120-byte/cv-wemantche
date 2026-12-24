@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { ArrowRight, Check, Globe } from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
 import { useWemantche } from '../../context/WemantcheContext';
 import { CV_TEMPLATES } from '../../data/cvTemplates';
 import { CREDIT_VALUE_XOF } from '../../utils/adminCredits';
@@ -8,6 +9,9 @@ import {
   PASS_RESEARCH_TEMPLATE_COUNT,
   PASS_SPRINT_TEMPLATE_COUNT,
 } from '../../utils/subscriptions';
+
+const PRO_EASE = [0.16, 1, 0.3, 1] as const;
+const REVEAL_VIEWPORT = { once: true, amount: 0.14 } as const;
 
 type CardTier = 'subtle' | 'standard' | 'highlighted';
 
@@ -40,6 +44,7 @@ function formatPeriodSuffix(days?: number): string {
 export function PricingSection() {
   const { openDashboardTab, setRoute, subscriptionPlans, templatePrices } =
     useWemantche();
+  const prefersReducedMotion = useReducedMotion();
 
   const templateCount = CV_TEMPLATES.length;
 
@@ -93,16 +98,16 @@ export function PricingSection() {
         pricePrefix: unitPricesVary ? 'dès' : undefined,
         priceLabel: `${Math.round(minUnitPriceXof / CREDIT_VALUE_XOF).toLocaleString('fr-FR')} crédits`,
         periodLabel: 'Paiement en crédits',
-        metaNote: 'Valable à vie, sans renouvellement',
+        metaNote: 'Valable à vie · sans renouvellement',
         description:
-          'Débloquez un modèle de CV A4 avec un modèle de lettre de votre choix inclus.',
+          'Débloquez un modèle de CV A4 avec 1 modèle de lettre de votre choix inclus.',
         features: [
           '1 modèle de CV A4 au choix',
-          '1 modèle de lettre (en-tête) inclus',
-          'Mises en page vectorielles prêtes à l’envoi',
-          'Édition manuelle libre dans le studio',
-          'Export PDF A4 (4 par modèle, 16 au total) et Word (.docx)',
-          'Connecteur MCP (20 outils : compte, CV, lettres et ATS)',
+          '1 modèle de lettre (en-tête) au choix inclus',
+          'En-têtes vectoriels propres, prêts à envoyer',
+          'Modifications manuelles libres dans le Studio',
+          'Export PDF A4 (4/modèle, 16 au total) & Word (.docx) sans filigrane',
+          'Connecteur MCP (3 compte + 17 suite CV/lettres/ATS = 20 outils)',
         ],
         ctaLabel: 'Choisir un modèle',
         tier: 'subtle',
@@ -110,20 +115,20 @@ export function PricingSection() {
       },
       {
         id: 'pass-sprint',
-        kicker: `Campagne · ${sprintDays} jours`,
+        kicker: `Accès intensif · ${sprintDays} jours`,
         title: sprintPlan?.name || 'Pass Sprint 30j',
         priceLabel: formatXof(sprintPrice),
         periodLabel: formatPeriodSuffix(sprintDays),
-        metaNote: 'Paiement unique, sans prélèvement auto',
+        metaNote: 'Paiement unique · sans prélèvement auto',
         description:
-          `Pour une recherche active : ${PASS_SPRINT_TEMPLATE_COUNT} modèles de CV, exports PDF inclus et outils de rédaction.`,
+          `Pour une campagne intensive : ${PASS_SPRINT_TEMPLATE_COUNT} modèles de CV, exports PDF inclus et suite IA complète.`,
         features: [
-          `${PASS_SPRINT_TEMPLATE_COUNT} modèles de CV et 12 en-têtes de lettres`,
-          'Exports PDF A4 sans filigrane (4 par modèle, 16 au total)',
-          'Rédaction assistée et import PDF ou Word',
+          `${PASS_SPRINT_TEMPLATE_COUNT} modèles de CV & 12 en-têtes de lettres`,
+          'Exports PDF A4 sans filigrane (4/modèle, 16 au total)',
+          'Rédaction & import IA inclus (PDF, Word)',
           'Analyseur ATS ciblé par offre d’emploi',
-          'Préparation de réponses d’entretien',
-          'Connecteur MCP (20 outils : compte, CV, lettres et ATS)',
+          'Coach de simulation d’entretien IA',
+          'Connecteur MCP (3 compte + 17 suite CV/lettres/ATS = 20 outils)',
         ],
         ctaLabel: 'Activer ce Pass',
         tier: 'standard',
@@ -131,23 +136,23 @@ export function PricingSection() {
       },
       {
         id: 'pass-research',
-        kicker: 'Offre complète',
+        kicker: 'Recommandé · Tout inclus',
         title: researchPlan?.name || 'Pass Recherche 90j',
         priceLabel: formatXof(researchPrice),
         periodLabel: formatPeriodSuffix(researchDays),
         metaNote:
           researchSavings > 0
-            ? `Économisez ${formatXof(researchSavings)}${researchSavingsPct > 0 ? ` (−${researchSavingsPct} %)` : ''}`
-            : 'Paiement unique, sans prélèvement auto',
+            ? `Économisez ${formatXof(researchSavings)}${researchSavingsPct > 0 ? ` (−${researchSavingsPct} %)` : ''} · paiement unique`
+            : 'Paiement unique · sans prélèvement auto',
         description:
-          'CV A4, lettres de motivation, analyse ATS et portfolio web public sur 90 jours.',
+          'La formule la plus complète pour décrocher un poste avec CV, IA et portfolio public.',
         features: [
-          `${PASS_RESEARCH_TEMPLATE_COUNT} modèles de CV et 12 en-têtes de lettres`,
-          'Exports PDF A4 sans filigrane (4 par modèle, 16 au total)',
-          'Outils ATS, lettres et préparation d’entretien',
-          'CV en ligne public hébergé en continu',
-          'Lien personnalisé, formulaire de contact et statistiques',
-          'Connecteur MCP complet (87 outils avec portfolio)',
+          `${PASS_RESEARCH_TEMPLATE_COUNT} modèles de CV & 12 en-têtes de lettres`,
+          'Exports PDF A4 sans filigrane (4/modèle, 16 au total)',
+          'Suite IA incluse (ATS, lettres & entretien)',
+          'CV en ligne public hébergé 24/7',
+          'Lien personnalisé, contact recruteur & stats',
+          'Connecteur MCP complet — 87 outils (3 compte + 17 suite + 67 portfolio)',
         ],
         ctaLabel: 'Choisir ce Pass',
         tier: 'highlighted',
@@ -169,181 +174,288 @@ export function PricingSection() {
     ]
   );
 
+  const getCardClasses = (tier: CardTier): string => {
+    if (tier === 'highlighted') {
+      return [
+        'relative rounded-[28px] p-6 sm:p-7 lg:p-8 flex flex-col justify-between gap-8',
+        'border border-[#1D4ED8]/50',
+        'bg-gradient-to-b from-[#EFF6FF]/92 via-white/86 to-[#E0F2FE]/86',
+        'backdrop-blur-2xl',
+        'shadow-[0_0_0_1px_rgba(56,189,248,0.32),0_26px_64px_-16px_rgba(11,86,164,0.28),inset_0_1px_0_rgba(255,255,255,0.95)]',
+        'transition-transform duration-200 hover:-translate-y-1',
+      ].join(' ');
+    }
+    if (tier === 'standard') {
+      return [
+        'relative rounded-[28px] p-6 sm:p-7 lg:p-8 flex flex-col justify-between gap-8',
+        'border border-[#93C5FD]/65',
+        'bg-white/78',
+        'backdrop-blur-xl',
+        'shadow-[0_20px_48px_-18px_rgba(11,86,164,0.18),inset_0_1px_0_rgba(255,255,255,0.92)]',
+        'transition-transform duration-200 hover:-translate-y-1',
+      ].join(' ');
+    }
+    return [
+      'relative rounded-[28px] p-6 sm:p-7 lg:p-8 flex flex-col justify-between gap-8',
+      'border border-[#DCE9FD]',
+      'bg-white/84',
+      'backdrop-blur-xl',
+      'shadow-[0_18px_42px_-20px_rgba(11,86,164,0.12),inset_0_1px_0_rgba(255,255,255,0.9)]',
+      'transition-transform duration-200 hover:-translate-y-1',
+    ].join(' ');
+  };
+
   return (
     <section
       id="tarifs"
-      className="bg-white border-b border-[#DCE5F2] py-16 sm:py-24 scroll-mt-16"
+      className="relative overflow-hidden bg-white text-[#050A38] py-16 sm:py-24 lg:py-28 scroll-mt-16"
     >
-      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 space-y-10">
-        {/* Asymmetric Editorial Header */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-end">
-          <div className="lg:col-span-7 space-y-2.5">
-            <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#0B56A4]">
-              Tarifs en FCFA · Sans abonnement automatique
-            </p>
-            <h2 className="font-display text-[1.95rem] sm:text-[2.5rem] font-extrabold tracking-[-0.025em] leading-[1.1] text-[#050A38] text-balance">
-              Des formules claires, à l’unité ou en Pass
-            </h2>
-          </div>
-          <p className="lg:col-span-5 text-[14.5px] sm:text-[15px] text-[#475569] leading-[1.6]">
-            Préparez et prévisualisez librement vos documents dans le studio.
-            Vous ne réglez qu’au moment de débloquer un modèle, d’activer un
-            Pass ou de publier votre CV en ligne.
+      {/* Luminous Wemantche cobalt & sky-blue light ribbon on white canvas */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none select-none absolute inset-0 overflow-hidden"
+      >
+        <div
+          className="absolute left-1/2 -top-28 -translate-x-1/2 w-[920px] h-[520px] rounded-full opacity-70 blur-[110px]"
+          style={{
+            background:
+              'radial-gradient(ellipse at 58% 45%, rgba(56, 189, 248, 0.28) 0%, rgba(29, 78, 216, 0.16) 42%, rgba(219, 234, 254, 0.35) 70%, transparent 100%)',
+          }}
+        />
+        <div
+          className="absolute left-[22%] -bottom-36 w-[760px] h-[440px] rounded-full opacity-75 blur-[96px]"
+          style={{
+            background:
+              'radial-gradient(ellipse at 45% 50%, rgba(56, 189, 248, 0.32) 0%, rgba(147, 197, 253, 0.28) 46%, transparent 78%)',
+          }}
+        />
+        <svg
+          viewBox="0 0 1440 820"
+          fill="none"
+          preserveAspectRatio="xMidYMid slice"
+          className="absolute inset-0 w-full h-full opacity-65"
+        >
+          <defs>
+            <linearGradient id="wmPricingArcOuter" x1="18%" y1="95%" x2="82%" y2="5%">
+              <stop offset="0%" stopColor="#DBEAFE" stopOpacity="0" />
+              <stop offset="28%" stopColor="#60A5FA" stopOpacity="0.45" />
+              <stop offset="56%" stopColor="#1D4ED8" stopOpacity="0.34" />
+              <stop offset="78%" stopColor="#38BDF8" stopOpacity="0.42" />
+              <stop offset="100%" stopColor="#DBEAFE" stopOpacity="0" />
+            </linearGradient>
+            <linearGradient id="wmPricingArcCore" x1="30%" y1="90%" x2="72%" y2="12%">
+              <stop offset="0%" stopColor="#93C5FD" stopOpacity="0" />
+              <stop offset="45%" stopColor="#38BDF8" stopOpacity="0.45" />
+              <stop offset="70%" stopColor="#0B56A4" stopOpacity="0.38" />
+              <stop offset="100%" stopColor="#93C5FD" stopOpacity="0" />
+            </linearGradient>
+            <filter id="wmPricingGlow" x="-25%" y="-25%" width="150%" height="150%">
+              <feGaussianBlur stdDeviation="28" />
+            </filter>
+            <filter id="wmPricingSoftRim" x="-15%" y="-15%" width="130%" height="130%">
+              <feGaussianBlur stdDeviation="6" />
+            </filter>
+          </defs>
+          <path
+            d="M360 880 C 420 560, 740 480, 960 220 C 1065 96, 1135 -10, 1210 -80"
+            stroke="url(#wmPricingArcOuter)"
+            strokeWidth="136"
+            strokeLinecap="round"
+            filter="url(#wmPricingGlow)"
+          />
+          <path
+            d="M415 865 C 470 590, 760 500, 965 255 C 1055 148, 1110 40, 1165 -55"
+            stroke="url(#wmPricingArcCore)"
+            strokeWidth="16"
+            strokeLinecap="round"
+            filter="url(#wmPricingSoftRim)"
+          />
+          <path
+            d="M415 865 C 470 590, 760 500, 965 255 C 1055 148, 1110 40, 1165 -55"
+            stroke="url(#wmPricingArcCore)"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            opacity="0.65"
+          />
+        </svg>
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(ellipse 88% 76% at 50% 50%, transparent 48%, rgba(255, 255, 255, 0.85) 100%)',
+          }}
+        />
+      </div>
+
+      {/* Subtle hairline top & bottom dividers */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#CFE1FD] to-transparent"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-[#CFE1FD] to-transparent"
+      />
+
+      <div className="relative z-10 max-w-[1140px] mx-auto px-4 sm:px-6 space-y-8 sm:space-y-10">
+        {/* Centered Header */}
+        <motion.div
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={REVEAL_VIEWPORT}
+          transition={{ duration: 0.4, ease: PRO_EASE }}
+          className="max-w-2xl mx-auto text-center space-y-3"
+        >
+          <p className="text-[12.5px] font-semibold tracking-[0.02em] text-[#0B56A4]">
+            Paiement unique en FCFA · Sans prélèvement automatique
           </p>
-        </div>
+          <h2 className="font-display text-[2rem] sm:text-[2.85rem] lg:text-[3.2rem] font-extrabold tracking-[-0.035em] leading-[1.08] text-[#050A38] text-balance">
+            Des tarifs clairs, à la carte ou en Pass
+          </h2>
+          <p className="text-[14px] sm:text-[15.5px] text-[#475569] leading-relaxed max-w-[580px] mx-auto">
+            Composez et prévisualisez librement dans le studio. Payez uniquement quand
+            vous exportez en PDF, utilisez l’IA ou publiez votre portfolio en ligne.
+          </p>
+        </motion.div>
 
-        {/* Highlighted Featured Offer Row + Two Secondary Options */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-          {/* Featured Pass Recherche (Left wide ink anchor) */}
-          {(() => {
-            const featured = cards[2];
-            return (
-              <article className="lg:col-span-5 rounded-2xl bg-[#050A38] text-white p-6 sm:p-8 flex flex-col justify-between gap-8 border border-[#050A38]">
-                <div className="space-y-6">
-                  <div className="space-y-2.5">
-                    <p className="text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[#9EC5FF]">
-                      {featured.kicker}
-                    </p>
-                    <h3 className="text-[20px] font-bold tracking-[-0.015em] text-white">
-                      {featured.title}
-                    </h3>
-                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 pt-1">
-                      <span className="font-display text-[2.25rem] sm:text-[2.5rem] font-extrabold tracking-[-0.03em] leading-none font-mono tabular-nums">
-                        {featured.priceLabel}
-                      </span>
-                      <span className="text-[14px] text-white/75 font-mono tabular-nums">
-                        {featured.periodLabel}
-                      </span>
-                    </div>
-                    <p className="text-[12.5px] font-medium text-[#9EC5FF] tabular-nums">
-                      {featured.metaNote}
-                    </p>
-                    <p className="text-[13.5px] leading-[1.55] text-white/80 pt-1">
-                      {featured.description}
-                    </p>
-                  </div>
-
-                  <ul className="space-y-3 text-[13px] text-white/90 border-t border-white/15 pt-5">
-                    {featured.features.map((feat) => (
-                      <li key={feat} className="flex items-start gap-2.5">
-                        <Check
-                          size={15}
-                          strokeWidth={1.75}
-                          className="text-[#9EC5FF] shrink-0 mt-0.5"
-                        />
-                        <span className="leading-snug">{feat}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={featured.onSelect}
-                  className="h-11 w-full rounded-lg bg-white hover:bg-[#E7F0FF] text-[#050A38] text-[13.5px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+        {/* 3 Primary Frosted Glass Pricing Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 lg:gap-6 items-stretch">
+          {cards.map((card, idx) => (
+            <motion.article
+              key={card.id}
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={REVEAL_VIEWPORT}
+              transition={{
+                duration: 0.42,
+                delay: idx * 0.06,
+                ease: PRO_EASE,
+              }}
+              className={getCardClasses(card.tier)}
+            >
+              {card.tier === 'highlighted' && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 rounded-[28px] overflow-hidden"
                 >
-                  {featured.ctaLabel}
-                </button>
-              </article>
-            );
-          })()}
+                  <div
+                    className="absolute -top-12 -right-10 w-56 h-56 rounded-full opacity-45 blur-3xl"
+                    style={{ background: 'rgba(56, 189, 248, 0.42)' }}
+                  />
+                  <div
+                    className="absolute -bottom-16 -left-8 w-52 h-52 rounded-full opacity-35 blur-3xl"
+                    style={{ background: 'rgba(147, 197, 253, 0.5)' }}
+                  />
+                </div>
+              )}
 
-          {/* Secondary Tiers Stacked Cleanly in Right Column */}
-          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-5 items-stretch">
-            {cards.slice(0, 2).map((card) => (
-              <article
-                key={card.id}
-                className={`rounded-2xl p-6 flex flex-col justify-between gap-7 border ${
-                  card.tier === 'standard'
-                    ? 'bg-white border-[#0B56A4]/45'
-                    : 'bg-[#F6F8FC] border-[#DCE5F2]'
-                }`}
-              >
-                <div className="space-y-5">
-                  <div className="space-y-2">
-                    <p className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[#64748B]">
+              <div className="relative z-10 space-y-6">
+                <div className="space-y-2.5">
+                  {card.kicker && (
+                    <p
+                      className={`text-[12px] font-semibold tracking-[0.01em] ${
+                        card.tier === 'highlighted'
+                          ? 'text-[#0B56A4]'
+                          : 'text-[#64748B]'
+                      }`}
+                    >
                       {card.kicker}
                     </p>
-                    <h3 className="text-[18px] font-bold tracking-[-0.015em] text-[#050A38]">
-                      {card.title}
-                    </h3>
-                    <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 pt-0.5">
-                      {card.pricePrefix && (
-                        <span className="text-[13px] font-medium text-[#64748B]">
-                          {card.pricePrefix}
-                        </span>
-                      )}
-                      <span className="font-display text-[1.95rem] font-extrabold tracking-[-0.03em] leading-none text-[#050A38] font-mono tabular-nums">
-                        {card.priceLabel}
+                  )}
+                  <h3 className="text-[17px] font-bold tracking-[-0.015em] text-[#050A38]">
+                    {card.title}
+                  </h3>
+                  <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 pt-0.5">
+                    {card.pricePrefix && (
+                      <span className="text-[13px] font-medium text-[#64748B]">
+                        {card.pricePrefix}
                       </span>
-                      <span className="text-[12.5px] font-medium text-[#64748B] tabular-nums">
+                    )}
+                    <span className="font-display text-[2rem] lg:text-[2.25rem] font-extrabold tracking-[-0.03em] leading-none text-[#050A38] tabular-nums">
+                      {card.priceLabel}
+                    </span>
+                    {card.periodLabel && (
+                      <span className="text-[14.5px] font-medium text-[#64748B] tabular-nums">
                         {card.periodLabel}
                       </span>
-                    </div>
-                    <p className="text-[12px] font-medium text-[#0B56A4] tabular-nums">
-                      {card.metaNote}
-                    </p>
-                    <p className="text-[13px] leading-[1.55] text-[#475569] pt-0.5">
-                      {card.description}
-                    </p>
+                    )}
                   </div>
-
-                  <ul className="space-y-2.5 text-[12.5px] text-[#334155] border-t border-[#DCE5F2] pt-4">
-                    {card.features.map((feat) => (
-                      <li key={feat} className="flex items-start gap-2">
-                        <Check
-                          size={14}
-                          strokeWidth={1.75}
-                          className="text-[#0B56A4] shrink-0 mt-0.5"
-                        />
-                        <span className="leading-snug">{feat}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  <p className="text-[12px] font-semibold text-[#0B56A4] tabular-nums">
+                    {card.metaNote}
+                  </p>
+                  <p className="text-[13px] leading-[1.55] text-[#475569] min-h-[40px] pt-0.5">
+                    {card.description}
+                  </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={card.onSelect}
-                  className={`h-11 w-full rounded-lg text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                    card.tier === 'standard'
-                      ? 'bg-[#0B56A4] hover:bg-[#050A38] text-white'
-                      : 'bg-white hover:bg-[#050A38] text-[#050A38] hover:text-white border border-[#DCE5F2]'
-                  }`}
-                >
-                  {card.ctaLabel}
-                </button>
-              </article>
-            ))}
-          </div>
+                <ul className="space-y-3 text-[13px] text-[#1E293B]">
+                  {card.features.map((feat) => (
+                    <li key={feat} className="flex items-start gap-2.5">
+                      <span
+                        aria-hidden="true"
+                        className={`mt-0.5 w-5 h-5 rounded-full flex items-center justify-center shrink-0 border ${
+                          card.tier === 'highlighted'
+                            ? 'bg-[#0B56A4] border-[#0B56A4] text-white'
+                            : 'bg-[#EFF6FF] border-[#CFE1FD] text-[#0B56A4]'
+                        }`}
+                      >
+                        <Check size={11} strokeWidth={2.75} />
+                      </span>
+                      <span className="leading-snug">{feat}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <button
+                type="button"
+                onClick={card.onSelect}
+                className={`relative z-10 h-11 w-full rounded-full text-[13.5px] font-bold tracking-[-0.01em] transition-[background-color,transform] duration-150 active:scale-[0.98] cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B56A4] ${
+                  card.tier === 'highlighted'
+                    ? 'bg-gradient-to-r from-[#0B56A4] to-[#1D4ED8] hover:from-[#1D4ED8] hover:to-[#082A73] text-white shadow-[0_12px_28px_-10px_rgba(11,86,164,0.42)]'
+                    : 'bg-[#050A38] hover:bg-[#0B56A4] text-white shadow-[0_10px_24px_-10px_rgba(5,10,56,0.32)]'
+                }`}
+              >
+                {card.ctaLabel}
+              </button>
+            </motion.article>
+          ))}
         </div>
 
-        {/* Standalone Portfolio 30j Row */}
-        <div className="rounded-xl border border-[#DCE5F2] bg-[#F6F8FC] px-5 py-5 sm:px-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-start gap-3.5 min-w-0">
+        {/* Standalone Portfolio 30j Option Strip (always visible) */}
+        <motion.div
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={REVEAL_VIEWPORT}
+          transition={{ duration: 0.36, delay: 0.12, ease: PRO_EASE }}
+          className="rounded-[24px] border border-[#DCE9FD] bg-white/82 backdrop-blur-xl px-6 py-5 sm:px-7 sm:py-5 shadow-[0_14px_34px_-22px_rgba(11,86,164,0.18),inset_0_1px_0_rgba(255,255,255,0.92)] flex flex-col md:flex-row md:items-center justify-between gap-5"
+        >
+          <div className="flex items-start gap-4 min-w-0">
             <div
               aria-hidden="true"
-              className="w-9 h-9 rounded-lg bg-white border border-[#DCE5F2] text-[#0B56A4] flex items-center justify-center shrink-0 mt-0.5"
+              className="w-10 h-10 rounded-xl bg-[#EFF6FF] border border-[#CFE1FD] text-[#0B56A4] flex items-center justify-center shrink-0 mt-0.5"
             >
-              <Globe size={17} strokeWidth={1.75} />
+              <Globe size={18} />
             </div>
             <div className="space-y-1 min-w-0">
               <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-                <h3 className="text-[15px] font-bold text-[#050A38]">
+                <h3 className="text-[15.5px] font-bold tracking-[-0.01em] text-[#050A38]">
                   {portfolioPlan?.name || 'Portfolio 30j'}
                 </h3>
-                <span aria-hidden="true" className="text-[#94A3B8]">·</span>
-                <span className="font-mono text-[15px] font-bold text-[#050A38] tabular-nums">
+                <span aria-hidden="true" className="text-[#CBD5E1]">
+                  ·
+                </span>
+                <span className="font-display text-[17px] font-extrabold text-[#050A38] tabular-nums">
                   {formatXof(portfolioPrice)}
                 </span>
-                <span className="text-[12.5px] font-mono text-[#64748B] tabular-nums">
+                <span className="text-[13px] font-medium text-[#64748B] tabular-nums">
                   {formatPeriodSuffix(portfolioDays)}
                 </span>
               </div>
               <p className="text-[13px] text-[#475569] leading-snug">
-                Besoin uniquement d’un lien web ? Publiez votre CV en ligne avec
-                adresse personnalisée, formulaire recruteur, statistiques de
-                vues et connecteur MCP portfolio (70 outils).
+                Besoin uniquement d’un lien web ? Hébergez votre CV en ligne public 24/7
+                avec adresse personnalisée, formulaire de contact recruteur, statistiques
+                de vues et connecteur MCP CV en ligne (3 compte + 67 portfolio = 70 outils).
               </p>
             </div>
           </div>
@@ -351,29 +463,33 @@ export function PricingSection() {
           <button
             type="button"
             onClick={() => openDashboardTab('credits')}
-            className="h-10 px-4 rounded-lg bg-white hover:bg-[#050A38] border border-[#DCE5F2] text-[#050A38] hover:text-white text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5"
+            className="h-10 px-5 rounded-full bg-white hover:bg-[#EFF6FF] border border-[#0B56A4]/35 text-[#0B56A4] text-[13px] font-bold transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B56A4]"
           >
             <span>Activer mon portfolio</span>
-            <ArrowRight size={14} strokeWidth={1.75} />
+            <ArrowRight size={14} />
           </button>
-        </div>
+        </motion.div>
 
         {/* Bottom Quiet Trust Line */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 text-[12.5px] text-[#475569]">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span>Mobile Money et carte via FedaPay</span>
-            <span aria-hidden="true" className="text-[#94A3B8]">·</span>
+            <span>Mobile Money &amp; carte via FedaPay</span>
+            <span aria-hidden="true" className="text-[#CBD5E1]">
+              ·
+            </span>
             <span>Paiement unique sans engagement</span>
-            <span aria-hidden="true" className="text-[#94A3B8]">·</span>
-            <span>{templateCount} modèles CV et 12 en-têtes de lettres</span>
+            <span aria-hidden="true" className="text-[#CBD5E1]">
+              ·
+            </span>
+            <span>{templateCount} modèles CV &amp; 12 en-têtes de lettres</span>
           </div>
           <button
             type="button"
             onClick={() => openDashboardTab('credits')}
-            className="inline-flex items-center gap-1 font-semibold text-[#0B56A4] hover:text-[#050A38] transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
+            className="inline-flex items-center gap-1 font-semibold text-[#0B56A4] hover:text-[#082A73] transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B56A4]"
           >
             <span>Comparer dans mon espace</span>
-            <ArrowRight size={13} strokeWidth={1.75} />
+            <ArrowRight size={13} />
           </button>
         </div>
       </div>

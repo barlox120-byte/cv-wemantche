@@ -449,24 +449,24 @@ function renderConsentHtml(
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Autoriser ${escapeHtml(ctx.clientName)} : Wemantche CV Go</title>
+  <title>Autoriser ${escapeHtml(ctx.clientName)} — Wemantche CV Go</title>
 </head>
-<body style="margin:0;min-height:100vh;font-family:'DM Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#F6F8FC;color:#050A38;display:flex;align-items:center;justify-content:center;padding:20px;">
-  <main style="width:100%;max-width:440px;background:#fff;border:1px solid #DCE5F2;border-radius:12px;padding:28px;">
+<body style="margin:0;min-height:100vh;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#F4F8FF;color:#050A38;display:flex;align-items:center;justify-content:center;padding:20px;">
+  <main style="width:100%;max-width:440px;background:#fff;border:1px solid #DCE7F0;border-radius:16px;padding:28px;box-shadow:0 12px 32px rgba(5,10,56,.08);">
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:18px;">
-      <div style="width:34px;height:34px;border-radius:8px;background:#050A38;color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;">W</div>
-      <div style="font-weight:700;font-size:15px;">Wemantche CV Go</div>
+      <div style="width:34px;height:34px;border-radius:10px;background:#0B56A4;color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;">W</div>
+      <div style="font-weight:800;font-size:15px;">Wemantche CV Go</div>
     </div>
     <h1 style="font-size:20px;margin:0 0 8px;">Connecter ${escapeHtml(ctx.clientName)}</h1>
     <p style="font-size:13px;color:#475569;margin:0 0 12px;line-height:1.5;">
       Connectez-vous avec votre compte Wemantche CV Go pour autoriser <strong>${escapeHtml(ctx.clientName)}</strong> (${escapeHtml(redirectHost)}) à accéder à votre espace Wemantche selon vos offres actives :
     </p>
-    <ul style="margin:0 0 16px;padding:10px 12px 10px 28px;background:#F6F8FC;border:1px solid #DCE5F2;border-radius:8px;font-size:12px;color:#334155;line-height:1.6;">
-      <li><strong>CV A4 (PDF)</strong> : lecture, création, modification, duplication, suppression</li>
-      <li><strong>Lettres de motivation</strong> : lecture, rédaction et mise à jour</li>
-      <li><strong>Suivi des candidatures</strong> : ajout, statuts et gestion</li>
-      <li><strong>Analyse ATS</strong> : compatibilité CV / offre d’emploi</li>
-      <li><strong>CV en ligne et Portfolios</strong> : design, sections, médias, SEO, stats, messages</li>
+    <ul style="margin:0 0 16px;padding:10px 12px 10px 28px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;font-size:12px;color:#334155;line-height:1.55;">
+      <li><strong>CV A4 (PDF)</strong> — lecture, création, modification, duplication, suppression</li>
+      <li><strong>Lettres de motivation</strong> — lecture, rédaction et mise à jour</li>
+      <li><strong>Suivi des candidatures</strong> — ajout, statuts et gestion</li>
+      <li><strong>Analyse ATS</strong> — compatibilité CV / offre d’emploi</li>
+      <li><strong>CV en ligne &amp; Portfolios</strong> — design, sections, médias, SEO, stats, messages</li>
     </ul>
     ${errorBlock}
     <form method="post" action="/oauth/authorize" autocomplete="off">

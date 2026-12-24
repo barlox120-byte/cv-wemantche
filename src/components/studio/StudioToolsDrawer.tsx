@@ -391,7 +391,7 @@ export function StudioToolsDrawer({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16 }}
             onClick={onClose}
-            className="fixed inset-0 bg-[#050A38]/35"
+            className="fixed inset-0 bg-[#050A38]/35 backdrop-blur-[1px]"
             aria-hidden="true"
           />
           <motion.aside

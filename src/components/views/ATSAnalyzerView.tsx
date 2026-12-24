@@ -8,7 +8,7 @@ import {
   Mail,
   Plus,
   RefreshCw,
-  ScanSearch,
+  Sparkles,
   Target,
 } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
@@ -460,7 +460,7 @@ export function ATSAnalyzerView() {
               {tailoringLetter ? (
                 <RefreshCw size={13} className="animate-spin text-[#0057B8]" />
               ) : (
-                <ScanSearch size={13} className="text-[#0057B8]" />
+                <Sparkles size={13} className="text-[#0057B8]" />
               )}
               <span>
                 {tailoringLetter

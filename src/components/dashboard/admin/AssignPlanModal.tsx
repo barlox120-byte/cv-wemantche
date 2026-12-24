@@ -6,8 +6,8 @@ import {
   Globe,
   Layers,
   Loader2,
+  Sparkles,
   X,
-  Zap,
 } from 'lucide-react';
 import {
   useWemantche,
@@ -28,7 +28,7 @@ const FOCUS_RING =
 const DURATION_PRESETS = [7, 30, 90, 365];
 
 function getPlanIcon(planKey: SubscriptionPlanKey) {
-  if (planKey === 'ai_monthly') return <Zap size={15} className="text-[#1D4ED8]" />;
+  if (planKey === 'ai_monthly') return <Sparkles size={15} className="text-[#1D4ED8]" />;
   if (planKey === 'online_cv_monthly') return <Globe size={15} className="text-[#1D4ED8]" />;
   return <Layers size={15} className="text-[#1D4ED8]" />;
 }
@@ -154,7 +154,7 @@ export function AssignPlanModal({ targetUser, onClose, onSuccess }: AssignPlanMo
       aria-modal="true"
       aria-label={`Assigner un plan à ${targetUser.fullName}`}
       onClick={onClose}
-      className="fixed inset-0 z-[60] bg-[#020617]/55 flex items-center justify-center p-4"
+      className="fixed inset-0 z-[60] bg-[#020617]/55 backdrop-blur-[2px] flex items-center justify-center p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}

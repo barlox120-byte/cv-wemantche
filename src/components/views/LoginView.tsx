@@ -334,9 +334,17 @@ export function LoginView() {
         transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
         className="w-full min-h-screen bg-white p-2.5 sm:p-3.5 lg:p-4 grid grid-cols-1 lg:grid-cols-12"
       >
-        {/* LEFT PANEL: Editorial Deep Ink Onboarding Panel (desktop lg+ only) */}
+        {/* LEFT PANEL: Luminous Blue Gradient Onboarding Card (desktop/tablet lg+ only) */}
         <div
-          className="hidden lg:flex lg:col-span-6 relative overflow-hidden rounded-2xl lg:min-h-[calc(100vh-2rem)] px-8 py-9 lg:px-11 lg:py-11 flex-col justify-between gap-10 text-white bg-[#050A38]"
+          className="hidden lg:flex lg:col-span-6 relative overflow-hidden rounded-[20px] sm:rounded-[24px] lg:min-h-[calc(100vh-2rem)] px-6 py-7 sm:px-9 sm:py-9 lg:px-11 lg:py-11 flex-col justify-between gap-10 text-white"
+          style={{
+            backgroundColor: '#1447E6',
+            backgroundImage: [
+              'radial-gradient(circle at 82% 24%, rgba(92, 209, 250, 0.85) 0%, rgba(53, 150, 247, 0.25) 45%, transparent 72%)',
+              'radial-gradient(circle at 18% 88%, rgba(45, 168, 255, 0.65) 0%, transparent 52%)',
+              'linear-gradient(155deg, #1638B5 0%, #1F5CE2 48%, #102B8E 100%)',
+            ].join(', '),
+          }}
         >
           {/* Top Bar: Brand + Home link */}
           <div className="relative z-10 flex items-center justify-between gap-4">
@@ -402,17 +410,17 @@ export function LoginView() {
                   key={step.num}
                   type="button"
                   onClick={() => setActiveStep(step.num)}
-                  className={`min-h-[112px] sm:min-h-[126px] p-4 rounded-xl flex flex-col justify-between text-left transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+                  className={`min-h-[112px] sm:min-h-[132px] p-4 rounded-2xl flex flex-col justify-between text-left transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
                     isSelected
-                      ? 'bg-white text-[#050A38]'
-                      : 'bg-white/8 hover:bg-white/14 border border-white/18 text-white'
+                      ? 'bg-white text-[#0B1F33] shadow-[0_14px_30px_rgba(11,31,51,0.18)]'
+                      : 'bg-[#0B2472]/28 hover:bg-[#0B2472]/40 border border-white/25 text-white backdrop-blur-md'
                   }`}
                 >
                   <span
-                    className={`w-6 h-6 rounded-md text-xs font-bold font-mono tabular-nums flex items-center justify-center ${
+                    className={`w-6 h-6 rounded-full text-xs font-bold font-mono tabular-nums flex items-center justify-center ${
                       isSelected
-                        ? 'bg-[#0B56A4] text-white'
-                        : 'border border-white/40 text-white'
+                        ? 'bg-[#1447E6] text-white'
+                        : 'border border-white/50 text-white'
                     }`}
                   >
                     {step.num}
@@ -442,16 +450,18 @@ export function LoginView() {
               }}
               className="inline-flex items-center gap-2.5 cursor-pointer rounded-xl whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1447E6]"
             >
-              <img
-                src="/images/wemantche-logo.jpg"
-                alt="Wemantche CV Go"
-                width={30}
-                height={30}
-                loading="eager"
-                decoding="async"
-                className="w-[30px] h-[30px] rounded-lg object-cover border border-[#DCE5F2] shrink-0"
-                referrerPolicy="no-referrer"
-              />
+              <span className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#0B56A4] via-[#1D4ED8] to-[#082A73] p-0.5 flex items-center justify-center shrink-0">
+                <img
+                  src="/images/wemantche-logo.jpg"
+                  alt="Wemantche CV Go"
+                  width={28}
+                  height={28}
+                  loading="eager"
+                  decoding="async"
+                  className="w-full h-full rounded-[6px] object-cover"
+                  referrerPolicy="no-referrer"
+                />
+              </span>
               <span className="font-display font-bold text-[17px] tracking-tight text-[#0B1F33]">
                 Wemantche
               </span>
@@ -507,7 +517,7 @@ export function LoginView() {
                     value={resetEmail}
                     onChange={(e) => setResetEmail(e.target.value)}
                     placeholder="nom@exemple.com"
-                    className="w-full h-11 px-3.5 text-sm text-[#0B1F33] placeholder:text-[#8A98A8] bg-[#F4F6F9] disabled:opacity-70 border border-transparent rounded-xl focus:bg-white focus:outline-none focus:border-[#0B56A4] focus:ring-2 focus:ring-[#0B56A4]/15 transition-all"
+                    className="w-full h-11 px-3.5 text-sm text-[#0B1F33] placeholder:text-[#8A98A8] bg-[#F4F6F9] disabled:opacity-70 border border-transparent rounded-xl focus:bg-white focus:outline-none focus:border-[#1447E6] focus:ring-2 focus:ring-[#1447E6]/15 transition-all"
                   />
                 </div>
 
@@ -525,7 +535,7 @@ export function LoginView() {
                           type="button"
                           onClick={handleResendResetOtp}
                           disabled={resetCooldown > 0 || submitting}
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0B56A4] disabled:text-[#8A98A8] cursor-pointer disabled:cursor-not-allowed"
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1447E6] disabled:text-[#8A98A8] cursor-pointer disabled:cursor-not-allowed"
                         >
                           <RefreshCw size={11} />
                           {resetCooldown > 0
@@ -544,7 +554,7 @@ export function LoginView() {
                           setResetOtp(e.target.value.replace(/\D/g, '').slice(0, 6))
                         }
                         placeholder="000000"
-                        className="w-full h-12 px-4 text-center font-mono text-xl font-bold tracking-[0.35em] text-[#0B1F33] placeholder:text-[#8A98A8] bg-[#F4F6F9] border border-transparent rounded-xl focus:bg-white focus:outline-none focus:border-[#0B56A4] focus:ring-2 focus:ring-[#0B56A4]/15 transition-all"
+                        className="w-full h-12 px-4 text-center font-mono text-xl font-bold tracking-[0.35em] text-[#0B1F33] placeholder:text-[#8A98A8] bg-[#F4F6F9] border border-transparent rounded-xl focus:bg-white focus:outline-none focus:border-[#1447E6] focus:ring-2 focus:ring-[#1447E6]/15 transition-all"
                       />
                     </div>
 
@@ -563,7 +573,7 @@ export function LoginView() {
                           value={resetNewPassword}
                           onChange={(e) => setResetNewPassword(e.target.value)}
                           placeholder="Au moins 6 caractères"
-                          className="w-full h-11 pl-3.5 pr-11 text-sm text-[#0B1F33] placeholder:text-[#8A98A8] bg-[#F4F6F9] border border-transparent rounded-xl focus:bg-white focus:outline-none focus:border-[#0B56A4] focus:ring-2 focus:ring-[#0B56A4]/15 transition-all"
+                          className="w-full h-11 pl-3.5 pr-11 text-sm text-[#0B1F33] placeholder:text-[#8A98A8] bg-[#F4F6F9] border border-transparent rounded-xl focus:bg-white focus:outline-none focus:border-[#1447E6] focus:ring-2 focus:ring-[#1447E6]/15 transition-all"
                         />
                         <button
                           type="button"
@@ -600,7 +610,7 @@ export function LoginView() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full h-11 px-6 rounded-xl bg-[#0B56A4] hover:bg-[#0057B8] disabled:opacity-60 text-white text-sm font-semibold shadow-[0_10px_24px_rgba(20,71,230,0.24)] transition-colors cursor-pointer whitespace-nowrap inline-flex items-center justify-center gap-2"
+                  className="w-full h-11 px-6 rounded-xl bg-[#1447E6] hover:bg-[#0057B8] disabled:opacity-60 text-white text-sm font-semibold shadow-[0_10px_24px_rgba(20,71,230,0.24)] transition-colors cursor-pointer whitespace-nowrap inline-flex items-center justify-center gap-2"
                 >
                   <KeyRound size={15} />
                   <span>
@@ -687,7 +697,7 @@ export function LoginView() {
                             type="button"
                             onClick={handleResendSignupOtp}
                             disabled={resendCooldown > 0 || submitting}
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0B56A4] disabled:text-[#8A98A8] cursor-pointer disabled:cursor-not-allowed"
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1447E6] disabled:text-[#8A98A8] cursor-pointer disabled:cursor-not-allowed"
                           >
                             <RefreshCw size={11} />
                             {resendCooldown > 0
@@ -706,7 +716,7 @@ export function LoginView() {
                             setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))
                           }
                           placeholder="000000"
-                          className="w-full h-12 px-4 text-center font-mono text-2xl font-bold tracking-[0.35em] text-[#0B1F33] placeholder:text-[#8A98A8] bg-[#F4F6F9] border border-transparent rounded-xl focus:bg-white focus:outline-none focus:border-[#0B56A4] focus:ring-2 focus:ring-[#0B56A4]/15 transition-all"
+                          className="w-full h-12 px-4 text-center font-mono text-2xl font-bold tracking-[0.35em] text-[#0B1F33] placeholder:text-[#8A98A8] bg-[#F4F6F9] border border-transparent rounded-xl focus:bg-white focus:outline-none focus:border-[#1447E6] focus:ring-2 focus:ring-[#1447E6]/15 transition-all"
                         />
                       </div>
 
@@ -739,7 +749,7 @@ export function LoginView() {
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
                           placeholder="nom@exemple.com"
-                          className="w-full h-11 px-3.5 text-sm text-[#0B1F33] placeholder:text-[#8A98A8] bg-[#F4F6F9] border border-transparent rounded-xl focus:bg-white focus:outline-none focus:border-[#0B56A4] focus:ring-2 focus:ring-[#0B56A4]/15 transition-all"
+                          className="w-full h-11 px-3.5 text-sm text-[#0B1F33] placeholder:text-[#8A98A8] bg-[#F4F6F9] border border-transparent rounded-xl focus:bg-white focus:outline-none focus:border-[#1447E6] focus:ring-2 focus:ring-[#1447E6]/15 transition-all"
                         />
                       </div>
 
@@ -759,7 +769,7 @@ export function LoginView() {
                               value={fullName}
                               onChange={(e) => handleFullNameChange(e.target.value)}
                               placeholder="Koffi Mensah"
-                              className="w-full h-11 px-3.5 text-sm text-[#0B1F33] placeholder:text-[#8A98A8] bg-[#F4F6F9] border border-transparent rounded-xl focus:bg-white focus:outline-none focus:border-[#0B56A4] focus:ring-2 focus:ring-[#0B56A4]/15 transition-all"
+                              className="w-full h-11 px-3.5 text-sm text-[#0B1F33] placeholder:text-[#8A98A8] bg-[#F4F6F9] border border-transparent rounded-xl focus:bg-white focus:outline-none focus:border-[#1447E6] focus:ring-2 focus:ring-[#1447E6]/15 transition-all"
                             />
                           </div>
 
@@ -780,7 +790,7 @@ export function LoginView() {
                                   setUsername(e.target.value);
                                 }}
                                 placeholder="koffimensah"
-                                className="w-full h-11 pl-3.5 pr-9 text-sm text-[#0B1F33] placeholder:text-[#8A98A8] bg-[#F4F6F9] border border-transparent rounded-xl focus:bg-white focus:outline-none focus:border-[#0B56A4] focus:ring-2 focus:ring-[#0B56A4]/15 transition-all"
+                                className="w-full h-11 pl-3.5 pr-9 text-sm text-[#0B1F33] placeholder:text-[#8A98A8] bg-[#F4F6F9] border border-transparent rounded-xl focus:bg-white focus:outline-none focus:border-[#1447E6] focus:ring-2 focus:ring-[#1447E6]/15 transition-all"
                               />
                               {isUsernameValid && (
                                 <Check
@@ -809,7 +819,7 @@ export function LoginView() {
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             placeholder="Entrez votre mot de passe"
-                            className="w-full h-11 pl-3.5 pr-11 text-sm text-[#0B1F33] placeholder:text-[#8A98A8] bg-[#F4F6F9] border border-transparent rounded-xl focus:bg-white focus:outline-none focus:border-[#0B56A4] focus:ring-2 focus:ring-[#0B56A4]/15 transition-all"
+                            className="w-full h-11 pl-3.5 pr-11 text-sm text-[#0B1F33] placeholder:text-[#8A98A8] bg-[#F4F6F9] border border-transparent rounded-xl focus:bg-white focus:outline-none focus:border-[#1447E6] focus:ring-2 focus:ring-[#1447E6]/15 transition-all"
                           />
                           <button
                             type="button"
@@ -839,7 +849,7 @@ export function LoginView() {
                               type="checkbox"
                               checked={rememberMe}
                               onChange={(e) => setRememberMe(e.target.checked)}
-                              className="w-4 h-4 rounded border-[#CBD5E1] accent-[#0B56A4] cursor-pointer"
+                              className="w-4 h-4 rounded border-[#CBD5E1] accent-[#1447E6] cursor-pointer"
                             />
                             <span>Se souvenir de moi</span>
                           </label>
@@ -847,7 +857,7 @@ export function LoginView() {
                           <button
                             type="button"
                             onClick={handleOpenForgot}
-                            className="text-xs font-medium text-[#0B56A4] hover:text-[#0057B8] hover:underline underline-offset-3 cursor-pointer whitespace-nowrap"
+                            className="text-xs font-medium text-[#1447E6] hover:text-[#0057B8] hover:underline underline-offset-3 cursor-pointer whitespace-nowrap"
                           >
                             Mot de passe oublié ?
                           </button>
@@ -874,7 +884,7 @@ export function LoginView() {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="w-full h-11 px-6 rounded-xl bg-[#0B56A4] hover:bg-[#0057B8] disabled:opacity-60 text-white text-sm font-semibold shadow-[0_10px_24px_rgba(20,71,230,0.24)] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B56A4]"
+                    className="w-full h-11 px-6 rounded-xl bg-[#1447E6] hover:bg-[#0057B8] disabled:opacity-60 text-white text-sm font-semibold shadow-[0_10px_24px_rgba(20,71,230,0.24)] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1447E6]"
                   >
                     {submitting
                       ? mode === 'login'
@@ -896,7 +906,7 @@ export function LoginView() {
                         <button
                           type="button"
                           onClick={() => handleModeSwitch('login')}
-                          className="font-semibold text-[#0B56A4] hover:underline underline-offset-3 cursor-pointer"
+                          className="font-semibold text-[#1447E6] hover:underline underline-offset-3 cursor-pointer"
                         >
                           Se connecter
                         </button>
@@ -907,7 +917,7 @@ export function LoginView() {
                         <button
                           type="button"
                           onClick={() => handleModeSwitch('signup')}
-                          className="font-semibold text-[#0B56A4] hover:underline underline-offset-3 cursor-pointer"
+                          className="font-semibold text-[#1447E6] hover:underline underline-offset-3 cursor-pointer"
                         >
                           Créer un compte
                         </button>
@@ -921,7 +931,7 @@ export function LoginView() {
             {/* Footer Privacy Note */}
             <p className="text-[11px] text-[#5B7083] text-center leading-relaxed pt-2">
               Accès réservé aux membres connectés ·{' '}
-              <span className="text-[#0B56A4] font-medium">Wemantche CV Go</span>
+              <span className="text-[#1447E6] font-medium">Wemantche CV Go</span>
             </p>
           </div>
         </div>

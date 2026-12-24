@@ -5,8 +5,8 @@ import {
   Copy,
   Eye,
   EyeOff,
-  Layers,
   Plus,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -595,7 +595,7 @@ export function PortfolioSectionsManager({
                 return (
                   <div className="p-3 rounded-lg bg-[#EAF2F8] border border-[#0057B8]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <span className="text-[11px] text-[#0B1F33] flex items-center gap-1.5">
-                      <Layers size={13} className="text-[#0057B8] shrink-0" />
+                      <Sparkles size={13} className="text-[#0057B8] shrink-0" />
                       <span>Modifiez aussi le détail complet de cette rubrique dans son onglet dédié.</span>
                     </span>
                     <button

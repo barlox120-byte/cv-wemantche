@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, Moon, Palette, RotateCcw, Sliders, Sun } from 'lucide-react';
+import { Check, Moon, Palette, RotateCcw, Sun, Wand2 } from 'lucide-react';
 import {
   PortfolioColorMode,
   PortfolioDensity,
@@ -48,7 +48,7 @@ export function PortfolioThemePanel({
       <div className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-xs font-bold text-[#0B1F33]">
-            <Sliders size={14} className="text-[#0057B8]" />
+            <Wand2 size={14} className="text-[#0057B8]" />
             <span>Préréglages complets en 1 clic</span>
           </div>
           <button
