@@ -44,6 +44,15 @@ import {
   isTemplateUnlockedForUser,
 } from '../utils/templatePricing';
 import {
+  type CvDownloadQuotaMap,
+  type CvDownloadQuotaStatus,
+  canDownloadWithQuota,
+  incrementTemplateDownload,
+  loadDownloadQuotas,
+  resetTemplateDownloads,
+  saveDownloadQuotas,
+} from '../utils/cvDownloadQuotas';
+import {
   DEFAULT_AI_ACTION_COSTS,
   getAiActionCostCredits,
   mergeAiActionCosts,
@@ -281,6 +290,10 @@ interface WemantcheContextValue {
   openPurchaseGate: (target: PurchaseGateTarget) => void;
   closePurchaseGate: () => void;
   canExportTemplate: (templateId: string) => boolean;
+  cvDownloadQuotas: CvDownloadQuotaMap;
+  getTemplateDownloadInfo: (templateId: string) => CvDownloadQuotaStatus;
+  recordCvDownload: (templateId: string) => CvDownloadQuotaStatus;
+  resetTemplateDownloadQuota: (templateId: string) => void;
   refreshSubscriptionPlans: () => Promise<void>;
   refreshSubscriptions: () => Promise<void>;
   startSubscriptionCheckout: (planKey: SubscriptionPlanKey) => Promise<void>;
@@ -317,7 +330,10 @@ interface WemantcheContextValue {
     updater: CVDocument | ((prev: CVDocument) => CVDocument)
   ) => void;
   selectCv: (id: string) => void;
-  createNewCv: (templateId?: string) => void;
+  createNewCv: (
+    templateId?: string,
+    opts?: { allowLockedPreview?: boolean; bypassGate?: boolean }
+  ) => void;
   importStructuredCv: (
     payload: ImportedStructuredCvPayload,
     templateId?: string,
@@ -554,6 +570,9 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
   );
   const [userSubscriptions, setUserSubscriptions] = useState<UserSubscriptionRecord[]>([]);
   const [unlockedTemplateIds, setUnlockedTemplateIds] = useState<string[]>([]);
+  const [cvDownloadQuotas, setCvDownloadQuotas] = useState<CvDownloadQuotaMap>(() =>
+    loadDownloadQuotas(null)
+  );
   const [purchaseGateTarget, setPurchaseGateTarget] = useState<PurchaseGateTarget | null>(null);
   const openPurchaseGate = (target: PurchaseGateTarget) => setPurchaseGateTarget(target);
   const closePurchaseGate = () => setPurchaseGateTarget(null);
@@ -1486,10 +1505,45 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     subscriptionEntitlements.hasAi ||
     unlockedTemplateIds.length > 0;
 
+  useEffect(() => {
+    setCvDownloadQuotas(loadDownloadQuotas(user?.id ?? null));
+  }, [user?.id]);
+
   const canExportTemplate = (templateId: string): boolean => {
     if (user?.role === 'administrateur') return true;
     if (unlockedTemplateIds.includes(templateId)) return true;
     return subscriptionEntitlements.passIncludedTemplateIds.includes(templateId);
+  };
+
+  const getTemplateDownloadInfo = (templateId: string): CvDownloadQuotaStatus =>
+    canDownloadWithQuota({
+      templateId,
+      quotas: cvDownloadQuotas,
+      isAdmin: user?.role === 'administrateur',
+    });
+
+  const recordCvDownload = (templateId: string): CvDownloadQuotaStatus => {
+    const isAdmin = user?.role === 'administrateur';
+    const nextQuotas = isAdmin
+      ? cvDownloadQuotas
+      : incrementTemplateDownload(cvDownloadQuotas, templateId);
+    if (!isAdmin) {
+      setCvDownloadQuotas(nextQuotas);
+      saveDownloadQuotas(user?.id ?? null, nextQuotas);
+    }
+    return canDownloadWithQuota({
+      templateId,
+      quotas: nextQuotas,
+      isAdmin,
+    });
+  };
+
+  const resetTemplateDownloadQuota = (templateId: string) => {
+    setCvDownloadQuotas((prev) => {
+      const next = resetTemplateDownloads(prev, templateId);
+      saveDownloadQuotas(user?.id ?? null, next);
+      return next;
+    });
   };
 
   const purchaseCredits = (_credits: number, _priceFcfa: number, _label: string) => {
@@ -1649,12 +1703,16 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     setRoute('workspace');
   };
 
-  const createNewCv = (templateId = DEFAULT_TEMPLATE_ID) => {
-    if (userRef.current && !hasAnyPaidAccess) {
+  const createNewCv = (
+    templateId = DEFAULT_TEMPLATE_ID,
+    opts?: { allowLockedPreview?: boolean; bypassGate?: boolean }
+  ) => {
+    if (!opts?.bypassGate && userRef.current && !hasAnyPaidAccess) {
       setPurchaseGateTarget('cv');
       return;
     }
     const resolvedTemplateId =
+      !opts?.allowLockedPreview &&
       user &&
       user.role !== 'administrateur' &&
       !unlockedTemplateIds.includes(templateId) &&
@@ -1698,7 +1756,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
           ...INITIAL_CV_DOCUMENT,
           id: `cv_${Date.now().toString(36)}`,
           docTitle: `Nouveau CV ${cvList.length + 1}`,
-          templateId,
+          templateId: resolvedTemplateId,
           updatedAt: new Date().toISOString(),
         };
     setCvList((prev) => [newDoc, ...prev]);
@@ -2665,6 +2723,9 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
           prev.some((t) => t.id === spentTx.id) ? prev : [spentTx, ...prev]
         );
       }
+      if (!payload.alreadyUnlocked) {
+        resetTemplateDownloadQuota(templateId);
+      }
       return {
         ok: true,
         alreadyUnlocked: Boolean(payload.alreadyUnlocked),
@@ -2943,6 +3004,10 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         openPurchaseGate,
         closePurchaseGate,
         canExportTemplate,
+        cvDownloadQuotas,
+        getTemplateDownloadInfo,
+        recordCvDownload,
+        resetTemplateDownloadQuota,
         refreshSubscriptionPlans,
         refreshSubscriptions,
         startSubscriptionCheckout,

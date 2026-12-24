@@ -19,6 +19,12 @@ import { paginateCoverLetter } from '../../utils/coverLetterPagination';
 import { computeCvCompleteness, safeLen } from '../../utils/cvCompleteness';
 import { CVRenderer } from '../renderers/CVRenderer';
 import { CoverLetterRenderer } from '../renderers/CoverLetterRenderer';
+import { CreateCvTemplateModal } from '../modals/CreateCvTemplateModal';
+import {
+  MAX_DOWNLOADS_PER_TEMPLATE,
+  MAX_TOTAL_CV_DOWNLOADS,
+  getTotalDownloadsRemaining,
+} from '../../utils/cvDownloadQuotas';
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B56A4]/40 focus-visible:ring-offset-1';
@@ -377,6 +383,7 @@ export function StudioDocumentsHub({
   onOpenEditor?: () => void;
 }) {
   const {
+    user,
     cvList,
     activeCv,
     selectCv,
@@ -392,12 +399,19 @@ export function StudioDocumentsHub({
     openCoverLetterForCv,
     openImportModal,
     setRoute,
+    cvDownloadQuotas,
   } = useWemantche();
 
   const [query, setQuery] = useState('');
+  const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
   const normalizedQuery = query.trim().toLowerCase();
 
   const isCv = mode === 'cv';
+  const isAdmin = user?.role === 'administrateur';
+  const totalDownloadsRemaining = useMemo(
+    () => getTotalDownloadsRemaining(cvDownloadQuotas),
+    [cvDownloadQuotas]
+  );
 
   const filteredCvs = useMemo(() => {
     if (!normalizedQuery) return cvList;
@@ -425,10 +439,10 @@ export function StudioDocumentsHub({
 
   const handleCreate = () => {
     if (isCv) {
-      createNewCv(activeCv.templateId);
-    } else {
-      createNewLetter({ cvId: activeCv.id });
+      setTemplatePickerOpen(true);
+      return;
     }
+    createNewLetter({ cvId: activeCv.id });
     onOpenEditor?.();
   };
 
@@ -496,8 +510,8 @@ export function StudioDocumentsHub({
 
         {/* Search Strip */}
         {totalCount > 0 && (
-          <div className="flex items-center justify-between gap-3">
-            <div className="relative flex-1 max-w-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="relative flex-1 max-w-sm min-w-[200px]">
               <Search
                 size={14}
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-[#64748B] pointer-events-none"
@@ -511,15 +525,39 @@ export function StudioDocumentsHub({
                 className={`w-full h-9 pl-8.5 pr-3 text-xs sm:text-[13px] bg-white border border-[#E1EAF8] rounded-lg text-[#050A38] placeholder:text-[#94A3B8] focus:border-[#0B56A4] ${FOCUS_RING}`}
               />
             </div>
-            {normalizedQuery && (
-              <button
-                type="button"
-                onClick={() => setQuery('')}
-                className="text-xs font-medium text-[#0B56A4] hover:underline cursor-pointer whitespace-nowrap"
-              >
-                Effacer ({visibleCount})
-              </button>
-            )}
+
+            <div className="flex items-center gap-3">
+              {isCv && !isAdmin && (
+                <div
+                  className="text-[11.5px] font-medium text-[#334155] font-mono tabular-nums whitespace-nowrap"
+                  title={`Maximum ${MAX_DOWNLOADS_PER_TEMPLATE} téléchargements par modèle et ${MAX_TOTAL_CV_DOWNLOADS} au total`}
+                >
+                  Quota PDF :{' '}
+                  <span
+                    className={`font-bold ${
+                      totalDownloadsRemaining === 0
+                        ? 'text-red-600'
+                        : totalDownloadsRemaining <= 4
+                          ? 'text-amber-600'
+                          : 'text-[#0B56A4]'
+                    }`}
+                  >
+                    {totalDownloadsRemaining}/{MAX_TOTAL_CV_DOWNLOADS}
+                  </span>{' '}
+                  restants
+                </div>
+              )}
+
+              {normalizedQuery && (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  className="text-xs font-medium text-[#0B56A4] hover:underline cursor-pointer whitespace-nowrap"
+                >
+                  Effacer ({visibleCount})
+                </button>
+              )}
+            </div>
           </div>
         )}
 
@@ -538,9 +576,9 @@ export function StudioDocumentsHub({
               <div className="text-sm font-bold text-[#050A38] group-hover:text-[#0B56A4] transition-colors">
                 {isCv ? 'Créer un nouveau CV' : 'Créer une nouvelle lettre'}
               </div>
-              <p className="text-xs text-[#64748B] max-w-[200px] leading-relaxed">
+              <p className="text-xs text-[#64748B] max-w-[220px] leading-relaxed">
                 {isCv
-                  ? 'Partir d’une mise en page A4 vierge prête à personnaliser.'
+                  ? 'Choisir un modèle débloqué ou en débloquer un pour démarrer votre CV A4.'
                   : 'Rédiger une nouvelle lettre avec la barre de mise en forme.'}
               </p>
             </div>
@@ -600,6 +638,20 @@ export function StudioDocumentsHub({
           </div>
         )}
       </div>
+
+      {isCv && (
+        <CreateCvTemplateModal
+          open={templatePickerOpen}
+          onClose={() => setTemplatePickerOpen(false)}
+          onSelectTemplate={(templateId, opts) => {
+            createNewCv(templateId, {
+              allowLockedPreview: opts?.allowLockedPreview,
+              bypassGate: Boolean(opts?.allowLockedPreview),
+            });
+            onOpenEditor?.();
+          }}
+        />
+      )}
     </div>
   );
 }

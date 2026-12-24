@@ -35,9 +35,14 @@ import {
 } from '../studio/StudioWorkbenchTabs';
 import { StudioAIJsonPanel } from '../studio/StudioAIJsonPanel';
 import { UnlockTemplateModal } from '../modals/UnlockTemplateModal';
+import { CreateCvTemplateModal } from '../modals/CreateCvTemplateModal';
 import { apiUrl, parseApiJson, withUserGroqHeaders } from '../../utils/api';
 import { exportCvDocx } from '../../utils/docxExport';
 import { exportContainersToPdf, sanitizePdfFilename } from '../../utils/pdfExport';
+import {
+  MAX_DOWNLOADS_PER_TEMPLATE,
+  MAX_TOTAL_CV_DOWNLOADS,
+} from '../../utils/cvDownloadQuotas';
 
 type ActivePanelTab = WorkbenchTab | 'ia' | 'interview';
 
@@ -82,18 +87,37 @@ export function CVStudioView({
     spendCredits,
     getAiActionCost,
     canExportTemplate,
+    getTemplateDownloadInfo,
+    recordCvDownload,
   } = useWemantche();
 
   const canExportCurrentCv = canExportTemplate(activeCv.templateId);
+  const currentQuota = getTemplateDownloadInfo(activeCv.templateId);
   const currentTemplate =
     CV_TEMPLATES.find((t) => t.id === activeCv.templateId) || CV_TEMPLATES[0];
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [unlockModalTemplate, setUnlockModalTemplate] = useState<CVTemplate | null>(null);
+  const [createPickerOpen, setCreatePickerOpen] = useState(false);
   const pdfCaptureRef = useRef<HTMLDivElement | null>(null);
 
   const handlePrintPdf = async () => {
     if (!canExportCurrentCv) {
       setUnlockModalTemplate(currentTemplate);
+      return;
+    }
+    if (!currentQuota.ok) {
+      if (currentQuota.reason === 'total_limit') {
+        notify(
+          `Limite globale atteinte (${MAX_TOTAL_CV_DOWNLOADS}/${MAX_TOTAL_CV_DOWNLOADS} téléchargements CV utilisés).`,
+          'error'
+        );
+      } else {
+        notify(
+          `Limite atteinte pour « ${currentTemplate.name} » (${MAX_DOWNLOADS_PER_TEMPLATE}/${MAX_DOWNLOADS_PER_TEMPLATE}). Choisissez un autre modèle ou débloquez-le à nouveau.`,
+          'error'
+        );
+        setCreatePickerOpen(true);
+      }
       return;
     }
     if (downloadingPdf) return;
@@ -104,7 +128,15 @@ export function CVStudioView({
         'CV-Wemantche'
       );
       await exportContainersToPdf([pdfCaptureRef.current], { filename });
-      notify(`PDF téléchargé : ${filename}`, 'success');
+      const updated = recordCvDownload(activeCv.templateId);
+      if (updated.bypassed) {
+        notify(`PDF téléchargé : ${filename}`, 'success');
+      } else {
+        notify(
+          `PDF téléchargé : ${filename} · ${updated.templateRemaining}/${MAX_DOWNLOADS_PER_TEMPLATE} restant(s) pour ce modèle (${updated.totalRemaining}/${MAX_TOTAL_CV_DOWNLOADS} au total).`,
+          'success'
+        );
+      }
     } catch (err) {
       console.error('CV PDF export failed:', err);
       notify('Impossible de générer le PDF pour le moment.', 'error');
@@ -379,29 +411,43 @@ export function CVStudioView({
               disabled={downloadingPdf}
               onClick={() => void handlePrintPdf()}
               title={
-                canExportCurrentCv
-                  ? 'Télécharger ce CV au format PDF A4'
-                  : 'Modèle acheté (100 crédits) ou Pass actif requis pour exporter en PDF'
+                !canExportCurrentCv
+                  ? 'Modèle acheté (100 crédits) ou Pass actif requis pour exporter en PDF'
+                  : currentQuota.bypassed
+                    ? 'Télécharger ce CV au format PDF A4'
+                    : currentQuota.ok
+                      ? `Télécharger ce CV (${currentQuota.templateRemaining}/${MAX_DOWNLOADS_PER_TEMPLATE} restants pour ce modèle · ${currentQuota.totalRemaining}/${MAX_TOTAL_CV_DOWNLOADS} au total)`
+                      : currentQuota.reason === 'total_limit'
+                        ? `Limite globale de ${MAX_TOTAL_CV_DOWNLOADS} téléchargements atteinte`
+                        : `Limite de ${MAX_DOWNLOADS_PER_TEMPLATE} téléchargements atteinte pour ce modèle`
               }
               className={`h-8 px-3 rounded-lg disabled:opacity-65 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors shadow-xs ${FOCUS_RING} ${
-                canExportCurrentCv
-                  ? 'bg-[#0057B8] hover:bg-[#063B73]'
-                  : 'bg-[#050A38] hover:bg-[#0B56A4]'
+                !canExportCurrentCv
+                  ? 'bg-[#050A38] hover:bg-[#0B56A4]'
+                  : !currentQuota.ok
+                    ? 'bg-red-600 hover:bg-red-700'
+                    : 'bg-[#0057B8] hover:bg-[#063B73]'
               }`}
             >
               {downloadingPdf ? (
                 <Loader2 size={13} className="animate-spin" />
-              ) : canExportCurrentCv ? (
-                <Download size={13} />
-              ) : (
+              ) : !canExportCurrentCv || !currentQuota.ok ? (
                 <Lock size={13} />
+              ) : (
+                <Download size={13} />
               )}
               <span>
                 {downloadingPdf
                   ? 'Génération…'
-                  : canExportCurrentCv
-                    ? 'Télécharger PDF'
-                    : 'Exporter PDF'}
+                  : !canExportCurrentCv
+                    ? 'Exporter PDF'
+                    : !currentQuota.ok
+                      ? currentQuota.reason === 'total_limit'
+                        ? `Limite ${MAX_TOTAL_CV_DOWNLOADS}/${MAX_TOTAL_CV_DOWNLOADS}`
+                        : `Limite ${MAX_DOWNLOADS_PER_TEMPLATE}/${MAX_DOWNLOADS_PER_TEMPLATE}`
+                      : currentQuota.bypassed
+                        ? 'Télécharger PDF'
+                        : `PDF (${currentQuota.templateRemaining}/${MAX_DOWNLOADS_PER_TEMPLATE})`}
               </span>
             </button>
           </div>
@@ -423,8 +469,8 @@ export function CVStudioView({
 
             <button
               type="button"
-              onClick={() => createNewCv(activeCv.templateId)}
-              title="Nouveau CV"
+              onClick={() => setCreatePickerOpen(true)}
+              title="Nouveau CV (choisir un modèle)"
               aria-label="Nouveau CV"
               className={`w-8 h-8 rounded-lg bg-[#EAF2F8] hover:bg-[#DCE7F0] text-[#0057B8] flex items-center justify-center shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
             >
@@ -741,6 +787,16 @@ export function CVStudioView({
         onClose={() => setUnlockModalTemplate(null)}
         onUnlocked={(templateId) => {
           setActiveCv((prev) => ({ ...prev, templateId }));
+        }}
+      />
+      <CreateCvTemplateModal
+        open={createPickerOpen}
+        onClose={() => setCreatePickerOpen(false)}
+        onSelectTemplate={(templateId, opts) => {
+          createNewCv(templateId, {
+            allowLockedPreview: opts?.allowLockedPreview,
+            bypassGate: Boolean(opts?.allowLockedPreview),
+          });
         }}
       />
     </div>
