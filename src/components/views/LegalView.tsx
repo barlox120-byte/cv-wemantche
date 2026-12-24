@@ -192,7 +192,7 @@ export function LegalView({ initialTab = 'mentions' }: { initialTab?: LegalTabId
             </h2>
             <ul className="list-disc pl-5 space-y-1.5">
               <li>
-                <strong>Modèle à l’unité (dès 1 000 FCFA) :</strong> achat unique valable à
+                <strong>Modèle à l’unité (dès 100 crédits) :</strong> achat unique valable à
                 vie pour 1 modèle de CV A4 et les 12 modèles de lettres avec papiers à
                 en-tête, modifications manuelles illimitées et export PDF/Word sans filigrane.
               </li>

@@ -300,7 +300,7 @@ export function HomeView() {
                 </span>
                 <span className="text-left leading-tight">
                   <span className="block text-[9.5px] text-white/65 font-medium tracking-[0.01em]">
-                    Aperçu libre · Dès 1 000 FCFA
+                    Aperçu libre · Dès 100 crédits
                   </span>
                   <span className="block text-[13.5px] font-bold">
                     Créer mon CV

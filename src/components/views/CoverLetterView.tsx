@@ -543,7 +543,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
               onClick={async () => {
                 if (!canExportTemplate(linkedCv.templateId)) {
                   notify(
-                    'Débloquez le modèle associé (1 000 FCFA) ou activez un Pass (30j / 90j) pour exporter votre lettre en PDF.',
+                    'Débloquez le modèle associé (100 crédits) ou activez un Pass (30j / 90j) pour exporter votre lettre en PDF.',
                     'info'
                   );
                   openDashboardTab('credits');
@@ -730,7 +730,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                         setActionsOpen(false);
                         if (!canExportTemplate(linkedCv.templateId)) {
                           notify(
-                            'Débloquez le modèle associé (1 000 FCFA) ou activez un Pass (30j / 90j) pour exporter en Word (.docx).',
+                            'Débloquez le modèle associé (100 crédits) ou activez un Pass (30j / 90j) pour exporter en Word (.docx).',
                             'info'
                           );
                           openDashboardTab('credits');
@@ -1999,7 +1999,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
           canExport={canExportTemplate(linkedCv.templateId)}
           onRequireUpgrade={() => {
             notify(
-              'Débloquez le modèle associé (1 000 FCFA) ou activez un Pass (30j / 90j) pour exporter le dossier complet en PDF.',
+              'Débloquez le modèle associé (100 crédits) ou activez un Pass (30j / 90j) pour exporter le dossier complet en PDF.',
               'info'
             );
             openDashboardTab('credits');

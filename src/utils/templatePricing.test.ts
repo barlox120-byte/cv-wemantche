@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DEFAULT_TEMPLATE_PRICE_CREDITS,
+  formatTemplatePriceCredits,
   formatTemplatePriceLabel,
   formatTemplatePriceShort,
   getEffectiveTemplatePriceCredits,
@@ -23,6 +24,13 @@ test('formatTemplatePriceLabel and short label display Gratuit or FCFA equivalen
   assert.equal(formatTemplatePriceShort(0), 'Gratuit');
   assert.match(formatTemplatePriceLabel(50), /500 FCFA \(50 cr\)/);
   assert.match(formatTemplatePriceShort(120), /1\s?200 FCFA/);
+});
+
+test('formatTemplatePriceCredits displays strictly credits or Gratuit', () => {
+  assert.equal(formatTemplatePriceCredits(0), 'Gratuit');
+  assert.equal(formatTemplatePriceCredits(1), '1 crédit');
+  assert.equal(formatTemplatePriceCredits(100), '100 crédits');
+  assert.match(formatTemplatePriceCredits(1200), /1\s?200 crédits/);
 });
 
 test('getEffectiveTemplatePriceCredits defaults to 100 credits (1000 FCFA)', () => {

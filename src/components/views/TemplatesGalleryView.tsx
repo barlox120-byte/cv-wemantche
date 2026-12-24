@@ -1,27 +1,25 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, Check, Coins, Eye, Heart, Loader2, Lock, Smartphone, Sparkles, X } from 'lucide-react';
+import { ArrowRight, Check, Eye, Heart, Lock, Sparkles, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useWemantche } from '../../context/WemantcheContext';
 import { CV_GALLERY_GROUPS, CV_TEMPLATES } from '../../data/cvTemplates';
-import { CREDIT_PACKS, CV_SECTION_META, INITIAL_CV_DOCUMENT } from '../../data/defaultData';
+import { CV_SECTION_META, INITIAL_CV_DOCUMENT } from '../../data/defaultData';
 import { CVTemplate } from '../../types/wemantche';
-import { CREDIT_VALUE_XOF } from '../../utils/adminCredits';
 import {
-  formatTemplatePriceShort,
+  formatTemplatePriceCredits,
   getEffectiveTemplatePriceCredits,
   isTemplateUnlockedForUser,
-  recommendCreditPackForShortfall,
 } from '../../utils/templatePricing';
 import {
   PASS_RESEARCH_TEMPLATE_IDS,
   PASS_SPRINT_TEMPLATE_IDS,
 } from '../../utils/subscriptions';
 import { CVRenderer } from '../renderers/CVRenderer';
+import { UnlockTemplateModal } from '../modals/UnlockTemplateModal';
 
 export function TemplatesGalleryView() {
   const {
     user,
-    creditsBalance,
     activeCv,
     favoriteTemplateIds,
     templatePrices,
@@ -31,9 +29,6 @@ export function TemplatesGalleryView() {
     toggleFavoriteTemplate,
     openTemplateInStudio,
     openImportModal,
-    unlockTemplate,
-    startFedapayCheckout,
-    setDashboardTab,
     setRoute,
     notify,
   } = useWemantche();
@@ -43,10 +38,6 @@ export function TemplatesGalleryView() {
   const [previewSource, setPreviewSource] = useState<'active' | 'sample'>('sample');
   const [modalTemplate, setModalTemplate] = useState<CVTemplate | null>(null);
   const [unlockTarget, setUnlockTarget] = useState<CVTemplate | null>(null);
-  const [unlocking, setUnlocking] = useState(false);
-  const [startingFedapay, setStartingFedapay] = useState(false);
-  const [selectedPackId, setSelectedPackId] = useState<string>('');
-  const [unlockError, setUnlockError] = useState('');
 
   const isAdmin = user?.role === 'administrateur';
 
@@ -86,75 +77,14 @@ export function TemplatesGalleryView() {
     }
     if (!user) {
       notify(
-        `Connectez-vous pour débloquer « ${tpl.name} » (${formatTemplatePriceShort(priceCredits)}).`,
+        `Connectez-vous pour débloquer « ${tpl.name} » (${formatTemplatePriceCredits(priceCredits)}).`,
         'info'
       );
       setRoute('login');
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
-    setUnlockError('');
-    setSelectedPackId('');
     setUnlockTarget(tpl);
-  };
-
-  const handleConfirmUnlock = async () => {
-    if (!unlockTarget) return;
-    setUnlocking(true);
-    setUnlockError('');
-    const result = await unlockTemplate(unlockTarget.id, unlockTarget.name);
-    setUnlocking(false);
-
-    if (!result.ok) {
-      setUnlockError(result.error || 'Impossible de débloquer ce modèle.');
-      return;
-    }
-
-    const targetId = unlockTarget.id;
-    const targetName = unlockTarget.name;
-    setUnlockTarget(null);
-    setModalTemplate(null);
-    notify(
-      result.alreadyUnlocked
-        ? `« ${targetName} » est déjà disponible dans votre compte.`
-        : `« ${targetName} » débloqué définitivement !`,
-      'success'
-    );
-    openTemplateInStudio(targetId);
-  };
-
-  const unlockTargetPrice = unlockTarget
-    ? getEffectiveTemplatePriceCredits(unlockTarget.id, templatePrices)
-    : 0;
-  const unlockTargetInsufficient = unlockTarget
-    ? creditsBalance < unlockTargetPrice
-    : false;
-  const unlockMissingCredits = unlockTargetInsufficient
-    ? Math.max(1, unlockTargetPrice - creditsBalance)
-    : 0;
-  const recommendedPack = unlockTargetInsufficient
-    ? recommendCreditPackForShortfall(unlockMissingCredits, CREDIT_PACKS)
-    : null;
-  const activePack =
-    CREDIT_PACKS.find((p) => p.id === selectedPackId) || recommendedPack || CREDIT_PACKS[0];
-
-  const handlePayWithFedapay = async () => {
-    if (!unlockTarget || !activePack || startingFedapay) return;
-    setStartingFedapay(true);
-    setUnlockError('');
-    try {
-      await startFedapayCheckout(activePack.id, {
-        unlockTemplateId: unlockTarget.id,
-        unlockTemplateName: unlockTarget.name,
-      });
-    } catch (err: unknown) {
-      setUnlockError(
-        err instanceof Error
-          ? err.message
-          : 'Impossible d’ouvrir la page de paiement FedaPay.'
-      );
-      setStartingFedapay(false);
-    }
   };
 
   return (
@@ -170,7 +100,7 @@ export function TemplatesGalleryView() {
               Choisissez votre architecture CV A4
             </h1>
             <p className="text-sm sm:text-base text-[#5B7083] leading-relaxed">
-              Prévisualisez et personnalisez librement chaque modèle dans le studio, puis débloquez-le à vie (1 000 FCFA = 100 crédits) ou accédez à 5 modèles avec Pass Sprint 30j et 13 modèles avec Pass Recherche 90j.
+              Prévisualisez et personnalisez librement chaque modèle dans le studio, puis débloquez-le à vie (100 crédits) ou accédez à 5 modèles avec Pass Sprint 30j et 13 modèles avec Pass Recherche 90j.
             </p>
           </div>
 
@@ -281,10 +211,10 @@ export function TemplatesGalleryView() {
                 : isAdmin
                   ? 'Accès admin'
                   : inSprintPass
-                    ? `${formatTemplatePriceShort(priceCredits)} · Sprint & Recherche`
+                    ? `${formatTemplatePriceCredits(priceCredits)} · Sprint & Recherche`
                     : inResearchPass
-                      ? `${formatTemplatePriceShort(priceCredits)} · Pass Recherche`
-                      : `${formatTemplatePriceShort(priceCredits)} · À l’unité`;
+                      ? `${formatTemplatePriceCredits(priceCredits)} · Pass Recherche`
+                      : `${formatTemplatePriceCredits(priceCredits)} · À l’unité`;
 
             return (
               <article
@@ -397,7 +327,7 @@ export function TemplatesGalleryView() {
                       ) : (
                         <>
                           <Lock size={13} />
-                          <span>Débloquer · {formatTemplatePriceShort(priceCredits)}</span>
+                          <span>Débloquer · {formatTemplatePriceCredits(priceCredits)}</span>
                         </>
                       )}
                     </button>
@@ -425,8 +355,8 @@ export function TemplatesGalleryView() {
             : unlockedByPass
               ? 'Inclus avec votre Pass actif'
               : isAdmin
-                ? `Tarif : ${formatTemplatePriceShort(priceCredits)} = ${priceCredits} crédits (accès admin)`
-                : `${formatTemplatePriceShort(priceCredits)} = ${priceCredits} crédits · achat unique`;
+                ? `Tarif : ${formatTemplatePriceCredits(priceCredits)} (accès admin)`
+                : `${formatTemplatePriceCredits(priceCredits)} · achat unique`;
 
           return (
             <motion.div
@@ -503,7 +433,7 @@ export function TemplatesGalleryView() {
                         Tarif à l&apos;unité
                       </div>
                       <div className="font-mono text-sm font-bold text-[#0B1F33] tabular-nums">
-                        {formatTemplatePriceShort(priceCredits)} = {priceCredits} crédits
+                        {formatTemplatePriceCredits(priceCredits)}
                       </div>
                       <p className="text-[11px] text-[#5B7083]">
                         {ownedPaid
@@ -561,7 +491,7 @@ export function TemplatesGalleryView() {
                         ) : (
                           <>
                             <Lock size={13} />
-                            <span>Débloquer · {formatTemplatePriceShort(priceCredits)}</span>
+                            <span>Débloquer · {formatTemplatePriceCredits(priceCredits)}</span>
                           </>
                         )}
                       </button>
@@ -574,194 +504,14 @@ export function TemplatesGalleryView() {
         })()}
       </AnimatePresence>
 
-      {/* Permanent Unlock Confirmation Modal */}
-      <AnimatePresence>
-        {unlockTarget && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => !unlocking && setUnlockTarget(null)}
-            className="fixed inset-0 z-[60] bg-[#0B1F33]/65 backdrop-blur-xs flex items-center justify-center p-4"
-          >
-            <motion.div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="unlock-modal-title"
-              initial={{ scale: 0.96, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.96, opacity: 0 }}
-              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-              onClick={(e) => e.stopPropagation()}
-              className="bg-white border border-[#DCE7F0] rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-5"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="space-y-1">
-                  <h2
-                    id="unlock-modal-title"
-                    className="text-base font-bold text-[#0B1F33]"
-                  >
-                    Débloquer « {unlockTarget.name} »
-                  </h2>
-                  <p className="text-xs text-[#5B7083] leading-relaxed">
-                    Ce paiement unique débloque définitivement ce modèle pour votre compte.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={unlocking}
-                  onClick={() => setUnlockTarget(null)}
-                  aria-label="Fermer"
-                  className="p-1.5 rounded-lg text-[#5B7083] hover:text-[#0B1F33] hover:bg-[#F4F8FC] cursor-pointer disabled:opacity-50"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-
-              <dl className="divide-y divide-[#EEF3F7] border border-[#DCE7F0] rounded-xl text-xs">
-                <div className="px-4 py-3 flex items-center justify-between gap-2">
-                  <dt className="text-[#5B7083]">Prix unique</dt>
-                  <dd className="font-mono font-bold text-[#0B1F33] tabular-nums">
-                    {formatTemplatePriceShort(unlockTargetPrice)} = {unlockTargetPrice} crédits
-                  </dd>
-                </div>
-                <div className="px-4 py-3 flex items-center justify-between gap-2">
-                  <dt className="text-[#5B7083]">Votre solde actuel</dt>
-                  <dd className="font-mono font-semibold text-[#0B1F33] tabular-nums">
-                    {(creditsBalance * CREDIT_VALUE_XOF).toLocaleString('fr-FR')} FCFA ({creditsBalance} cr)
-                  </dd>
-                </div>
-                <div className="px-4 py-3 flex items-center justify-between gap-2">
-                  <dt className="text-[#5B7083]">Solde après déblocage</dt>
-                  <dd
-                    className={`font-mono font-semibold tabular-nums ${
-                      unlockTargetInsufficient ? 'text-[#B91C1C]' : 'text-[#0F766E]'
-                    }`}
-                  >
-                    {unlockTargetInsufficient
-                      ? 'Solde insuffisant'
-                      : `${((creditsBalance - unlockTargetPrice) * CREDIT_VALUE_XOF).toLocaleString('fr-FR')} FCFA (${creditsBalance - unlockTargetPrice} cr)`}
-                  </dd>
-                </div>
-              </dl>
-
-              {unlockTargetInsufficient && (
-                <div className="rounded-xl border border-[#DCE7F0] bg-[#F4F8FC] p-3.5 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-[#0B1F33]">
-                      Recharger via FedaPay (Mobile Money / Carte)
-                    </span>
-                    <span className="font-mono text-[11px] font-semibold text-[#B91C1C] tabular-nums">
-                      Manque {unlockMissingCredits} cr ({(unlockMissingCredits * CREDIT_VALUE_XOF).toLocaleString('fr-FR')} F)
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                    {CREDIT_PACKS.map((pack) => {
-                      const isSelected = activePack?.id === pack.id;
-                      const isRecommended = recommendedPack?.id === pack.id;
-                      return (
-                        <button
-                          key={pack.id}
-                          type="button"
-                          disabled={startingFedapay}
-                          onClick={() => setSelectedPackId(pack.id)}
-                          className={`rounded-lg border px-2.5 py-2 text-left transition-colors cursor-pointer disabled:opacity-60 ${
-                            isSelected
-                              ? 'border-[#0057B8] bg-white ring-1 ring-[#0057B8]/30'
-                              : 'border-[#DCE7F0] bg-white/75 hover:bg-white'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="font-mono text-xs font-bold text-[#0B1F33] tabular-nums">
-                              {pack.price.toLocaleString('fr-FR')} F
-                            </span>
-                            {isRecommended && (
-                              <span className="text-[9px] font-bold text-[#0057B8]">
-                                Idéal
-                              </span>
-                            )}
-                          </div>
-                          <div className="font-mono text-[10px] text-[#5B7083] tabular-nums">
-                            {pack.credits} cr.
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <p className="text-[11px] text-[#5B7083] leading-relaxed">
-                    Après validation sur FedaPay, ce modèle sera débloqué et ouvert automatiquement dans votre Studio CV.
-                  </p>
-                </div>
-              )}
-
-              {unlockError && (
-                <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#B91C1C]">
-                  {unlockError}
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                {unlockTargetInsufficient && (
-                  <button
-                    type="button"
-                    disabled={startingFedapay}
-                    onClick={() => {
-                      setUnlockTarget(null);
-                      setModalTemplate(null);
-                      setDashboardTab('credits');
-                      setRoute('workspace');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    className="mr-auto text-[11px] font-semibold text-[#5B7083] hover:text-[#0057B8] hover:underline cursor-pointer disabled:opacity-50 inline-flex items-center gap-1"
-                  >
-                    <Coins size={12} />
-                    <span>Voir mon portefeuille</span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  disabled={unlocking || startingFedapay}
-                  onClick={() => setUnlockTarget(null)}
-                  className="h-9 px-4 rounded-xl border border-[#DCE7F0] bg-white hover:bg-[#F4F8FC] text-xs font-semibold text-[#0B1F33] cursor-pointer disabled:opacity-50"
-                >
-                  Annuler
-                </button>
-
-                {unlockTargetInsufficient ? (
-                  <button
-                    type="button"
-                    disabled={startingFedapay || !activePack}
-                    onClick={() => void handlePayWithFedapay()}
-                    className="h-9 px-4 rounded-xl bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-                  >
-                    {startingFedapay ? (
-                      <Loader2 size={14} className="animate-spin" />
-                    ) : (
-                      <Smartphone size={14} />
-                    )}
-                    <span>
-                      {startingFedapay
-                        ? 'Redirection...'
-                        : `Payer ${activePack.price.toLocaleString('fr-FR')} FCFA via FedaPay`}
-                    </span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={unlocking}
-                    onClick={() => void handleConfirmUnlock()}
-                    className="h-9 px-4 rounded-xl bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-                  >
-                    <Lock size={13} />
-                    <span>{unlocking ? 'Déblocage...' : 'Confirmer et débloquer'}</span>
-                  </button>
-                )}
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <UnlockTemplateModal
+        template={unlockTarget}
+        onClose={() => setUnlockTarget(null)}
+        onUnlocked={(templateId) => {
+          setModalTemplate(null);
+          openTemplateInStudio(templateId);
+        }}
+      />
     </div>
   );
 }

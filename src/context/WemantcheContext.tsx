@@ -1896,7 +1896,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       notify('Modèle appliqué sans perte de vos données.', 'success');
     } else {
       notify(
-        'Mode aperçu & édition activé. Débloquez ce modèle (1 000 FCFA) ou activez un Pass pour télécharger le PDF.',
+        'Mode aperçu & édition activé. Débloquez ce modèle (100 crédits) ou activez un Pass pour télécharger le PDF.',
         'info'
       );
     }

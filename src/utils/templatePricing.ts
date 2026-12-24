@@ -44,6 +44,12 @@ export function formatTemplatePriceShort(priceCredits: number): string {
   return `${(safe * CREDIT_VALUE_XOF).toLocaleString('fr-FR')} FCFA`;
 }
 
+export function formatTemplatePriceCredits(priceCredits: number): string {
+  const safe = Number.isFinite(priceCredits) && priceCredits > 0 ? Math.floor(priceCredits) : 0;
+  if (safe === 0) return 'Gratuit';
+  return `${safe.toLocaleString('fr-FR')} crédit${safe > 1 ? 's' : ''}`;
+}
+
 export function isTemplateUnlockedForUser(input: {
   templateId: string;
   priceCredits: number;

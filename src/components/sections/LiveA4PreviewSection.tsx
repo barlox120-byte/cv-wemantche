@@ -17,7 +17,7 @@ import { BlurText } from '../bits/BlurText';
 import { SpotlightCard } from '../bits/SpotlightCard';
 import { TiltedA4Stage } from '../bits/TiltedA4Stage';
 import {
-  formatTemplatePriceShort,
+  formatTemplatePriceCredits,
   getEffectiveTemplatePriceCredits,
   isTemplateUnlockedForUser,
 } from '../../utils/templatePricing';
@@ -144,7 +144,7 @@ export function LiveA4PreviewSection({
       notify(`Modèle « ${currentPreviewTpl.name} » chargé dans le studio.`, 'success');
     } else {
       notify(
-        `Aperçu « ${currentPreviewTpl.name} » chargé. Export PDF dès ${formatTemplatePriceShort(previewPriceCredits)} ou avec un Pass.`,
+        `Aperçu « ${currentPreviewTpl.name} » chargé. Déblocage dès ${formatTemplatePriceCredits(previewPriceCredits)} ou avec un Pass.`,
         'info'
       );
     }
@@ -231,7 +231,7 @@ export function LiveA4PreviewSection({
                       <span className="truncate">{tpl.style}</span>
                       {priceCredits > 0 && !unlocked && (
                         <span className="font-mono font-semibold text-[#0B1F33] shrink-0 tabular-nums">
-                          {formatTemplatePriceShort(priceCredits).replace(' FCFA', 'F')}
+                          {formatTemplatePriceCredits(priceCredits)}
                         </span>
                       )}
                     </div>
@@ -303,7 +303,7 @@ export function LiveA4PreviewSection({
                 <>
                   <Lock size={14} />
                   <span>
-                    Débloquer « {currentPreviewTpl.name} » · {formatTemplatePriceShort(previewPriceCredits)}
+                    Débloquer « {currentPreviewTpl.name} » · {formatTemplatePriceCredits(previewPriceCredits)}
                   </span>
                 </>
               )}

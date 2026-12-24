@@ -96,8 +96,8 @@ export function PricingSection() {
         kicker: 'Achat unique',
         title: 'Modèle à l’unité',
         pricePrefix: unitPricesVary ? 'dès' : undefined,
-        priceLabel: formatXof(minUnitPriceXof),
-        periodLabel: `= ${Math.round(minUnitPriceXof / CREDIT_VALUE_XOF).toLocaleString('fr-FR')} crédits`,
+        priceLabel: `${Math.round(minUnitPriceXof / CREDIT_VALUE_XOF).toLocaleString('fr-FR')} crédits`,
+        periodLabel: 'Paiement en crédits',
         metaNote: 'Valable à vie · sans renouvellement',
         description:
           'Débloquez un modèle de CV A4 avec 1 modèle de lettre de votre choix inclus.',

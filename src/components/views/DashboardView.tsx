@@ -1120,7 +1120,7 @@ export function DashboardView() {
                     description={
                       studioSubTab === 'interview'
                         ? 'Activez le Pass Sprint 30j ou le Pass Recherche 90j pour préparer vos entretiens avec l’IA.'
-                        : 'Achetez un modèle de CV à 1 000 FCFA (avec 1 modèle de lettre au choix inclus) ou activez un Pass 30j / 90j.'
+                        : 'Achetez un modèle de CV (100 crédits, avec 1 modèle de lettre au choix inclus) ou activez un Pass 30j / 90j.'
                     }
                     onOpenGate={openPurchaseGate}
                     onGoCredits={() => setDashboardTab('credits')}
@@ -1158,7 +1158,7 @@ export function DashboardView() {
                           Activez un accès pour créer votre lettre
                         </h2>
                         <p className="text-xs sm:text-[13px] text-[#64748B] leading-relaxed">
-                          Achetez un modèle de CV à 1 000 FCFA (avec 1 modèle de lettre au choix
+                          Achetez un modèle de CV (100 crédits, avec 1 modèle de lettre au choix
                           inclus) ou activez un Pass 30j / 90j pour débloquer les 12 en-têtes.
                         </p>
                       </div>
@@ -1172,7 +1172,7 @@ export function DashboardView() {
                           className={`h-10 px-4 rounded-xl bg-white hover:bg-[#EFF6FF] border border-[#0B56A4]/35 text-[#0B56A4] text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
                         >
                           <LayoutGrid size={14} />
-                          <span>Choisir un modèle (1 000 FCFA)</span>
+                          <span>Choisir un modèle (100 crédits)</span>
                         </button>
                         <button
                           type="button"

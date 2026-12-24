@@ -82,7 +82,7 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
   const handlePrintPdf = async () => {
     if (!canExportCurrentCv) {
       notify(
-        'Débloquez ce modèle (1 000 FCFA) ou activez un Pass (30j / 90j) pour télécharger votre CV en PDF.',
+        'Débloquez ce modèle (100 crédits) ou activez un Pass (30j / 90j) pour télécharger votre CV en PDF.',
         'info'
       );
       openDashboardTab('credits');
@@ -250,7 +250,7 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
   const handleExportDocx = async () => {
     if (!canExportCurrentCv) {
       notify(
-        'Débloquez ce modèle (1 000 FCFA) ou activez un Pass (30j / 90j) pour exporter votre CV en Word (.docx).',
+        'Débloquez ce modèle (100 crédits) ou activez un Pass (30j / 90j) pour exporter votre CV en Word (.docx).',
         'info'
       );
       openDashboardTab('credits');
@@ -363,7 +363,7 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
               title={
                 canExportCurrentCv
                   ? 'Télécharger ce CV au format PDF A4'
-                  : 'Modèle acheté (1 000 FCFA) ou Pass actif requis pour exporter en PDF'
+                  : 'Modèle acheté (100 crédits) ou Pass actif requis pour exporter en PDF'
               }
               className={`h-8 px-3 rounded-lg disabled:opacity-65 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors shadow-xs ${FOCUS_RING} ${
                 canExportCurrentCv

@@ -543,7 +543,7 @@ export function StudioAIView() {
                   onClick={async () => {
                     if (!canExportTemplate(resultCv.templateId)) {
                       notify(
-                        'Débloquez ce modèle (1 000 FCFA) ou activez un Pass (30j / 90j) pour télécharger votre CV en PDF.',
+                        'Débloquez ce modèle (100 crédits) ou activez un Pass (30j / 90j) pour télécharger votre CV en PDF.',
                         'info'
                       );
                       openDashboardTab('credits');
@@ -571,7 +571,7 @@ export function StudioAIView() {
                   title={
                     canExportTemplate(resultCv.templateId)
                       ? 'Télécharger ce CV au format PDF'
-                      : 'Modèle acheté (1 000 FCFA) ou Pass actif requis pour exporter en PDF'
+                      : 'Modèle acheté (100 crédits) ou Pass actif requis pour exporter en PDF'
                   }
                   className={`h-9 px-3 rounded-lg bg-white hover:bg-[#F4F8FF] disabled:opacity-65 border border-[#E1EAF8] text-xs font-semibold text-[#050A38] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
                 >

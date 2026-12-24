@@ -255,7 +255,7 @@ export function ChatGptMcpSettingsCard() {
                 <Lock size={16} className="text-[#C2410C] shrink-0 mt-0.5" />
                 <div className="space-y-0.5 min-w-0">
                   <div className="text-xs font-bold text-[#9A3412]">
-                    Inclus dès 1 modèle de CV acheté (1 000 FCFA) ou avec un Pass actif
+                    Inclus dès 1 modèle de CV acheté (100 crédits) ou avec un Pass actif
                   </div>
                   <p className="text-[11px] text-[#9A3412]/90">
                     Achetez un modèle de CV (CV A4, lettres, candidatures, ATS) ou activez Portfolio 30j / Pass Sprint 30j / Pass Recherche 90j pour connecter votre assistant IA via MCP.

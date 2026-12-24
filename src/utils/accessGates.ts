@@ -84,12 +84,13 @@ export function buildPurchaseGateConfig(
   const portfolioPeriod = formatSubscriptionPeriodLabel(portfolio.durationDays);
   const researchPeriod = formatSubscriptionPeriodLabel(research.durationDays);
 
+  const unitCredits = Math.round(minUnitPriceXof / 10);
   const unitCard: GateOfferCard = {
     id: 'unit',
     title: 'Modèle à l’unité',
     badge: 'À vie',
-    priceLabel: formatXof(minUnitPriceXof),
-    subLabel: `${Math.round(minUnitPriceXof / 10).toLocaleString('fr-FR')} crédits · Paiement unique`,
+    priceLabel: `${unitCredits.toLocaleString('fr-FR')} crédit${unitCredits > 1 ? 's' : ''}`,
+    subLabel: 'Déblocage définitif en crédits',
     features: [
       '1 modèle de CV A4 au choix',
       '1 modèle de lettre (en-tête) au choix inclus',

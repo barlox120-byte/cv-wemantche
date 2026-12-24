@@ -36,10 +36,11 @@ import { StudioStructureManager } from './StudioStructureManager';
 import { useWemantche } from '../../context/WemantcheContext';
 import { formatAiActionDelta } from '../../utils/aiCreditPricing';
 import {
-  formatTemplatePriceShort,
+  formatTemplatePriceCredits,
   getEffectiveTemplatePriceCredits,
   isTemplateUnlockedForUser,
 } from '../../utils/templatePricing';
+import { UnlockTemplateModal } from '../modals/UnlockTemplateModal';
 
 export type WorkbenchTab =
   | 'profil'
@@ -193,6 +194,7 @@ export function StudioWorkbenchTabs({
   } = useWemantche();
   const isAdmin = user?.role === 'administrateur';
   const [showStructure, setShowStructure] = useState(false);
+  const [unlockTarget, setUnlockTarget] = useState<CVTemplate | null>(null);
 
   const photoInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -1670,14 +1672,11 @@ export function StudioWorkbenchTabs({
                 key={tpl.id}
                 type="button"
                 onClick={() => {
-                  setActiveCv((prev) => ({ ...prev, templateId: tpl.id }));
                   if (isUnlocked) {
+                    setActiveCv((prev) => ({ ...prev, templateId: tpl.id }));
                     notify(`Modèle « ${tpl.name} » appliqué.`, 'success');
                   } else {
-                    notify(
-                      `Aperçu « ${tpl.name} » activé. Export PDF à ${formatTemplatePriceShort(priceCredits)} ou inclus dans un Pass.`,
-                      'info'
-                    );
+                    setUnlockTarget(tpl);
                   }
                 }}
                 className={`group relative rounded-lg overflow-hidden border-2 text-left cursor-pointer transition-all bg-white ${FOCUS_RING} ${
@@ -1692,11 +1691,11 @@ export function StudioWorkbenchTabs({
                   <TemplateMiniPreview tpl={tpl} />
                   {!isUnlocked && (
                     <span
-                      title={`Modèle payant : ${formatTemplatePriceShort(priceCredits)}`}
-                      className="absolute top-1 right-1 inline-flex items-center gap-0.5 rounded bg-[#0B1F33]/90 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-white tabular-nums"
+                      title={`Modèle payant : ${formatTemplatePriceCredits(priceCredits)}`}
+                      className="absolute top-1 right-1 inline-flex items-center gap-0.5 rounded bg-[#0B1F33]/90 px-1.5 py-0.5 font-mono text-[8.5px] font-semibold text-white tabular-nums whitespace-nowrap"
                     >
-                      <Lock size={9} />
-                      <span>{formatTemplatePriceShort(priceCredits).replace(' FCFA', 'F')}</span>
+                      <Lock size={8} className="shrink-0" />
+                      <span>{formatTemplatePriceCredits(priceCredits)}</span>
                     </span>
                   )}
                 </div>
@@ -1713,6 +1712,22 @@ export function StudioWorkbenchTabs({
             );
           })}
         </div>
+
+        <UnlockTemplateModal
+          template={unlockTarget}
+          onClose={() => setUnlockTarget(null)}
+          onUnlocked={(templateId) => {
+            setActiveCv((prev) => ({ ...prev, templateId }));
+          }}
+          onPreviewOnly={(tpl) => {
+            const credits = getEffectiveTemplatePriceCredits(tpl.id, templatePrices);
+            setActiveCv((prev) => ({ ...prev, templateId: tpl.id }));
+            notify(
+              `Aperçu « ${tpl.name} » activé. Export PDF débloqué dès achat (${formatTemplatePriceCredits(credits)}) ou avec un Pass actif.`,
+              'info'
+            );
+          }}
+        />
 
         <p className="text-[10.5px] text-[#5B7083] text-center">
           Tarifs fixés par l&apos;administration · Compatible PDF A4 multi-pages.

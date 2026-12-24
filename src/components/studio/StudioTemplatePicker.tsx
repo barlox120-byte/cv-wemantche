@@ -1,14 +1,15 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Check, Lock, Palette, RotateCcw } from 'lucide-react';
 import { CVDocument, CVTemplate } from '../../types/wemantche';
 import { CV_TEMPLATES } from '../../data/cvTemplates';
 import { CV_SECTION_META } from '../../data/defaultData';
 import { useWemantche } from '../../context/WemantcheContext';
 import {
-  formatTemplatePriceShort,
+  formatTemplatePriceCredits,
   getEffectiveTemplatePriceCredits,
   isTemplateUnlockedForUser,
 } from '../../utils/templatePricing';
+import { UnlockTemplateModal } from '../modals/UnlockTemplateModal';
 
 interface StudioTemplatePickerProps {
   activeCv: CVDocument;
@@ -44,6 +45,7 @@ export function StudioTemplatePicker({
 }: StudioTemplatePickerProps) {
   const { user, templatePrices, unlockedTemplateIds, hasActivePass, subscriptionEntitlements } = useWemantche();
   const isAdmin = user?.role === 'administrateur';
+  const [unlockTarget, setUnlockTarget] = useState<CVTemplate | null>(null);
   const currentTemplate: CVTemplate =
     CV_TEMPLATES.find((t) => t.id === activeCv.templateId) || CV_TEMPLATES[0];
 
@@ -57,17 +59,14 @@ export function StudioTemplatePicker({
       hasActivePass,
       passIncludedTemplateIds: subscriptionEntitlements.passIncludedTemplateIds,
     });
-    setActiveCv((prev) => ({
-      ...prev,
-      templateId: tpl.id,
-    }));
     if (unlocked) {
+      setActiveCv((prev) => ({
+        ...prev,
+        templateId: tpl.id,
+      }));
       notify(`Modèle « ${tpl.name} » appliqué à votre CV.`, 'success');
     } else {
-      notify(
-        `Aperçu « ${tpl.name} » appliqué. Export PDF débloqué dès achat (${formatTemplatePriceShort(priceCredits)}) ou avec un Pass actif.`,
-        'info'
-      );
+      setUnlockTarget(tpl);
     }
   };
 
@@ -191,7 +190,7 @@ export function StudioTemplatePicker({
                 ? 'Inclus (Pass)'
                 : isAdmin
                   ? 'Admin'
-                  : formatTemplatePriceShort(priceCredits);
+                  : formatTemplatePriceCredits(priceCredits);
             return (
               <button
                 key={tpl.id}
@@ -272,6 +271,22 @@ export function StudioTemplatePicker({
           })}
         </div>
       </div>
+
+      <UnlockTemplateModal
+        template={unlockTarget}
+        onClose={() => setUnlockTarget(null)}
+        onUnlocked={(templateId) => {
+          setActiveCv((prev) => ({ ...prev, templateId }));
+        }}
+        onPreviewOnly={(tpl) => {
+          const credits = getEffectiveTemplatePriceCredits(tpl.id, templatePrices);
+          setActiveCv((prev) => ({ ...prev, templateId: tpl.id }));
+          notify(
+            `Aperçu « ${tpl.name} » appliqué. Export PDF débloqué dès achat (${formatTemplatePriceCredits(credits)}) ou avec un Pass actif.`,
+            'info'
+          );
+        }}
+      />
     </div>
   );
 }
