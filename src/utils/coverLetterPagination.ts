@@ -13,6 +13,7 @@ export interface LetterPageSlice {
   fontSizePx: number;
   lineHeight: number;
   paragraphGapPx: number;
+  salutationGapPx: number;
   signatureMarginTopPx: number;
 }
 
@@ -193,7 +194,7 @@ function paginateWithMetrics(
   const objectChars = (letter.meta.objectLine || '').trim().length;
   const objectReserve = objectChars > 68 ? metrics.objectExtraLineReservePx : 0;
   const salutationHeight =
-    estimateParagraphHeightPx(salutation, metrics, 0, isSerif) + metrics.paragraphGapPx;
+    estimateParagraphHeightPx(salutation, metrics, 0, isSerif) + metrics.salutationGapPx;
 
   const closingHeight = closingText
     ? estimateParagraphHeightPx(closingText, metrics, indentPx, isSerif) + metrics.paragraphGapPx
@@ -359,6 +360,7 @@ function paginateWithMetrics(
     fontSizePx: metrics.fontSizePx,
     lineHeight: metrics.lineHeight,
     paragraphGapPx: metrics.paragraphGapPx,
+    salutationGapPx: metrics.salutationGapPx,
     signatureMarginTopPx,
   }));
 }
@@ -375,7 +377,7 @@ export function paginateCoverLetter(letter: CoverLetterDocument): LetterPageSlic
   const config = getLetterLayoutConfig(letter.layoutStyle);
   const base = config.metrics;
 
-  const defaultResult = paginateWithMetrics(letter, base, 20);
+  const defaultResult = paginateWithMetrics(letter, base, 24);
   if (defaultResult.length <= 1) {
     return defaultResult;
   }
@@ -385,21 +387,23 @@ export function paginateCoverLetter(letter: CoverLetterDocument): LetterPageSlic
     {
       metrics: {
         ...base,
-        lineHeight: Math.max(1.38, Number((base.lineHeight - 0.08).toFixed(2))),
-        paragraphGapPx: Math.max(6, Number((base.paragraphGapPx - 1.5).toFixed(1))),
-        signatureBlockReservePx: Math.max(46, base.signatureBlockReservePx - 6),
+        lineHeight: Math.max(1.36, Number((base.lineHeight - 0.06).toFixed(2))),
+        paragraphGapPx: Math.max(1.5, Number((base.paragraphGapPx - 0.5).toFixed(1))),
+        salutationGapPx: Math.max(10, base.salutationGapPx - 2),
+        signatureBlockReservePx: Math.max(50, base.signatureBlockReservePx - 4),
       },
-      sigGap: 14,
+      sigGap: 20,
     },
     {
       metrics: {
         ...base,
         fontSizePx: Math.max(8.2, Number((base.fontSizePx - 0.4).toFixed(2))),
-        lineHeight: Math.max(1.36, Number((base.lineHeight - 0.12).toFixed(2))),
-        paragraphGapPx: Math.max(5.5, Number((base.paragraphGapPx - 2.5).toFixed(1))),
-        signatureBlockReservePx: Math.max(44, base.signatureBlockReservePx - 8),
+        lineHeight: Math.max(1.34, Number((base.lineHeight - 0.1).toFixed(2))),
+        paragraphGapPx: Math.max(1, Number((base.paragraphGapPx - 1).toFixed(1))),
+        salutationGapPx: Math.max(9, base.salutationGapPx - 3),
+        signatureBlockReservePx: Math.max(48, base.signatureBlockReservePx - 6),
       },
-      sigGap: 12,
+      sigGap: 18,
     },
   ];
 

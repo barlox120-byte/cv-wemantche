@@ -43,7 +43,7 @@ function ContinuationHeader({
   return (
     <div
       className={`flex items-center justify-between gap-3 border-b border-[#E2E8F0] ${
-        compact ? 'pb-2 mb-3.5' : 'pb-2 mb-4'
+        compact ? 'pb-2 mb-4' : 'pb-2 mb-5'
       }`}
     >
       <div className="min-w-0 truncate text-[8px] text-[#475569]">
@@ -112,16 +112,20 @@ function LetterProseBody({
   fontSizePx,
   lineHeight,
   paragraphGapPx,
+  salutationGapPx,
   boldSalutation = false,
   salutationUppercase = false,
+  indentParagraphs = false,
 }: {
   slice: LetterPageSlice;
   salutation: string;
   fontSizePx: number;
   lineHeight: number;
   paragraphGapPx: number;
+  salutationGapPx: number;
   boldSalutation?: boolean;
   salutationUppercase?: boolean;
+  indentParagraphs?: boolean;
 }) {
   const renderParagraph = (text: string, idx: number) => {
     const isBulletList = text
@@ -129,7 +133,7 @@ function LetterProseBody({
       .some((line) => /^\s*[-•–]\s+/.test(line));
     if (isBulletList) {
       return (
-        <div key={idx} className="text-left space-y-1">
+        <div key={idx} className="text-left space-y-0.5">
           {text.split('\n').map((line, lIdx) => {
             const trimmed = line.trim();
             const isItem = /^[-•–]\s+/.test(trimmed);
@@ -146,7 +150,12 @@ function LetterProseBody({
       );
     }
     return (
-      <p key={idx} className="text-left text-pretty whitespace-pre-line">
+      <p
+        key={idx}
+        className={`text-left text-pretty whitespace-pre-line ${
+          indentParagraphs ? 'indent-[20px]' : ''
+        }`}
+      >
         {text}
       </p>
     );
@@ -159,7 +168,6 @@ function LetterProseBody({
       style={{
         fontSize: `${fontSizePx}px`,
         lineHeight,
-        gap: `${paragraphGapPx}px`,
       }}
     >
       {slice.showSalutation && (
@@ -167,18 +175,25 @@ function LetterProseBody({
           className={`${boldSalutation ? 'font-semibold text-[#0B1F33]' : 'text-[#0B1F33]'} ${
             salutationUppercase ? 'uppercase tracking-wide text-[8.8px]' : ''
           }`}
+          style={{ marginBottom: `${salutationGapPx}px` }}
         >
           {salutation || 'Madame, Monsieur,'}
         </p>
       )}
 
-      {slice.paragraphs.map((p, idx) => renderParagraph(p, idx))}
+      <div className="flex flex-col" style={{ gap: `${paragraphGapPx}px` }}>
+        {slice.paragraphs.map((p, idx) => renderParagraph(p, idx))}
 
-      {slice.showClosingAndSignature && slice.closingText && (
-        <p className="text-left text-pretty whitespace-pre-line">
-          {slice.closingText}
-        </p>
-      )}
+        {slice.showClosingAndSignature && slice.closingText && (
+          <p
+            className={`text-left text-pretty whitespace-pre-line ${
+              indentParagraphs ? 'indent-[20px]' : ''
+            }`}
+          >
+            {slice.closingText}
+          </p>
+        )}
+      </div>
     </div>
   );
 }
@@ -322,7 +337,7 @@ function CorporateLetterheadPage({
               {/* Top Row: Sender Identity (LEFT, styled per template) + Place & Date (RIGHT) */}
               {style !== 'forest-capsule' ? (
                 <header
-                  className={`flex items-start justify-between gap-4 pb-2 mb-3 shrink-0 ${
+                  className={`flex items-start justify-between gap-4 pb-2 mb-4 shrink-0 ${
                     style === 'crimson-chevron' || style === 'azure-frame'
                       ? 'border-b border-[#E2E8F0]'
                       : ''
@@ -387,7 +402,7 @@ function CorporateLetterheadPage({
                   </div>
                 </header>
               ) : (
-                <div className="flex items-start justify-end mb-2 text-right text-[7.9px] text-[#334155] leading-snug">
+                <div className="flex items-start justify-end mb-4 text-right text-[7.9px] text-[#334155] leading-snug">
                   <div>
                     <div>{letter.meta.cityDate}</div>
                     {letter.meta.referenceCode && (
@@ -411,11 +426,11 @@ function CorporateLetterheadPage({
                     : '#0B1F33'
                 }
                 widthClass="w-[47%]"
-                className="mb-4"
+                className="mb-5"
               />
 
               {/* Object Line: Full Width Left-Aligned, Bold Italic */}
-              <div className="mb-3.5 pb-1.5 border-b border-[#E2E8F0] text-[8.7px] leading-snug">
+              <div className="mb-[18px] pb-1.5 border-b border-[#E2E8F0] text-[8.7px] leading-snug">
                 <span className="font-bold italic" style={{ color: accentText }}>
                   Objet :{' '}
                 </span>
@@ -439,6 +454,7 @@ function CorporateLetterheadPage({
             fontSizePx={slice.fontSizePx}
             lineHeight={slice.lineHeight}
             paragraphGapPx={slice.paragraphGapPx}
+            salutationGapPx={slice.salutationGapPx}
             boldSalutation={false}
             salutationUppercase={false}
           />
@@ -700,7 +716,7 @@ export function CoverLetterRenderer({
                 <main className="flex-1 px-7 py-7 flex flex-col bg-white min-w-0">
                   {slice.isFirstPage ? (
                     <>
-                      <div className="flex items-start justify-end mb-3 text-right text-[8px] text-[#334155] leading-snug">
+                      <div className="flex items-start justify-end mb-4 text-right text-[8px] text-[#334155] leading-snug">
                         <div>
                           <div>{letter.meta.cityDate}</div>
                           {letter.meta.referenceCode && (
@@ -714,10 +730,10 @@ export function CoverLetterRenderer({
                       <FormalRecipientBlock
                         recipient={letter.recipient}
                         widthClass="w-[56%]"
-                        className="mb-4"
+                        className="mb-5"
                       />
 
-                      <div className="pb-2 mb-3.5 border-b border-[#E2E8F0] text-[9px] leading-snug">
+                      <div className="pb-2 mb-[18px] border-b border-[#E2E8F0] text-[9px] leading-snug">
                         <span className="font-bold italic" style={{ color: accentTextOnWhite }}>
                           Objet :{' '}
                         </span>
@@ -742,6 +758,7 @@ export function CoverLetterRenderer({
                     fontSizePx={slice.fontSizePx}
                     lineHeight={slice.lineHeight}
                     paragraphGapPx={slice.paragraphGapPx}
+                    salutationGapPx={slice.salutationGapPx}
                   />
 
                   {slice.showClosingAndSignature && (
@@ -785,7 +802,7 @@ export function CoverLetterRenderer({
                   {slice.isFirstPage ? (
                     <>
                       {/* Top row: Sender LEFT + Place/Date RIGHT */}
-                      <div className="flex justify-between items-start gap-6 mb-4">
+                      <div className="flex justify-between items-start gap-6 mb-5">
                         <div className="space-y-0.5 text-[8.4px] leading-snug max-w-[52%]">
                           <div className="text-[11px] font-bold text-[#0B1F33]">
                             {letter.sender.fullName || 'Nom Prénom'}
@@ -814,11 +831,11 @@ export function CoverLetterRenderer({
                       <FormalRecipientBlock
                         recipient={letter.recipient}
                         widthClass="w-[47%]"
-                        className="mb-5"
+                        className="mb-6"
                       />
 
                       {/* Object line left-aligned, bold italic */}
-                      <div className="mb-4 text-[9px] leading-snug">
+                      <div className="mb-5 text-[9px] leading-snug">
                         <span className="font-bold italic text-[#0B1F33]">Objet : </span>
                         <span className="font-bold italic" style={{ color: accentTextOnWhite }}>
                           {letter.meta.objectLine || 'Candidature'}
@@ -841,7 +858,9 @@ export function CoverLetterRenderer({
                     fontSizePx={slice.fontSizePx}
                     lineHeight={slice.lineHeight}
                     paragraphGapPx={slice.paragraphGapPx}
+                    salutationGapPx={slice.salutationGapPx}
                     boldSalutation={false}
+                    indentParagraphs
                   />
 
                   {slice.showClosingAndSignature && (
@@ -892,7 +911,7 @@ export function CoverLetterRenderer({
                 <div className="flex-1 flex flex-col">
                   {slice.isFirstPage ? (
                     <>
-                      <header className="pb-3 mb-3 border-b-2" style={{ borderColor: primaryColor }}>
+                      <header className="pb-3 mb-4 border-b-2" style={{ borderColor: primaryColor }}>
                         <div className="flex items-end justify-between gap-4">
                           <div>
                             <h2 className="text-[17px] font-extrabold tracking-tight text-[#0B1F33] leading-none">
@@ -912,7 +931,7 @@ export function CoverLetterRenderer({
                         </div>
                       </header>
 
-                      <div className="flex items-start justify-end mb-2.5 text-right text-[8.2px] text-[#5B7083]">
+                      <div className="flex items-start justify-end mb-3.5 text-right text-[8.2px] text-[#5B7083]">
                         <div>
                           <div>{letter.meta.cityDate}</div>
                           {letter.meta.referenceCode && (
@@ -924,10 +943,10 @@ export function CoverLetterRenderer({
                       <FormalRecipientBlock
                         recipient={letter.recipient}
                         widthClass="w-[47%]"
-                        className="mb-3.5"
+                        className="mb-5"
                       />
 
-                      <div className="px-3.5 py-1.5 mb-3.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[9px]">
+                      <div className="px-3.5 py-1.5 mb-[18px] rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[9px]">
                         <span className="font-bold italic text-[#0B1F33]">Objet : </span>
                         <span className="font-bold italic text-[#0B1F33]">
                           {letter.meta.objectLine || 'Candidature'}
@@ -950,6 +969,7 @@ export function CoverLetterRenderer({
                     fontSizePx={slice.fontSizePx}
                     lineHeight={slice.lineHeight}
                     paragraphGapPx={slice.paragraphGapPx}
+                    salutationGapPx={slice.salutationGapPx}
                   />
 
                   {slice.showClosingAndSignature && (
@@ -1028,7 +1048,7 @@ export function CoverLetterRenderer({
                 <div className="px-9 pt-5 pb-3 flex-1 flex flex-col">
                   {slice.isFirstPage ? (
                     <>
-                      <div className="flex items-start justify-end mb-2.5 text-right text-[8.3px] text-[#334155]">
+                      <div className="flex items-start justify-end mb-4 text-right text-[8.3px] text-[#334155]">
                         <div>
                           <div className="font-medium">{letter.meta.cityDate}</div>
                           {letter.meta.referenceCode && (
@@ -1042,10 +1062,10 @@ export function CoverLetterRenderer({
                       <FormalRecipientBlock
                         recipient={letter.recipient}
                         widthClass="w-[47%]"
-                        className="mb-3.5"
+                        className="mb-5"
                       />
 
-                      <div className="pt-1.5 pb-1.5 mb-3.5 border-y border-[#E2E8F0] text-[9px]">
+                      <div className="pt-1.5 pb-1.5 mb-[18px] border-y border-[#E2E8F0] text-[9px]">
                         <span className="font-bold italic" style={{ color: accentTextOnWhite }}>
                           Objet :{' '}
                         </span>
@@ -1070,6 +1090,7 @@ export function CoverLetterRenderer({
                     fontSizePx={slice.fontSizePx}
                     lineHeight={slice.lineHeight}
                     paragraphGapPx={slice.paragraphGapPx}
+                    salutationGapPx={slice.salutationGapPx}
                   />
 
                   {slice.showClosingAndSignature && (

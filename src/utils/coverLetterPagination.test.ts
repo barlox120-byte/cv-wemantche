@@ -179,8 +179,28 @@ test('realistic 280-word French cover letter fits cleanly on 1 A4 page across al
     const pages = paginateCoverLetter(letter);
     assert.equal(pages.length, 1, `Expected 1 page for 280w letter on ${layout.id}, got ${pages.length}`);
     assert.ok(pages[0].fontSizePx >= 8.2 && pages[0].fontSizePx <= 9.5);
-    assert.ok(pages[0].lineHeight >= 1.36 && pages[0].lineHeight <= 1.65);
-    assert.ok(pages[0].signatureMarginTopPx >= 12 && pages[0].signatureMarginTopPx <= 24);
+    assert.ok(pages[0].lineHeight >= 1.34 && pages[0].lineHeight <= 1.65);
+    assert.ok(pages[0].signatureMarginTopPx >= 18 && pages[0].signatureMarginTopPx <= 24);
+  }
+});
+
+test('structural letter gaps stay generously wider than prose paragraph gaps across all 12 layouts', () => {
+  for (const layout of LETTER_LAYOUT_CONFIGS) {
+    const letter = makeLetter({ layoutStyle: layout.id });
+    const pages = paginateCoverLetter(letter);
+    assert.equal(pages.length, 1);
+    assert.ok(
+      pages[0].paragraphGapPx <= 2.5,
+      `Expected compact body paragraph gap on ${layout.id}, got ${pages[0].paragraphGapPx}`
+    );
+    assert.ok(
+      pages[0].salutationGapPx >= pages[0].paragraphGapPx * 4,
+      `Expected clear salutation gap on ${layout.id}: salutation=${pages[0].salutationGapPx}, body=${pages[0].paragraphGapPx}`
+    );
+    assert.ok(
+      pages[0].signatureMarginTopPx >= pages[0].salutationGapPx * 1.5,
+      `Expected generous signature spacing on ${layout.id}: sig=${pages[0].signatureMarginTopPx}, salutation=${pages[0].salutationGapPx}`
+    );
   }
 });
 
@@ -200,4 +220,3 @@ test('multi-page letter fills page 1 without leaving a large empty gap', () => {
     assert.equal(pages[pages.length - 1].showClosingAndSignature, true);
   }
 });
-

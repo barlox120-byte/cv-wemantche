@@ -97,7 +97,7 @@ export async function exportCoverLetterDocx(letter: CoverLetterDocument): Promis
 
   children.push(
     new Paragraph({
-      spacing: { after: 260 },
+      spacing: { after: 320 },
       border: {
         bottom: {
           color: accentHex,
@@ -122,7 +122,7 @@ export async function exportCoverLetterDocx(letter: CoverLetterDocument): Promis
     children.push(
       new Paragraph({
         alignment: AlignmentType.RIGHT,
-        spacing: { after: 180 },
+        spacing: { after: 240 },
         children: [
           new TextRun({
             text: letter.meta.cityDate.trim(),
@@ -147,7 +147,7 @@ export async function exportCoverLetterDocx(letter: CoverLetterDocument): Promis
   recipientLines.forEach((line, idx) => {
     children.push(
       new Paragraph({
-        spacing: { after: idx === recipientLines.length - 1 ? 220 : 40 },
+        spacing: { after: idx === recipientLines.length - 1 ? 300 : 40 },
         children: [
           new TextRun({
             text: line,
@@ -164,7 +164,7 @@ export async function exportCoverLetterDocx(letter: CoverLetterDocument): Promis
   if (letter.meta.objectLine?.trim()) {
     children.push(
       new Paragraph({
-        spacing: { after: 240 },
+        spacing: { after: 300 },
         children: [
           new TextRun({
             text: 'Objet : ',
@@ -187,7 +187,7 @@ export async function exportCoverLetterDocx(letter: CoverLetterDocument): Promis
 
   children.push(
     new Paragraph({
-      spacing: { after: 180 },
+      spacing: { after: 220 },
       children: [
         new TextRun({
           text: (letter.content.salutation || 'Madame, Monsieur,').trim(),
@@ -204,7 +204,7 @@ export async function exportCoverLetterDocx(letter: CoverLetterDocument): Promis
     children.push(
       new Paragraph({
         alignment: AlignmentType.JUSTIFIED,
-        spacing: { after: 180, line: 280 },
+        spacing: { after: 40, line: 255 },
         children: [
           new TextRun({
             text: para,
@@ -221,7 +221,7 @@ export async function exportCoverLetterDocx(letter: CoverLetterDocument): Promis
     children.push(
       new Paragraph({
         alignment: AlignmentType.JUSTIFIED,
-        spacing: { after: 320, line: 280 },
+        spacing: { after: 420, line: 255 },
         children: [
           new TextRun({
             text: letter.content.closing.trim(),
