@@ -43,6 +43,7 @@ import { CV_TEMPLATES } from '../../data/cvTemplates';
 import { LETTER_LAYOUT_CONFIGS } from '../../data/letterheads';
 import { summarizeActiveSubscriptions } from '../../utils/subscriptions';
 import { PurchaseGateTarget, canAccessGateTarget } from '../../utils/accessGates';
+import { StudioDocumentsHub } from '../studio/StudioDocumentsHub';
 
 const StudioAIView = lazyWithRetry(() =>
   import('./StudioAIView').then((m) => ({ default: m.StudioAIView }))
@@ -79,6 +80,10 @@ export function DashboardView() {
     dashboardTab,
     setDashboardTab,
     studioSubTab,
+    cvEditorOpen,
+    setCvEditorOpen,
+    letterEditorOpen,
+    setLetterEditorOpen,
     user,
     creditsBalance,
     cvList,
@@ -1147,7 +1152,21 @@ export function DashboardView() {
                         </div>
                       }
                     >
-                      <CVStudioView embedded />
+                      {studioSubTab !== 'interview' && !cvEditorOpen ? (
+                        <StudioDocumentsHub
+                          mode="cv"
+                          onOpenEditor={() => setCvEditorOpen(true)}
+                        />
+                      ) : (
+                        <CVStudioView
+                          embedded
+                          onBackToHub={
+                            studioSubTab === 'interview'
+                              ? undefined
+                              : () => setCvEditorOpen(false)
+                          }
+                        />
+                      )}
                     </Suspense>
                   </SilentErrorBoundary>
                 ))}
@@ -1173,7 +1192,17 @@ export function DashboardView() {
                         </div>
                       }
                     >
-                      <CoverLetterView embedded />
+                      {!letterEditorOpen ? (
+                        <StudioDocumentsHub
+                          mode="letter"
+                          onOpenEditor={() => setLetterEditorOpen(true)}
+                        />
+                      ) : (
+                        <CoverLetterView
+                          embedded
+                          onBackToHub={() => setLetterEditorOpen(false)}
+                        />
+                      )}
                     </Suspense>
                   </SilentErrorBoundary>
                 ))}

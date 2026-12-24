@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   Briefcase,
   Copy,
   Download,
@@ -58,7 +59,13 @@ const WORKBENCH_TABS: {
   { id: 'design', label: 'Design', icon: Palette },
 ];
 
-export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
+export function CVStudioView({
+  embedded = false,
+  onBackToHub,
+}: {
+  embedded?: boolean;
+  onBackToHub?: () => void;
+}) {
   const {
     activeCv,
     setActiveCv,
@@ -348,10 +355,24 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
         >
           {/* 1. Panel Topbar (Éditeur + Télécharger PDF) */}
           <div className="shrink-0 px-3.5 py-2.5 bg-[#F4F8FC] border-b border-[#DCE7F0] flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-2 text-[13px] font-bold text-[#0B1F33] whitespace-nowrap">
-              <SlidersHorizontal size={14} className="text-[#0057B8]" />
-              <span>Éditeur</span>
-            </span>
+            <div className="flex items-center gap-2 min-w-0">
+              {onBackToHub && (
+                <button
+                  type="button"
+                  onClick={onBackToHub}
+                  title="Retour à Mes CV"
+                  aria-label="Retour à Mes CV"
+                  className={`h-7 px-2 rounded-md bg-white hover:bg-[#EAF2F8] border border-[#DCE7F0] text-[#0057B8] text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors shrink-0 ${FOCUS_RING}`}
+                >
+                  <ArrowLeft size={12} />
+                  <span>Mes CV</span>
+                </button>
+              )}
+              <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#0B1F33] whitespace-nowrap">
+                <SlidersHorizontal size={14} className="text-[#0057B8]" />
+                <span>Éditeur</span>
+              </span>
+            </div>
 
             <button
               type="button"

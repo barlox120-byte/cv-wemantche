@@ -92,6 +92,10 @@ interface WemantcheContextValue {
   studioSubTab: StudioSubTab;
   setStudioSubTab: (tab: StudioSubTab) => void;
   openStudioTab: (tab: StudioSubTab) => void;
+  cvEditorOpen: boolean;
+  setCvEditorOpen: (open: boolean) => void;
+  letterEditorOpen: boolean;
+  setLetterEditorOpen: (open: boolean) => void;
 
   // User & Credits
   user: UserAccount | null;
@@ -478,6 +482,8 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
   );
   const [dashboardTab, setDashboardTab] = useState<DashboardTab>(initialNav.dashboardTab);
   const [studioSubTab, setStudioSubTab] = useState<StudioSubTab>(initialNav.studioSubTab);
+  const [cvEditorOpen, setCvEditorOpen] = useState(false);
+  const [letterEditorOpen, setLetterEditorOpen] = useState(false);
   const navSyncInitializedRef = useRef(false);
   const syncingFromHistoryRef = useRef(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -938,6 +944,11 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       setPurchaseGateTarget(requiredGate);
       return;
     }
+    if (safeTab === 'letter') {
+      setLetterEditorOpen(false);
+    } else if (safeTab === 'studio' && studioSubTab !== 'interview') {
+      setCvEditorOpen(false);
+    }
     setDashboardTab(safeTab);
     setRouteState('workspace');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -968,6 +979,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       setPurchaseGateTarget(targetGate);
       return;
     }
+    setCvEditorOpen(tab === 'interview');
     setStudioSubTab(tab);
     setDashboardTab('studio');
     setRouteState('workspace');
@@ -1631,6 +1643,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
 
   const selectCv = (id: string) => {
     setActiveCvId(id);
+    setCvEditorOpen(true);
     setStudioSubTab('editor');
     setDashboardTab('studio');
     setRoute('workspace');
@@ -1690,6 +1703,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         };
     setCvList((prev) => [newDoc, ...prev]);
     setActiveCvId(newDoc.id);
+    setCvEditorOpen(true);
     setStudioSubTab('editor');
     setDashboardTab('studio');
     setRoute('workspace');
@@ -1806,6 +1820,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     setCvList((prev) => [importedDoc, ...prev]);
     setActiveCvId(importedDoc.id);
     if (opts?.openStudio !== false) {
+      setCvEditorOpen(true);
       setStudioSubTab('editor');
       setDashboardTab('studio');
       setRoute('workspace');
@@ -1889,6 +1904,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     setActiveCv((prev) => ({ ...prev, templateId: safeId }));
+    setCvEditorOpen(true);
     setStudioSubTab('editor');
     setDashboardTab('studio');
     setRoute('workspace');
@@ -1943,6 +1959,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
 
   const selectLetter = (id: string) => {
     setActiveLetterId(id);
+    setLetterEditorOpen(true);
     setDashboardTab('letter');
     if (!userRef.current) {
       setRouteState('login');
@@ -1986,6 +2003,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     setCoverLetters((prev) => [newLetter, ...prev]);
     setActiveLetterId(newLetter.id);
     if (!opts?.stayOnCurrentTab) {
+      setLetterEditorOpen(true);
       setDashboardTab('letter');
       if (!userRef.current) {
         setRouteState('login');
@@ -2015,6 +2033,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       const existing = coverLetters.find((l) => l.linkedCvId === cvId);
       if (existing) {
         setActiveLetterId(existing.id);
+        setLetterEditorOpen(true);
         setDashboardTab('letter');
         if (!userRef.current) {
           setRouteState('login');
@@ -2847,6 +2866,10 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         studioSubTab,
         setStudioSubTab,
         openStudioTab,
+        cvEditorOpen,
+        setCvEditorOpen,
+        letterEditorOpen,
+        setLetterEditorOpen,
         user,
         sessionToken,
         refreshWorkspace,
