@@ -1020,8 +1020,8 @@ export function DashboardView() {
                 <SilentErrorBoundary>
                   <Suspense
                     fallback={
-                      <div className="min-h-[calc(100vh-110px)] bg-[#06080D] flex items-center justify-center">
-                        <div className="w-7 h-7 rounded-full border-2 border-white/15 border-t-[#199BE2] animate-spin" />
+                      <div className="min-h-[calc(100vh-112px)] bg-white flex items-center justify-center">
+                        <div className="w-7 h-7 rounded-full border-2 border-[#E1EAF8] border-t-[#0B56A4] animate-spin" />
                       </div>
                     }
                   >

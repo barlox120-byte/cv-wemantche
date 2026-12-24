@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  ArrowUpRight,
   BookOpen,
   Check,
   CheckCircle2,
@@ -11,7 +12,6 @@ import {
   Loader2,
   Play,
   Search,
-  Sparkles,
   Wrench,
   X,
 } from 'lucide-react';
@@ -79,6 +79,9 @@ interface StudioToolsDrawerProps {
   }) => void;
 }
 
+const FOCUS_RING =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B56A4]/35 focus-visible:ring-offset-1';
+
 const TIER_LABEL: Record<StudioToolCatalogItem['accessTier'], string> = {
   open: 'Ouvert',
   cv_suite: 'Suite CV',
@@ -117,9 +120,10 @@ function getSchemaParamHints(tool: StudioToolCatalogItem): Array<{
     key,
     type: String(def?.type || 'any'),
     required: reqSet.has(key),
-    enumValues: Array.isArray(def?.enum) && def.enum.length > 0
-      ? def.enum.map(String).slice(0, 12)
-      : undefined,
+    enumValues:
+      Array.isArray(def?.enum) && def.enum.length > 0
+        ? def.enum.map(String).slice(0, 12)
+        : undefined,
   }));
 }
 
@@ -179,6 +183,15 @@ export function StudioToolsDrawer({
       setActiveTab(initialTab);
     }
   }, [open, initialTab]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
 
   const filteredTools = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -376,96 +389,94 @@ export function StudioToolsDrawer({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
             onClick={onClose}
-            className="fixed inset-0 bg-black/65 backdrop-blur-xs"
+            className="fixed inset-0 bg-[#050A38]/35 backdrop-blur-[1px]"
             aria-hidden="true"
           />
           <motion.aside
             role="dialog"
             aria-modal="true"
-            aria-label="Catalogue MCP Studio AI"
+            aria-label="Catalogue des capacités Studio AI"
             initial={{ x: '100%' }}
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className="relative z-10 w-full max-w-xl h-full bg-[#080C14] border-l border-white/[0.1] flex flex-col text-white shadow-2xl"
+            className="relative z-10 w-full max-w-xl h-full bg-white border-l border-[#E1EAF8] flex flex-col text-[#050A38] shadow-2xl shadow-[#050A38]/12"
           >
             {/* Header */}
-            <div className="px-5 py-4 border-b border-white/[0.09] flex items-start justify-between gap-3 shrink-0">
-              <div className="space-y-0.5">
-                <div className="flex items-center gap-2 text-sm font-bold text-white">
-                  <Wrench size={15} className="text-[#38BDF8]" />
-                  <span>Capacités MCP dans Studio AI</span>
-                </div>
-                <p className="text-[11.5px] text-white/55">
-                  {toolsCount || tools.length} outils, {resources.length} ressources et {prompts.length} prompts guidés identiques au serveur MCP.
+            <div className="px-5 py-4 border-b border-[#E1EAF8] flex items-start justify-between gap-3 shrink-0">
+              <div className="space-y-0.5 min-w-0">
+                <h2 className="font-display text-base font-bold text-[#050A38]">
+                  Catalogue d’outils
+                </h2>
+                <p className="text-xs text-[#64748B] tabular-nums">
+                  {toolsCount || tools.length} outils · {resources.length} ressources · {prompts.length} prompts guidés
                 </p>
               </div>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Fermer le catalogue"
-                className="w-8 h-8 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-white/75 hover:text-white cursor-pointer shrink-0"
+                className={`w-9 h-9 rounded-lg hover:bg-[#F4F8FF] text-[#64748B] hover:text-[#050A38] flex items-center justify-center cursor-pointer shrink-0 transition-colors ${FOCUS_RING}`}
               >
-                <X size={15} />
+                <X size={17} />
               </button>
             </div>
 
-            {/* MCP Pillar Tabs */}
-            <div className="px-5 pt-3 pb-2.5 border-b border-white/[0.07] space-y-2.5 shrink-0">
-              <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-white/[0.045] border border-white/[0.08]">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('tools')}
-                  className={`h-8 rounded-lg text-[11.5px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                    activeTab === 'tools'
-                      ? 'bg-[#199BE2] text-white'
-                      : 'text-white/65 hover:text-white'
-                  }`}
-                >
-                  <Wrench size={12} />
-                  <span>Outils ({toolsCount || tools.length})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('resources')}
-                  className={`h-8 rounded-lg text-[11.5px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                    activeTab === 'resources'
-                      ? 'bg-[#199BE2] text-white'
-                      : 'text-white/65 hover:text-white'
-                  }`}
-                >
-                  <Database size={12} />
-                  <span>Ressources ({resources.length})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('prompts')}
-                  className={`h-8 rounded-lg text-[11.5px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                    activeTab === 'prompts'
-                      ? 'bg-[#199BE2] text-white'
-                      : 'text-white/65 hover:text-white'
-                  }`}
-                >
-                  <BookOpen size={12} />
-                  <span>Prompts ({prompts.length})</span>
-                </button>
+            {/* Tabs + Search + Category Filter */}
+            <div className="px-5 pt-3.5 pb-3 border-b border-[#E1EAF8] space-y-3 shrink-0 bg-[#F8FAFC]">
+              <div
+                role="tablist"
+                aria-label="Catégories du catalogue"
+                className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-[#EFF4FB] border border-[#E1EAF8]"
+              >
+                {(
+                  [
+                    { id: 'tools', label: `Outils`, count: toolsCount || tools.length, icon: Wrench },
+                    { id: 'resources', label: `Ressources`, count: resources.length, icon: Database },
+                    { id: 'prompts', label: `Prompts`, count: prompts.length, icon: BookOpen },
+                  ] as const
+                ).map((tab) => {
+                  const Icon = tab.icon;
+                  const active = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`h-8 rounded-md text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING} ${
+                        active
+                          ? 'bg-white text-[#050A38] shadow-2xs'
+                          : 'text-[#64748B] hover:text-[#050A38]'
+                      }`}
+                    >
+                      <Icon size={13} className={active ? 'text-[#0B56A4]' : ''} />
+                      <span>{tab.label}</span>
+                      <span className="font-mono text-[11px] tabular-nums text-[#64748B]">
+                        {tab.count}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
 
               <div className="relative">
-                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-white/40" />
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#64748B] pointer-events-none" />
                 <input
                   type="search"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder={
                     activeTab === 'tools'
-                      ? 'Rechercher un outil (cv, lettre, ats, portfolio, seo, favicon…)'
+                      ? 'Filtrer par nom ou usage (cv, lettre, ats, portfolio…)'
                       : activeTab === 'resources'
-                        ? 'Rechercher une ressource wemantche://…'
-                        : 'Rechercher un prompt guidé…'
+                        ? 'Filtrer une ressource wemantche://…'
+                        : 'Filtrer un prompt guidé…'
                   }
-                  className="w-full h-9 pl-9 pr-3 rounded-xl bg-white/[0.05] border border-white/[0.1] text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-[#199BE2]/70"
+                  className={`w-full h-9 pl-9 pr-3 rounded-lg bg-white border border-[#E1EAF8] text-xs text-[#050A38] placeholder:text-[#94A3B8] focus:border-[#0B56A4] ${FOCUS_RING}`}
                 />
               </div>
 
@@ -474,25 +485,26 @@ export function StudioToolsDrawer({
                   <button
                     type="button"
                     onClick={() => setSelectedCategory('all')}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap cursor-pointer transition-colors ${
+                    className={`h-7 px-2.5 rounded-md text-[11.5px] font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING} ${
                       selectedCategory === 'all'
-                        ? 'bg-[#199BE2]/25 text-[#7DD3FC] border border-[#199BE2]/45'
-                        : 'bg-white/[0.04] text-white/65 border border-white/[0.08] hover:text-white'
+                        ? 'bg-[#050A38] text-white'
+                        : 'text-[#475569] hover:bg-white hover:text-[#050A38]'
                     }`}
                   >
                     Tous ({tools.length})
                   </button>
                   {categories.map((cat) => {
                     const count = tools.filter((t) => t.category === cat.id).length;
+                    const active = selectedCategory === cat.id;
                     return (
                       <button
                         key={cat.id}
                         type="button"
                         onClick={() => setSelectedCategory(cat.id)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap cursor-pointer transition-colors ${
-                          selectedCategory === cat.id
-                            ? 'bg-[#199BE2]/25 text-[#7DD3FC] border border-[#199BE2]/45'
-                            : 'bg-white/[0.04] text-white/65 border border-white/[0.08] hover:text-white'
+                        className={`h-7 px-2.5 rounded-md text-[11.5px] font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING} ${
+                          active
+                            ? 'bg-[#050A38] text-white'
+                            : 'text-[#475569] hover:bg-white hover:text-[#050A38]'
                         }`}
                       >
                         {cat.label.split(',')[0]} ({count})
@@ -503,16 +515,16 @@ export function StudioToolsDrawer({
               )}
             </div>
 
-            {/* Body */}
-            <div className="flex-1 overflow-y-auto px-5 py-3 space-y-2">
+            {/* List Body */}
+            <div className="flex-1 overflow-y-auto divide-y divide-[#E1EAF8]">
               {loading ? (
-                <div className="py-12 flex items-center justify-center gap-2 text-xs text-white/55">
-                  <Loader2 size={15} className="animate-spin text-[#38BDF8]" />
-                  <span>Chargement des capacités MCP…</span>
+                <div className="py-14 flex items-center justify-center gap-2 text-xs text-[#64748B]">
+                  <Loader2 size={15} className="animate-spin text-[#0B56A4]" />
+                  <span>Chargement du catalogue…</span>
                 </div>
               ) : activeTab === 'tools' ? (
                 filteredTools.length === 0 ? (
-                  <div className="py-10 text-center text-xs text-white/45">
+                  <div className="py-12 px-6 text-center text-xs text-[#64748B]">
                     Aucun outil ne correspond à votre recherche.
                   </div>
                 ) : (
@@ -522,45 +534,44 @@ export function StudioToolsDrawer({
                     const resultJson =
                       isOpen && runResult ? JSON.stringify(runResult.result, null, 2) : '';
                     return (
-                      <div
-                        key={tool.name}
-                        className={`rounded-xl border transition-colors ${
-                          isOpen
-                            ? 'bg-[#0D1624] border-[#199BE2]/40'
-                            : 'bg-white/[0.025] border-white/[0.08] hover:border-white/[0.15]'
-                        }`}
-                      >
+                      <div key={tool.name} className={isOpen ? 'bg-[#F8FAFC]' : 'bg-white'}>
                         <button
                           type="button"
                           onClick={() => handleToggleTool(tool)}
-                          className="w-full px-3.5 py-3 text-left flex items-start justify-between gap-3 cursor-pointer"
+                          className={`w-full px-5 py-3.5 text-left flex items-start justify-between gap-3 cursor-pointer hover:bg-[#F4F8FF]/70 transition-colors ${FOCUS_RING}`}
                         >
                           <div className="min-w-0 space-y-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <code className="text-[11.5px] font-mono font-semibold text-[#7DD3FC]">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                              <code className="font-mono font-semibold text-[#0B56A4]">
                                 {tool.name}
                               </code>
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/[0.06] text-white/55">
+                              <span className="text-[#94A3B8]" aria-hidden="true">·</span>
+                              <span className="text-[11px] text-[#64748B]">
                                 {TIER_LABEL[tool.accessTier]}
                               </span>
                               {tool.isMutation && (
-                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300">
-                                  Écriture
-                                </span>
+                                <>
+                                  <span className="text-[#94A3B8]" aria-hidden="true">·</span>
+                                  <span className="text-[11px] font-medium text-amber-700">
+                                    Écriture
+                                  </span>
+                                </>
                               )}
                             </div>
-                            <p className="text-[11.5px] text-white/60 leading-relaxed line-clamp-2">
+                            <p className="text-xs text-[#475569] leading-relaxed line-clamp-2">
                               {tool.description}
                             </p>
                           </div>
                           <ChevronRight
-                            size={14}
-                            className={`text-white/40 shrink-0 mt-1 transition-transform ${isOpen ? 'rotate-90 text-[#38BDF8]' : ''}`}
+                            size={15}
+                            className={`text-[#94A3B8] shrink-0 mt-1 transition-transform ${
+                              isOpen ? 'rotate-90 text-[#0B56A4]' : ''
+                            }`}
                           />
                         </button>
 
                         {isOpen && (
-                          <div className="px-3.5 pb-3.5 pt-2 border-t border-white/[0.07] space-y-2.5">
+                          <div className="px-5 pb-4 pt-1 space-y-3">
                             <div className="flex flex-wrap items-center gap-2">
                               <button
                                 type="button"
@@ -568,31 +579,32 @@ export function StudioToolsDrawer({
                                   onAskAiWithTool(tool);
                                   onClose();
                                 }}
-                                className="h-8 px-3 rounded-lg bg-[#199BE2]/20 hover:bg-[#199BE2]/30 border border-[#199BE2]/40 text-[11px] font-semibold text-[#7DD3FC] inline-flex items-center gap-1.5 cursor-pointer"
+                                className={`h-8 px-3 rounded-lg bg-[#050A38] hover:bg-[#0B56A4] text-xs font-semibold text-white inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
                               >
-                                <Sparkles size={12} />
-                                <span>Demander à Studio AI</span>
+                                <ArrowUpRight size={13} />
+                                <span>Utiliser dans l’assistant</span>
                               </button>
                             </div>
 
                             {paramHints.length > 0 && (
-                              <div className="flex flex-wrap gap-1">
-                                {paramHints.map((p) => (
+                              <div className="text-[11px] text-[#64748B] font-mono leading-relaxed">
+                                Paramètres :{' '}
+                                {paramHints.map((p, idx) => (
                                   <span
                                     key={p.key}
-                                    title={p.enumValues ? `Valeurs: ${p.enumValues.join(', ')}` : p.type}
-                                    className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/[0.05] text-white/65 border border-white/[0.07]"
+                                    title={p.enumValues ? `Valeurs : ${p.enumValues.join(', ')}` : p.type}
                                   >
-                                    {p.key}
-                                    {p.required ? <span className="text-amber-300">*</span> : ''}
-                                    <span className="text-white/35">:{p.type}</span>
+                                    {idx > 0 ? ', ' : ''}
+                                    <span className="text-[#050A38]">{p.key}</span>
+                                    {p.required ? <span className="text-amber-700">*</span> : ''}
+                                    <span className="text-[#94A3B8]">:{p.type}</span>
                                   </span>
                                 ))}
                               </div>
                             )}
 
                             <div className="space-y-1.5">
-                              <label className="block text-[10.5px] font-medium text-white/55">
+                              <label className="block text-[11px] font-medium text-[#475569]">
                                 Arguments JSON (exécution directe)
                               </label>
                               <textarea
@@ -600,13 +612,13 @@ export function StudioToolsDrawer({
                                 value={argsDraft}
                                 onChange={(e) => setArgsDraft(e.target.value)}
                                 spellCheck={false}
-                                className="w-full rounded-lg bg-[#05080F] border border-white/[0.1] px-2.5 py-2 text-[11px] font-mono text-white/90 focus:outline-none focus:border-[#199BE2]/60"
+                                className={`w-full rounded-lg bg-white border border-[#E1EAF8] px-3 py-2 text-[11.5px] font-mono text-[#050A38] focus:border-[#0B56A4] ${FOCUS_RING}`}
                               />
                               <button
                                 type="button"
                                 disabled={running}
                                 onClick={() => void handleRunDirect(tool)}
-                                className="h-8 px-3.5 rounded-lg bg-[#199BE2] hover:bg-[#1486C6] disabled:opacity-50 text-[11.5px] font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
+                                className={`h-8 px-3.5 rounded-lg bg-[#0B56A4] hover:bg-[#082A73] disabled:opacity-50 text-xs font-semibold text-white inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
                               >
                                 {running ? (
                                   <Loader2 size={12} className="animate-spin" />
@@ -618,39 +630,39 @@ export function StudioToolsDrawer({
                             </div>
 
                             {runError && (
-                              <div className="rounded-lg bg-red-500/12 border border-red-400/30 px-2.5 py-2 text-[11px] text-red-200 flex items-start gap-2">
-                                <AlertCircle size={13} className="shrink-0 mt-0.5 text-red-300" />
+                              <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700 flex items-start gap-2">
+                                <AlertCircle size={14} className="shrink-0 mt-0.5" />
                                 <span>{runError}</span>
                               </div>
                             )}
 
                             {runResult && (
-                              <div className="rounded-lg bg-emerald-500/10 border border-emerald-400/25 p-2.5 space-y-1.5">
+                              <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-3 space-y-2">
                                 <div className="flex items-center justify-between gap-2">
-                                  <div className="text-[11px] font-semibold text-emerald-300 flex items-center gap-1.5">
-                                    <CheckCircle2 size={13} />
-                                    <span>{runResult.summary}</span>
+                                  <div className="text-xs font-semibold text-emerald-800 flex items-center gap-1.5 min-w-0">
+                                    <CheckCircle2 size={14} className="shrink-0" />
+                                    <span className="truncate">{runResult.summary}</span>
                                   </div>
-                                  <div className="flex items-center gap-1 shrink-0">
+                                  <div className="flex items-center gap-1.5 shrink-0">
                                     <button
                                       type="button"
                                       onClick={() => void copyText(`tool:${tool.name}`, resultJson)}
-                                      className="h-6 px-2 rounded bg-white/[0.08] hover:bg-white/[0.15] text-[10px] text-white/80 inline-flex items-center gap-1 cursor-pointer"
+                                      className="h-7 px-2 rounded-md bg-white border border-emerald-200 hover:bg-emerald-100/60 text-[11px] font-medium text-emerald-900 inline-flex items-center gap-1 cursor-pointer"
                                     >
-                                      {copiedKey === `tool:${tool.name}` ? <Check size={10} /> : <Copy size={10} />}
+                                      {copiedKey === `tool:${tool.name}` ? <Check size={11} /> : <Copy size={11} />}
                                       <span>Copier</span>
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => downloadJsonFile(`${tool.name}.json`, resultJson)}
-                                      className="h-6 px-2 rounded bg-white/[0.08] hover:bg-white/[0.15] text-[10px] text-white/80 inline-flex items-center gap-1 cursor-pointer"
+                                      className="h-7 px-2 rounded-md bg-white border border-emerald-200 hover:bg-emerald-100/60 text-[11px] font-medium text-emerald-900 inline-flex items-center gap-1 cursor-pointer"
                                     >
-                                      <Download size={10} />
+                                      <Download size={11} />
                                       <span>JSON</span>
                                     </button>
                                   </div>
                                 </div>
-                                <pre className="max-h-48 overflow-auto text-[10px] font-mono text-white/75 bg-black/35 rounded-md p-2 whitespace-pre-wrap break-all">
+                                <pre className="max-h-48 overflow-auto text-[11px] font-mono text-[#050A38] bg-white border border-emerald-200/70 rounded-md p-2.5 whitespace-pre-wrap break-all">
                                   {resultJson}
                                 </pre>
                               </div>
@@ -663,51 +675,46 @@ export function StudioToolsDrawer({
                 )
               ) : activeTab === 'resources' ? (
                 filteredResources.length === 0 ? (
-                  <div className="py-10 text-center text-xs text-white/45">
-                    Aucune ressource MCP trouvée.
+                  <div className="py-12 px-6 text-center text-xs text-[#64748B]">
+                    Aucune ressource trouvée.
                   </div>
                 ) : (
                   filteredResources.map((item) => {
                     const isOpen = expandedResource === item.uri;
                     const loaded = resourceContent?.uri === item.uri ? resourceContent.text : null;
                     return (
-                      <div
-                        key={item.uri}
-                        className={`rounded-xl border transition-colors ${
-                          isOpen
-                            ? 'bg-[#0D1624] border-[#199BE2]/40'
-                            : 'bg-white/[0.025] border-white/[0.08] hover:border-white/[0.15]'
-                        }`}
-                      >
+                      <div key={item.uri} className={isOpen ? 'bg-[#F8FAFC]' : 'bg-white'}>
                         <button
                           type="button"
                           onClick={() => void handleReadResource(item)}
-                          className="w-full px-3.5 py-3 text-left flex items-start justify-between gap-3 cursor-pointer"
+                          className={`w-full px-5 py-3.5 text-left flex items-start justify-between gap-3 cursor-pointer hover:bg-[#F4F8FF]/70 transition-colors ${FOCUS_RING}`}
                         >
                           <div className="min-w-0 space-y-1">
-                            <div className="text-xs font-semibold text-white">{item.name}</div>
-                            <code className="block text-[10.5px] font-mono text-[#7DD3FC] truncate">
+                            <div className="text-[13px] font-semibold text-[#050A38]">{item.name}</div>
+                            <code className="block text-[11px] font-mono text-[#0B56A4] truncate">
                               {item.uri}
                             </code>
-                            <p className="text-[11px] text-white/55">{item.description}</p>
+                            <p className="text-xs text-[#64748B]">{item.description}</p>
                           </div>
                           <ChevronRight
-                            size={14}
-                            className={`text-white/40 shrink-0 mt-1 transition-transform ${isOpen ? 'rotate-90 text-[#38BDF8]' : ''}`}
+                            size={15}
+                            className={`text-[#94A3B8] shrink-0 mt-1 transition-transform ${
+                              isOpen ? 'rotate-90 text-[#0B56A4]' : ''
+                            }`}
                           />
                         </button>
 
                         {isOpen && (
-                          <div className="px-3.5 pb-3.5 pt-2 border-t border-white/[0.07] space-y-2">
+                          <div className="px-5 pb-4 pt-1 space-y-2.5">
                             {resourceLoading && (
-                              <div className="flex items-center gap-2 text-[11px] text-white/60 py-2">
-                                <Loader2 size={13} className="animate-spin text-[#38BDF8]" />
+                              <div className="flex items-center gap-2 text-xs text-[#64748B] py-2">
+                                <Loader2 size={13} className="animate-spin text-[#0B56A4]" />
                                 <span>Lecture de la ressource…</span>
                               </div>
                             )}
                             {resourceError && (
-                              <div className="rounded-lg bg-red-500/12 border border-red-400/30 px-2.5 py-2 text-[11px] text-red-200 flex items-start gap-2">
-                                <AlertCircle size={13} className="shrink-0 mt-0.5 text-red-300" />
+                              <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700 flex items-start gap-2">
+                                <AlertCircle size={14} className="shrink-0 mt-0.5" />
                                 <span>{resourceError}</span>
                               </div>
                             )}
@@ -718,21 +725,21 @@ export function StudioToolsDrawer({
                                     type="button"
                                     onClick={() => {
                                       onAskAiWithPrompt(
-                                        `Analyse cette ressource MCP (${item.uri} — ${item.name}) et résume les points clés :\n\n${loaded.slice(0, 6000)}`
+                                        `Analyse cette ressource (${item.uri} — ${item.name}) et résume les points clés :\n\n${loaded.slice(0, 6000)}`
                                       );
                                       onClose();
                                     }}
-                                    className="h-7 px-2.5 rounded-lg bg-[#199BE2]/20 hover:bg-[#199BE2]/30 border border-[#199BE2]/40 text-[11px] font-semibold text-[#7DD3FC] inline-flex items-center gap-1.5 cursor-pointer"
+                                    className={`h-8 px-3 rounded-lg bg-[#050A38] hover:bg-[#0B56A4] text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
                                   >
-                                    <Sparkles size={11} />
-                                    <span>Analyser dans Studio AI</span>
+                                    <ArrowUpRight size={13} />
+                                    <span>Analyser dans l’assistant</span>
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => void copyText(`res:${item.uri}`, loaded)}
-                                    className="h-7 px-2.5 rounded-lg bg-white/[0.07] hover:bg-white/[0.13] text-[10.5px] text-white/80 inline-flex items-center gap-1 cursor-pointer"
+                                    className="h-8 px-2.5 rounded-lg bg-white border border-[#E1EAF8] hover:bg-[#F4F8FF] text-xs font-medium text-[#050A38] inline-flex items-center gap-1 cursor-pointer"
                                   >
-                                    {copiedKey === `res:${item.uri}` ? <Check size={11} /> : <Copy size={11} />}
+                                    {copiedKey === `res:${item.uri}` ? <Check size={12} /> : <Copy size={12} />}
                                     <span>Copier</span>
                                   </button>
                                   <button
@@ -743,13 +750,13 @@ export function StudioToolsDrawer({
                                         loaded
                                       )
                                     }
-                                    className="h-7 px-2.5 rounded-lg bg-white/[0.07] hover:bg-white/[0.13] text-[10.5px] text-white/80 inline-flex items-center gap-1 cursor-pointer"
+                                    className="h-8 px-2.5 rounded-lg bg-white border border-[#E1EAF8] hover:bg-[#F4F8FF] text-xs font-medium text-[#050A38] inline-flex items-center gap-1 cursor-pointer"
                                   >
-                                    <Download size={11} />
+                                    <Download size={12} />
                                     <span>JSON</span>
                                   </button>
                                 </div>
-                                <pre className="max-h-56 overflow-auto text-[10px] font-mono text-white/75 bg-black/40 rounded-lg p-2.5 whitespace-pre-wrap break-all">
+                                <pre className="max-h-56 overflow-auto text-[11px] font-mono text-[#050A38] bg-white border border-[#E1EAF8] rounded-lg p-3 whitespace-pre-wrap break-all">
                                   {loaded}
                                 </pre>
                               </>
@@ -761,57 +768,52 @@ export function StudioToolsDrawer({
                   })
                 )
               ) : filteredPrompts.length === 0 ? (
-                <div className="py-10 text-center text-xs text-white/45">
+                <div className="py-12 px-6 text-center text-xs text-[#64748B]">
                   Aucun prompt guidé trouvé.
                 </div>
               ) : (
                 filteredPrompts.map((p) => {
                   const isOpen = expandedPrompt === p.name;
                   return (
-                    <div
-                      key={p.name}
-                      className={`rounded-xl border transition-colors ${
-                        isOpen
-                          ? 'bg-[#0D1624] border-[#199BE2]/40'
-                          : 'bg-white/[0.025] border-white/[0.08] hover:border-white/[0.15]'
-                      }`}
-                    >
+                    <div key={p.name} className={isOpen ? 'bg-[#F8FAFC]' : 'bg-white'}>
                       <button
                         type="button"
                         onClick={() => handleTogglePrompt(p)}
-                        className="w-full px-3.5 py-3 text-left flex items-start justify-between gap-3 cursor-pointer"
+                        className={`w-full px-5 py-3.5 text-left flex items-start justify-between gap-3 cursor-pointer hover:bg-[#F4F8FF]/70 transition-colors ${FOCUS_RING}`}
                       >
                         <div className="min-w-0 space-y-1">
-                          <code className="text-[11.5px] font-mono font-semibold text-[#7DD3FC]">
+                          <code className="text-xs font-mono font-semibold text-[#0B56A4]">
                             {p.name}
                           </code>
-                          <p className="text-[11.5px] text-white/60 leading-relaxed">
+                          <p className="text-xs text-[#475569] leading-relaxed">
                             {p.description}
                           </p>
                         </div>
                         <ChevronRight
-                          size={14}
-                          className={`text-white/40 shrink-0 mt-1 transition-transform ${isOpen ? 'rotate-90 text-[#38BDF8]' : ''}`}
+                          size={15}
+                          className={`text-[#94A3B8] shrink-0 mt-1 transition-transform ${
+                            isOpen ? 'rotate-90 text-[#0B56A4]' : ''
+                          }`}
                         />
                       </button>
 
                       {isOpen && (
-                        <div className="px-3.5 pb-3.5 pt-2 border-t border-white/[0.07] space-y-2.5">
+                        <div className="px-5 pb-4 pt-1 space-y-3">
                           {p.arguments.map((arg) => {
                             const val = promptArgs[arg.name] || '';
                             if (arg.name === 'cvId' && availableCvs.length > 0) {
                               return (
                                 <label key={arg.name} className="block space-y-1">
-                                  <span className="text-[10.5px] text-white/65">
+                                  <span className="text-[11px] font-medium text-[#475569]">
                                     {arg.description}
-                                    {arg.required && <span className="text-amber-300"> *</span>}
+                                    {arg.required && <span className="text-amber-700"> *</span>}
                                   </span>
                                   <select
                                     value={val}
                                     onChange={(e) =>
                                       setPromptArgs((prev) => ({ ...prev, [arg.name]: e.target.value }))
                                     }
-                                    className="w-full h-9 px-2.5 rounded-lg bg-[#05080F] border border-white/[0.12] text-xs text-white focus:outline-none focus:border-[#199BE2]/60"
+                                    className={`w-full h-9 px-2.5 rounded-lg bg-white border border-[#E1EAF8] text-xs text-[#050A38] focus:border-[#0B56A4] ${FOCUS_RING}`}
                                   >
                                     <option value="">Sélectionner un CV…</option>
                                     {availableCvs.map((cv) => (
@@ -826,16 +828,16 @@ export function StudioToolsDrawer({
                             if (arg.name === 'portfolioId' && availablePortfolios.length > 0) {
                               return (
                                 <label key={arg.name} className="block space-y-1">
-                                  <span className="text-[10.5px] text-white/65">
+                                  <span className="text-[11px] font-medium text-[#475569]">
                                     {arg.description}
-                                    {arg.required && <span className="text-amber-300"> *</span>}
+                                    {arg.required && <span className="text-amber-700"> *</span>}
                                   </span>
                                   <select
                                     value={val}
                                     onChange={(e) =>
                                       setPromptArgs((prev) => ({ ...prev, [arg.name]: e.target.value }))
                                     }
-                                    className="w-full h-9 px-2.5 rounded-lg bg-[#05080F] border border-white/[0.12] text-xs text-white focus:outline-none focus:border-[#199BE2]/60"
+                                    className={`w-full h-9 px-2.5 rounded-lg bg-white border border-[#E1EAF8] text-xs text-[#050A38] focus:border-[#0B56A4] ${FOCUS_RING}`}
                                   >
                                     <option value="">Sélectionner un portfolio…</option>
                                     {availablePortfolios.map((pf) => (
@@ -850,9 +852,9 @@ export function StudioToolsDrawer({
                             if (arg.name === 'jobDescription') {
                               return (
                                 <label key={arg.name} className="block space-y-1">
-                                  <span className="text-[10.5px] text-white/65">
+                                  <span className="text-[11px] font-medium text-[#475569]">
                                     {arg.description}
-                                    {arg.required && <span className="text-amber-300"> *</span>}
+                                    {arg.required && <span className="text-amber-700"> *</span>}
                                   </span>
                                   <textarea
                                     rows={4}
@@ -861,16 +863,16 @@ export function StudioToolsDrawer({
                                       setPromptArgs((prev) => ({ ...prev, [arg.name]: e.target.value }))
                                     }
                                     placeholder="Collez le texte complet de l’offre…"
-                                    className="w-full px-2.5 py-2 rounded-lg bg-[#05080F] border border-white/[0.12] text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-[#199BE2]/60"
+                                    className={`w-full px-3 py-2 rounded-lg bg-white border border-[#E1EAF8] text-xs text-[#050A38] placeholder:text-[#94A3B8] focus:border-[#0B56A4] ${FOCUS_RING}`}
                                   />
                                 </label>
                               );
                             }
                             return (
                               <label key={arg.name} className="block space-y-1">
-                                <span className="text-[10.5px] text-white/65">
+                                <span className="text-[11px] font-medium text-[#475569]">
                                   {arg.description}
-                                  {arg.required && <span className="text-amber-300"> *</span>}
+                                  {arg.required && <span className="text-amber-700"> *</span>}
                                 </span>
                                 <input
                                   type="text"
@@ -878,15 +880,15 @@ export function StudioToolsDrawer({
                                   onChange={(e) =>
                                     setPromptArgs((prev) => ({ ...prev, [arg.name]: e.target.value }))
                                   }
-                                  className="w-full h-9 px-2.5 rounded-lg bg-[#05080F] border border-white/[0.12] text-xs text-white focus:outline-none focus:border-[#199BE2]/60"
+                                  className={`w-full h-9 px-3 rounded-lg bg-white border border-[#E1EAF8] text-xs text-[#050A38] focus:border-[#0B56A4] ${FOCUS_RING}`}
                                 />
                               </label>
                             );
                           })}
 
                           {promptError && (
-                            <div className="rounded-lg bg-red-500/12 border border-red-400/30 px-2.5 py-2 text-[11px] text-red-200 flex items-start gap-2">
-                              <AlertCircle size={13} className="shrink-0 mt-0.5 text-red-300" />
+                            <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700 flex items-start gap-2">
+                              <AlertCircle size={14} className="shrink-0 mt-0.5" />
                               <span>{promptError}</span>
                             </div>
                           )}
@@ -895,14 +897,14 @@ export function StudioToolsDrawer({
                             type="button"
                             disabled={promptLoading}
                             onClick={() => void handleLaunchPrompt(p)}
-                            className="h-8 px-3.5 rounded-lg bg-[#199BE2] hover:bg-[#1486C6] disabled:opacity-50 text-[11.5px] font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
+                            className={`h-8 px-3.5 rounded-lg bg-[#0B56A4] hover:bg-[#082A73] disabled:opacity-50 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
                           >
                             {promptLoading ? (
                               <Loader2 size={12} className="animate-spin" />
                             ) : (
-                              <Sparkles size={12} />
+                              <ArrowUpRight size={13} />
                             )}
-                            <span>Lancer dans Studio AI</span>
+                            <span>Charger dans l’assistant</span>
                           </button>
                         </div>
                       )}
