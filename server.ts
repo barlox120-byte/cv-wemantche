@@ -508,26 +508,91 @@ Schéma JSON exact attendu :
   }
 });
 
+async function callAiJsonWithFallback(params: {
+  req?: express.Request;
+  systemInstruction: string;
+  prompt: string;
+  schema: Record<string, unknown>;
+  temperature?: number;
+  maxTokens?: number;
+}): Promise<any> {
+  const groqKey = getGroqApiKey(params.req);
+  if (groqKey) {
+    try {
+      return await callGroqJson({
+        req: params.req,
+        systemInstruction: params.systemInstruction,
+        prompt: params.prompt,
+        temperature: params.temperature,
+        maxTokens: params.maxTokens,
+      });
+    } catch (groqErr) {
+      if (!geminiPdfClient) {
+        throw groqErr;
+      }
+      console.warn('Groq cover letter call failed, falling back to Gemini:', groqErr);
+    }
+  }
+
+  if (geminiPdfClient) {
+    const interaction = await geminiPdfClient.interactions.create({
+      model: 'gemini-helium',
+      store: false,
+      system_instruction: `${params.systemInstruction}\n\nRéponds uniquement avec un objet JSON valide conforme au schéma demandé.`,
+      input: params.prompt,
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: params.schema,
+      },
+    });
+    const text = interaction.output_text?.trim();
+    if (!text) {
+      throw new Error('Le modèle IA n’a renvoyé aucun contenu exploitable.');
+    }
+    return parseJsonFromModelText(text);
+  }
+
+  throw new AiConfigError(
+    'Service de rédaction IA non configuré côté serveur (ajoutez GEMINI_API_KEY ou GROQ_API_KEY).',
+    503
+  );
+}
+
 app.post('/api/ai/cover-letter', async (req, res) => {
   try {
-    const { cvData, targetRole, company, recipientName, tone, jobDescription } = req.body ?? {};
+    const {
+      cvData,
+      targetRole,
+      company,
+      recipientName,
+      tone,
+      jobDescription,
+      instructions,
+      currentLetter,
+    } = req.body ?? {};
     const cleanRole = typeof targetRole === 'string' ? targetRole.trim() : '';
     const cleanCompany = typeof company === 'string' ? company.trim() : '';
     const cleanTone = typeof tone === 'string' ? tone.trim() : 'moderne';
     const cleanJobDesc = typeof jobDescription === 'string' ? jobDescription.trim() : '';
     const cleanRecipient = typeof recipientName === 'string' ? recipientName.trim() : '';
+    const cleanInstructions = typeof instructions === 'string' ? instructions.trim() : '';
+    const hasCurrentDraft =
+      currentLetter &&
+      typeof currentLetter === 'object' &&
+      (currentLetter.hook || currentLetter.valuePitch || currentLetter.companyFit);
 
-    if (!cleanRole && !cleanCompany && !cleanJobDesc) {
+    if (!cleanRole && !cleanCompany && !cleanJobDesc && !cleanInstructions) {
       return res.status(400).json({
-        error: 'Précisez au moins le poste ciblé, l’entreprise ou l’offre d’emploi.',
+        error: 'Précisez au moins le poste ciblé, l’entreprise, l’offre ou une consigne.',
       });
     }
 
-    const result = await callGroqJson({
+    const result = await callAiJsonWithFallback({
       req,
       systemInstruction:
-        "Tu es un rédacteur exécutif francophone spécialisé en lettres de motivation A4. Tu n'inventes jamais de diplômes, employeurs ou chiffres absents de cvData, et tu ne laisses aucun texte entre crochets.",
-      prompt: `Rédige une lettre de motivation professionnelle en français (format A4, 240 à 320 mots au total, sans aucun texte entre crochets ni variables à remplacer) adaptée au marché francophone et international.
+        "Tu es un rédacteur exécutif francophone spécialisé en lettres de motivation A4. Tu n'inventes jamais de diplômes, employeurs ou chiffres absents de cvData, et tu ne laisses aucun texte entre crochets ni variable à remplacer. Rédige une lettre fluide, naturelle, percutante et calibrée pour tenir proprement sur une seule page A4 (230 à 290 mots au total).",
+      prompt: `Rédige une lettre de motivation professionnelle en français adaptée au marché francophone et international.
 
 Données réelles du candidat (CV) :
 ${JSON.stringify(cvData || {})}
@@ -538,16 +603,30 @@ Cible de la candidature :
 - Destinataire : ${cleanRecipient || 'Direction des Ressources Humaines'}
 - Ton souhaité : ${cleanTone} (formel | moderne | percutant | academique)
 - Offre d'emploi / Contexte : ${cleanJobDesc || 'Non précisé'}
+${cleanInstructions ? `- Consignes personnalisées du candidat : ${cleanInstructions}` : ''}
+${hasCurrentDraft ? `- Brouillon actuel à améliorer (optionnel) : ${JSON.stringify(currentLetter)}` : ''}
 
 Schéma JSON exact attendu :
 {
   "objectLine": "Candidature au poste de ...",
   "salutation": "Madame, Monsieur,",
-  "hook": "Paragraphe d'accroche",
-  "valuePitch": "Paragraphe sur les compétences et réalisations prouvées",
-  "companyFit": "Paragraphe sur l'adéquation avec l'entreprise et l'offre",
-  "closing": "Formule de clôture et de politesse professionnelle"
+  "hook": "Paragraphe d'accroche (2 à 3 phrases)",
+  "valuePitch": "Paragraphe sur les compétences et réalisations prouvées (3 à 4 phrases)",
+  "companyFit": "Paragraphe sur l'adéquation avec l'entreprise et l'offre (2 à 3 phrases)",
+  "closing": "Formule de clôture et de politesse professionnelle (1 à 2 phrases)"
 }`,
+      schema: {
+        type: 'object',
+        properties: {
+          objectLine: { type: 'string' },
+          salutation: { type: 'string' },
+          hook: { type: 'string' },
+          valuePitch: { type: 'string' },
+          companyFit: { type: 'string' },
+          closing: { type: 'string' },
+        },
+        required: ['objectLine', 'salutation', 'hook', 'valuePitch', 'companyFit', 'closing'],
+      },
       temperature: 0.45,
     });
 
@@ -564,6 +643,79 @@ Schéma JSON exact attendu :
     const status = error instanceof AiConfigError ? error.statusCode : 500;
     return res.status(status).json({
       error: error?.message || 'Erreur lors de la rédaction de la lettre par IA.',
+    });
+  }
+});
+
+app.post('/api/ai/cover-letter/rewrite', async (req, res) => {
+  try {
+    const { text, sectionLabel, action, tone, targetRole, company, cvData } = req.body ?? {};
+    const cleanText = typeof text === 'string' ? text.trim() : '';
+    const cleanLabel = typeof sectionLabel === 'string' ? sectionLabel.trim() : 'Paragraphe de lettre';
+    const cleanAction = typeof action === 'string' ? action.trim() : 'improve';
+    const cleanTone = typeof tone === 'string' ? tone.trim() : 'moderne';
+    const cleanRole = typeof targetRole === 'string' ? targetRole.trim() : '';
+    const cleanCompany = typeof company === 'string' ? company.trim() : '';
+
+    if (!cleanText) {
+      return res.status(400).json({
+        error: 'Écrivez d’abord quelques mots dans ce paragraphe avant de le réécrire.',
+      });
+    }
+
+    const actionDirective: Record<string, string> = {
+      improve: 'Améliore le style, la fluidité, la clarté et l’impact professionnel tout en restant naturel.',
+      concise: 'Rends ce paragraphe nettement plus concis et direct (environ 25 à 35 % plus court) sans perdre l’idée principale.',
+      impactful: 'Rends ce paragraphe plus percutant et orienté résultats, avec des verbes d’action forts et zéro formule creuse.',
+      formal: 'Adopte un registre soutenu et formel adapté à une direction générale ou un grand groupe.',
+    };
+
+    const result = await callAiJsonWithFallback({
+      req,
+      systemInstruction:
+        "Tu es un éditeur francophone expert en lettres de motivation professionnelles. Tu n'inventes jamais de faits, chiffres ou employeurs absents du texte ou du CV. Tu ne mets aucun crochet ni variable à remplacer.",
+      prompt: `Réécris uniquement le paragraphe ci-dessous selon la consigne demandée.
+
+Section : ${cleanLabel}
+Consigne : ${actionDirective[cleanAction] || actionDirective.improve}
+Ton cible : ${cleanTone}
+Poste visé : ${cleanRole || 'Non précisé'}
+Entreprise : ${cleanCompany || 'Non précisée'}
+
+Texte actuel :
+"""
+${cleanText}
+"""
+
+Contexte CV (pour rester fidèle, optionnel) :
+${JSON.stringify({
+  title: cvData?.personal?.title || '',
+  skills: Array.isArray(cvData?.skills) ? cvData.skills.slice(0, 6).map((s: any) => s?.name).filter(Boolean) : [],
+  topExperience: cvData?.experiences?.[0]?.role || '',
+})}
+
+Réponds uniquement au format JSON : { "rewritten": "..." }`,
+      schema: {
+        type: 'object',
+        properties: {
+          rewritten: { type: 'string' },
+        },
+        required: ['rewritten'],
+      },
+      temperature: 0.4,
+    });
+
+    const rewritten = typeof result?.rewritten === 'string' ? result.rewritten.trim() : '';
+    if (!rewritten) {
+      throw new Error('La reformulation n’a renvoyé aucun texte.');
+    }
+
+    return res.json({ rewritten });
+  } catch (error: any) {
+    console.error('Cover letter rewrite AI error:', error);
+    const status = error instanceof AiConfigError ? error.statusCode : 500;
+    return res.status(status).json({
+      error: error?.message || 'Erreur lors de la réécriture du paragraphe par IA.',
     });
   }
 });
