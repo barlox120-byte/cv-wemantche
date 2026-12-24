@@ -396,7 +396,7 @@ function jsonRpcResult(id: string | number | null, result: Record<string, unknow
   };
 }
 
-function createDbToolStore(userId: string, tokenId: string, publicBaseUrl?: string): McpToolStore {
+export function createDbToolStore(userId: string, tokenId: string, publicBaseUrl?: string): McpToolStore {
   return {
     publicBaseUrl,
     async listPortfolios() {
