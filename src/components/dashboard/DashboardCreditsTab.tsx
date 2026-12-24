@@ -217,29 +217,26 @@ export function DashboardCreditsTab() {
       {activeSubSummary.hasAny && activeSubSummary.primary && (
         <section
           aria-label="Abonnement actif"
-          className="rounded-xl border border-emerald-200 bg-gradient-to-r from-emerald-50/90 via-white to-[#F4F8FF] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          className="rounded-2xl border border-[#DCE9FD] bg-white p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
         >
-          <div className="flex items-start gap-3 min-w-0">
-            <span className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+          <div className="flex items-start gap-3.5 min-w-0">
+            <span className="w-10 h-10 rounded-xl bg-[#E7F0FF] text-[#0B56A4] flex items-center justify-center shrink-0">
               <Crown size={18} />
             </span>
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10.5px] font-bold">
-                  <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600" />
-                  </span>
-                  <span>Actif</span>
+                <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-[#0B56A4]">
+                  Pass actif
                 </span>
+                <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
                 <span className="text-sm font-bold text-[#050A38]">
                   {activeSubSummary.items.map((item) => item.name).join(' + ')}
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#475569]">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#64748B]">
                 {activeSubSummary.items.map((item) => (
                   <span key={item.id} className="inline-flex items-center gap-1.5 tabular-nums">
-                    <CheckCircle2 size={13} className="text-emerald-600 shrink-0" />
+                    <CheckCircle2 size={13} className="text-[#0B56A4] shrink-0" />
                     <span>
                       {activeSubSummary.totalCount > 1 ? (
                         <strong className="font-semibold text-[#050A38]">{item.name} :</strong>
@@ -248,15 +245,15 @@ export function DashboardCreditsTab() {
                       <strong className="font-semibold text-[#050A38]">
                         {item.expiryDateLabel}
                       </strong>{' '}
-                      <span className="text-emerald-700 font-semibold">
-                        ({item.remainingDays} j restant{item.remainingDays > 1 ? 's' : ''})
+                      <span className="text-[#0B56A4] font-semibold font-mono">
+                        ({item.remainingDays}j)
                       </span>
                     </span>
                   </span>
                 ))}
               </div>
               {activeSubSummary.perks.length > 0 && (
-                <div className="text-[11px] font-medium text-[#0B56A4]">
+                <div className="text-[11px] font-medium text-[#475569]">
                   Inclus : {activeSubSummary.perks.join(' · ')}
                 </div>
               )}
@@ -267,7 +264,7 @@ export function DashboardCreditsTab() {
 
       {/* Compact flat balance summary row */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white rounded-xl border border-[#E1EAF8] p-4 flex items-center justify-between gap-3">
+        <div className="bg-white rounded-2xl border border-[#E1EAF8] p-5 flex items-center justify-between gap-3">
           <div className="space-y-0.5 min-w-0">
             <div className="text-xs font-medium text-[#64748B]">
               {activeSubSummary.hasAny ? 'Crédits en réserve (modèles)' : 'Solde de crédits'}
@@ -289,7 +286,7 @@ export function DashboardCreditsTab() {
           </div>
         </div>
 
-        <div className="bg-white rounded-xl border border-[#E1EAF8] p-4 flex flex-col justify-center space-y-0.5">
+        <div className="bg-white rounded-2xl border border-[#E1EAF8] p-5 flex flex-col justify-center space-y-0.5">
           <div className="text-xs font-medium text-[#64748B]">Total ajouté</div>
           <div className="text-2xl font-bold text-[#0B56A4] font-mono tabular-nums">
             +{totalAdded.toLocaleString('fr-FR')}
@@ -300,7 +297,7 @@ export function DashboardCreditsTab() {
           </div>
         </div>
 
-        <div className="bg-white rounded-xl border border-[#E1EAF8] p-4 flex flex-col justify-center space-y-0.5">
+        <div className="bg-white rounded-2xl border border-[#E1EAF8] p-5 flex flex-col justify-center space-y-0.5">
           <div className="text-xs font-medium text-[#64748B]">Total utilisé</div>
           <div className="text-2xl font-bold text-[#050A38] font-mono tabular-nums">
             -{totalSpent.toLocaleString('fr-FR')}
@@ -338,7 +335,7 @@ export function DashboardCreditsTab() {
       {/* Pass & Formules (paiement unique, sans prélèvement automatique) */}
       <section
         aria-labelledby="subscriptions-heading"
-        className="bg-white p-5 rounded-xl border border-[#E1EAF8] space-y-4"
+        className="bg-white p-5 sm:p-6 rounded-2xl border border-[#E1EAF8] space-y-4"
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="space-y-0.5">
@@ -488,7 +485,7 @@ export function DashboardCreditsTab() {
       {/* Credit Packs Recharge Strip */}
       <section
         aria-labelledby="credit-packs-heading"
-        className="bg-white p-5 rounded-xl border border-[#E1EAF8] space-y-4"
+        className="bg-white p-5 sm:p-6 rounded-2xl border border-[#E1EAF8] space-y-4"
       >
         <div className="space-y-0.5">
           <h2
@@ -541,7 +538,7 @@ export function DashboardCreditsTab() {
           {/* AI features included in monthly AI subscription */}
           <section
             aria-labelledby="credits-tariff-heading"
-            className="bg-white p-5 rounded-xl border border-[#E1EAF8] space-y-3"
+            className="bg-white p-5 rounded-2xl border border-[#E1EAF8] space-y-3"
           >
             <div className="flex items-center justify-between gap-2">
               <h2
@@ -595,7 +592,7 @@ export function DashboardCreditsTab() {
         {/* Transaction Ledger */}
         <section
           aria-labelledby="credits-history-heading"
-          className="lg:col-span-7 bg-white p-5 rounded-xl border border-[#E1EAF8] space-y-4"
+          className="lg:col-span-7 bg-white p-5 rounded-2xl border border-[#E1EAF8] space-y-4"
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="space-y-0.5">
@@ -727,7 +724,7 @@ export function DashboardCreditsTab() {
       {/* FedaPay Payment History */}
       <section
         aria-labelledby="fedapay-payments-heading"
-        className="bg-white p-5 rounded-xl border border-[#E1EAF8] space-y-4"
+        className="bg-white p-5 sm:p-6 rounded-2xl border border-[#E1EAF8] space-y-4"
       >
         <div className="flex items-center justify-between gap-3">
           <div className="space-y-0.5">

@@ -68,7 +68,7 @@ interface SidebarNavItem {
   label: string;
   icon: React.ComponentType<{ size?: number; className?: string }>;
   meta?: string | number;
-  activeDot?: boolean;
+  isActiveBadge?: boolean;
   locked?: boolean;
   isActive: boolean;
   onSelect: () => void;
@@ -192,7 +192,7 @@ export function DashboardView() {
 
   const closeMobile = () => setMobileMenuOpen(false);
 
-  const menuItems: SidebarNavItem[] = [
+  const workspaceItems: SidebarNavItem[] = [
     {
       id: 'overview',
       label: 'Tableau de bord',
@@ -229,7 +229,8 @@ export function DashboardView() {
       id: 'online-cv',
       label: 'CV en ligne',
       icon: Globe,
-      activeDot: subscriptionEntitlements.hasOnlineCv,
+      meta: subscriptionEntitlements.hasOnlineCv ? 'Actif' : undefined,
+      isActiveBadge: subscriptionEntitlements.hasOnlineCv,
       locked: !canOnlineCv,
       isActive: dashboardTab === 'online-cv',
       onSelect: () => {
@@ -242,6 +243,9 @@ export function DashboardView() {
         closeMobile();
       },
     },
+  ];
+
+  const studioItems: SidebarNavItem[] = [
     {
       id: 'ai-studio',
       label: 'Studio AI',
@@ -313,29 +317,15 @@ export function DashboardView() {
         closeMobile();
       },
     },
-    ...(isAdmin
-      ? [
-          {
-            id: 'admin',
-            label: 'Administration',
-            icon: Shield,
-            isActive: dashboardTab === 'admin',
-            onSelect: () => {
-              setDashboardTab('admin');
-              closeMobile();
-            },
-          } satisfies SidebarNavItem,
-        ]
-      : []),
   ];
 
-  const generalItems: SidebarNavItem[] = [
+  const accountItems: SidebarNavItem[] = [
     {
       id: 'credits',
       label: 'Pass & Crédits',
       icon: Coins,
       meta: activeSubSummary.hasAny ? 'Actif' : creditsBalance,
-      activeDot: activeSubSummary.hasAny,
+      isActiveBadge: activeSubSummary.hasAny,
       isActive: dashboardTab === 'credits',
       onSelect: () => {
         setDashboardTab('credits');
@@ -352,6 +342,23 @@ export function DashboardView() {
         closeMobile();
       },
     },
+    ...(isAdmin
+      ? [
+          {
+            id: 'admin',
+            label: 'Administration',
+            icon: Shield,
+            isActive: dashboardTab === 'admin',
+            onSelect: () => {
+              setDashboardTab('admin');
+              closeMobile();
+            },
+          } satisfies SidebarNavItem,
+        ]
+      : []),
+  ];
+
+  const externalItems: SidebarNavItem[] = [
     {
       id: 'templates',
       label: `Modèles A4 (${CV_TEMPLATES.length})`,
@@ -376,7 +383,7 @@ export function DashboardView() {
     },
     {
       id: 'home',
-      label: 'Accueil',
+      label: 'Accueil du site',
       icon: Home,
       isActive: false,
       onSelect: () => {
@@ -578,9 +585,9 @@ export function DashboardView() {
     items: SidebarNavItem[],
     collapsed: boolean
   ) => (
-    <div className="space-y-1">
+    <div className="space-y-0.5">
       {!collapsed && (
-        <div className="px-3 pb-1 text-[11px] font-semibold text-[#64748B]">
+        <div className="px-3 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[#94A3B8]">
           {heading}
         </div>
       )}
@@ -596,58 +603,46 @@ export function DashboardView() {
             aria-current={item.isActive ? 'page' : undefined}
             className={`w-full flex items-center ${
               collapsed ? 'justify-center px-0' : 'justify-between px-3'
-            } h-10 rounded-xl text-[13px] transition-colors cursor-pointer whitespace-nowrap ${FOCUS_RING} ${
+            } h-9.5 rounded-xl text-[13px] transition-colors cursor-pointer whitespace-nowrap ${FOCUS_RING} ${
               item.isActive
                 ? 'bg-[#E7F0FF] text-[#0B56A4] font-semibold'
                 : 'text-[#475569] hover:text-[#050A38] hover:bg-[#F4F8FF] font-medium'
             }`}
           >
             <span className="inline-flex items-center gap-2.5 min-w-0">
-              <span className="relative inline-flex shrink-0">
-                <Icon
-                  size={16}
-                  className={item.isActive ? 'text-[#0B56A4]' : 'text-[#64748B]'}
-                />
-                {collapsed && item.activeDot && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white"
-                  />
-                )}
-              </span>
+              <Icon
+                size={16}
+                className={
+                  item.isActive
+                    ? 'text-[#0B56A4] shrink-0'
+                    : item.locked
+                      ? 'text-[#94A3B8] shrink-0'
+                      : 'text-[#64748B] shrink-0'
+                }
+              />
               {!collapsed && <span className="truncate">{item.label}</span>}
             </span>
-            {!collapsed && (item.meta !== undefined || item.activeDot || item.locked) && (
-              <span className="inline-flex items-center gap-1.5 shrink-0">
+            {!collapsed && (item.meta !== undefined || item.locked) && (
+              <span className="inline-flex items-center shrink-0 ml-2">
                 {item.locked ? (
                   <Lock
-                    size={13}
+                    size={12.5}
                     aria-label="Pass requis"
                     className="text-[#94A3B8] shrink-0"
                   />
-                ) : (
-                  <>
-                    {item.activeDot && (
-                      <span
-                        aria-hidden="true"
-                        className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"
-                      />
-                    )}
-                    {item.meta !== undefined && (
-                      <span
-                        className={`text-[11px] tabular-nums shrink-0 ${
-                          item.activeDot && item.meta === 'Actif'
-                            ? 'font-semibold text-emerald-700'
-                            : item.isActive
-                              ? 'font-mono text-[#0B56A4] font-semibold'
-                              : 'font-mono text-[#64748B]'
-                        }`}
-                      >
-                        {item.meta}
-                      </span>
-                    )}
-                  </>
-                )}
+                ) : item.meta !== undefined ? (
+                  <span
+                    className={`text-[11px] tabular-nums shrink-0 ${
+                      item.isActiveBadge && item.meta === 'Actif'
+                        ? 'font-semibold text-[#0B56A4]'
+                        : item.isActive
+                          ? 'font-mono text-[#0B56A4] font-semibold'
+                          : 'font-mono text-[#64748B]'
+                    }`}
+                  >
+                    {item.meta}
+                  </span>
+                ) : null}
               </span>
             )}
           </button>
@@ -672,13 +667,9 @@ export function DashboardView() {
           }}
           title={tooltip}
           aria-label={tooltip}
-          className={`relative w-full h-10 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
+          className={`w-full h-10 rounded-xl bg-[#050A38] hover:bg-[#0B56A4] text-white flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
         >
-          <Crown size={16} />
-          <span
-            aria-hidden="true"
-            className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-emerald-50"
-          />
+          <Crown size={15} />
         </button>
       );
     }
@@ -690,63 +681,22 @@ export function DashboardView() {
           setDashboardTab('credits');
           closeMobile();
         }}
-        className={`w-full text-left rounded-2xl border border-emerald-200 bg-emerald-50/90 hover:bg-emerald-100/80 p-3.5 transition-colors cursor-pointer space-y-1.5 ${FOCUS_RING}`}
+        className={`w-full text-left rounded-xl border border-[#DCE9FD] bg-[#F4F8FF] hover:bg-[#E7F0FF] p-3 transition-colors cursor-pointer space-y-1 ${FOCUS_RING}`}
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wide text-emerald-700">
-            <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-            </span>
-            <span>Abonnement actif</span>
+          <span className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-[#0B56A4]">
+            Pass actif
           </span>
-          <Crown size={13} className="text-emerald-700 shrink-0" />
+          <Crown size={13} className="text-[#0B56A4] shrink-0" />
         </div>
-        <div className="text-[13px] font-bold text-[#050A38] leading-tight truncate">
+        <div className="text-[12.5px] font-bold text-[#050A38] leading-tight truncate">
           {primary.name}
           {extraCount > 0 ? ` +${extraCount}` : ''}
         </div>
-        <div className="text-[11px] font-medium text-emerald-800/90 tabular-nums">
-          {primary.remainingDays} j restant{primary.remainingDays > 1 ? 's' : ''} · jusqu’au{' '}
-          {primary.expiryDateLabel}
+        <div className="text-[11px] font-medium text-[#64748B] tabular-nums">
+          {primary.remainingDays} j restant{primary.remainingDays > 1 ? 's' : ''} · {primary.expiryDateLabel}
         </div>
       </button>
-    );
-  };
-
-  const renderSidebarFooterCard = (collapsed: boolean) => {
-    if (collapsed) return null;
-    return (
-      <div className="relative overflow-hidden rounded-2xl bg-[#050A38] p-4 text-white">
-        <div
-          aria-hidden="true"
-          className="absolute -right-8 -top-8 w-28 h-28 rounded-full bg-[#1D4ED8]/35 blur-2xl pointer-events-none"
-        />
-        <div className="relative z-10 space-y-2.5">
-          <div className="text-[13px] font-semibold leading-snug">
-            Créez avec le Studio AI
-          </div>
-          <p className="text-[11.5px] text-white/75 leading-relaxed">
-            Importez un ancien CV ou décrivez votre parcours pour générer un document A4 prêt à l’emploi.
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              if (!canAiStudio) {
-                openPurchaseGate('ai-studio');
-                closeMobile();
-                return;
-              }
-              setDashboardTab('ai-studio');
-              closeMobile();
-            }}
-            className={`w-full h-9 rounded-xl bg-[#0B56A4] hover:bg-[#1D4ED8] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${FOCUS_RING}`}
-          >
-            {!canAiStudio && <Lock size={12} />}
-            <span>Ouvrir Studio AI</span>
-          </button>
-        </div>
-      </div>
     );
   };
 
@@ -773,13 +723,13 @@ export function DashboardView() {
       <aside
         aria-label="Navigation principale de l'espace"
         className={`no-print hidden lg:flex shrink-0 flex-col justify-between bg-white border border-[#E1EAF8] rounded-2xl sticky top-3 h-[calc(100vh-24px)] overflow-y-auto transition-[width] duration-200 ${
-          sidebarCollapsed ? 'w-[72px] px-2.5 py-4' : 'w-[252px] px-3.5 py-5'
+          sidebarCollapsed ? 'w-[72px] px-2.5 py-4' : 'w-[252px] px-3.5 py-4'
         }`}
       >
-        <div className="space-y-6">
+        <div className="space-y-5">
           <div
             className={`flex items-center ${
-              sidebarCollapsed ? 'flex-col gap-3' : 'justify-between px-1.5'
+              sidebarCollapsed ? 'flex-col gap-3' : 'justify-between px-1'
             }`}
           >
             {renderBrandLockup(sidebarCollapsed, () => setDashboardTab('overview'))}
@@ -796,30 +746,53 @@ export function DashboardView() {
             </button>
           </div>
 
-          <nav aria-label="Sections du tableau de bord" className="space-y-5">
-            {renderNavSection('Espace', menuItems, sidebarCollapsed)}
-            <div className="border-t border-[#E1EAF8] pt-4">
-              {renderNavSection('Compte', generalItems, sidebarCollapsed)}
+          <nav aria-label="Sections du tableau de bord" className="space-y-4">
+            {renderNavSection('Espace', workspaceItems, sidebarCollapsed)}
+            <div className="border-t border-[#E1EAF8] pt-3.5">
+              {renderNavSection('Studios & IA', studioItems, sidebarCollapsed)}
+            </div>
+            <div className="border-t border-[#E1EAF8] pt-3.5">
+              {renderNavSection('Compte', accountItems, sidebarCollapsed)}
             </div>
           </nav>
         </div>
 
-        <div className="pt-4 mt-4 border-t border-[#E1EAF8] space-y-3">
+        <div className="pt-3.5 mt-4 border-t border-[#E1EAF8] space-y-2.5">
           {renderActiveSubscriptionCard(sidebarCollapsed)}
-          <button
-            type="button"
-            onClick={logoutUser}
-            title={sidebarCollapsed ? 'Déconnexion' : undefined}
-            aria-label={sidebarCollapsed ? 'Déconnexion' : undefined}
-            className={`w-full flex items-center ${
-              sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-3'
-            } h-9 rounded-xl text-[13px] font-medium text-[#475569] hover:text-red-700 hover:bg-red-50 cursor-pointer transition-colors whitespace-nowrap ${FOCUS_RING}`}
-          >
-            <LogOut size={16} className="shrink-0" />
-            {!sidebarCollapsed && <span>Déconnexion</span>}
-          </button>
-
-          {renderSidebarFooterCard(sidebarCollapsed)}
+          <div className="space-y-0.5">
+            {externalItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={item.onSelect}
+                  title={sidebarCollapsed ? item.label : undefined}
+                  aria-label={sidebarCollapsed ? item.label : undefined}
+                  className={`w-full flex items-center ${
+                    sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-3'
+                  } h-8.5 rounded-lg text-[12.5px] font-medium text-[#64748B] hover:text-[#050A38] hover:bg-[#F4F8FF] cursor-pointer transition-colors whitespace-nowrap ${FOCUS_RING}`}
+                >
+                  <Icon size={15} className="shrink-0" />
+                  {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                </button>
+              );
+            })}
+          </div>
+          <div className="border-t border-[#E1EAF8] pt-2">
+            <button
+              type="button"
+              onClick={logoutUser}
+              title={sidebarCollapsed ? 'Déconnexion' : undefined}
+              aria-label={sidebarCollapsed ? 'Déconnexion' : undefined}
+              className={`w-full flex items-center ${
+                sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-3'
+              } h-9 rounded-xl text-[13px] font-medium text-[#475569] hover:text-red-700 hover:bg-red-50 cursor-pointer transition-colors whitespace-nowrap ${FOCUS_RING}`}
+            >
+              <LogOut size={15} className="shrink-0" />
+              {!sidebarCollapsed && <span>Déconnexion</span>}
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -862,28 +835,48 @@ export function DashboardView() {
                   </button>
                 </div>
 
-                <nav className="space-y-5">
-                  {renderNavSection('Espace', menuItems, false)}
-                  <div className="border-t border-[#E1EAF8] pt-4">
-                    {renderNavSection('Compte', generalItems, false)}
+                <nav className="space-y-4">
+                  {renderNavSection('Espace', workspaceItems, false)}
+                  <div className="border-t border-[#E1EAF8] pt-3.5">
+                    {renderNavSection('Studios & IA', studioItems, false)}
+                  </div>
+                  <div className="border-t border-[#E1EAF8] pt-3.5">
+                    {renderNavSection('Compte', accountItems, false)}
                   </div>
                 </nav>
               </div>
 
-              <div className="pt-4 mt-4 border-t border-[#E1EAF8] space-y-3">
+              <div className="pt-3.5 mt-4 border-t border-[#E1EAF8] space-y-2.5">
                 {renderActiveSubscriptionCard(false)}
-                <button
-                  type="button"
-                  onClick={() => {
-                    closeMobile();
-                    logoutUser();
-                  }}
-                  className={`w-full h-10 px-3 rounded-xl text-[13px] font-medium text-red-700 hover:bg-red-50 flex items-center gap-2.5 cursor-pointer ${FOCUS_RING}`}
-                >
-                  <LogOut size={16} />
-                  <span>Déconnexion</span>
-                </button>
-                {renderSidebarFooterCard(false)}
+                <div className="space-y-0.5">
+                  {externalItems.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={item.onSelect}
+                        className={`w-full h-9 px-3 rounded-lg text-[12.5px] font-medium text-[#64748B] hover:text-[#050A38] hover:bg-[#F4F8FF] flex items-center gap-2.5 cursor-pointer ${FOCUS_RING}`}
+                      >
+                        <Icon size={15} className="shrink-0" />
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="border-t border-[#E1EAF8] pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeMobile();
+                      logoutUser();
+                    }}
+                    className={`w-full h-10 px-3 rounded-xl text-[13px] font-medium text-red-700 hover:bg-red-50 flex items-center gap-2.5 cursor-pointer ${FOCUS_RING}`}
+                  >
+                    <LogOut size={16} />
+                    <span>Déconnexion</span>
+                  </button>
+                </div>
               </div>
             </motion.aside>
           </div>
@@ -1102,31 +1095,25 @@ export function DashboardView() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {activeSubSummary.hasAny && activeSubSummary.primary && (
+            {activeSubSummary.hasAny && activeSubSummary.primary ? (
               <button
                 type="button"
                 onClick={() => setDashboardTab('credits')}
-                title={`Abonnement actif : ${activeSubSummary.primary.name} — valide jusqu'au ${activeSubSummary.primary.expiryDateLabel}`}
-                className={`inline-flex items-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xs font-semibold text-emerald-800 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+                title={`Pass actif : ${activeSubSummary.primary.name} — valide jusqu'au ${activeSubSummary.primary.expiryDateLabel}`}
+                className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-[#E7F0FF] hover:bg-[#DCE9FD] text-xs font-semibold text-[#0B56A4] whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
               >
-                <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-                </span>
-                <Crown size={13} className="text-emerald-700 shrink-0" />
+                <Crown size={13} className="text-[#0B56A4] shrink-0" />
                 <span className="hidden sm:inline truncate max-w-[140px]">
                   {activeSubSummary.primary.name}
                   {activeSubSummary.totalCount > 1
                     ? ` +${activeSubSummary.totalCount - 1}`
                     : ''}
                 </span>
-                <span className="font-mono tabular-nums text-[11px] text-emerald-700">
+                <span className="font-mono tabular-nums text-[11px] text-[#082A73]">
                   {activeSubSummary.primary.remainingDays}j
                 </span>
               </button>
-            )}
-
-            {(!activeSubSummary.hasAny || creditsBalance > 0) && (
+            ) : (
               <button
                 type="button"
                 onClick={() => setDashboardTab('credits')}
@@ -1144,9 +1131,9 @@ export function DashboardView() {
               onClick={() => setDashboardTab('settings')}
               title={`${user?.fullName || 'Compte'} — Paramètres`}
               aria-label="Ouvrir les paramètres du compte"
-              className={`flex items-center gap-2.5 pl-1.5 pr-1.5 sm:pr-3 py-1 rounded-xl hover:bg-[#F4F8FF] transition-colors cursor-pointer ${FOCUS_RING}`}
+              className={`flex items-center gap-2.5 pl-1.5 pr-1.5 sm:pr-2.5 py-1 rounded-xl hover:bg-[#F4F8FF] transition-colors cursor-pointer ${FOCUS_RING}`}
             >
-              <span className="w-8 h-8 rounded-lg bg-[#E7F0FF] text-[#0B56A4] text-xs font-bold flex items-center justify-center shrink-0">
+              <span className="w-8 h-8 rounded-lg bg-[#050A38] text-white text-xs font-bold flex items-center justify-center shrink-0">
                 {userInitials || <User size={15} />}
               </span>
               <span className="hidden md:flex flex-col text-left leading-tight min-w-0 max-w-[155px]">
@@ -1166,15 +1153,15 @@ export function DashboardView() {
           className={`flex-1 min-w-0 ${
             isEmbeddedStudio
               ? 'bg-white lg:rounded-2xl lg:border lg:border-[#E1EAF8] overflow-hidden'
-              : 'w-full px-4 sm:px-5 lg:px-1 py-3 lg:py-2 space-y-5'
+              : 'w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-2 py-4 lg:py-3 space-y-5'
           }`}
         >
           {isEmbeddedStudio ? (
             <h1 className="sr-only">{activeMeta.title}</h1>
           ) : (
-            <div className="no-print flex flex-col sm:flex-row sm:items-end justify-between gap-3 px-0.5">
+            <div className="no-print flex flex-col sm:flex-row sm:items-end justify-between gap-3 px-0.5 pb-1">
               <div className="space-y-1 min-w-0">
-                <h1 className="font-display text-2xl sm:text-[28px] font-bold text-[#050A38] tracking-[-0.02em] leading-tight">
+                <h1 className="font-display text-2xl sm:text-[26px] font-bold text-[#050A38] tracking-[-0.02em] leading-tight">
                   {activeMeta.title}
                 </h1>
                 <p className="text-[13.5px] text-[#64748B]">{activeMeta.subtitle}</p>
@@ -1410,12 +1397,12 @@ function LockedTabFallback({
 }: LockedTabFallbackProps) {
   return (
     <div className="min-h-[55vh] flex items-center justify-center p-6">
-      <div className="w-full max-w-lg rounded-2xl border border-[#E1EAF8] bg-[#F8FAFF] p-8 text-center space-y-5">
+      <div className="w-full max-w-lg rounded-2xl border border-[#E1EAF8] bg-white p-8 text-center space-y-5">
         <div className="w-12 h-12 rounded-2xl bg-[#E7F0FF] text-[#0B56A4] flex items-center justify-center mx-auto">
           <Lock size={22} />
         </div>
         <div className="space-y-1.5">
-          <h2 className="text-xl font-bold text-[#050A38]">{title}</h2>
+          <h2 className="font-display text-xl font-bold text-[#050A38]">{title}</h2>
           <p className="text-xs sm:text-[13px] text-[#64748B] leading-relaxed">
             {description}
           </p>
@@ -1425,25 +1412,25 @@ function LockedTabFallback({
             <button
               type="button"
               onClick={onGoTemplates}
-              className={`h-10 px-4 rounded-xl bg-white hover:bg-[#EFF6FF] border border-[#0B56A4]/35 text-[#0B56A4] text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
+              className={`h-10 px-4 rounded-xl bg-white hover:bg-[#F4F8FF] border border-[#E1EAF8] text-[#050A38] text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
             >
-              <LayoutGrid size={14} />
+              <LayoutGrid size={14} className="text-[#0B56A4]" />
               <span>Choisir un modèle</span>
             </button>
           ) : (
             <button
               type="button"
               onClick={() => onOpenGate(target)}
-              className={`h-10 px-4 rounded-xl bg-white hover:bg-[#EFF6FF] border border-[#0B56A4]/35 text-[#0B56A4] text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
+              className={`h-10 px-4 rounded-xl bg-white hover:bg-[#F4F8FF] border border-[#E1EAF8] text-[#050A38] text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
             >
-              <Sparkles size={14} />
+              <Sparkles size={14} className="text-[#0B56A4]" />
               <span>Voir les formules adaptées</span>
             </button>
           )}
           <button
             type="button"
             onClick={onGoCredits}
-            className={`h-10 px-4 rounded-xl bg-[#0B56A4] hover:bg-[#082A73] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
+            className={`h-10 px-4 rounded-xl bg-[#050A38] hover:bg-[#0B56A4] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
           >
             <Crown size={14} />
             <span>Voir les Pass</span>

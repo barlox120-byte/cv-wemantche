@@ -163,7 +163,7 @@ export function DashboardApplicationsTab({
         <div
           role="tablist"
           aria-label="Filtrer les candidatures par statut"
-          className="flex flex-wrap items-center gap-1 p-1 bg-white border border-[#E1EAF8] rounded-lg"
+          className="flex flex-wrap items-center gap-1 p-1 bg-white border border-[#E1EAF8] rounded-xl"
           onKeyDown={(e) => {
             const order: Array<'all' | JobApplicationStatus> = [
               'all',
@@ -231,7 +231,7 @@ export function DashboardApplicationsTab({
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Filtrer…"
               aria-label="Filtrer les candidatures"
-              className={`w-full h-9 pl-8.5 pr-3 text-xs sm:text-[13px] bg-white border border-[#E1EAF8] rounded-lg text-[#050A38] focus:border-[#0B56A4] ${FOCUS_RING}`}
+              className={`w-full h-9.5 pl-8.5 pr-3 text-xs sm:text-[13px] bg-white border border-[#E1EAF8] rounded-xl text-[#050A38] focus:border-[#0B56A4] ${FOCUS_RING}`}
             />
           </div>
 
@@ -246,7 +246,7 @@ export function DashboardApplicationsTab({
                 setShowAddForm(true);
               }
             }}
-            className={`h-9 px-3.5 bg-[#0B56A4] hover:bg-[#082A73] text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
+            className={`h-9.5 px-4 bg-[#050A38] hover:bg-[#0B56A4] text-white text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
           >
             {showAddForm ? <X size={14} /> : <Plus size={14} />}
             <span>{showAddForm ? 'Fermer' : 'Ajouter'}</span>
@@ -275,7 +275,7 @@ export function DashboardApplicationsTab({
       {showAddForm && (
         <form
           onSubmit={handleSubmit}
-          className="bg-white p-5 rounded-xl border border-[#E1EAF8] space-y-4"
+          className="bg-white p-5 rounded-2xl border border-[#E1EAF8] space-y-4"
         >
           <div className="text-sm font-semibold text-[#050A38]">
             {editingId ? 'Modifier la candidature' : 'Nouvelle candidature'}
@@ -399,7 +399,7 @@ export function DashboardApplicationsTab({
 
       {/* Results */}
       {filtered.length === 0 ? (
-        <div className="bg-white p-10 rounded-xl border border-[#E1EAF8] text-center space-y-3">
+        <div className="bg-white p-10 rounded-2xl border border-[#E1EAF8] text-center space-y-3">
           <Briefcase size={22} className="mx-auto text-[#94A3B8]" />
           <p className="text-sm font-medium text-[#050A38]">
             Aucune candidature trouvée.
@@ -413,26 +413,26 @@ export function DashboardApplicationsTab({
               resetForm();
               setShowAddForm(true);
             }}
-            className={`h-9 px-4 text-xs font-semibold text-white bg-[#0B56A4] hover:bg-[#082A73] rounded-lg cursor-pointer transition-colors ${FOCUS_RING}`}
+            className={`h-9.5 px-4 text-xs font-semibold text-white bg-[#050A38] hover:bg-[#0B56A4] rounded-xl cursor-pointer transition-colors ${FOCUS_RING}`}
           >
             Ajouter une candidature
           </button>
         </div>
       ) : (
-        <div className="bg-white rounded-xl border border-[#E1EAF8] overflow-hidden">
+        <div className="bg-white rounded-2xl border border-[#E1EAF8] overflow-hidden">
           {/* Desktop Table */}
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
-                  <th className="py-2.5 px-4">Poste &amp; entreprise</th>
-                  <th className="py-2.5 px-4">CV utilisé</th>
-                  <th className="py-2.5 px-4">Date</th>
-                  <th className="py-2.5 px-4">Statut</th>
-                  <th className="py-2.5 px-4 text-right">Actions</th>
+                <tr className="border-b border-[#E1EAF8] bg-[#F4F8FF]/60 text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                  <th className="py-3 px-4">Poste &amp; entreprise</th>
+                  <th className="py-3 px-4">CV utilisé</th>
+                  <th className="py-3 px-4">Date</th>
+                  <th className="py-3 px-4">Statut</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#F1F5F9] text-xs">
+              <tbody className="divide-y divide-[#E1EAF8]/70 text-xs">
                 {filtered.map((app) => {
                   const matchedCv = cvList.find((c) => c.id === app.cvId);
                   const stMeta = STATUS_META[app.status];

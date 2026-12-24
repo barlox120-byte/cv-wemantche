@@ -240,40 +240,37 @@ export function DashboardOverviewTab({
       {activeSubSummary.hasAny && activeSubSummary.primary && (
         <section
           aria-label="Abonnement actif"
-          className="rounded-2xl border border-emerald-200/90 bg-gradient-to-r from-emerald-50/90 via-white to-[#F4F8FF] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+          className="rounded-2xl border border-[#DCE9FD] bg-white p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
         >
           <div className="flex items-start gap-3.5 min-w-0">
-            <span className="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
-              <Crown size={20} />
+            <span className="w-10 h-10 rounded-xl bg-[#E7F0FF] text-[#0B56A4] flex items-center justify-center shrink-0">
+              <Crown size={19} />
             </span>
-            <div className="min-w-0 space-y-1.5">
+            <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[11px] font-bold">
-                  <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600" />
-                  </span>
-                  <span>Abonnement actif</span>
+                <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-[#0B56A4]">
+                  Pass actif
                 </span>
-                <h2 className="font-display text-base sm:text-lg font-bold text-[#050A38] leading-tight">
+                <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
+                <h2 className="font-display text-[15px] sm:text-base font-bold text-[#050A38] leading-tight">
                   {activeSubSummary.items.map((item) => item.name).join(' + ')}
                 </h2>
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#475569]">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#64748B]">
                 {activeSubSummary.items.map((item) => (
                   <span key={item.id} className="inline-flex items-center gap-1.5 tabular-nums">
-                    <CheckCircle2 size={13} className="text-emerald-600 shrink-0" />
+                    <CheckCircle2 size={13} className="text-[#0B56A4] shrink-0" />
                     <span>
                       {activeSubSummary.totalCount > 1 ? (
                         <strong className="font-semibold text-[#050A38]">{item.name} :</strong>
                       ) : null}{' '}
-                      valide jusqu’au{' '}
+                      jusqu’au{' '}
                       <strong className="font-semibold text-[#050A38]">
                         {item.expiryDateLabel}
                       </strong>{' '}
-                      <span className="text-emerald-700 font-semibold">
-                        ({item.remainingDays} j restant{item.remainingDays > 1 ? 's' : ''})
+                      <span className="text-[#0B56A4] font-semibold font-mono">
+                        ({item.remainingDays}j)
                       </span>
                     </span>
                   </span>
@@ -281,7 +278,7 @@ export function DashboardOverviewTab({
               </div>
 
               {activeSubSummary.perks.length > 0 && (
-                <div className="text-[11.5px] font-medium text-[#0B56A4]">
+                <div className="text-[11.5px] font-medium text-[#475569]">
                   Inclus : {activeSubSummary.perks.join(' · ')}
                 </div>
               )}
@@ -293,7 +290,7 @@ export function DashboardOverviewTab({
               <button
                 type="button"
                 onClick={() => openDashboardTab('online-cv')}
-                className={`h-9 px-3.5 rounded-xl bg-white hover:bg-[#E7F0FF] border border-[#E1EAF8] text-[#050A38] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+                className={`h-9 px-3.5 rounded-xl bg-white hover:bg-[#F4F8FF] border border-[#E1EAF8] text-[#050A38] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
               >
                 <Globe size={14} className="text-[#0B56A4]" />
                 <span>Mon CV en ligne</span>
@@ -302,7 +299,7 @@ export function DashboardOverviewTab({
             <button
               type="button"
               onClick={() => openDashboardTab('credits')}
-              className={`h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+              className={`h-9 px-3.5 rounded-xl bg-[#050A38] hover:bg-[#0B56A4] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
             >
               <span>Gérer mon Pass</span>
               <ArrowRight size={14} />
@@ -312,17 +309,17 @@ export function DashboardOverviewTab({
       )}
 
       {/* Row 1: 4 Clean Wemantche KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <button
           type="button"
           onClick={() => openDashboardTab('documents')}
-          className={`rounded-2xl p-5 text-left text-white cursor-pointer flex flex-col justify-between gap-4 transition-transform hover:-translate-y-0.5 bg-gradient-to-br from-[#082A73] via-[#0B56A4] to-[#1D4ED8] ${FOCUS_RING}`}
+          className={`rounded-2xl p-5 text-left text-white cursor-pointer flex flex-col justify-between gap-4 transition-colors bg-gradient-to-br from-[#082A73] via-[#0B56A4] to-[#1D4ED8] hover:from-[#050A38] hover:to-[#0B56A4] ${FOCUS_RING}`}
         >
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[13.5px] font-medium text-white/90">Mes CV A4</span>
-            <ArrowUpRight size={17} className="text-white/80 shrink-0" />
+            <span className="text-[13px] font-medium text-white/85">Mes CV A4</span>
+            <ArrowUpRight size={16} className="text-white/75 shrink-0" />
           </div>
-          <div className="font-display text-4xl font-bold tabular-nums leading-none tracking-tight">
+          <div className="font-display text-[38px] font-bold tabular-nums leading-none tracking-tight">
             {cvList.length}
           </div>
           <div className="text-xs text-white/80 truncate tabular-nums">
@@ -334,17 +331,25 @@ export function DashboardOverviewTab({
         <button
           type="button"
           onClick={() => openStudioTab('editor')}
-          className={`bg-white border border-[#E1EAF8] hover:border-[#0B56A4]/40 rounded-2xl p-5 text-left cursor-pointer flex flex-col justify-between gap-4 transition-colors ${FOCUS_RING}`}
+          className={`bg-white border border-[#E1EAF8] hover:border-[#0B56A4]/40 rounded-2xl p-5 text-left cursor-pointer flex flex-col justify-between gap-3.5 transition-colors ${FOCUS_RING}`}
         >
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[13.5px] font-medium text-[#475569]">CV actif complété</span>
-            <ArrowUpRight size={16} className="text-[#64748B] shrink-0" />
+            <span className="text-[13px] font-medium text-[#64748B]">CV actif complété</span>
+            <ArrowUpRight size={16} className="text-[#94A3B8] shrink-0" />
           </div>
-          <div className="font-display text-4xl font-bold tabular-nums text-[#050A38] leading-none tracking-tight">
+          <div className="font-display text-[38px] font-bold tabular-nums text-[#050A38] leading-none tracking-tight">
             {activeDetails.pct}%
           </div>
-          <div className="text-xs text-[#64748B] truncate tabular-nums">
-            {activeRubricsCount}/13 rubriques renseignées
+          <div className="space-y-1.5">
+            <div className="w-full h-1.5 rounded-full bg-[#E7F0FF] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[#0B56A4] transition-all duration-300"
+                style={{ width: `${activeDetails.pct}%` }}
+              />
+            </div>
+            <div className="text-xs text-[#64748B] truncate tabular-nums">
+              {activeRubricsCount}/13 rubriques renseignées
+            </div>
           </div>
         </button>
 
@@ -354,10 +359,10 @@ export function DashboardOverviewTab({
           className={`bg-white border border-[#E1EAF8] hover:border-[#0B56A4]/40 rounded-2xl p-5 text-left cursor-pointer flex flex-col justify-between gap-4 transition-colors ${FOCUS_RING}`}
         >
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[13.5px] font-medium text-[#475569]">Candidatures</span>
-            <ArrowUpRight size={16} className="text-[#64748B] shrink-0" />
+            <span className="text-[13px] font-medium text-[#64748B]">Candidatures</span>
+            <ArrowUpRight size={16} className="text-[#94A3B8] shrink-0" />
           </div>
-          <div className="font-display text-4xl font-bold tabular-nums text-[#050A38] leading-none tracking-tight">
+          <div className="font-display text-[38px] font-bold tabular-nums text-[#050A38] leading-none tracking-tight">
             {applications.length}
           </div>
           <div className="text-xs text-[#64748B] truncate tabular-nums">
@@ -369,44 +374,39 @@ export function DashboardOverviewTab({
         <button
           type="button"
           onClick={() => openDashboardTab('credits')}
-          className={`bg-white border rounded-2xl p-5 text-left cursor-pointer flex flex-col justify-between gap-4 transition-colors ${FOCUS_RING} ${
-            activeSubSummary.hasAny
-              ? 'border-emerald-200 hover:border-emerald-300'
-              : 'border-[#E1EAF8] hover:border-[#0B56A4]/40'
-          }`}
+          className={`bg-white border border-[#E1EAF8] hover:border-[#0B56A4]/40 rounded-2xl p-5 text-left cursor-pointer flex flex-col justify-between gap-4 transition-colors ${FOCUS_RING}`}
         >
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[13.5px] font-medium text-[#475569]">
-              {activeSubSummary.hasAny ? 'Mon Pass actif' : 'Crédits modèles'}
+            <span className="text-[13px] font-medium text-[#64748B]">
+              {activeSubSummary.hasAny ? 'Validité du Pass' : 'Crédits modèles'}
             </span>
             {activeSubSummary.hasAny ? (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10.5px] font-bold shrink-0">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+              <span className="text-[11px] font-semibold text-[#0B56A4] shrink-0">
                 Actif
               </span>
             ) : (
-              <ArrowUpRight size={16} className="text-[#64748B] shrink-0" />
+              <ArrowUpRight size={16} className="text-[#94A3B8] shrink-0" />
             )}
           </div>
-          <div className="font-display text-4xl font-bold tabular-nums text-[#050A38] leading-none tracking-tight">
+          <div className="font-display text-[38px] font-bold tabular-nums text-[#050A38] leading-none tracking-tight">
             {activeSubSummary.hasAny && activeSubSummary.primary
               ? `${activeSubSummary.primary.remainingDays}j`
               : creditsBalance}
           </div>
           <div className="text-xs text-[#64748B] truncate tabular-nums">
             {activeSubSummary.hasAny && activeSubSummary.primary
-              ? `${activeSubSummary.primary.name} · ${creditsBalance.toLocaleString('fr-FR')} cr. en réserve`
+              ? `${activeSubSummary.primary.name} · ${creditsBalance.toLocaleString('fr-FR')} cr.`
               : `${creditsBalance.toLocaleString('fr-FR')} crédit${creditsBalance > 1 ? 's' : ''} disponible${creditsBalance > 1 ? 's' : ''}`}
           </div>
         </button>
       </div>
 
       {/* Row 2: Completion Bar Chart + Next Recommended Action */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         <section className="lg:col-span-7 bg-white border border-[#E1EAF8] rounded-2xl p-5 flex flex-col justify-between gap-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-[15px] font-bold text-[#050A38]">
+              <h2 className="font-display text-[15px] font-bold text-[#050A38]">
                 {chartMode === 'cv' ? 'Structure du CV actif' : 'Avancement des candidatures'}
               </h2>
               <p className="text-xs text-[#64748B] mt-0.5">
@@ -418,11 +418,11 @@ export function DashboardOverviewTab({
               </p>
             </div>
 
-            <div className="inline-flex items-center gap-1 p-1 bg-[#F4F8FF] border border-[#E1EAF8] rounded-lg">
+            <div className="inline-flex items-center gap-1 p-1 bg-[#F4F8FF] border border-[#E1EAF8] rounded-xl">
               <button
                 type="button"
                 onClick={() => setChartMode('cv')}
-                className={`px-3 py-1 text-xs font-semibold rounded-md cursor-pointer transition-colors whitespace-nowrap ${FOCUS_RING} ${
+                className={`px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer transition-colors whitespace-nowrap ${FOCUS_RING} ${
                   chartMode === 'cv'
                     ? 'bg-white text-[#0B56A4] shadow-xs'
                     : 'text-[#64748B] hover:text-[#050A38]'
@@ -433,7 +433,7 @@ export function DashboardOverviewTab({
               <button
                 type="button"
                 onClick={() => setChartMode('apps')}
-                className={`px-3 py-1 text-xs font-semibold rounded-md cursor-pointer transition-colors whitespace-nowrap ${FOCUS_RING} ${
+                className={`px-3 py-1.5 text-xs font-semibold rounded-lg cursor-pointer transition-colors whitespace-nowrap ${FOCUS_RING} ${
                   chartMode === 'apps'
                     ? 'bg-white text-[#0B56A4] shadow-xs'
                     : 'text-[#64748B] hover:text-[#050A38]'
@@ -445,20 +445,20 @@ export function DashboardOverviewTab({
           </div>
 
           <div
-            className={`grid gap-2.5 sm:gap-3.5 items-end h-[180px] pt-4 ${
+            className={`grid gap-2.5 sm:gap-3.5 items-end h-[180px] pt-4 border-b border-[#E1EAF8] pb-3 ${
               chartMode === 'cv' ? 'grid-cols-7' : 'grid-cols-5'
             }`}
             aria-hidden="true"
           >
             {chartBars.map((bar) => {
-              const clampedHeight = bar.pct <= 0 ? 0 : Math.max(4, Math.min(100, bar.pct));
+              const clampedHeight = bar.pct <= 0 ? 0 : Math.max(5, Math.min(100, bar.pct));
               const fillClass =
                 bar.pct >= 80
                   ? 'bg-[#082A73]'
                   : bar.pct >= 40
                     ? 'bg-[#0B56A4]'
                     : bar.pct > 0
-                      ? 'bg-[#60A5FA]'
+                      ? 'bg-[#3B82F6]'
                       : 'bg-[#E1EAF8]';
               const barCount = 'count' in bar ? (bar as { count: number }).count : undefined;
 
@@ -467,10 +467,10 @@ export function DashboardOverviewTab({
                   key={bar.label}
                   className="flex flex-col items-center gap-2 h-full justify-end min-w-0"
                 >
-                  <span className="font-mono text-[11px] tabular-nums text-[#475569] font-medium">
+                  <span className="font-mono text-[10.5px] tabular-nums text-[#475569] font-medium">
                     {barCount !== undefined ? `${barCount} (${bar.pct}%)` : `${bar.pct}%`}
                   </span>
-                  <div className="w-full max-w-[46px] h-[126px] rounded-lg bg-[#F4F8FF] flex items-end overflow-hidden">
+                  <div className="w-full max-w-[44px] h-[122px] rounded-lg bg-[#F4F8FF] flex items-end overflow-hidden">
                     <div
                       title={
                         barCount !== undefined
@@ -571,7 +571,7 @@ export function DashboardOverviewTab({
           <button
             type="button"
             onClick={nextAction.action}
-            className={`w-full h-11 rounded-xl bg-[#0B56A4] hover:bg-[#082A73] text-white text-[13px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
+            className={`w-full h-11 rounded-xl bg-[#050A38] hover:bg-[#0B56A4] text-white text-[13px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
           >
             <span>{nextAction.cta}</span>
             <ArrowRight size={15} />
@@ -580,11 +580,11 @@ export function DashboardOverviewTab({
       </div>
 
       {/* Row 3: Recent CVs + Letters & Applications + Wemantche Quick Studio Actions */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         {/* Recent CVs */}
         <section className="lg:col-span-4 bg-white border border-[#E1EAF8] rounded-2xl p-5 flex flex-col gap-3.5">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-[15px] font-bold text-[#050A38]">Mes CV récents</h2>
+            <h2 className="font-display text-[15px] font-bold text-[#050A38]">Mes CV récents</h2>
             <button
               type="button"
               onClick={openCreateCvPicker}
@@ -615,14 +615,13 @@ export function DashboardOverviewTab({
                     key={doc.id}
                     type="button"
                     onClick={() => selectCv(doc.id)}
-                    className={`w-full flex items-center gap-3 py-2.5 first:pt-0 last:pb-0 text-left hover:bg-[#F4F8FF] -mx-2 px-2 rounded-xl cursor-pointer transition-colors ${FOCUS_RING}`}
+                    className={`w-full flex items-center gap-3 py-2.5 first:pt-1 last:pb-1 text-left hover:bg-[#F4F8FF] -mx-2 px-2 rounded-xl cursor-pointer transition-colors ${FOCUS_RING}`}
                   >
                     <span
-                      className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 text-white"
+                      className="w-2.5 h-8 rounded-full shrink-0"
                       style={{ backgroundColor: doc.accentOverride || tpl.color.hex }}
-                    >
-                      <FileText size={14} />
-                    </span>
+                      aria-hidden="true"
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="text-[13px] font-semibold text-[#050A38] truncate">
                         {doc.docTitle || doc.personal?.fullName || 'Sans titre'}
@@ -631,6 +630,7 @@ export function DashboardOverviewTab({
                         {tpl.name} · {pct}%
                       </div>
                     </div>
+                    <ArrowRight size={13} className="text-[#CBD5E1] shrink-0" />
                   </button>
                 );
               })}
@@ -714,15 +714,10 @@ export function DashboardOverviewTab({
           )}
         </section>
 
-        {/* Wemantche Quick Actions (replaces unrelated Donezo timer) */}
-        <section className="lg:col-span-4 relative overflow-hidden rounded-2xl bg-[#050A38] p-5 text-white flex flex-col justify-between gap-4">
-          <div
-            aria-hidden="true"
-            className="absolute -right-12 -bottom-12 w-44 h-44 rounded-full bg-[#1D4ED8]/30 blur-3xl pointer-events-none"
-          />
-
-          <div className="relative z-10">
-            <h2 className="text-[15px] font-bold">Accès rapides</h2>
+        {/* Wemantche Quick Actions */}
+        <section className="lg:col-span-4 rounded-2xl bg-[#050A38] p-5 text-white flex flex-col justify-between gap-4">
+          <div>
+            <h2 className="font-display text-[15px] font-bold">Accès rapides</h2>
             <p className="text-xs text-white/70 mt-0.5">
               Outils essentiels pour votre dossier de candidature
             </p>

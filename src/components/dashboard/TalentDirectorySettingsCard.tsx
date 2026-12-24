@@ -213,9 +213,9 @@ export function TalentDirectorySettingsCard() {
   return (
     <section
       aria-labelledby="settings-talent-directory-heading"
-      className="lg:col-span-12 bg-white p-5 sm:p-6 rounded-xl border border-[#E1EAF8] space-y-5"
+      className="lg:col-span-12 bg-white p-5 sm:p-6 rounded-2xl border border-[#E1EAF8] space-y-5"
     >
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E1EAF8]">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-10 h-10 rounded-lg bg-[#E7F0FF] text-[#0B56A4] flex items-center justify-center shrink-0">
             <Users size={18} />

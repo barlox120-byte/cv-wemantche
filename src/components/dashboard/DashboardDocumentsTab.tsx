@@ -121,7 +121,7 @@ export function DashboardDocumentsTab({
           <div
             role="tablist"
             aria-label="Filtrer par type de document"
-            className="inline-flex items-center gap-1 p-1 bg-white border border-[#E1EAF8] rounded-lg self-start shrink-0"
+            className="inline-flex items-center gap-1 p-1 bg-white border border-[#E1EAF8] rounded-xl self-start shrink-0"
             onKeyDown={(e) => {
               const order: Array<'all' | 'cv' | 'letter'> = ['all', 'cv', 'letter'];
               const idx = order.indexOf(viewFilter);
@@ -148,7 +148,7 @@ export function DashboardDocumentsTab({
                 aria-selected={viewFilter === opt.id}
                 tabIndex={viewFilter === opt.id ? 0 : -1}
                 onClick={() => setViewFilter(opt.id)}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING} ${
+                className={`px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING} ${
                   viewFilter === opt.id
                     ? 'bg-[#E7F0FF] text-[#0B56A4]'
                     : 'text-[#64748B] hover:text-[#050A38]'
@@ -170,7 +170,7 @@ export function DashboardDocumentsTab({
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Filtrer mes documents…"
               aria-label="Filtrer mes CV et lettres"
-              className={`w-full h-9 pl-8.5 pr-3 text-xs sm:text-[13px] bg-white border border-[#E1EAF8] rounded-lg text-[#050A38] focus:border-[#0B56A4] ${FOCUS_RING}`}
+              className={`w-full h-9.5 pl-8.5 pr-3 text-xs sm:text-[13px] bg-white border border-[#E1EAF8] rounded-xl text-[#050A38] focus:border-[#0B56A4] ${FOCUS_RING}`}
             />
           </div>
         </div>
@@ -179,7 +179,7 @@ export function DashboardDocumentsTab({
           <button
             type="button"
             onClick={openImportModal}
-            className={`h-9 px-3 bg-white hover:bg-[#F4F8FF] text-[#050A38] border border-[#E1EAF8] text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+            className={`h-9.5 px-3.5 bg-white hover:bg-[#F4F8FF] text-[#050A38] border border-[#E1EAF8] text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
           >
             <FileUp size={14} className="text-[#0B56A4]" />
             <span>Importer PDF / Word</span>
@@ -191,7 +191,7 @@ export function DashboardDocumentsTab({
               setRoute('templates');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            className={`h-9 px-3 bg-white hover:bg-[#F4F8FF] text-[#050A38] border border-[#E1EAF8] text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+            className={`h-9.5 px-3.5 bg-white hover:bg-[#F4F8FF] text-[#050A38] border border-[#E1EAF8] text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
           >
             <LayoutGrid size={14} className="text-[#0B56A4]" />
             <span>Modèles ({CV_TEMPLATES.length})</span>
@@ -200,7 +200,7 @@ export function DashboardDocumentsTab({
           <button
             type="button"
             onClick={() => createNewLetter({ cvId: activeCv?.id })}
-            className={`h-9 px-3 bg-[#E7F0FF] hover:bg-[#E1EAF8] text-[#0B56A4] text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+            className={`h-9.5 px-3.5 bg-[#E7F0FF] hover:bg-[#DCE9FD] text-[#0B56A4] text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
           >
             <Plus size={14} />
             <span>Nouvelle lettre</span>
@@ -267,7 +267,7 @@ export function DashboardDocumentsTab({
           </div>
 
           {filteredCvs.length === 0 ? (
-            <div className="bg-white p-8 rounded-xl border border-[#E1EAF8] text-center space-y-3">
+            <div className="bg-white p-8 rounded-2xl border border-[#E1EAF8] text-center space-y-3">
               <p className="text-sm font-medium text-[#050A38]">
                 {cvList.length === 0
                   ? 'Vous n’avez encore aucun CV.'
@@ -301,8 +301,8 @@ export function DashboardDocumentsTab({
                 return (
                   <article
                     key={doc.id}
-                    className={`bg-white p-5 rounded-xl border flex flex-col justify-between gap-4 transition-colors ${
-                      isActive ? 'border-[#0B56A4]' : 'border-[#E1EAF8] hover:border-[#0B56A4]/40'
+                    className={`bg-white p-5 rounded-2xl border flex flex-col justify-between gap-4 transition-colors ${
+                      isActive ? 'border-[#0B56A4]/60' : 'border-[#E1EAF8] hover:border-[#0B56A4]/40'
                     }`}
                   >
                     <div className="space-y-3">
@@ -442,7 +442,7 @@ export function DashboardDocumentsTab({
           </div>
 
           {filteredLetters.length === 0 ? (
-            <div className="bg-white p-8 rounded-xl border border-[#E1EAF8] text-center space-y-3 text-xs text-[#64748B]">
+            <div className="bg-white p-8 rounded-2xl border border-[#E1EAF8] text-center space-y-3 text-xs text-[#64748B]">
               <p className="text-sm font-medium text-[#050A38]">
                 {coverLetters.length === 0
                   ? 'Vous n’avez encore aucune lettre de motivation.'
@@ -470,8 +470,8 @@ export function DashboardDocumentsTab({
                 return (
                   <article
                     key={letter.id}
-                    className={`bg-white p-5 rounded-xl border flex flex-col justify-between gap-4 transition-colors ${
-                      isSelected ? 'border-[#0B56A4]' : 'border-[#E1EAF8] hover:border-[#0B56A4]/40'
+                    className={`bg-white p-5 rounded-2xl border flex flex-col justify-between gap-4 transition-colors ${
+                      isSelected ? 'border-[#0B56A4]/60' : 'border-[#E1EAF8] hover:border-[#0B56A4]/40'
                     }`}
                   >
                     <div className="space-y-2">

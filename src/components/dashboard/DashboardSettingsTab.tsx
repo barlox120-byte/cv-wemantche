@@ -142,9 +142,9 @@ export function DashboardSettingsTab() {
       {/* Account Profile */}
       <section
         aria-labelledby="settings-profile-heading"
-        className="lg:col-span-7 bg-white p-5 sm:p-6 rounded-xl border border-[#E1EAF8] space-y-5"
+        className="lg:col-span-7 bg-white p-5 sm:p-6 rounded-2xl border border-[#E1EAF8] space-y-5"
       >
-        <div className="flex items-center gap-3 pb-4 border-b border-[#E2E8F0]">
+        <div className="flex items-center gap-3 pb-4 border-b border-[#E1EAF8]">
           <div className="w-10 h-10 rounded-lg bg-[#E7F0FF] text-[#0B56A4] flex items-center justify-center shrink-0">
             {user?.role === 'administrateur' ? <Shield size={18} /> : <User size={18} />}
           </div>
@@ -222,7 +222,7 @@ export function DashboardSettingsTab() {
       {/* Workspace Backup & Reset */}
       <section
         aria-labelledby="settings-backup-heading"
-        className="lg:col-span-5 bg-white p-5 sm:p-6 rounded-xl border border-[#E1EAF8] space-y-5"
+        className="lg:col-span-5 bg-white p-5 sm:p-6 rounded-2xl border border-[#E1EAF8] space-y-5"
       >
         <div className="space-y-3">
           <div className="space-y-0.5">
@@ -283,7 +283,7 @@ export function DashboardSettingsTab() {
           </div>
         </div>
 
-        <div className="pt-4 border-t border-[#E2E8F0] space-y-3">
+        <div className="pt-4 border-t border-[#E1EAF8] space-y-3">
           <div className="space-y-0.5">
             <div className="text-xs font-semibold text-[#050A38]">
               Cache du navigateur
@@ -340,9 +340,9 @@ export function DashboardSettingsTab() {
       {/* Personal Groq API Key (BYOK) */}
       <section
         aria-labelledby="settings-groq-heading"
-        className="lg:col-span-12 bg-white p-5 sm:p-6 rounded-xl border border-[#E1EAF8] space-y-4"
+        className="lg:col-span-12 bg-white p-5 sm:p-6 rounded-2xl border border-[#E1EAF8] space-y-4"
       >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E1EAF8]">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-lg bg-[#E7F0FF] text-[#0B56A4] flex items-center justify-center shrink-0">
               <KeyRound size={18} />
