@@ -827,6 +827,32 @@ function getMcpPromptPhp(string $name, array $args = []): ?array
     }
 }
 
+function mcpSuiteNormalizePersonalPhp($raw, array $base = []): array
+{
+    $defaults = [
+        'fullName' => '',
+        'title' => '',
+        'email' => '',
+        'phone' => '',
+        'location' => '',
+        'linkedin' => '',
+        'website' => '',
+        'summary' => '',
+    ];
+    $out = array_merge($defaults, $base);
+    if (is_array($raw)) {
+        foreach (array_keys($defaults) as $k) {
+            if (array_key_exists($k, $raw) && $raw[$k] !== null) {
+                $out[$k] = (string) $raw[$k];
+            }
+        }
+        if (isset($raw['photoUrl']) && is_string($raw['photoUrl']) && $raw['photoUrl'] !== '') {
+            $out['photoUrl'] = $raw['photoUrl'];
+        }
+    }
+    return $out;
+}
+
 function mcpSuiteMapCvRowPhp(array $row): array
 {
     return [
@@ -834,7 +860,7 @@ function mcpSuiteMapCvRowPhp(array $row): array
         'docTitle' => (string) ($row['doc_title'] ?? ''),
         'templateId' => (string) ($row['template_id'] ?? 'mathew-gold'),
         'accentOverride' => isset($row['accent_override']) && $row['accent_override'] !== null ? (string) $row['accent_override'] : null,
-        'personal' => decodeJsonColumn($row['personal'] ?? null, []),
+        'personal' => mcpSuiteNormalizePersonalPhp(decodeJsonColumn($row['personal'] ?? null, [])),
         'experiences' => decodeJsonColumn($row['experiences'] ?? null, []),
         'education' => decodeJsonColumn($row['education'] ?? null, []),
         'skills' => decodeJsonColumn($row['skills'] ?? null, []),
@@ -1183,7 +1209,7 @@ function executeSuiteMcpToolPhp(PDO $pdo, string $userId, string $tokenId, strin
                 'docTitle' => trim((string) ($args['docTitle'] ?? '')) ?: 'Nouveau CV A4',
                 'templateId' => $tpl,
                 'accentOverride' => isset($args['accentOverride']) ? (string) $args['accentOverride'] : null,
-                'personal' => is_array($args['personal'] ?? null) ? $args['personal'] : [],
+                'personal' => mcpSuiteNormalizePersonalPhp($args['personal'] ?? null),
                 'experiences' => is_array($args['experiences'] ?? null) ? $args['experiences'] : [],
                 'education' => is_array($args['education'] ?? null) ? $args['education'] : [],
                 'skills' => is_array($args['skills'] ?? null) ? $args['skills'] : [],
@@ -1227,7 +1253,7 @@ function executeSuiteMcpToolPhp(PDO $pdo, string $userId, string $tokenId, strin
             }
             if (isset($args['docTitle'])) $ex['docTitle'] = trim((string) $args['docTitle']) ?: $ex['docTitle'];
             if (array_key_exists('accentOverride', $args)) $ex['accentOverride'] = $args['accentOverride'] ? (string) $args['accentOverride'] : null;
-            if (is_array($args['personal'] ?? null)) $ex['personal'] = array_merge($ex['personal'], $args['personal']);
+            if (is_array($args['personal'] ?? null)) $ex['personal'] = mcpSuiteNormalizePersonalPhp($args['personal'], $ex['personal']);
             foreach (['experiences', 'education', 'skills', 'languages', 'certifications', 'projects', 'internships', 'volunteering', 'publications', 'achievements', 'interests', 'sectionOrder', 'hiddenSections'] as $k) {
                 if (is_array($args[$k] ?? null)) {
                     $ex[$k] = $args[$k];

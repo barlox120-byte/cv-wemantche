@@ -21,17 +21,24 @@ import { paginateCoverLetter } from '../../utils/coverLetterPagination';
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B56A4]/40 focus-visible:ring-offset-1';
 
-function computeCompleteness(doc: CVDocument): number {
+const safeTrim = (value: unknown): string =>
+  typeof value === 'string' ? value.trim() : '';
+
+const safeLen = (value: unknown): number =>
+  Array.isArray(value) ? value.length : 0;
+
+function computeCompleteness(doc?: CVDocument | null): number {
+  const personal = doc?.personal;
   const checks = [
-    Boolean(doc.personal.fullName.trim()),
-    Boolean(doc.personal.title.trim()),
-    Boolean(doc.personal.email.trim()),
-    Boolean(doc.personal.phone.trim() || doc.personal.location.trim()),
-    doc.personal.summary.trim().length >= 30,
-    doc.experiences.length >= 1,
-    doc.education.length >= 1,
-    doc.skills.length >= 3,
-    doc.languages.length >= 1,
+    Boolean(safeTrim(personal?.fullName)),
+    Boolean(safeTrim(personal?.title)),
+    Boolean(safeTrim(personal?.email)),
+    Boolean(safeTrim(personal?.phone) || safeTrim(personal?.location)),
+    safeTrim(personal?.summary).length >= 30,
+    safeLen(doc?.experiences) >= 1,
+    safeLen(doc?.education) >= 1,
+    safeLen(doc?.skills) >= 3,
+    safeLen(doc?.languages) >= 1,
   ];
   return Math.round((checks.filter(Boolean).length / checks.length) * 100);
 }
@@ -72,7 +79,7 @@ export function DashboardDocumentsTab({
     return cvList.filter((doc) => {
       const tplName =
         CV_TEMPLATES.find((t) => t.id === doc.templateId)?.name || DEFAULT_CV_TEMPLATE.name;
-      return `${doc.docTitle} ${doc.personal.fullName} ${doc.personal.title} ${tplName}`
+      return `${doc.docTitle || ''} ${doc.personal?.fullName || ''} ${doc.personal?.title || ''} ${tplName}`
         .toLowerCase()
         .includes(effectiveQuery);
     });
@@ -81,7 +88,7 @@ export function DashboardDocumentsTab({
   const filteredLetters = useMemo(() => {
     if (!effectiveQuery) return coverLetters;
     return coverLetters.filter((letter) =>
-      `${letter.docTitle} ${letter.recipient.company} ${letter.meta.objectLine} ${letter.sender.fullName}`
+      `${letter.docTitle || ''} ${letter.recipient?.company || ''} ${letter.meta?.objectLine || ''} ${letter.sender?.fullName || ''}`
         .toLowerCase()
         .includes(effectiveQuery)
     );
@@ -99,7 +106,7 @@ export function DashboardDocumentsTab({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${(doc.docTitle || doc.personal.fullName || 'cv')
+    a.download = `${(doc.docTitle || doc.personal?.fullName || 'cv')
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')}.json`;
     a.click();
@@ -274,7 +281,7 @@ export function DashboardDocumentsTab({
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <h3 className="text-sm font-bold text-[#050A38] truncate">
-                            {doc.docTitle || doc.personal.fullName}
+                            {doc.docTitle || doc.personal?.fullName || 'Sans titre'}
                             {isActive && (
                               <span className="ml-2 text-[11px] font-semibold text-[#0B56A4]">
                                 Actif
@@ -282,7 +289,7 @@ export function DashboardDocumentsTab({
                             )}
                           </h3>
                           <p className="text-xs text-[#64748B] truncate mt-0.5">
-                            {doc.personal.fullName || 'Candidat'} · {doc.personal.title || 'Poste'}
+                            {doc.personal?.fullName || 'Candidat'} · {doc.personal?.title || 'Poste'}
                           </p>
                         </div>
                         <span
@@ -298,7 +305,7 @@ export function DashboardDocumentsTab({
                           <span aria-hidden="true">·</span>
                           <span className="font-mono tabular-nums">{pct}%</span>
                           <span aria-hidden="true">·</span>
-                          <span className="font-mono tabular-nums">{doc.experiences.length} exp.</span>
+                          <span className="font-mono tabular-nums">{safeLen(doc.experiences)} exp.</span>
                           <span aria-hidden="true">·</span>
                           <span className="font-mono tabular-nums">{formattedDate}</span>
                         </div>
@@ -431,7 +438,7 @@ export function DashboardDocumentsTab({
                             )}
                           </h3>
                           <p className="text-xs text-[#64748B] truncate mt-0.5">
-                            {letter.recipient.company || 'Destinataire'} · {letter.meta.objectLine}
+                            {letter.recipient?.company || 'Destinataire'} · {letter.meta?.objectLine || ''}
                           </p>
                         </div>
                         <span

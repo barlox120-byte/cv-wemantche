@@ -379,7 +379,7 @@ export function DashboardView() {
       .filter((doc) =>
         !q
           ? true
-          : `${doc.docTitle} ${doc.personal.fullName} ${doc.personal.title}`
+          : `${doc.docTitle || ''} ${doc.personal?.fullName || ''} ${doc.personal?.title || ''}`
               .toLowerCase()
               .includes(q)
       )
@@ -388,7 +388,7 @@ export function DashboardView() {
       .filter((l) =>
         !q
           ? true
-          : `${l.docTitle} ${l.recipient.company} ${l.meta.objectLine}`
+          : `${l.docTitle || ''} ${l.recipient?.company || ''} ${l.meta?.objectLine || ''}`
               .toLowerCase()
               .includes(q)
       )
@@ -397,7 +397,7 @@ export function DashboardView() {
       .filter((a) =>
         !q
           ? true
-          : `${a.company} ${a.role} ${a.location || ''}`.toLowerCase().includes(q)
+          : `${a.company || ''} ${a.role || ''} ${a.location || ''}`.toLowerCase().includes(q)
       )
       .slice(0, 3);
     return { matchedCvs, matchedLetters, matchedApps };
@@ -738,10 +738,10 @@ export function DashboardView() {
                               <FileText size={14} className="text-[#0B56A4] shrink-0" />
                               <div className="min-w-0">
                                 <div className="text-xs font-semibold text-[#050A38] truncate">
-                                  {doc.docTitle || doc.personal.fullName}
+                                  {doc.docTitle || doc.personal?.fullName || 'Sans titre'}
                                 </div>
                                 <div className="text-[11px] text-[#64748B] truncate">
-                                  {doc.personal.title || 'CV A4'}
+                                  {doc.personal?.title || 'CV A4'}
                                 </div>
                               </div>
                             </button>
@@ -770,7 +770,7 @@ export function DashboardView() {
                                   {letter.docTitle}
                                 </div>
                                 <div className="text-[11px] text-[#64748B] truncate">
-                                  {letter.recipient.company || letter.meta.objectLine}
+                                  {letter.recipient?.company || letter.meta?.objectLine || ''}
                                 </div>
                               </div>
                             </button>

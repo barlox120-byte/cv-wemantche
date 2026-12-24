@@ -19,38 +19,46 @@ import { CVDocument, JobApplicationStatus } from '../../types/wemantche';
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B56A4]/35 focus-visible:ring-offset-1';
 
-function getCompletenessDetails(doc: CVDocument) {
+const safeTrim = (value: unknown): string =>
+  typeof value === 'string' ? value.trim() : '';
+
+const safeLen = (value: unknown): number =>
+  Array.isArray(value) ? value.length : 0;
+
+function getCompletenessDetails(doc?: CVDocument | null) {
+  const personal = doc?.personal;
   const checks = [
-    Boolean(doc.personal.fullName.trim()),
-    Boolean(doc.personal.title.trim()),
-    Boolean(doc.personal.email.trim()),
-    Boolean(doc.personal.phone.trim() || doc.personal.location.trim()),
-    doc.personal.summary.trim().length >= 30,
-    doc.experiences.length >= 1,
-    doc.education.length >= 1,
-    doc.skills.length >= 3,
-    doc.languages.length >= 1,
+    Boolean(safeTrim(personal?.fullName)),
+    Boolean(safeTrim(personal?.title)),
+    Boolean(safeTrim(personal?.email)),
+    Boolean(safeTrim(personal?.phone) || safeTrim(personal?.location)),
+    safeTrim(personal?.summary).length >= 30,
+    safeLen(doc?.experiences) >= 1,
+    safeLen(doc?.education) >= 1,
+    safeLen(doc?.skills) >= 3,
+    safeLen(doc?.languages) >= 1,
   ];
   const passed = checks.filter(Boolean).length;
   const pct = Math.round((passed / checks.length) * 100);
   return { pct, passed, total: checks.length };
 }
 
-function countFilledRubrics(doc: CVDocument): number {
+function countFilledRubrics(doc?: CVDocument | null): number {
+  const personal = doc?.personal;
   let count = 0;
-  if (doc.personal.fullName.trim() || doc.personal.summary.trim()) count += 1;
-  if (doc.experiences.length > 0) count += 1;
-  if (doc.education.length > 0) count += 1;
-  if (doc.skills.length > 0) count += 1;
-  if (doc.languages.length > 0) count += 1;
-  if (doc.certifications.length > 0) count += 1;
-  if (doc.projects.length > 0) count += 1;
-  if (doc.internships.length > 0) count += 1;
-  if (doc.volunteering.length > 0) count += 1;
-  if (doc.publications.length > 0) count += 1;
-  if (doc.achievements.length > 0) count += 1;
-  if (doc.interests.length > 0) count += 1;
-  if (doc.references.trim()) count += 1;
+  if (safeTrim(personal?.fullName) || safeTrim(personal?.summary)) count += 1;
+  if (safeLen(doc?.experiences) > 0) count += 1;
+  if (safeLen(doc?.education) > 0) count += 1;
+  if (safeLen(doc?.skills) > 0) count += 1;
+  if (safeLen(doc?.languages) > 0) count += 1;
+  if (safeLen(doc?.certifications) > 0) count += 1;
+  if (safeLen(doc?.projects) > 0) count += 1;
+  if (safeLen(doc?.internships) > 0) count += 1;
+  if (safeLen(doc?.volunteering) > 0) count += 1;
+  if (safeLen(doc?.publications) > 0) count += 1;
+  if (safeLen(doc?.achievements) > 0) count += 1;
+  if (safeLen(doc?.interests) > 0) count += 1;
+  if (safeTrim(doc?.references)) count += 1;
   return count;
 }
 
@@ -93,7 +101,7 @@ export function DashboardOverviewTab({
       !q
         ? cvList
         : cvList.filter((doc) =>
-            `${doc.docTitle} ${doc.personal.fullName} ${doc.personal.title}`
+            `${doc.docTitle || ''} ${doc.personal?.fullName || ''} ${doc.personal?.title || ''}`
               .toLowerCase()
               .includes(q)
           ),
@@ -105,7 +113,7 @@ export function DashboardOverviewTab({
       !q
         ? applications
         : applications.filter((a) =>
-            `${a.company} ${a.role} ${a.location || ''}`.toLowerCase().includes(q)
+            `${a.company || ''} ${a.role || ''} ${a.location || ''}`.toLowerCase().includes(q)
           ),
     [applications, q]
   );
@@ -115,7 +123,7 @@ export function DashboardOverviewTab({
       !q
         ? coverLetters
         : coverLetters.filter((l) =>
-            `${l.docTitle} ${l.recipient.company} ${l.meta.objectLine}`
+            `${l.docTitle || ''} ${l.recipient?.company || ''} ${l.meta?.objectLine || ''}`
               .toLowerCase()
               .includes(q)
           ),
@@ -158,19 +166,19 @@ export function DashboardOverviewTab({
         ];
       }
       const profileChecks = [
-        activeCv.personal.fullName.trim(),
-        activeCv.personal.title.trim(),
-        activeCv.personal.email.trim(),
-        activeCv.personal.summary.trim().length >= 30,
+        safeTrim(activeCv?.personal?.fullName),
+        safeTrim(activeCv?.personal?.title),
+        safeTrim(activeCv?.personal?.email),
+        safeTrim(activeCv?.personal?.summary).length >= 30,
       ].filter(Boolean).length;
       return [
         { label: 'Profil', pct: Math.round((profileChecks / 4) * 100) },
-        { label: 'Exp.', pct: Math.min(100, activeCv.experiences.length * 50) },
-        { label: 'Form.', pct: Math.min(100, activeCv.education.length * 50) },
-        { label: 'Comp.', pct: Math.min(100, Math.round((activeCv.skills.length / 6) * 100)) },
-        { label: 'Lang.', pct: Math.min(100, Math.round((activeCv.languages.length / 3) * 100)) },
-        { label: 'Proj.', pct: Math.min(100, activeCv.projects.length * 50) },
-        { label: 'Cert.', pct: Math.min(100, activeCv.certifications.length * 50) },
+        { label: 'Exp.', pct: Math.min(100, safeLen(activeCv?.experiences) * 50) },
+        { label: 'Form.', pct: Math.min(100, safeLen(activeCv?.education) * 50) },
+        { label: 'Comp.', pct: Math.min(100, Math.round((safeLen(activeCv?.skills) / 6) * 100)) },
+        { label: 'Lang.', pct: Math.min(100, Math.round((safeLen(activeCv?.languages) / 3) * 100)) },
+        { label: 'Proj.', pct: Math.min(100, safeLen(activeCv?.projects) * 50) },
+        { label: 'Cert.', pct: Math.min(100, safeLen(activeCv?.certifications) * 50) },
       ];
     }
 
@@ -322,7 +330,7 @@ export function DashboardOverviewTab({
               <p className="text-xs text-[#64748B] mt-0.5">
                 {chartMode === 'cv'
                   ? hasAnyCv
-                    ? `Aperçu de complétion de « ${activeCv.docTitle || activeCv.personal.fullName} »`
+                    ? `Aperçu de complétion de « ${activeCv.docTitle || activeCv.personal?.fullName || 'Sans titre'} »`
                     : 'Aucun CV créé pour le moment — commencez par créer votre premier CV'
                   : 'Répartition actuelle de vos démarches et documents'}
               </p>
@@ -484,7 +492,7 @@ export function DashboardOverviewTab({
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="text-[13px] font-semibold text-[#050A38] truncate">
-                        {doc.docTitle || doc.personal.fullName}
+                        {doc.docTitle || doc.personal?.fullName || 'Sans titre'}
                       </div>
                       <div className="text-[11.5px] text-[#64748B] truncate font-mono tabular-nums">
                         {tpl.name} · {pct}%
@@ -537,7 +545,7 @@ export function DashboardOverviewTab({
                       </div>
                       <div className="text-[11.5px] text-[#64748B] truncate">
                         {layout.shortLabel}
-                        {letter.recipient.company ? ` · ${letter.recipient.company}` : ''}
+                        {letter.recipient?.company ? ` · ${letter.recipient.company}` : ''}
                       </div>
                     </div>
                     <span className="text-[11.5px] font-semibold text-[#0B56A4] whitespace-nowrap shrink-0">

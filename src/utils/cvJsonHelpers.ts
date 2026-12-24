@@ -26,16 +26,17 @@ const sanitizeStrList = (arr: unknown): string[] =>
   Array.isArray(arr) ? arr.map((s) => safeStr(s)).filter(Boolean) : [];
 
 export function computeCvCompleteness(doc: CVDocument): number {
+  const personal = doc?.personal;
   const checks = [
-    Boolean(doc.personal.fullName.trim()),
-    Boolean(doc.personal.title.trim()),
-    Boolean(doc.personal.email.trim()),
-    Boolean(doc.personal.phone.trim() || doc.personal.location.trim()),
-    doc.personal.summary.trim().length >= 30,
-    doc.experiences.length >= 1,
-    doc.education.length >= 1,
-    doc.skills.length >= 3,
-    doc.languages.length >= 1,
+    Boolean(safeStr(personal?.fullName)),
+    Boolean(safeStr(personal?.title)),
+    Boolean(safeStr(personal?.email)),
+    Boolean(safeStr(personal?.phone) || safeStr(personal?.location)),
+    safeStr(personal?.summary).length >= 30,
+    Array.isArray(doc?.experiences) && doc.experiences.length >= 1,
+    Array.isArray(doc?.education) && doc.education.length >= 1,
+    Array.isArray(doc?.skills) && doc.skills.length >= 3,
+    Array.isArray(doc?.languages) && doc.languages.length >= 1,
   ];
   const passed = checks.filter(Boolean).length;
   return Math.round((passed / checks.length) * 100);
@@ -48,17 +49,18 @@ export function computeCvCompleteness(doc: CVDocument): number {
 export function cvDocumentToStructuredJson(
   doc: CVDocument
 ): ImportedStructuredCvPayload {
+  const personal = doc?.personal;
   return {
-    docTitle: doc.docTitle || doc.personal.fullName || 'CV Wemantche',
+    docTitle: doc.docTitle || personal?.fullName || 'CV Wemantche',
     personal: {
-      fullName: doc.personal.fullName || '',
-      title: doc.personal.title || '',
-      email: doc.personal.email || '',
-      phone: doc.personal.phone || '',
-      location: doc.personal.location || '',
-      linkedin: doc.personal.linkedin || '',
-      website: doc.personal.website || '',
-      summary: doc.personal.summary || '',
+      fullName: personal?.fullName || '',
+      title: personal?.title || '',
+      email: personal?.email || '',
+      phone: personal?.phone || '',
+      location: personal?.location || '',
+      linkedin: personal?.linkedin || '',
+      website: personal?.website || '',
+      summary: personal?.summary || '',
     },
     experiences: doc.experiences.map(({ role, company, location, period, description }) => ({
       role: role || '',

@@ -916,14 +916,14 @@ export function computeAtsMatchReport(
 
   const keywordRatio = jobKeywords.length ? cvKeywordsMatched.length / jobKeywords.length : 0.5;
   const completenessChecks = [
-    Boolean(cv.personal.fullName.trim()),
-    Boolean(cv.personal.title.trim()),
-    Boolean(cv.personal.email.trim()),
-    cv.personal.summary.trim().length >= 40,
-    cv.experiences.length >= 1,
-    cv.education.length >= 1,
-    cv.skills.length >= 3,
-    cv.languages.length >= 1,
+    Boolean((cv.personal?.fullName || '').trim()),
+    Boolean((cv.personal?.title || '').trim()),
+    Boolean((cv.personal?.email || '').trim()),
+    (cv.personal?.summary || '').trim().length >= 40,
+    (Array.isArray(cv.experiences) ? cv.experiences.length : 0) >= 1,
+    (Array.isArray(cv.education) ? cv.education.length : 0) >= 1,
+    (Array.isArray(cv.skills) ? cv.skills.length : 0) >= 3,
+    (Array.isArray(cv.languages) ? cv.languages.length : 0) >= 1,
   ];
   const completenessPct = completenessChecks.filter(Boolean).length / completenessChecks.length;
   const cvScore = Math.max(15, Math.min(100, Math.round(keywordRatio * 65 + completenessPct * 35)));
@@ -972,7 +972,7 @@ export function computeAtsMatchReport(
   if (missingKeywords.length > 0) {
     weaknesses.push(`Mots-clés absents : ${missingKeywords.slice(0, 8).join(', ')}.`);
   }
-  if (cv.personal.summary.trim().length < 40) {
+  if ((cv.personal?.summary || '').trim().length < 40) {
     weaknesses.push('Résumé / accroche trop court ou absent dans le CV.');
   }
   if (!letter) {

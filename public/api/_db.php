@@ -622,12 +622,29 @@ function decodeJsonColumn(mixed $val, array $fallback = []): array
 
 function mapRowToCvDocument(array $row): array
 {
+    $rawPersonal = decodeJsonColumn($row['personal'] ?? null, []);
+    if (!is_array($rawPersonal)) {
+        $rawPersonal = [];
+    }
+    $personal = [
+        'fullName' => isset($rawPersonal['fullName']) && is_string($rawPersonal['fullName']) ? $rawPersonal['fullName'] : '',
+        'title' => isset($rawPersonal['title']) && is_string($rawPersonal['title']) ? $rawPersonal['title'] : '',
+        'email' => isset($rawPersonal['email']) && is_string($rawPersonal['email']) ? $rawPersonal['email'] : '',
+        'phone' => isset($rawPersonal['phone']) && is_string($rawPersonal['phone']) ? $rawPersonal['phone'] : '',
+        'location' => isset($rawPersonal['location']) && is_string($rawPersonal['location']) ? $rawPersonal['location'] : '',
+        'linkedin' => isset($rawPersonal['linkedin']) && is_string($rawPersonal['linkedin']) ? $rawPersonal['linkedin'] : '',
+        'website' => isset($rawPersonal['website']) && is_string($rawPersonal['website']) ? $rawPersonal['website'] : '',
+        'summary' => isset($rawPersonal['summary']) && is_string($rawPersonal['summary']) ? $rawPersonal['summary'] : '',
+    ];
+    if (isset($rawPersonal['photoUrl']) && is_string($rawPersonal['photoUrl']) && $rawPersonal['photoUrl'] !== '') {
+        $personal['photoUrl'] = $rawPersonal['photoUrl'];
+    }
     $doc = [
         'id' => (string) $row['id'],
         'docTitle' => (string) $row['doc_title'],
         'templateId' => (string) $row['template_id'],
         'updatedAt' => toIsoString($row['updated_at'] ?? null),
-        'personal' => decodeJsonColumn($row['personal'] ?? null, []),
+        'personal' => $personal,
         'experiences' => decodeJsonColumn($row['experiences'] ?? null, []),
         'education' => decodeJsonColumn($row['education'] ?? null, []),
         'skills' => decodeJsonColumn($row['skills'] ?? null, []),
