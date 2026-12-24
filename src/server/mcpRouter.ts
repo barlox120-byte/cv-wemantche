@@ -93,7 +93,7 @@ async function getUserMcpEntitlementsDb(userId: string): Promise<McpEntitlements
       .query(
         `SELECT us.plan_key, us.expires_at, sp.name
          FROM user_subscriptions us
-         LEFT JOIN subscription_plans sp ON sp.key = us.plan_key
+         LEFT JOIN subscription_plans sp ON sp.plan_key = us.plan_key
          WHERE us.user_id = $1 AND us.status = 'active' AND us.expires_at > now()
          ORDER BY us.expires_at DESC`,
         [userId]

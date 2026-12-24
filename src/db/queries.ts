@@ -1468,8 +1468,9 @@ export async function ensureMcpTablesDb(db: WemantcheDatabase): Promise<void> {
   const hasTokens = await relationExistsDb(db, 'mcp_api_tokens');
   const hasRevisions = await relationExistsDb(db, 'portfolio_revisions');
   const hasOnlineCvs = await relationExistsDb(db, 'online_cvs');
+  const hasUsedJtis = await relationExistsDb(db, 'mcp_oauth_used_jtis');
 
-  if (hasTokens && hasRevisions && hasOnlineCvs) {
+  if (hasTokens && hasRevisions && hasOnlineCvs && hasUsedJtis) {
     mcpSchemaEnsured = true;
     return;
   }
@@ -1620,7 +1621,10 @@ export async function ensureMcpTablesDb(db: WemantcheDatabase): Promise<void> {
     }
   }
 
-  mcpSchemaEnsured = true;
+  const hasUsedJtisNow = await relationExistsDb(db, 'mcp_oauth_used_jtis');
+  if (tokensNowExists && onlineCvsNowExists && hasUsedJtisNow) {
+    mcpSchemaEnsured = true;
+  }
 }
 
 const MAX_REVISIONS_PER_PORTFOLIO = 50;
@@ -1637,7 +1641,7 @@ export async function consumeOAuthJtiDb(
   const run = async () => {
     const res = await db.execute(
       sql`INSERT INTO mcp_oauth_used_jtis (jti_hash, expires_at)
-          VALUES (${jtiHash}, ${expiresAt})
+          VALUES (${jtiHash}, ${expiresAt.toISOString()}::timestamptz)
           ON CONFLICT (jti_hash) DO NOTHING
           RETURNING jti_hash`
     );

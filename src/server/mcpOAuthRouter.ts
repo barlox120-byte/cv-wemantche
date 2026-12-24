@@ -114,6 +114,34 @@ function deriveKey(purpose: string): Buffer {
   return crypto.createHash('sha256').update(`${getSessionSecret()}:mcp-oauth:${purpose}`).digest();
 }
 
+function deriveClientSecret(clientId: string): string {
+  return `wmc_cs_${crypto
+    .createHmac('sha256', deriveKey('client-secret'))
+    .update(clientId)
+    .digest('base64url')}`;
+}
+
+function extractClientCredentials(req: Request): { clientId: string; clientSecret: string } {
+  let clientId = String(req.body?.client_id || '').trim();
+  let clientSecret = String(req.body?.client_secret || '').trim();
+  if (!clientId) {
+    const authHeader = typeof req.headers.authorization === 'string' ? req.headers.authorization.trim() : '';
+    if (authHeader.toLowerCase().startsWith('basic ')) {
+      try {
+        const decoded = Buffer.from(authHeader.slice(6).trim(), 'base64').toString('utf8');
+        const colonIdx = decoded.indexOf(':');
+        if (colonIdx > 0) {
+          clientId = decodeURIComponent(decoded.slice(0, colonIdx));
+          clientSecret = decodeURIComponent(decoded.slice(colonIdx + 1));
+        }
+      } catch {
+        // ignore malformed Basic header
+      }
+    }
+  }
+  return { clientId, clientSecret };
+}
+
 function signClientId(clientName: string, redirectUris: string[]): string {
   const payload = {
     n: (clientName.trim() || 'ChatGPT').slice(0, 80),
@@ -474,7 +502,7 @@ export function createMcpOAuthRouter() {
     res.json({
       resource: `${base}/mcp`,
       authorization_servers: [base],
-      scopes_supported: ['portfolio:read', 'portfolio:write'],
+      scopes_supported: ['portfolio:read', 'portfolio:write', 'offline_access'],
       bearer_methods_supported: ['header'],
       resource_documentation: base,
     });
@@ -496,9 +524,9 @@ export function createMcpOAuthRouter() {
       response_types_supported: ['code'],
       response_modes_supported: ['query'],
       grant_types_supported: ['authorization_code', 'refresh_token'],
-      token_endpoint_auth_methods_supported: ['none', 'client_secret_post'],
+      token_endpoint_auth_methods_supported: ['none', 'client_secret_post', 'client_secret_basic'],
       code_challenge_methods_supported: ['S256'],
-      scopes_supported: ['portfolio:read', 'portfolio:write'],
+      scopes_supported: ['portfolio:read', 'portfolio:write', 'offline_access'],
       service_documentation: base,
     });
   };
@@ -540,16 +568,30 @@ export function createMcpOAuthRouter() {
         ? req.body.client_name.trim().slice(0, 80)
         : 'ChatGPT';
     const clientId = signClientId(clientName, validated);
-    res.status(201).json({
+    const requestedAuthMethod =
+      typeof req.body?.token_endpoint_auth_method === 'string'
+        ? req.body.token_endpoint_auth_method.trim()
+        : 'none';
+    const authMethod =
+      requestedAuthMethod === 'client_secret_post' || requestedAuthMethod === 'client_secret_basic'
+        ? requestedAuthMethod
+        : 'none';
+
+    const payload: Record<string, unknown> = {
       client_id: clientId,
       client_name: clientName,
       client_id_issued_at: Math.floor(Date.now() / 1000),
       redirect_uris: validated,
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],
-      token_endpoint_auth_method: 'none',
-      scope: 'portfolio:read portfolio:write',
-    });
+      token_endpoint_auth_method: authMethod,
+      scope: 'portfolio:read portfolio:write offline_access',
+    };
+    if (authMethod !== 'none') {
+      payload.client_secret = deriveClientSecret(clientId);
+      payload.client_secret_expires_at = 0;
+    }
+    res.status(201).json(payload);
   });
 
   router.get('/oauth/authorize', (req, res) => {
@@ -809,9 +851,11 @@ export function createMcpOAuthRouter() {
       return;
     }
 
+    const creds = extractClientCredentials(req);
+
     if (grantType === 'refresh_token') {
       const refreshToken = String(req.body?.refresh_token || '').trim();
-      const clientId = String(req.body?.client_id || '').trim();
+      const clientId = creds.clientId;
       if (!refreshToken || !clientId) {
         res.status(400).json({ error: 'invalid_request' });
         return;
@@ -824,6 +868,14 @@ export function createMcpOAuthRouter() {
       if (rtPayload.cid !== clientId) {
         res.status(400).json({ error: 'invalid_client' });
         return;
+      }
+      if (creds.clientSecret && clientId.startsWith('wmc_cid_')) {
+        const expected = Buffer.from(deriveClientSecret(clientId), 'utf8');
+        const actual = Buffer.from(creds.clientSecret, 'utf8');
+        if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) {
+          res.status(401).json({ error: 'invalid_client' });
+          return;
+        }
       }
       try {
         const jtiFresh = await consumeOAuthJtiDb(db, rtPayload.jti, rtPayload.exp);
@@ -891,7 +943,7 @@ export function createMcpOAuthRouter() {
     const code = String(req.body?.code || '').trim();
     const redirectUri = String(req.body?.redirect_uri || '').trim();
     const codeVerifier = String(req.body?.code_verifier || '').trim();
-    const clientId = String(req.body?.client_id || '').trim();
+    const clientId = creds.clientId;
 
     if (!code || !codeVerifier) {
       res.status(400).json({ error: 'invalid_request' });
@@ -910,6 +962,14 @@ export function createMcpOAuthRouter() {
     if (!clientId || payload.cid !== clientId) {
       res.status(400).json({ error: 'invalid_client' });
       return;
+    }
+    if (creds.clientSecret && clientId.startsWith('wmc_cid_')) {
+      const expected = Buffer.from(deriveClientSecret(clientId), 'utf8');
+      const actual = Buffer.from(creds.clientSecret, 'utf8');
+      if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) {
+        res.status(401).json({ error: 'invalid_client' });
+        return;
+      }
     }
     const computedChallenge = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
     const cA = Buffer.from(payload.chal, 'utf8');

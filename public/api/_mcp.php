@@ -811,8 +811,9 @@ function ensureMcpTables(PDO $pdo): void
     $hasOnlineCvs = mcpTableExistsPhp($pdo, 'online_cvs');
     $hasTokens = mcpTableExistsPhp($pdo, 'mcp_api_tokens');
     $hasRevisions = mcpTableExistsPhp($pdo, 'portfolio_revisions');
+    $hasUsedJtis = mcpTableExistsPhp($pdo, 'mcp_oauth_used_jtis');
 
-    if ($hasOnlineCvs && $hasTokens && $hasRevisions) {
+    if ($hasOnlineCvs && $hasTokens && $hasRevisions && $hasUsedJtis) {
         $done = true;
         return;
     }
@@ -908,7 +909,10 @@ function ensureMcpTables(PDO $pdo): void
         }
     }
 
-    $done = true;
+    $hasUsedJtisNow = mcpTableExistsPhp($pdo, 'mcp_oauth_used_jtis');
+    if ($hasOnlineCvs && $hasTokens && $hasUsedJtisNow) {
+        $done = true;
+    }
 }
 
 function runWithMcpSchemaRetryPhp(PDO $pdo, callable $operation): mixed
@@ -4849,6 +4853,25 @@ function handleRollbackPortfolioRevision(string $revisionId): never
 function handleMcpProtocolRequest(string $method): never
 {
     header('Cache-Control: no-store');
+
+    $originHeader = trim((string) ($_SERVER['HTTP_ORIGIN'] ?? ''));
+    if ($originHeader !== '') {
+        $originHost = strtolower((string) (parse_url($originHeader, PHP_URL_HOST) ?? ''));
+        $isAllowedAiOrigin = false;
+        foreach (['chatgpt.com', 'chat.openai.com', 'openai.com', 'claude.ai'] as $allowedHost) {
+            if ($originHost === $allowedHost || str_ends_with($originHost, '.' . $allowedHost)) {
+                $isAllowedAiOrigin = true;
+                break;
+            }
+        }
+        if ($isAllowedAiOrigin) {
+            header('Access-Control-Allow-Origin: ' . rtrim($originHeader, '/'));
+            header('Vary: Origin');
+            header('Access-Control-Allow-Methods: POST, DELETE, OPTIONS');
+            header('Access-Control-Allow-Headers: Content-Type, Authorization, X-MCP-API-Key, Mcp-Session-Id, MCP-Protocol-Version, Accept');
+            header('Access-Control-Expose-Headers: Mcp-Session-Id, MCP-Protocol-Version');
+        }
+    }
 
     if ($method === 'OPTIONS') {
         header('Access-Control-Allow-Methods: POST, DELETE, OPTIONS');

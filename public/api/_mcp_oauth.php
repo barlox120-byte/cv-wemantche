@@ -184,10 +184,10 @@ function decryptOAuthRefreshTokenPhp(string $token): ?array
     return is_array($data) ? $data : null;
 }
 
-function consumeOAuthJtiOncePhp(string $jti, int $exp, ?PDO $pdo = null): bool
+function consumeOAuthJtiOncePhp(string $jti, int $exp, ?PDO $pdo = null): string
 {
     if ($jti === '' || !preg_match('/^[a-f0-9]{16,64}$/i', $jti)) {
-        return false;
+        return 'replayed';
     }
     if ($pdo instanceof PDO) {
         $jtiHash = hash('sha256', $jti);
@@ -210,10 +210,10 @@ function consumeOAuthJtiOncePhp(string $jti, int $exp, ?PDO $pdo = null): bool
                     // non-blocking cleanup
                 }
             }
-            return $inserted;
+            return $inserted ? 'ok' : 'replayed';
         } catch (Throwable $e) {
             error_log('consumeOAuthJtiOncePhp DB error: ' . $e->getMessage());
-            return false;
+            return 'error';
         }
     }
 
@@ -224,7 +224,7 @@ function consumeOAuthJtiOncePhp(string $jti, int $exp, ?PDO $pdo = null): bool
     $file = $dir . '/' . hash('sha256', $jti) . '.used';
     $fp = @fopen($file, 'x');
     if ($fp === false) {
-        return false;
+        return 'replayed';
     }
     fwrite($fp, (string) $exp);
     fclose($fp);
@@ -240,7 +240,44 @@ function consumeOAuthJtiOncePhp(string $jti, int $exp, ?PDO $pdo = null): bool
             }
         }
     }
-    return true;
+    return 'ok';
+}
+
+function deriveOAuthClientSecretPhp(string $clientId): string
+{
+    return 'wmc_cs_' . base64UrlEncode(hash_hmac('sha256', $clientId, deriveOAuthKeyPhp('client-secret'), true));
+}
+
+function extractOAuthClientCredentialsPhp(array $body): array
+{
+    $clientId = trim((string) ($body['client_id'] ?? ''));
+    $clientSecret = trim((string) ($body['client_secret'] ?? ''));
+    if ($clientId === '') {
+        $candidates = [
+            $_SERVER['HTTP_AUTHORIZATION'] ?? '',
+            $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '',
+        ];
+        if (function_exists('getallheaders')) {
+            foreach (getallheaders() as $name => $val) {
+                if (strtolower((string) $name) === 'authorization') {
+                    $candidates[] = (string) $val;
+                }
+            }
+        }
+        foreach ($candidates as $header) {
+            $trimmed = trim((string) $header);
+            if (stripos($trimmed, 'Basic ') === 0) {
+                $decoded = base64_decode(trim(substr($trimmed, 6)), true);
+                if (is_string($decoded) && str_contains($decoded, ':')) {
+                    [$basicId, $basicSecret] = explode(':', $decoded, 2);
+                    $clientId = urldecode($basicId);
+                    $clientSecret = urldecode($basicSecret);
+                    break;
+                }
+            }
+        }
+    }
+    return ['clientId' => $clientId, 'clientSecret' => $clientSecret];
 }
 
 function readOAuthRequestParamsPhp(): array
@@ -559,7 +596,7 @@ function handleOAuthProtectedResourceMetadataPhp(): never
     sendJson(200, [
         'resource' => $base . '/mcp',
         'authorization_servers' => [$base],
-        'scopes_supported' => ['portfolio:read', 'portfolio:write'],
+        'scopes_supported' => ['portfolio:read', 'portfolio:write', 'offline_access'],
         'bearer_methods_supported' => ['header'],
         'resource_documentation' => $base,
     ]);
@@ -578,9 +615,9 @@ function handleOAuthAuthorizationServerMetadataPhp(): never
         'response_types_supported' => ['code'],
         'response_modes_supported' => ['query'],
         'grant_types_supported' => ['authorization_code', 'refresh_token'],
-        'token_endpoint_auth_methods_supported' => ['none', 'client_secret_post'],
+        'token_endpoint_auth_methods_supported' => ['none', 'client_secret_post', 'client_secret_basic'],
         'code_challenge_methods_supported' => ['S256'],
-        'scopes_supported' => ['portfolio:read', 'portfolio:write'],
+        'scopes_supported' => ['portfolio:read', 'portfolio:write', 'offline_access'],
         'service_documentation' => $base,
     ]);
 }
@@ -612,16 +649,29 @@ function handleOAuthRegisterPhp(): never
         : 'ChatGPT';
     $clientId = signOAuthClientIdPhp($clientName, $validated);
 
-    sendJson(201, [
+    $requestedAuthMethod = is_string($body['token_endpoint_auth_method'] ?? null)
+        ? trim((string) $body['token_endpoint_auth_method'])
+        : 'none';
+    $authMethod = in_array($requestedAuthMethod, ['client_secret_post', 'client_secret_basic'], true)
+        ? $requestedAuthMethod
+        : 'none';
+
+    $response = [
         'client_id' => $clientId,
         'client_name' => $clientName,
         'client_id_issued_at' => time(),
         'redirect_uris' => $validated,
         'grant_types' => ['authorization_code', 'refresh_token'],
         'response_types' => ['code'],
-        'token_endpoint_auth_method' => 'none',
-        'scope' => 'portfolio:read portfolio:write',
-    ]);
+        'token_endpoint_auth_method' => $authMethod,
+        'scope' => 'portfolio:read portfolio:write offline_access',
+    ];
+    if ($authMethod !== 'none') {
+        $response['client_secret'] = deriveOAuthClientSecretPhp($clientId);
+        $response['client_secret_expires_at'] = 0;
+    }
+
+    sendJson(201, $response);
 }
 
 function appendQueryParamsPhp(string $url, array $params): string
@@ -862,9 +912,11 @@ function handleOAuthTokenPhp(): never
 
     $grantType = trim((string) ($body['grant_type'] ?? ''));
 
+    $creds = extractOAuthClientCredentialsPhp($body);
+
     if ($grantType === 'refresh_token') {
         $refreshToken = trim((string) ($body['refresh_token'] ?? ''));
-        $clientId = trim((string) ($body['client_id'] ?? ''));
+        $clientId = $creds['clientId'];
         if ($refreshToken === '' || $clientId === '') {
             sendJson(400, ['error' => 'invalid_request', 'error_description' => 'refresh_token et client_id requis.']);
         }
@@ -875,8 +927,17 @@ function handleOAuthTokenPhp(): never
         if (!hash_equals((string) ($rtPayload['cid'] ?? ''), $clientId)) {
             sendJson(400, ['error' => 'invalid_client', 'error_description' => 'client_id incompatible.']);
         }
+        if ($creds['clientSecret'] !== '' && str_starts_with($clientId, 'wmc_cid_')) {
+            if (!hash_equals(deriveOAuthClientSecretPhp($clientId), $creds['clientSecret'])) {
+                sendJson(401, ['error' => 'invalid_client', 'error_description' => 'client_secret invalide.']);
+            }
+        }
         $pdo = requireDatabase();
-        if (!consumeOAuthJtiOncePhp((string) ($rtPayload['jti'] ?? ''), (int) $rtPayload['exp'], $pdo)) {
+        $jtiStatus = consumeOAuthJtiOncePhp((string) ($rtPayload['jti'] ?? ''), (int) $rtPayload['exp'], $pdo);
+        if ($jtiStatus === 'error') {
+            sendJson(500, ['error' => 'server_error', 'error_description' => 'Table mcp_oauth_used_jtis indisponible dans PostgreSQL.']);
+        }
+        if ($jtiStatus !== 'ok') {
             sendJson(400, ['error' => 'invalid_grant', 'error_description' => 'Ce refresh_token a déjà été utilisé.']);
         }
         $oldTid = (string) ($rtPayload['tid'] ?? '');
@@ -963,7 +1024,7 @@ function handleOAuthTokenPhp(): never
     $code = trim((string) ($body['code'] ?? ''));
     $redirectUri = trim((string) ($body['redirect_uri'] ?? ''));
     $codeVerifier = trim((string) ($body['code_verifier'] ?? ''));
-    $clientId = trim((string) ($body['client_id'] ?? ''));
+    $clientId = $creds['clientId'];
 
     if ($code === '' || $codeVerifier === '') {
         sendJson(400, ['error' => 'invalid_request', 'error_description' => 'code et code_verifier requis.']);
@@ -982,6 +1043,11 @@ function handleOAuthTokenPhp(): never
     if ($clientId === '' || !hash_equals((string) ($payload['cid'] ?? ''), $clientId)) {
         sendJson(400, ['error' => 'invalid_client', 'error_description' => 'client_id incompatible ou manquant.']);
     }
+    if ($creds['clientSecret'] !== '' && str_starts_with($clientId, 'wmc_cid_')) {
+        if (!hash_equals(deriveOAuthClientSecretPhp($clientId), $creds['clientSecret'])) {
+            sendJson(401, ['error' => 'invalid_client', 'error_description' => 'client_secret invalide.']);
+        }
+    }
 
     $expectedChallenge = (string) ($payload['chal'] ?? '');
     $computedChallenge = base64UrlEncode(hash('sha256', $codeVerifier, true));
@@ -990,7 +1056,11 @@ function handleOAuthTokenPhp(): never
     }
 
     $pdo = requireDatabase();
-    if (!consumeOAuthJtiOncePhp((string) ($payload['jti'] ?? ''), (int) $payload['exp'], $pdo)) {
+    $jtiStatus = consumeOAuthJtiOncePhp((string) ($payload['jti'] ?? ''), (int) $payload['exp'], $pdo);
+    if ($jtiStatus === 'error') {
+        sendJson(500, ['error' => 'server_error', 'error_description' => 'Table mcp_oauth_used_jtis indisponible dans PostgreSQL.']);
+    }
+    if ($jtiStatus !== 'ok') {
         sendJson(400, ['error' => 'invalid_grant', 'error_description' => 'Ce code d’autorisation a déjà été utilisé.']);
     }
 
