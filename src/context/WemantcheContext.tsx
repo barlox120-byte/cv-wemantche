@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { PurchaseGateTarget, canAccessGateTarget } from '../utils/accessGates';
 import {
   AppRoute,
   CVDocument,
@@ -272,8 +273,8 @@ interface WemantcheContextValue {
   hasActiveOnlineCvSubscription: boolean;
   hasActivePass: boolean;
   hasAnyPaidAccess: boolean;
-  purchaseGateTarget: 'cv' | 'letter' | null;
-  openPurchaseGate: (target: 'cv' | 'letter') => void;
+  purchaseGateTarget: PurchaseGateTarget | null;
+  openPurchaseGate: (target: PurchaseGateTarget) => void;
   closePurchaseGate: () => void;
   canExportTemplate: (templateId: string) => boolean;
   refreshSubscriptionPlans: () => Promise<void>;
@@ -547,8 +548,8 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
   );
   const [userSubscriptions, setUserSubscriptions] = useState<UserSubscriptionRecord[]>([]);
   const [unlockedTemplateIds, setUnlockedTemplateIds] = useState<string[]>([]);
-  const [purchaseGateTarget, setPurchaseGateTarget] = useState<'cv' | 'letter' | null>(null);
-  const openPurchaseGate = (target: 'cv' | 'letter') => setPurchaseGateTarget(target);
+  const [purchaseGateTarget, setPurchaseGateTarget] = useState<PurchaseGateTarget | null>(null);
+  const openPurchaseGate = (target: PurchaseGateTarget) => setPurchaseGateTarget(target);
   const closePurchaseGate = () => setPurchaseGateTarget(null);
   const LEGACY_DEMO_APP_IDS = new Set(['app-1', 'app-2', 'app-3']);
   const [applications, setApplications] = useState<JobApplication[]>(
@@ -919,12 +920,22 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
-    if (safeTab === 'studio' && !hasAnyPaidAccess) {
-      setPurchaseGateTarget('cv');
-      return;
-    }
-    if (safeTab === 'letter' && !hasAnyPaidAccess) {
-      setPurchaseGateTarget('letter');
+    const accessFlags = {
+      isAdmin: userRef.current.role === 'administrateur',
+      hasActiveAiSubscription,
+      hasActiveOnlineCvSubscription,
+      hasAnyPaidAccess,
+    };
+    const tabGateMap: Partial<Record<DashboardTab, PurchaseGateTarget>> = {
+      studio: studioSubTab === 'interview' ? 'interview' : 'cv',
+      letter: 'letter',
+      'online-cv': 'online-cv',
+      'ai-studio': 'ai-studio',
+      ats: 'ats',
+    };
+    const requiredGate = tabGateMap[safeTab];
+    if (requiredGate && !canAccessGateTarget(requiredGate, accessFlags)) {
+      setPurchaseGateTarget(requiredGate);
       return;
     }
     setDashboardTab(safeTab);
@@ -945,8 +956,16 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
-    if (!hasAnyPaidAccess) {
-      setPurchaseGateTarget('cv');
+    const targetGate: PurchaseGateTarget = tab === 'interview' ? 'interview' : 'cv';
+    if (
+      !canAccessGateTarget(targetGate, {
+        isAdmin: userRef.current.role === 'administrateur',
+        hasActiveAiSubscription,
+        hasActiveOnlineCvSubscription,
+        hasAnyPaidAccess,
+      })
+    ) {
+      setPurchaseGateTarget(targetGate);
       return;
     }
     setStudioSubTab(tab);

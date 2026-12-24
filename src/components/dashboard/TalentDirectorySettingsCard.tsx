@@ -35,7 +35,7 @@ export function TalentDirectorySettingsCard() {
     activeCv,
     listOnlineCvs,
     saveOnlineCv,
-    setDashboardTab,
+    openDashboardTab,
     setRoute,
     notify,
   } = useWemantche();
@@ -272,7 +272,7 @@ export function TalentDirectorySettingsCard() {
           </div>
           <button
             type="button"
-            onClick={() => setDashboardTab('online-cv')}
+            onClick={() => openDashboardTab('online-cv')}
             className={`h-9 px-4 rounded-lg bg-[#0B56A4] hover:bg-[#082A73] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
           >
             <Globe size={14} />
@@ -330,7 +330,7 @@ export function TalentDirectorySettingsCard() {
 
               <button
                 type="button"
-                onClick={() => setDashboardTab('online-cv')}
+                onClick={() => openDashboardTab('online-cv')}
                 className="text-xs font-semibold text-[#0B56A4] hover:underline cursor-pointer px-1"
               >
                 Gérer le lien

@@ -41,6 +41,7 @@ import { DashboardSettingsTab } from '../dashboard/DashboardSettingsTab';
 import { SilentErrorBoundary, lazyWithRetry } from '../SilentErrorBoundary';
 import { LETTER_LAYOUT_CONFIGS } from '../../data/letterheads';
 import { summarizeActiveSubscriptions } from '../../utils/subscriptions';
+import { PurchaseGateTarget, canAccessGateTarget } from '../../utils/accessGates';
 
 const StudioAIView = lazyWithRetry(() =>
   import('./StudioAIView').then((m) => ({ default: m.StudioAIView }))
@@ -64,6 +65,7 @@ interface SidebarNavItem {
   icon: React.ComponentType<{ size?: number; className?: string }>;
   meta?: string | number;
   activeDot?: boolean;
+  locked?: boolean;
   isActive: boolean;
   onSelect: () => void;
 }
@@ -88,6 +90,8 @@ export function DashboardView() {
     openImportModal,
     openStudioTab,
     hasAnyPaidAccess,
+    hasActiveAiSubscription,
+    hasActiveOnlineCvSubscription,
     openPurchaseGate,
     userSubscriptions,
     subscriptionPlans,
@@ -104,6 +108,23 @@ export function DashboardView() {
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const isAdmin = user?.role === 'administrateur';
+
+  const accessFlags = useMemo(
+    () => ({
+      isAdmin,
+      hasActiveAiSubscription,
+      hasActiveOnlineCvSubscription,
+      hasAnyPaidAccess,
+    }),
+    [isAdmin, hasActiveAiSubscription, hasActiveOnlineCvSubscription, hasAnyPaidAccess]
+  );
+
+  const canOnlineCv = canAccessGateTarget('online-cv', accessFlags);
+  const canAiStudio = canAccessGateTarget('ai-studio', accessFlags);
+  const canAts = canAccessGateTarget('ats', accessFlags);
+  const canInterview = canAccessGateTarget('interview', accessFlags);
+  const canCvStudio = canAccessGateTarget('cv', accessFlags);
+  const canLetterStudio = canAccessGateTarget('letter', accessFlags);
 
   const activeSubSummary = useMemo(
     () => summarizeActiveSubscriptions(userSubscriptions, subscriptionPlans),
@@ -191,8 +212,14 @@ export function DashboardView() {
       label: 'CV en ligne',
       icon: Globe,
       activeDot: subscriptionEntitlements.hasOnlineCv,
+      locked: !canOnlineCv,
       isActive: dashboardTab === 'online-cv',
       onSelect: () => {
+        if (!canOnlineCv) {
+          openPurchaseGate('online-cv');
+          closeMobile();
+          return;
+        }
         setDashboardTab('online-cv');
         closeMobile();
       },
@@ -201,8 +228,14 @@ export function DashboardView() {
       id: 'ai-studio',
       label: 'Studio AI',
       icon: Sparkles,
+      locked: !canAiStudio,
       isActive: dashboardTab === 'ai-studio',
       onSelect: () => {
+        if (!canAiStudio) {
+          openPurchaseGate('ai-studio');
+          closeMobile();
+          return;
+        }
         setDashboardTab('ai-studio');
         closeMobile();
       },
@@ -211,6 +244,7 @@ export function DashboardView() {
       id: 'studio-editor',
       label: 'Studio CV A4',
       icon: FileEdit,
+      locked: !canCvStudio,
       isActive: dashboardTab === 'studio' && studioSubTab !== 'interview',
       onSelect: () => {
         openStudioTab('editor');
@@ -221,10 +255,11 @@ export function DashboardView() {
       id: 'letter',
       label: 'Studio Lettre',
       icon: Mail,
-      meta: coverLetters.length,
+      meta: canLetterStudio ? coverLetters.length : undefined,
+      locked: !canLetterStudio,
       isActive: dashboardTab === 'letter',
       onSelect: () => {
-        if (!hasAnyPaidAccess) {
+        if (!canLetterStudio) {
           openPurchaseGate('letter');
           closeMobile();
           return;
@@ -237,8 +272,14 @@ export function DashboardView() {
       id: 'ats',
       label: 'Analyseur ATS',
       icon: Target,
+      locked: !canAts,
       isActive: dashboardTab === 'ats',
       onSelect: () => {
+        if (!canAts) {
+          openPurchaseGate('ats');
+          closeMobile();
+          return;
+        }
         setDashboardTab('ats');
         closeMobile();
       },
@@ -247,6 +288,7 @@ export function DashboardView() {
       id: 'studio-interview',
       label: 'Entretien IA',
       icon: MessageSquare,
+      locked: !canInterview,
       isActive: dashboardTab === 'studio' && studioSubTab === 'interview',
       onSelect: () => {
         openStudioTab('interview');
@@ -509,26 +551,36 @@ export function DashboardView() {
               </span>
               {!collapsed && <span className="truncate">{item.label}</span>}
             </span>
-            {!collapsed && (item.meta !== undefined || item.activeDot) && (
+            {!collapsed && (item.meta !== undefined || item.activeDot || item.locked) && (
               <span className="inline-flex items-center gap-1.5 shrink-0">
-                {item.activeDot && (
-                  <span
-                    aria-hidden="true"
-                    className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"
+                {item.locked ? (
+                  <Lock
+                    size={13}
+                    aria-label="Pass requis"
+                    className="text-[#94A3B8] shrink-0"
                   />
-                )}
-                {item.meta !== undefined && (
-                  <span
-                    className={`text-[11px] tabular-nums shrink-0 ${
-                      item.activeDot && item.meta === 'Actif'
-                        ? 'font-semibold text-emerald-700'
-                        : item.isActive
-                          ? 'font-mono text-[#0B56A4] font-semibold'
-                          : 'font-mono text-[#64748B]'
-                    }`}
-                  >
-                    {item.meta}
-                  </span>
+                ) : (
+                  <>
+                    {item.activeDot && (
+                      <span
+                        aria-hidden="true"
+                        className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"
+                      />
+                    )}
+                    {item.meta !== undefined && (
+                      <span
+                        className={`text-[11px] tabular-nums shrink-0 ${
+                          item.activeDot && item.meta === 'Actif'
+                            ? 'font-semibold text-emerald-700'
+                            : item.isActive
+                              ? 'font-mono text-[#0B56A4] font-semibold'
+                              : 'font-mono text-[#64748B]'
+                        }`}
+                      >
+                        {item.meta}
+                      </span>
+                    )}
+                  </>
                 )}
               </span>
             )}
@@ -614,12 +666,18 @@ export function DashboardView() {
           <button
             type="button"
             onClick={() => {
+              if (!canAiStudio) {
+                openPurchaseGate('ai-studio');
+                closeMobile();
+                return;
+              }
               setDashboardTab('ai-studio');
               closeMobile();
             }}
-            className={`w-full h-9 rounded-xl bg-[#0B56A4] hover:bg-[#1D4ED8] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${FOCUS_RING}`}
+            className={`w-full h-9 rounded-xl bg-[#0B56A4] hover:bg-[#1D4ED8] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${FOCUS_RING}`}
           >
-            Ouvrir Studio AI
+            {!canAiStudio && <Lock size={12} />}
+            <span>Ouvrir Studio AI</span>
           </button>
         </div>
       </div>
@@ -1028,58 +1086,53 @@ export function DashboardView() {
               {dashboardTab === 'overview' && (
                 <DashboardOverviewTab searchQuery={searchQuery} />
               )}
-              {dashboardTab === 'ai-studio' && (
-                <SilentErrorBoundary>
-                  <Suspense
-                    fallback={
-                      <div className="min-h-[calc(100vh-112px)] bg-white flex items-center justify-center">
-                        <div className="w-7 h-7 rounded-full border-2 border-[#E1EAF8] border-t-[#0B56A4] animate-spin" />
-                      </div>
-                    }
-                  >
-                    <StudioAIView />
-                  </Suspense>
-                </SilentErrorBoundary>
-              )}
+              {dashboardTab === 'ai-studio' &&
+                (!canAiStudio ? (
+                  <LockedTabFallback
+                    target="ai-studio"
+                    title="Pass requis pour le Studio AI"
+                    description="Activez le Pass Sprint 30j ou le Pass Recherche 90j pour générer, importer et améliorer vos CV avec l’IA."
+                    onOpenGate={openPurchaseGate}
+                    onGoCredits={() => setDashboardTab('credits')}
+                  />
+                ) : (
+                  <SilentErrorBoundary>
+                    <Suspense
+                      fallback={
+                        <div className="min-h-[calc(100vh-112px)] bg-white flex items-center justify-center">
+                          <div className="w-7 h-7 rounded-full border-2 border-[#E1EAF8] border-t-[#0B56A4] animate-spin" />
+                        </div>
+                      }
+                    >
+                      <StudioAIView />
+                    </Suspense>
+                  </SilentErrorBoundary>
+                ))}
               {dashboardTab === 'studio' &&
-                (!hasAnyPaidAccess ? (
-                  <div className="min-h-[55vh] flex items-center justify-center p-6">
-                    <div className="w-full max-w-lg rounded-2xl border border-[#E1EAF8] bg-[#F8FAFF] p-8 text-center space-y-5">
-                      <div className="w-12 h-12 rounded-2xl bg-[#E7F0FF] text-[#0B56A4] flex items-center justify-center mx-auto">
-                        <Lock size={22} />
-                      </div>
-                      <div className="space-y-1.5">
-                        <h2 className="text-xl font-bold text-[#050A38]">
-                          Activez un accès pour créer votre premier CV
-                        </h2>
-                        <p className="text-xs sm:text-[13px] text-[#64748B] leading-relaxed">
-                          Achetez un modèle de CV à 1 000 FCFA (avec 1 modèle de lettre au choix
-                          inclus) ou activez un Pass 30j / 90j (5 ou 13 modèles de CV inclus).
-                        </p>
-                      </div>
-                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => {
+                ((studioSubTab === 'interview' ? !canInterview : !canCvStudio) ? (
+                  <LockedTabFallback
+                    target={studioSubTab === 'interview' ? 'interview' : 'cv'}
+                    title={
+                      studioSubTab === 'interview'
+                        ? 'Pass requis pour Entretien IA'
+                        : 'Activez un accès pour créer votre premier CV'
+                    }
+                    description={
+                      studioSubTab === 'interview'
+                        ? 'Activez le Pass Sprint 30j ou le Pass Recherche 90j pour préparer vos entretiens avec l’IA.'
+                        : 'Achetez un modèle de CV à 1 000 FCFA (avec 1 modèle de lettre au choix inclus) ou activez un Pass 30j / 90j.'
+                    }
+                    onOpenGate={openPurchaseGate}
+                    onGoCredits={() => setDashboardTab('credits')}
+                    onGoTemplates={
+                      studioSubTab === 'interview'
+                        ? undefined
+                        : () => {
                             setRoute('templates');
                             window.scrollTo({ top: 0, behavior: 'smooth' });
-                          }}
-                          className={`h-10 px-4 rounded-xl bg-white hover:bg-[#EFF6FF] border border-[#0B56A4]/35 text-[#0B56A4] text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
-                        >
-                          <LayoutGrid size={14} />
-                          <span>Choisir un modèle (1 000 FCFA)</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDashboardTab('credits')}
-                          className={`h-10 px-4 rounded-xl bg-[#0B56A4] hover:bg-[#082A73] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
-                        >
-                          <Crown size={14} />
-                          <span>Voir les Pass (30j / 90j)</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
+                          }
+                    }
+                  />
                 ) : (
                   <SilentErrorBoundary>
                     <Suspense
@@ -1145,23 +1198,43 @@ export function DashboardView() {
                     </Suspense>
                   </SilentErrorBoundary>
                 ))}
-              {dashboardTab === 'ats' && (
-                <SilentErrorBoundary>
-                  <Suspense
-                    fallback={
-                      <div className="min-h-[60vh] flex items-center justify-center">
-                        <div className="w-7 h-7 rounded-full border-2 border-[#E1EAF8] border-t-[#0B56A4] animate-spin" />
-                      </div>
-                    }
-                  >
-                    <ATSAnalyzerView />
-                  </Suspense>
-                </SilentErrorBoundary>
-              )}
+              {dashboardTab === 'ats' &&
+                (!canAts ? (
+                  <LockedTabFallback
+                    target="ats"
+                    title="Pass requis pour l’Analyseur ATS"
+                    description="Activez le Pass Sprint 30j ou le Pass Recherche 90j pour analyser votre CV et votre lettre face à une offre d’emploi."
+                    onOpenGate={openPurchaseGate}
+                    onGoCredits={() => setDashboardTab('credits')}
+                  />
+                ) : (
+                  <SilentErrorBoundary>
+                    <Suspense
+                      fallback={
+                        <div className="min-h-[60vh] flex items-center justify-center">
+                          <div className="w-7 h-7 rounded-full border-2 border-[#E1EAF8] border-t-[#0B56A4] animate-spin" />
+                        </div>
+                      }
+                    >
+                      <ATSAnalyzerView />
+                    </Suspense>
+                  </SilentErrorBoundary>
+                ))}
               {dashboardTab === 'documents' && (
                 <DashboardDocumentsTab searchQuery={searchQuery} />
               )}
-              {dashboardTab === 'online-cv' && <DashboardOnlineCVTab />}
+              {dashboardTab === 'online-cv' &&
+                (!canOnlineCv ? (
+                  <LockedTabFallback
+                    target="online-cv"
+                    title="Pass requis pour le CV en ligne"
+                    description="Activez Portfolio 30j ou Pass Recherche 90j pour publier votre CV en ligne, copier votre lien et recevoir des contacts recruteurs."
+                    onOpenGate={openPurchaseGate}
+                    onGoCredits={() => setDashboardTab('credits')}
+                  />
+                ) : (
+                  <DashboardOnlineCVTab />
+                ))}
               {dashboardTab === 'applications' && (
                 <DashboardApplicationsTab searchQuery={searchQuery} />
               )}
@@ -1174,3 +1247,67 @@ export function DashboardView() {
     </div>
   );
 }
+
+interface LockedTabFallbackProps {
+  target: PurchaseGateTarget;
+  title: string;
+  description: string;
+  onOpenGate: (target: PurchaseGateTarget) => void;
+  onGoCredits: () => void;
+  onGoTemplates?: () => void;
+}
+
+function LockedTabFallback({
+  target,
+  title,
+  description,
+  onOpenGate,
+  onGoCredits,
+  onGoTemplates,
+}: LockedTabFallbackProps) {
+  return (
+    <div className="min-h-[55vh] flex items-center justify-center p-6">
+      <div className="w-full max-w-lg rounded-2xl border border-[#E1EAF8] bg-[#F8FAFF] p-8 text-center space-y-5">
+        <div className="w-12 h-12 rounded-2xl bg-[#E7F0FF] text-[#0B56A4] flex items-center justify-center mx-auto">
+          <Lock size={22} />
+        </div>
+        <div className="space-y-1.5">
+          <h2 className="text-xl font-bold text-[#050A38]">{title}</h2>
+          <p className="text-xs sm:text-[13px] text-[#64748B] leading-relaxed">
+            {description}
+          </p>
+        </div>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 pt-1">
+          {onGoTemplates ? (
+            <button
+              type="button"
+              onClick={onGoTemplates}
+              className={`h-10 px-4 rounded-xl bg-white hover:bg-[#EFF6FF] border border-[#0B56A4]/35 text-[#0B56A4] text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
+            >
+              <LayoutGrid size={14} />
+              <span>Choisir un modèle</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onOpenGate(target)}
+              className={`h-10 px-4 rounded-xl bg-white hover:bg-[#EFF6FF] border border-[#0B56A4]/35 text-[#0B56A4] text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
+            >
+              <Sparkles size={14} />
+              <span>Voir les formules adaptées</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onGoCredits}
+            className={`h-10 px-4 rounded-xl bg-[#0B56A4] hover:bg-[#082A73] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
+          >
+            <Crown size={14} />
+            <span>Voir les Pass</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
