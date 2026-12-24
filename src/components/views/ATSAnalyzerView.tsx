@@ -103,6 +103,7 @@ export function ATSAnalyzerView() {
       role: targetRole.trim() || undefined,
       stayOnCurrentTab: true,
     });
+    if (!created) return;
     setSelectedLetterId(created.id);
   };
 
@@ -191,6 +192,10 @@ export function ATSAnalyzerView() {
           role: targetRole.trim() || undefined,
           stayOnCurrentTab: true,
         });
+        if (!targetLetter) {
+          setTailoringLetter(false);
+          return;
+        }
         setSelectedLetterId(targetLetter.id);
       }
 

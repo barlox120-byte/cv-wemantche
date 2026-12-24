@@ -499,7 +499,7 @@ export function TemplatesGalleryView() {
                             ? 'Inclus pendant toute la durée de votre Pass actif.'
                             : isAdmin
                               ? 'Accès complet inclus pour votre rôle administrateur.'
-                              : 'Achat unique (modèle + 12 en-têtes de lettres) ou tout inclus via Pass 30j / 90j.'}
+                              : 'Achat unique (1 modèle CV + 1 modèle de lettre au choix) ou tout inclus via Pass 30j / 90j.'}
                       </p>
                     </div>
 

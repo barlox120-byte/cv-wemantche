@@ -27,6 +27,11 @@ const CVImportAgentsModal = lazyWithRetry(() =>
     default: m.CVImportAgentsModal,
   }))
 );
+const PurchaseGateModal = lazyWithRetry(() =>
+  import('./components/modals/PurchaseGateModal').then((m) => ({
+    default: m.PurchaseGateModal,
+  }))
+);
 const PublicCVView = lazyWithRetry(() =>
   import('./components/views/PublicCVView').then((m) => ({
     default: m.PublicCVView,
@@ -47,7 +52,7 @@ function RouteFallback() {
 }
 
 function AppShell() {
-  const { route, user, isImportModalOpen } = useWemantche();
+  const { route, user, isImportModalOpen, purchaseGateTarget } = useWemantche();
   const publicCvSlug =
     typeof window !== 'undefined'
       ? (new URLSearchParams(window.location.search).get('cv') || '').trim()
@@ -104,6 +109,11 @@ function AppShell() {
       {isImportModalOpen && (
         <Suspense fallback={null}>
           <CVImportAgentsModal />
+        </Suspense>
+      )}
+      {purchaseGateTarget && (
+        <Suspense fallback={null}>
+          <PurchaseGateModal />
         </Suspense>
       )}
       <ToastStack />

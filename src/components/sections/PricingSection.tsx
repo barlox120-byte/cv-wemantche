@@ -96,10 +96,10 @@ export function PricingSection() {
         periodLabel: `= ${Math.round(minUnitPriceXof / CREDIT_VALUE_XOF).toLocaleString('fr-FR')} crédits`,
         metaNote: 'Valable à vie · sans renouvellement',
         description:
-          'Débloquez un design de CV A4 avec les papiers à en-tête pour vos lettres.',
+          'Débloquez un modèle de CV A4 avec 1 modèle de lettre de votre choix inclus.',
         features: [
           '1 modèle de CV A4 au choix',
-          '8 papiers à en-tête & 4 lettres classiques inclus',
+          '1 modèle de lettre (en-tête) au choix inclus',
           'En-têtes vectoriels propres, prêts à envoyer',
           'Modifications manuelles illimitées à vie',
           'Export PDF A4 & Word (.docx) sans filigrane',

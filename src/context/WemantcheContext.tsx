@@ -261,6 +261,10 @@ interface WemantcheContextValue {
   hasActiveAiSubscription: boolean;
   hasActiveOnlineCvSubscription: boolean;
   hasActivePass: boolean;
+  hasAnyPaidAccess: boolean;
+  purchaseGateTarget: 'cv' | 'letter' | null;
+  openPurchaseGate: (target: 'cv' | 'letter') => void;
+  closePurchaseGate: () => void;
   canExportTemplate: (templateId: string) => boolean;
   refreshSubscriptionPlans: () => Promise<void>;
   refreshSubscriptions: () => Promise<void>;
@@ -330,7 +334,7 @@ interface WemantcheContextValue {
     role?: string;
     location?: string;
     stayOnCurrentTab?: boolean;
-  }) => CoverLetterDocument;
+  }) => CoverLetterDocument | null;
   openCoverLetterForCv: (
     cvId: string,
     opts?: { company?: string; role?: string; location?: string }
@@ -533,6 +537,9 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
   );
   const [userSubscriptions, setUserSubscriptions] = useState<UserSubscriptionRecord[]>([]);
   const [unlockedTemplateIds, setUnlockedTemplateIds] = useState<string[]>([]);
+  const [purchaseGateTarget, setPurchaseGateTarget] = useState<'cv' | 'letter' | null>(null);
+  const openPurchaseGate = (target: 'cv' | 'letter') => setPurchaseGateTarget(target);
+  const closePurchaseGate = () => setPurchaseGateTarget(null);
   const LEGACY_DEMO_APP_IDS = new Set(['app-1', 'app-2', 'app-3']);
   const [applications, setApplications] = useState<JobApplication[]>(
     Array.isArray(persisted?.applications)
@@ -1397,6 +1404,10 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
   const hasActiveOnlineCvSubscription =
     user?.role === 'administrateur' || subscriptionEntitlements.hasOnlineCv;
   const hasActivePass = hasActiveAiSubscription;
+  const hasAnyPaidAccess =
+    user?.role === 'administrateur' ||
+    subscriptionEntitlements.hasAi ||
+    unlockedTemplateIds.length > 0;
 
   const canExportTemplate = (templateId: string): boolean => {
     if (user?.role === 'administrateur' || subscriptionEntitlements.hasAi) return true;
@@ -1560,11 +1571,22 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
   };
 
   const createNewCv = (templateId = DEFAULT_TEMPLATE_ID) => {
+    if (userRef.current && !hasAnyPaidAccess) {
+      setPurchaseGateTarget('cv');
+      return;
+    }
+    const resolvedTemplateId =
+      user &&
+      !hasActiveAiSubscription &&
+      unlockedTemplateIds.length > 0 &&
+      !unlockedTemplateIds.includes(templateId)
+        ? unlockedTemplateIds[0]
+        : templateId;
     const newDoc: CVDocument = user
       ? {
           id: `cv_${Date.now().toString(36)}`,
           docTitle: `Nouveau CV ${cvList.length + 1}`,
-          templateId,
+          templateId: resolvedTemplateId,
           updatedAt: new Date().toISOString(),
           personal: {
             fullName: user.fullName || '',
@@ -1857,10 +1879,21 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     role?: string;
     location?: string;
     stayOnCurrentTab?: boolean;
-  }): CoverLetterDocument => {
+  }): CoverLetterDocument | null => {
+    if (userRef.current && !hasAnyPaidAccess) {
+      setPurchaseGateTarget('letter');
+      return null;
+    }
     const sourceCv =
       (opts?.cvId ? cvList.find((c) => c.id === opts.cvId) : undefined) || activeCv;
-    const newLetter = buildDefaultCoverLetter(sourceCv, {
+    const resolvedSourceCv =
+      user &&
+      !hasActiveAiSubscription &&
+      unlockedTemplateIds.length > 0 &&
+      !unlockedTemplateIds.includes(sourceCv.templateId)
+        ? { ...sourceCv, templateId: unlockedTemplateIds[0] }
+        : sourceCv;
+    const newLetter = buildDefaultCoverLetter(resolvedSourceCv, {
       id: `lm_${Date.now().toString(36)}`,
       company: opts?.company,
       role: opts?.role,
@@ -2766,6 +2799,10 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         hasActiveAiSubscription,
         hasActiveOnlineCvSubscription,
         hasActivePass,
+        hasAnyPaidAccess,
+        purchaseGateTarget,
+        openPurchaseGate,
+        closePurchaseGate,
         canExportTemplate,
         refreshSubscriptionPlans,
         refreshSubscriptions,
