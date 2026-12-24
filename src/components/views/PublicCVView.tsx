@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Download,
@@ -15,6 +15,7 @@ import { OnlineCvContactForm } from '../portfolio/OnlineCvContactForm';
 import { CVRenderer } from '../renderers/CVRenderer';
 import { resolveThemeTokens } from '../../utils/portfolioSchema';
 import { resolvePortfolioFavicon } from '../../data/portfolioFavicons';
+import { exportContainersToPdf, sanitizePdfFilename } from '../../utils/pdfExport';
 
 interface PublicCVViewProps {
   slug: string;
@@ -25,6 +26,8 @@ export function PublicCVView({ slug }: PublicCVViewProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTheme, setActiveTheme] = useState<PortfolioThemeId>('agency-yellow');
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const pdfCaptureRef = useRef<HTMLDivElement | null>(null);
 
   const trafficSource = useMemo(() => {
     const params = new URLSearchParams(window.location.search);
@@ -236,19 +239,38 @@ export function PublicCVView({ slug }: PublicCVViewProps) {
       {payload.allowPdfDownload && (
         <button
           type="button"
-          onClick={() => {
+          disabled={downloadingPdf}
+          onClick={async () => {
+            if (downloadingPdf) return;
+            setDownloadingPdf(true);
             trackEvent('pdf_download', payload.title || 'CV PDF');
-            window.print();
+            try {
+              await exportContainersToPdf([pdfCaptureRef.current], {
+                filename: sanitizePdfFilename(
+                  `CV-${payload.snapshot.personal.fullName || payload.title || slug}`,
+                  'CV-Wemantche'
+                ),
+              });
+            } catch (err) {
+              console.error('Public CV PDF export failed:', err);
+            } finally {
+              setDownloadingPdf(false);
+            }
           }}
-          className="no-print fixed bottom-5 right-5 z-40 h-10 px-4 rounded-full bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold shadow-lg inline-flex items-center gap-2 cursor-pointer transition-colors"
+          className="no-print fixed bottom-5 right-5 z-40 h-10 px-4 rounded-full bg-[#0057B8] hover:bg-[#063B73] disabled:opacity-65 text-white text-xs font-semibold shadow-lg inline-flex items-center gap-2 cursor-pointer transition-colors"
         >
-          <Download size={14} />
-          <span>Télécharger PDF</span>
+          {downloadingPdf ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+          <span>{downloadingPdf ? 'Génération PDF…' : 'Télécharger PDF'}</span>
         </button>
       )}
 
-      {/* Print view: Always produces a clean A4 PDF */}
-      <div className="hidden print:block bg-white">
+      {/* Off-screen A4 capture host for instant PDF downloads */}
+      <div
+        ref={pdfCaptureRef}
+        aria-hidden="true"
+        className="pointer-events-none bg-white"
+        style={{ position: 'fixed', left: '-12000px', top: 0, width: '495px', zIndex: -1 }}
+      >
         <CVRenderer doc={payload.snapshot} />
       </div>
 

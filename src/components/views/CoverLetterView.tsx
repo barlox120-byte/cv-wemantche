@@ -8,12 +8,12 @@ import {
   FileEdit,
   FileText,
   LayoutTemplate,
+  Loader2,
   Minus,
   MoreHorizontal,
   Palette,
   PenTool,
   Plus,
-  Printer,
   RefreshCw,
   SlidersHorizontal,
   Sparkles,
@@ -46,6 +46,7 @@ import { CoverLetterRenderer } from '../renderers/CoverLetterRenderer';
 import { LetterheadThumbnail } from '../renderers/LetterheadChrome';
 import { DossierPreviewModal } from '../modals/DossierPreviewModal';
 import { exportCoverLetterDocx } from '../../utils/docxExport';
+import { exportContainersToPdf, sanitizePdfFilename } from '../../utils/pdfExport';
 
 type LetterWorkbenchTab =
   | 'expediteur'
@@ -120,6 +121,8 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
     openDashboardTab,
     notify,
   } = useWemantche();
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const pdfCaptureRef = useRef<HTMLDivElement | null>(null);
 
   const [activeTab, setActiveTab] = useState<ActiveLetterTab>('redaction');
   const [mobileView, setMobileView] = useState<'editor' | 'preview'>('editor');
@@ -398,7 +401,8 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
 
             <button
               type="button"
-              onClick={() => {
+              disabled={downloadingPdf}
+              onClick={async () => {
                 if (!canExportTemplate(linkedCv.templateId)) {
                   notify(
                     'Débloquez le modèle associé (1 000 FCFA) ou activez un Pass (30j / 90j) pour exporter votre lettre en PDF.',
@@ -407,12 +411,30 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                   openDashboardTab('credits');
                   return;
                 }
-                window.print();
+                if (downloadingPdf) return;
+                setDownloadingPdf(true);
+                try {
+                  const filename = sanitizePdfFilename(
+                    `Lettre-${activeLetter.docTitle || activeLetter.recipient.company || activeLetter.sender.fullName || 'motivation'}`,
+                    'Lettre-Wemantche'
+                  );
+                  await exportContainersToPdf([pdfCaptureRef.current], { filename });
+                  notify(`PDF téléchargé : ${filename}`, 'success');
+                } catch (err) {
+                  console.error('Cover letter PDF export failed:', err);
+                  notify('Impossible de générer le PDF de la lettre pour le moment.', 'error');
+                } finally {
+                  setDownloadingPdf(false);
+                }
               }}
-              className={`h-8 px-3 rounded-lg bg-[#0B56A4] hover:bg-[#082A73] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors shadow-xs ${FOCUS_RING}`}
+              className={`h-8 px-3 rounded-lg bg-[#0B56A4] hover:bg-[#082A73] disabled:opacity-65 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors shadow-xs ${FOCUS_RING}`}
             >
-              <Printer size={13} />
-              <span>Télécharger PDF</span>
+              {downloadingPdf ? (
+                <Loader2 size={13} className="animate-spin" />
+              ) : (
+                <Download size={13} />
+              )}
+              <span>{downloadingPdf ? 'Génération…' : 'Télécharger PDF'}</span>
             </button>
           </div>
 
@@ -1740,6 +1762,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
             className="flex-1 min-h-0 overflow-auto px-4 sm:px-8 py-6 sm:py-8 flex justify-center items-start"
           >
             <div
+              ref={pdfCaptureRef}
               className="print-reset-transform shrink-0"
               style={{ width: `${previewSheetWidth}px` }}
             >

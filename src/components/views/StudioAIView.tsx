@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  Download,
   ExternalLink,
   Eye,
   EyeOff,
@@ -19,7 +20,6 @@ import {
   Minus,
   Paperclip,
   Plus,
-  Printer,
   RotateCcw,
   SlidersHorizontal,
   X,
@@ -42,6 +42,7 @@ import {
   setUserGroqApiKey,
   withUserGroqHeaders,
 } from '../../utils/api';
+import { exportContainersToPdf, sanitizePdfFilename } from '../../utils/pdfExport';
 
 type StudioAIMode = 'create' | 'enrich' | 'tailor';
 type StepStatus = 'idle' | 'running' | 'done' | 'error';
@@ -194,6 +195,8 @@ export function StudioAIView() {
   const [previewZoom, setPreviewZoom] = useState<number>(88);
   const [pageCount, setPageCount] = useState<number>(1);
   const [refinePrompt, setRefinePrompt] = useState('');
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const pdfCaptureRef = useRef<HTMLDivElement | null>(null);
 
   const firstName = useMemo(() => {
     const raw = user?.fullName?.trim();
@@ -1039,7 +1042,8 @@ export function StudioAIView() {
 
                 <button
                   type="button"
-                  onClick={() => {
+                  disabled={downloadingPdf}
+                  onClick={async () => {
                     if (!canExportTemplate(resultCv.templateId)) {
                       notify(
                         'Débloquez ce modèle (1 000 FCFA) ou activez un Pass (30j / 90j) pour télécharger votre CV en PDF.',
@@ -1048,21 +1052,39 @@ export function StudioAIView() {
                       openDashboardTab('credits');
                       return;
                     }
-                    window.print();
+                    if (downloadingPdf) return;
+                    setDownloadingPdf(true);
+                    try {
+                      const filename = sanitizePdfFilename(
+                        `CV-${resultCv.docTitle || resultCv.personal.fullName || 'mon-cv'}`,
+                        'CV-Wemantche'
+                      );
+                      await exportContainersToPdf([pdfCaptureRef.current], { filename });
+                      notify(`PDF téléchargé : ${filename}`, 'success');
+                    } catch (err) {
+                      console.error('Studio AI PDF export failed:', err);
+                      notify('Impossible de générer le PDF pour le moment.', 'error');
+                    } finally {
+                      setDownloadingPdf(false);
+                    }
                   }}
                   title={
                     canExportTemplate(resultCv.templateId)
                       ? 'Télécharger ce CV au format PDF'
                       : 'Modèle acheté (1 000 FCFA) ou Pass actif requis pour exporter en PDF'
                   }
-                  className={`h-8 px-3 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] border border-white/[0.12] text-xs font-medium text-white inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${FOCUS_RING}`}
+                  className={`h-8 px-3 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] disabled:opacity-65 border border-white/[0.12] text-xs font-medium text-white inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${FOCUS_RING}`}
                 >
-                  {canExportTemplate(resultCv.templateId) ? (
-                    <Printer size={13} />
+                  {downloadingPdf ? (
+                    <Loader2 size={13} className="animate-spin" />
+                  ) : canExportTemplate(resultCv.templateId) ? (
+                    <Download size={13} />
                   ) : (
                     <Lock size={13} />
                   )}
-                  <span className="hidden sm:inline">PDF</span>
+                  <span className="hidden sm:inline">
+                    {downloadingPdf ? 'PDF…' : 'PDF'}
+                  </span>
                 </button>
 
                 <button
@@ -1251,6 +1273,7 @@ export function StudioAIView() {
               {/* Right Live A4 Preview */}
               <div className="lg:col-span-7 xl:col-span-8 p-5 sm:p-8 overflow-auto flex justify-center items-start bg-[#0A1018]/65">
                 <div
+                  ref={pdfCaptureRef}
                   className="print-reset-transform transition-transform duration-150 origin-top w-full"
                   style={{
                     maxWidth: `${Math.round((540 * previewZoom) / 100)}px`,

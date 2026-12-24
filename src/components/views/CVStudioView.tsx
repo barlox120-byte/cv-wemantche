@@ -8,6 +8,7 @@ import {
   FileUp,
   GraduationCap,
   Layers,
+  Loader2,
   Lock,
   Mail,
   MessageSquare,
@@ -15,7 +16,6 @@ import {
   MoreHorizontal,
   Palette,
   Plus,
-  Printer,
   RefreshCw,
   SlidersHorizontal,
   Sparkles,
@@ -33,6 +33,7 @@ import {
 import { StudioAIJsonPanel } from '../studio/StudioAIJsonPanel';
 import { apiUrl, parseApiJson, withUserGroqHeaders } from '../../utils/api';
 import { exportCvDocx } from '../../utils/docxExport';
+import { exportContainersToPdf, sanitizePdfFilename } from '../../utils/pdfExport';
 
 type ActivePanelTab = WorkbenchTab | 'ia' | 'interview';
 
@@ -75,7 +76,10 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
   } = useWemantche();
 
   const canExportCurrentCv = canExportTemplate(activeCv.templateId);
-  const handlePrintPdf = () => {
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const pdfCaptureRef = useRef<HTMLDivElement | null>(null);
+
+  const handlePrintPdf = async () => {
     if (!canExportCurrentCv) {
       notify(
         'Débloquez ce modèle (1 000 FCFA) ou activez un Pass (30j / 90j) pour télécharger votre CV en PDF.',
@@ -84,7 +88,21 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
       openDashboardTab('credits');
       return;
     }
-    window.print();
+    if (downloadingPdf) return;
+    setDownloadingPdf(true);
+    try {
+      const filename = sanitizePdfFilename(
+        `CV-${activeCv.docTitle || activeCv.personal.fullName || 'mon-cv'}`,
+        'CV-Wemantche'
+      );
+      await exportContainersToPdf([pdfCaptureRef.current], { filename });
+      notify(`PDF téléchargé : ${filename}`, 'success');
+    } catch (err) {
+      console.error('CV PDF export failed:', err);
+      notify('Impossible de générer le PDF pour le moment.', 'error');
+    } finally {
+      setDownloadingPdf(false);
+    }
   };
 
   const [activeTab, setActiveTab] = useState<ActivePanelTab>(
@@ -340,20 +358,33 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
 
             <button
               type="button"
-              onClick={handlePrintPdf}
+              disabled={downloadingPdf}
+              onClick={() => void handlePrintPdf()}
               title={
                 canExportCurrentCv
                   ? 'Télécharger ce CV au format PDF A4'
                   : 'Modèle acheté (1 000 FCFA) ou Pass actif requis pour exporter en PDF'
               }
-              className={`h-8 px-3 rounded-lg text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors shadow-xs ${FOCUS_RING} ${
+              className={`h-8 px-3 rounded-lg disabled:opacity-65 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors shadow-xs ${FOCUS_RING} ${
                 canExportCurrentCv
                   ? 'bg-[#0057B8] hover:bg-[#063B73]'
                   : 'bg-[#050A38] hover:bg-[#0B56A4]'
               }`}
             >
-              {canExportCurrentCv ? <Printer size={13} /> : <Lock size={13} />}
-              <span>{canExportCurrentCv ? 'Télécharger PDF' : 'Exporter PDF'}</span>
+              {downloadingPdf ? (
+                <Loader2 size={13} className="animate-spin" />
+              ) : canExportCurrentCv ? (
+                <Download size={13} />
+              ) : (
+                <Lock size={13} />
+              )}
+              <span>
+                {downloadingPdf
+                  ? 'Génération…'
+                  : canExportCurrentCv
+                    ? 'Télécharger PDF'
+                    : 'Exporter PDF'}
+              </span>
             </button>
           </div>
 
@@ -675,6 +706,7 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
             className="flex-1 min-h-0 overflow-auto px-3 sm:px-6 pt-14 pb-10 flex justify-center items-start"
           >
             <div
+              ref={pdfCaptureRef}
               className="print-reset-transform shrink-0"
               style={{ width: `${previewSheetWidth}px` }}
             >
