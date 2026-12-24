@@ -402,7 +402,8 @@ function renderOAuthConsentPagePhp(array $ctx, string $csrfToken, string $error 
     $esc = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $clientName = $esc((string) ($ctx['clientName'] ?? 'ChatGPT'));
     $redirectHost = $esc((string) (parse_url((string) ($ctx['redirectUri'] ?? ''), PHP_URL_HOST) ?? 'chatgpt.com'));
-    $scopeDefault = str_contains((string) ($ctx['scope'] ?? 'portfolio:read portfolio:write'), 'portfolio:write')
+    $rawScopeStr = (string) ($ctx['scope'] ?? 'suite:read suite:write portfolio:read portfolio:write');
+    $scopeDefault = (str_contains($rawScopeStr, 'suite:write') || str_contains($rawScopeStr, 'portfolio:write'))
         ? 'read_write'
         : 'read';
 
@@ -539,8 +540,15 @@ function renderOAuthConsentPagePhp(array $ctx, string $csrfToken, string $error 
     </div>
     <h1>Connecter {$clientName}</h1>
     <p class="lead">
-      Connectez-vous avec votre compte Wemantche CV Go pour autoriser <strong>{$clientName}</strong> ({$redirectHost}) à accéder à vos portfolios en ligne.
+      Connectez-vous avec votre compte Wemantche CV Go pour autoriser <strong>{$clientName}</strong> ({$redirectHost}) à accéder à votre espace Wemantche selon vos offres actives :
     </p>
+    <ul class="note" style="padding:10px 12px 10px 28px;margin:0 0 16px;line-height:1.55;">
+      <li><strong>CV A4 (PDF)</strong> — lecture, création, modification, duplication, suppression</li>
+      <li><strong>Lettres de motivation</strong> — lecture, rédaction et mise à jour</li>
+      <li><strong>Suivi des candidatures</strong> — ajout, statuts et gestion</li>
+      <li><strong>Analyse ATS</strong> — compatibilité CV / offre d’emploi</li>
+      <li><strong>CV en ligne &amp; Portfolios</strong> — design, sections, médias, SEO, stats, messages</li>
+    </ul>
     {$errorHtml}
     <form method="post" action="/oauth/authorize" autocomplete="off">
       {$hiddenFields}
@@ -552,8 +560,8 @@ function renderOAuthConsentPagePhp(array $ctx, string $csrfToken, string $error 
 
       <label for="oauth-mode">Permissions accordées</label>
       <select id="oauth-mode" name="mode">
-        <option value="read_write" {$checkedRw}>Lecture et modification des portfolios</option>
-        <option value="read" {$checkedRo}>Lecture seule</option>
+        <option value="read_write" {$checkedRw}>Lecture et modification (CV, lettres, candidatures, ATS, CV en ligne)</option>
+        <option value="read" {$checkedRo}>Lecture seule (consultation et analyse ATS)</option>
       </select>
 
       <div class="note">
@@ -596,7 +604,7 @@ function handleOAuthProtectedResourceMetadataPhp(): never
     sendJson(200, [
         'resource' => $base . '/mcp',
         'authorization_servers' => [$base],
-        'scopes_supported' => ['portfolio:read', 'portfolio:write', 'offline_access'],
+        'scopes_supported' => ['suite:read', 'suite:write', 'portfolio:read', 'portfolio:write', 'offline_access'],
         'bearer_methods_supported' => ['header'],
         'resource_documentation' => $base,
     ]);
@@ -617,7 +625,7 @@ function handleOAuthAuthorizationServerMetadataPhp(): never
         'grant_types_supported' => ['authorization_code', 'refresh_token'],
         'token_endpoint_auth_methods_supported' => ['none', 'client_secret_post', 'client_secret_basic'],
         'code_challenge_methods_supported' => ['S256'],
-        'scopes_supported' => ['portfolio:read', 'portfolio:write', 'offline_access'],
+        'scopes_supported' => ['suite:read', 'suite:write', 'portfolio:read', 'portfolio:write', 'offline_access'],
         'service_documentation' => $base,
     ]);
 }
@@ -664,7 +672,7 @@ function handleOAuthRegisterPhp(): never
         'grant_types' => ['authorization_code', 'refresh_token'],
         'response_types' => ['code'],
         'token_endpoint_auth_method' => $authMethod,
-        'scope' => 'portfolio:read portfolio:write offline_access',
+        'scope' => 'suite:read suite:write portfolio:read portfolio:write offline_access',
     ];
     if ($authMethod !== 'none') {
         $response['client_secret'] = deriveOAuthClientSecretPhp($clientId);
@@ -708,7 +716,7 @@ function handleOAuthAuthorizePhp(string $method): never
         $state = (string) ($_GET['state'] ?? '');
         $codeChallenge = trim((string) ($_GET['code_challenge'] ?? ''));
         $codeChallengeMethod = strtoupper(trim((string) ($_GET['code_challenge_method'] ?? 'S256')));
-        $scope = trim((string) ($_GET['scope'] ?? 'portfolio:read portfolio:write'));
+        $scope = trim((string) ($_GET['scope'] ?? 'suite:read suite:write portfolio:read portfolio:write'));
         $resource = trim((string) ($_GET['resource'] ?? ''));
 
         if ($responseType !== 'code') {
@@ -760,7 +768,7 @@ function handleOAuthAuthorizePhp(string $method): never
         $state = (string) ($body['state'] ?? '');
         $codeChallenge = trim((string) ($body['code_challenge'] ?? ''));
         $codeChallengeMethod = strtoupper(trim((string) ($body['code_challenge_method'] ?? 'S256')));
-        $scope = trim((string) ($body['scope'] ?? 'portfolio:read portfolio:write'));
+        $scope = trim((string) ($body['scope'] ?? 'suite:read suite:write portfolio:read portfolio:write'));
         $resource = trim((string) ($body['resource'] ?? ''));
         $decision = trim((string) ($body['decision'] ?? ''));
         $csrfField = trim((string) ($body['csrf_token'] ?? ''));
@@ -828,7 +836,9 @@ function handleOAuthAuthorizePhp(string $method): never
         $email = strtolower(trim((string) ($body['email'] ?? '')));
         $password = (string) ($body['password'] ?? '');
         $mode = ($body['mode'] ?? 'read_write') === 'read' ? 'read' : 'read_write';
-        $scopes = $mode === 'read' ? ['portfolio:read'] : ['portfolio:read', 'portfolio:write'];
+        $scopes = $mode === 'read'
+            ? ['suite:read', 'portfolio:read']
+            : ['suite:read', 'suite:write', 'portfolio:read', 'portfolio:write'];
 
         if ($email === '' || $password === '') {
             renderOAuthConsentPagePhp($ctx, $csrfCookie, 'Veuillez renseigner votre adresse e-mail et votre mot de passe.', 400);
@@ -851,7 +861,7 @@ function handleOAuthAuthorizePhp(string $method): never
         $rawToken = 'wmc_mcp_' . base64UrlEncode(random_bytes(32));
         $prefix = substr($rawToken, 0, 14);
         $hash = hashMcpTokenPhp($rawToken);
-        $scopesJson = json_encode($scopes, JSON_UNESCAPED_SLASHES) ?: '["portfolio:read"]';
+        $scopesJson = json_encode($scopes, JSON_UNESCAPED_SLASHES) ?: '["suite:read","portfolio:read"]';
         $expiresAt = gmdate('Y-m-d\TH:i:s\Z', time() + (90 * 86400));
         $tokenName = mb_substr($clientName . ' (OAuth)', 0, 80, 'UTF-8');
 
@@ -956,22 +966,26 @@ function handleOAuthTokenPhp(): never
         ) {
             sendJson(400, ['error' => 'invalid_grant', 'error_description' => 'Ce jeton a été révoqué ou a expiré.']);
         }
-        $rawScopes = explode(' ', (string) ($rtPayload['scope'] ?? 'portfolio:read'));
+        $rawScopes = explode(' ', (string) ($rtPayload['scope'] ?? 'suite:read portfolio:read'));
+        $validScopes = ['suite:read', 'suite:write', 'portfolio:read', 'portfolio:write'];
         $scopes = array_values(array_unique(array_filter(
             $rawScopes,
-            static fn(string $s): bool => $s === 'portfolio:read' || $s === 'portfolio:write'
+            static fn(string $s): bool => in_array($s, $validScopes, true)
         )));
+        if (in_array('suite:write', $scopes, true) && !in_array('suite:read', $scopes, true)) {
+            array_unshift($scopes, 'suite:read');
+        }
         if (in_array('portfolio:write', $scopes, true) && !in_array('portfolio:read', $scopes, true)) {
             array_unshift($scopes, 'portfolio:read');
         }
         if (empty($scopes)) {
-            $scopes = ['portfolio:read'];
+            $scopes = ['suite:read', 'portfolio:read'];
         }
         $newTokenId = generateUuidV4Php();
         $newRawToken = 'wmc_mcp_' . base64UrlEncode(random_bytes(32));
         $newPrefix = substr($newRawToken, 0, 14);
         $newHash = hashMcpTokenPhp($newRawToken);
-        $scopesJson = json_encode($scopes, JSON_UNESCAPED_SLASHES) ?: '["portfolio:read"]';
+        $scopesJson = json_encode($scopes, JSON_UNESCAPED_SLASHES) ?: '["suite:read","portfolio:read"]';
         $newExpires = gmdate('Y-m-d\TH:i:s\Z', time() + (90 * 86400));
 
         $pdo->beginTransaction();

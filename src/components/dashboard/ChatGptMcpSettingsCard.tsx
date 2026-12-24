@@ -35,7 +35,9 @@ function formatShortDate(iso?: string | null): string {
 export function ChatGptMcpSettingsCard() {
   const {
     user,
+    hasActiveAiSubscription,
     hasActiveOnlineCvSubscription,
+    unlockedTemplateIds,
     openDashboardTab,
     getMcpInfo,
     listMcpTokens,
@@ -46,6 +48,12 @@ export function ChatGptMcpSettingsCard() {
     notify,
   } = useWemantche();
 
+  const isAdmin = user?.role === 'administrateur';
+  const canUseCvMcp =
+    isAdmin || hasActiveAiSubscription || unlockedTemplateIds.length > 0;
+  const canUsePortfolioMcp = isAdmin || hasActiveOnlineCvSubscription;
+  const canUseMcp = canUseCvMcp || canUsePortfolioMcp;
+
   const actionsRef = useRef({
     getMcpInfo,
     listMcpTokens,
@@ -55,7 +63,7 @@ export function ChatGptMcpSettingsCard() {
 
   const [endpointUrl, setEndpointUrl] = useState<string>('');
   const [dbConfigured, setDbConfigured] = useState<boolean>(true);
-  const [toolsCount, setToolsCount] = useState<number>(33);
+  const [toolsCount, setToolsCount] = useState<number>(87);
   const [tokens, setTokens] = useState<McpTokenRecord[]>([]);
   const [revisions, setRevisions] = useState<PortfolioRevisionRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
@@ -223,10 +231,10 @@ export function ChatGptMcpSettingsCard() {
               id="settings-mcp-heading"
               className="text-sm font-bold text-[#050A38]"
             >
-              Connexion ChatGPT (MCP temps réel)
+              Connexion ChatGPT &amp; IA (MCP temps réel)
             </h2>
             <p className="text-xs text-[#64748B]">
-              Modifiez vos portfolios en ligne depuis ChatGPT (thème, textes, sections, visibilité) sans reconstruire le site.
+              Pilotez toute votre suite Wemantche depuis ChatGPT, Claude ou Gemini : CV A4, lettres de motivation, candidatures, analyse ATS et CV en ligne.
             </p>
           </div>
         </div>
@@ -241,16 +249,16 @@ export function ChatGptMcpSettingsCard() {
         </div>
       ) : (
         <div className="space-y-5">
-          {!hasActiveOnlineCvSubscription && (
+          {!canUseMcp && (
             <div className="p-4 rounded-xl bg-[#FFF7ED] border border-[#FED7AA] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-start gap-2.5 min-w-0">
                 <Lock size={16} className="text-[#C2410C] shrink-0 mt-0.5" />
                 <div className="space-y-0.5 min-w-0">
                   <div className="text-xs font-bold text-[#9A3412]">
-                    Inclus dans Portfolio 30j (1 000 FCFA) et Pass Recherche 90j (6 000 FCFA)
+                    Inclus dès 1 modèle de CV acheté (1 000 FCFA) ou avec un Pass actif
                   </div>
                   <p className="text-[11px] text-[#9A3412]/90">
-                    Activez une offre pour créer des clés d’accès et piloter votre CV en ligne depuis ChatGPT, Claude ou Gemini via MCP.
+                    Achetez un modèle de CV (CV A4, lettres, candidatures, ATS) ou activez Portfolio 30j / Pass Sprint 30j / Pass Recherche 90j pour connecter votre assistant IA via MCP.
                   </p>
                 </div>
               </div>
@@ -263,6 +271,62 @@ export function ChatGptMcpSettingsCard() {
               </button>
             </div>
           )}
+
+          {/* Active MCP Permissions Summary */}
+          <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-bold text-[#050A38] flex items-center gap-1.5">
+                <ShieldCheck size={14} className="text-[#0B56A4]" />
+                <span>Autorisations MCP actives sur votre compte</span>
+              </h3>
+              <span className="text-[11px] font-medium text-[#64748B]">
+                Scopes : suite &amp; portfolio
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="p-3 rounded-lg bg-white border border-[#E1EAF8] space-y-0.5">
+                <div className="text-[11px] font-bold text-[#050A38]">
+                  Compte &amp; catalogue
+                </div>
+                <p className="text-[11px] text-[#059669] font-medium">
+                  Autorisé (lecture)
+                </p>
+                <p className="text-[10.5px] text-[#64748B]">
+                  Droits, crédits, cibles et modèles disponibles (3 outils)
+                </p>
+              </div>
+              <div className="p-3 rounded-lg bg-white border border-[#E1EAF8] space-y-0.5">
+                <div className="text-[11px] font-bold text-[#050A38]">
+                  CV A4, Lettres, Candidatures &amp; ATS
+                </div>
+                <p
+                  className={`text-[11px] font-medium ${
+                    canUseCvMcp ? 'text-[#059669]' : 'text-[#9A3412]'
+                  }`}
+                >
+                  {canUseCvMcp ? 'Autorisé' : 'Modèle CV ou Pass requis'}
+                </p>
+                <p className="text-[10.5px] text-[#64748B]">
+                  CV PDF, lettres, suivi candidatures et score ATS (17 outils)
+                </p>
+              </div>
+              <div className="p-3 rounded-lg bg-white border border-[#E1EAF8] space-y-0.5">
+                <div className="text-[11px] font-bold text-[#050A38]">
+                  CV en ligne &amp; Portfolios
+                </div>
+                <p
+                  className={`text-[11px] font-medium ${
+                    canUsePortfolioMcp ? 'text-[#059669]' : 'text-[#9A3412]'
+                  }`}
+                >
+                  {canUsePortfolioMcp ? 'Autorisé' : 'Portfolio 30j ou Pass 90j requis'}
+                </p>
+                <p className="text-[10.5px] text-[#64748B]">
+                  Thèmes, sections, médias, SEO, stats et messages (67 outils)
+                </p>
+              </div>
+            </div>
+          </div>
 
           {/* Fast OAuth Connect Bar */}
           <div className="p-4 rounded-xl bg-[#E7F0FF]/70 border border-[#0B56A4]/20 space-y-3">
@@ -305,13 +369,16 @@ export function ChatGptMcpSettingsCard() {
               <button
                 type="button"
                 onClick={() =>
-                  void handleCopy('Modifier et gérer mes portfolios Wemantche en ligne', 'desc')
+                  void handleCopy(
+                    'Gérer mes CV A4, lettres de motivation, candidatures, analyses ATS et CV en ligne Wemantche',
+                    'desc'
+                  )
                 }
                 className={`h-9 px-3 bg-white hover:bg-[#F8FAFC] border border-[#E1EAF8] rounded-lg text-left flex items-center justify-between gap-2 text-xs text-[#050A38] cursor-pointer transition-colors ${FOCUS_RING}`}
               >
                 <span className="truncate">
                   <span className="font-semibold text-[#64748B]">Description : </span>
-                  Modifier et gérer mes portfolios…
+                  Gérer mes CV A4, lettres, candidatures…
                 </span>
                 {copiedField === 'desc' ? (
                   <Check size={13} className="text-[#0B56A4] shrink-0" />
@@ -459,8 +526,8 @@ export function ChatGptMcpSettingsCard() {
                 onChange={(e) => setTokenMode(e.target.value as 'read_write' | 'read')}
                 className={`w-full h-10 px-3 text-xs font-medium bg-white border border-[#E1EAF8] rounded-lg text-[#050A38] focus:border-[#0B56A4] ${FOCUS_RING}`}
               >
-                <option value="read_write">Lecture &amp; modification</option>
-                <option value="read">Lecture seule</option>
+                <option value="read_write">Lecture &amp; modification (suite complète)</option>
+                <option value="read">Lecture seule (consultation &amp; ATS)</option>
               </select>
             </div>
 
@@ -487,7 +554,7 @@ export function ChatGptMcpSettingsCard() {
             <div className="md:col-span-2">
               <button
                 type="submit"
-                disabled={creating || !dbConfigured || sessionMissing || !hasActiveOnlineCvSubscription}
+                disabled={creating || !dbConfigured || sessionMissing || !canUseMcp}
                 className={`w-full h-10 px-4 bg-[#0B56A4] hover:bg-[#082A73] disabled:opacity-50 text-white text-xs font-semibold rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
               >
                 {creating ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
@@ -513,12 +580,14 @@ export function ChatGptMcpSettingsCard() {
 
             {activeTokens.length === 0 ? (
               <p className="text-xs text-[#64748B] py-3 px-3.5 rounded-lg border border-dashed border-[#E1EAF8] bg-[#FAFBFD]">
-                Aucune clé active pour le moment. Générez une clé ci-dessus pour connecter ChatGPT à vos portfolios.
+                Aucune clé active pour le moment. Générez une clé ci-dessus pour connecter ChatGPT à vos CV A4, lettres, candidatures et portfolios.
               </p>
             ) : (
               <ul className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-lg overflow-hidden">
                 {activeTokens.map((tok) => {
-                  const canWrite = tok.scopes.includes('portfolio:write');
+                  const canWrite =
+                    tok.scopes.includes('suite:write') ||
+                    tok.scopes.includes('portfolio:write');
                   return (
                     <li
                       key={tok.id}
@@ -676,7 +745,7 @@ export function ChatGptMcpSettingsCard() {
                 Collez l’adresse, sélectionnez <strong>OAuth</strong> (laissez ID client / Secret vides), puis connectez-vous à votre compte Wemantche dans la fenêtre de confirmation.
               </li>
               <li>
-                Dès le début de la conversation, ChatGPT vous demandera de sélectionner le CV avec lequel créer votre CV en ligne (<strong>1 CV = 1 CV en ligne</strong>) ou le CV en ligne existant à modifier avant de démarrer toute discussion ou modification.
+                Pour vos <strong>CV A4, lettres, candidatures et analyses ATS</strong>, ChatGPT agit directement. Pour un <strong>CV en ligne</strong>, il vous demande d’abord de sélectionner le CV source (<strong>1 CV = 1 CV en ligne</strong>) ou le portfolio existant à modifier.
               </li>
             </ol>
           </div>

@@ -734,7 +734,11 @@ export interface ImportedStructuredCvPayload {
   references: string;
 }
 
-export type McpTokenScope = 'portfolio:read' | 'portfolio:write';
+export type McpTokenScope =
+  | 'suite:read'
+  | 'suite:write'
+  | 'portfolio:read'
+  | 'portfolio:write';
 
 export interface McpTokenRecord {
   id: string;

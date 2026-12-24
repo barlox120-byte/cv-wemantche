@@ -334,7 +334,11 @@ export const onlineCvEvents = pgTable(
   (table) => [index('online_cv_events_cv_created_idx').on(table.onlineCvId, table.createdAt)]
 );
 
-export type McpTokenScope = 'portfolio:read' | 'portfolio:write';
+export type McpTokenScope =
+  | 'suite:read'
+  | 'suite:write'
+  | 'portfolio:read'
+  | 'portfolio:write';
 
 export const mcpApiTokens = pgTable(
   'mcp_api_tokens',
@@ -346,7 +350,10 @@ export const mcpApiTokens = pgTable(
     name: text('name').notNull(),
     tokenPrefix: text('token_prefix').notNull(),
     tokenHash: text('token_hash').notNull(),
-    scopes: jsonb('scopes').$type<McpTokenScope[]>().notNull().default(['portfolio:read', 'portfolio:write']),
+    scopes: jsonb('scopes')
+      .$type<McpTokenScope[]>()
+      .notNull()
+      .default(['suite:read', 'suite:write', 'portfolio:read', 'portfolio:write']),
     lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
     expiresAt: timestamp('expires_at', { withTimezone: true }),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),

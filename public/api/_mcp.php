@@ -5,7 +5,7 @@ require_once __DIR__ . '/_mcp_suite.php';
 
 const MCP_SUPPORTED_PROTOCOLS = ['2025-03-26', '2024-11-05'];
 const MCP_DEFAULT_PROTOCOL = '2025-03-26';
-const MCP_SERVER_INSTRUCTIONS = 'Avant de commencer toute discussion, analyse, proposition ou modification sur un CV en ligne ou portfolio : 1. Appelle obligatoirement `list_mcp_targets` pour obtenir les deux listes : (a) les CV disponibles sans CV en ligne (`availableCvs`) et (b) les CV en ligne déjà existants (`onlineCvs`). 2. Présente ces deux listes à l’utilisateur et demande-lui de sélectionner explicitement soit le CV avec lequel il veut créer son CV en ligne (règle stricte : 1 CV = 1 CV en ligne, via `create_online_cv_from_cv`), soit le CV en ligne existant qu’il veut modifier. 3. Ne devine jamais la cible, ne modifie rien et n’entame aucune discussion détaillée sur un CV ou un portfolio tant que l’utilisateur n’a pas fait son choix.';
+const MCP_SERVER_INSTRUCTIONS = 'Ce serveur MCP donne accès à la suite complète Wemantche CV Go selon les droits du compte : CV A4 (PDF), lettres de motivation, suivi des candidatures, analyse ATS et CV en ligne / portfolios. Pour les CV A4, lettres de motivation, suivi des candidatures et analyses ATS, tu peux utiliser directement les outils dédiés (`list_cv_documents`, `get_cv_document`, `create_cv_document`, `update_cv_document`, `list_cover_letters`, `create_cover_letter`, `list_job_applications`, `create_job_application`, `analyze_ats_match`, etc.). Avant de commencer toute discussion, analyse, proposition ou modification sur un CV en ligne ou portfolio : 1. Appelle obligatoirement `list_mcp_targets` pour obtenir les deux listes : (a) les CV disponibles sans CV en ligne (`availableCvs`) et (b) les CV en ligne déjà existants (`onlineCvs`). 2. Présente ces deux listes à l’utilisateur et demande-lui de sélectionner explicitement soit le CV avec lequel il veut créer son CV en ligne (règle stricte : 1 CV = 1 CV en ligne, via `create_online_cv_from_cv`), soit le CV en ligne existant qu’il veut modifier. 3. Ne devine jamais la cible, ne modifie rien et n’entame aucune discussion détaillée sur un CV ou un portfolio tant que l’utilisateur n’a pas fait son choix.';
 const MCP_SELECTION_REQUIRED_MESSAGE = 'Avant toute discussion ou modification, appelez `list_mcp_targets` et demandez à l’utilisateur de sélectionner soit le CV à utiliser pour créer son CV en ligne (1 CV = 1 CV en ligne), soit le CV en ligne existant qu’il souhaite modifier.';
 
 const MCP_VALID_THEMES = [
@@ -2283,8 +2283,9 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
         throw new McpPhpToolError('Outil MCP inconnu : ' . $toolName, -32601);
     }
 
-    $scopes = $auth['scopes'] ?? [];
-    if ($def['requiredScope'] === 'portfolio:write' && !in_array('portfolio:write', $scopes, true)) {
+    $scopes = is_array($auth['scopes'] ?? null) ? $auth['scopes'] : [];
+    $canWrite = in_array('suite:write', $scopes, true) || in_array('portfolio:write', $scopes, true);
+    if (($def['requiredScope'] === 'portfolio:write' || $def['requiredScope'] === 'suite:write') && !$canWrite) {
         throw new McpPhpToolError('Permission insuffisante : cette clé est en lecture seule.', -32003);
     }
 
@@ -4718,7 +4719,9 @@ function handleCreateMcpToken(): never
     }
 
     $mode = ($body['mode'] ?? 'read_write') === 'read' ? 'read' : 'read_write';
-    $scopes = $mode === 'read' ? ['portfolio:read'] : ['portfolio:read', 'portfolio:write'];
+    $scopes = $mode === 'read'
+        ? ['suite:read', 'portfolio:read']
+        : ['suite:read', 'suite:write', 'portfolio:read', 'portfolio:write'];
 
     $expiresAt = null;
     if (isset($body['expiresInDays']) && $body['expiresInDays'] !== null && $body['expiresInDays'] !== '') {
@@ -4733,7 +4736,7 @@ function handleCreateMcpToken(): never
     $rawToken = 'wmc_mcp_' . base64UrlEncode(random_bytes(32));
     $prefix = substr($rawToken, 0, 14);
     $hash = hashMcpTokenPhp($rawToken);
-    $scopesJson = json_encode($scopes, JSON_UNESCAPED_SLASHES) ?: '["portfolio:read"]';
+    $scopesJson = json_encode($scopes, JSON_UNESCAPED_SLASHES) ?: '["suite:read","portfolio:read"]';
     $userId = (string) ($session['uid'] ?? '');
 
     try {
@@ -5023,10 +5026,10 @@ function handleMcpProtocolRequest(string $method): never
             if (empty($entCheck['canUseMcp'])) {
                 sendJson(402, ['jsonrpc' => '2.0', 'id' => $rpcId, 'error' => ['code' => -32003, 'message' => MCP_ACCESS_BLOCKED_MESSAGE_PHP]]);
             }
-            $canWrite = in_array('portfolio:write', $auth['scopes'], true);
+            $canWrite = in_array('suite:write', $auth['scopes'], true) || in_array('portfolio:write', $auth['scopes'], true);
             $tools = [];
             foreach (getMcpToolDefinitionsPhp() as $t) {
-                if ($t['requiredScope'] === 'portfolio:read' || $canWrite) {
+                if ($t['requiredScope'] === 'portfolio:read' || $t['requiredScope'] === 'suite:read' || $canWrite) {
                     $tools[] = [
                         'name' => $t['name'],
                         'description' => $t['description'],

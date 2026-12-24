@@ -67,7 +67,7 @@ const ASSISTANTS: AssistantNode[] = [
     id: 'chatgpt',
     name: 'ChatGPT',
     roleLabel: 'Connecteur natif OAuth',
-    connectionNote: 'Découverte OAuth 2.1 + PKCE active, 63 outils MCP',
+    connectionNote: 'Découverte OAuth 2.1 + PKCE active, 87 outils MCP',
     accent: '#10A37F',
     glowRgba: 'rgba(16, 163, 127, 0.42)',
     cx: 380,
@@ -79,7 +79,7 @@ const ASSISTANTS: AssistantNode[] = [
     id: 'gemini',
     name: 'Gemini',
     roleLabel: 'Structuration & contenu',
-    connectionNote: 'Pilotage des sections, projets et styles via MCP',
+    connectionNote: 'Pilotage des CV A4, lettres, candidatures, ATS et portfolios via MCP',
     accent: '#3186FF',
     glowRgba: 'rgba(49, 134, 255, 0.42)',
     cx: 538,
@@ -90,7 +90,7 @@ const ASSISTANTS: AssistantNode[] = [
     id: 'claude',
     name: 'Claude',
     roleLabel: 'Édition & relecture',
-    connectionNote: 'Connexion directe aux 63 outils de votre portfolio',
+    connectionNote: 'Connexion directe aux 87 outils de votre suite Wemantche',
     accent: '#D97757',
     glowRgba: 'rgba(217, 119, 87, 0.42)',
     cx: 660,
@@ -124,32 +124,32 @@ interface PromptScenario {
 const PROMPT_SCENARIOS: PromptScenario[] = [
   {
     id: 'theme',
-    label: 'Changer le thème',
-    prompt: 'Passe mon CV en ligne en thème Designer Amber et affine le titre',
-    mcpAction: 'Thème Designer Amber & en-tête appliqués',
-    mcpBadge: 'Outil MCP · Design',
-    mcpToolDetail: 'Palette, typo & contraste synchronisés',
-    resultTitle: 'Portfolio publié en direct',
-    resultDetail: 'Restauration 1 clic sauvegardée',
+    label: 'CV A4 & ATS',
+    prompt: 'Analyse mon CV face à cette offre produit et ajoute les mots-clés manquants',
+    mcpAction: 'Score ATS calculé & CV A4 mis à jour',
+    mcpBadge: 'Outil MCP · CV & ATS',
+    mcpToolDetail: 'Expériences, mots-clés & rubriques synchronisés',
+    resultTitle: 'CV optimisé enregistré',
+    resultDetail: 'Prêt pour export PDF immédiat',
     previewType: 'theme',
     assistantId: 'chatgpt',
   },
   {
     id: 'projects',
-    label: 'Ajouter des projets',
-    prompt: 'Ajoute mes 3 derniers projets SaaS avec tags et liens démo',
-    mcpAction: 'Section Projets mise à jour (3/6 publiés)',
-    mcpBadge: 'Outil MCP · Projets',
-    mcpToolDetail: 'Images, tags & liens validés',
-    resultTitle: 'Cartes projets en ligne',
-    resultDetail: 'Visibles sur les 5 modèles',
+    label: 'Lettre & candidature',
+    prompt: 'Rédige une lettre de motivation pour Stripe et ajoute la candidature en suivi',
+    mcpAction: 'Lettre créée & candidature ajoutée au tableau',
+    mcpBadge: 'Outil MCP · Candidatures',
+    mcpToolDetail: 'En-tête assorti au CV & statut « À envoyer »',
+    resultTitle: 'Dossier prêt à envoyer',
+    resultDetail: 'Accessible dans votre espace',
     previewType: 'projects',
     assistantId: 'claude',
   },
   {
     id: 'sections',
     label: 'Structurer la page',
-    prompt: 'Ajoute une section FAQ, des témoignages et réordonne la page',
+    prompt: 'Ajoute une section FAQ, des témoignages et réordonne mon CV en ligne',
     mcpAction: 'Nouvelles sections & animations configurées',
     mcpBadge: 'Outil MCP · Sections',
     mcpToolDetail: 'Ordre & visibilité enregistrés',
@@ -291,16 +291,16 @@ function ResultPreviewStrip({ type }: { type: PromptScenario['previewType'] }) {
     case 'theme':
       return (
         <div className="flex items-center gap-1.5 pt-2">
-          <span className="h-2 w-8 rounded-full bg-[#F59E0B]" />
-          <span className="h-2 w-5 rounded-full bg-[#1E293B]" />
-          <span className="h-2 w-4 rounded-full bg-[#FEF3C7] border border-[#FDE68A]" />
-          <span className="ml-auto text-[10.5px] font-medium text-[#B45309]">Designer Amber</span>
+          <span className="h-2 flex-1 rounded-full bg-[#E2E8F0] overflow-hidden">
+            <span className="block h-full w-[88%] rounded-full bg-[#10B981]" />
+          </span>
+          <span className="ml-auto text-[10.5px] font-semibold text-[#047857]">Score ATS 88 %</span>
         </div>
       );
     case 'projects':
       return (
         <div className="grid grid-cols-3 gap-1.5 pt-2">
-          {['SaaS Analytics', 'App Mobile', 'API Facture'].map((title) => (
+          {['CV assorti', 'Lettre PDF', 'À envoyer'].map((title) => (
             <div
               key={title}
               className="rounded-md bg-[#F8FAFC] border border-[#E2E8F0] px-1.5 py-1 text-[9.5px] font-semibold text-[#334155] truncate text-center"
@@ -599,11 +599,11 @@ export function McpEcosystemSection() {
             <span className="text-[#94A3B8]" aria-hidden="true">·</span>
             <span>OAuth 2.1 + PKCE</span>
             <span className="text-[#94A3B8]" aria-hidden="true">·</span>
-            <span>63 outils temps réel</span>
+            <span>87 outils temps réel</span>
           </div>
 
           <h2 className="font-display text-[1.95rem] sm:text-[2.75rem] lg:text-[3.1rem] font-extrabold tracking-[-0.035em] leading-[1.09] text-[#050A38] text-balance">
-            Pilotez Votre CV En Ligne Depuis Vos{' '}
+            Pilotez Toute Votre Suite Carrière Depuis Vos{' '}
             <span className="bg-gradient-to-r from-[#0B56A4] via-[#4F46E5] to-[#0EA5E9] bg-clip-text text-transparent">
               Assistants IA
             </span>
@@ -611,8 +611,8 @@ export function McpEcosystemSection() {
 
           <p className="text-[14.5px] sm:text-[15.5px] text-[#475569] leading-[1.6] max-w-[590px] mx-auto">
             Connectez ChatGPT, Claude, Gemini ou tout client compatible MCP pour
-            modifier vos textes, ajouter vos projets et publier votre lien en
-            direct depuis la conversation.
+            gérer vos CV A4, lettres de motivation, candidatures, analyses ATS
+            et CV en ligne en direct depuis la conversation.
           </p>
         </motion.div>
 

@@ -1554,7 +1554,7 @@ export async function ensureMcpTablesDb(db: WemantcheDatabase): Promise<void> {
           name TEXT NOT NULL,
           token_prefix TEXT NOT NULL,
           token_hash TEXT NOT NULL,
-          scopes JSONB NOT NULL DEFAULT '["portfolio:read","portfolio:write"]'::jsonb,
+          scopes JSONB NOT NULL DEFAULT '["suite:read","suite:write","portfolio:read","portfolio:write"]'::jsonb,
           last_used_at TIMESTAMPTZ,
           expires_at TIMESTAMPTZ,
           revoked_at TIMESTAMPTZ,
@@ -1717,16 +1717,23 @@ export async function createMcpTokenDb(
   const rawToken = `wmc_mcp_${randomPart}`;
   const tokenPrefix = rawToken.slice(0, 14);
   const tokenHash = hashMcpToken(rawToken);
+  const validScopes = new Set<McpTokenScope>([
+    'suite:read',
+    'suite:write',
+    'portfolio:read',
+    'portfolio:write',
+  ]);
   const cleanScopes: McpTokenScope[] = Array.from(
-    new Set(
-      input.scopes.filter((s): s is McpTokenScope => s === 'portfolio:read' || s === 'portfolio:write')
-    )
+    new Set(input.scopes.filter((s): s is McpTokenScope => validScopes.has(s)))
   );
+  if (cleanScopes.includes('suite:write') && !cleanScopes.includes('suite:read')) {
+    cleanScopes.unshift('suite:read');
+  }
   if (cleanScopes.includes('portfolio:write') && !cleanScopes.includes('portfolio:read')) {
     cleanScopes.unshift('portfolio:read');
   }
   if (cleanScopes.length === 0) {
-    cleanScopes.push('portfolio:read');
+    cleanScopes.push('suite:read', 'portfolio:read');
   }
 
   const [created] = await db

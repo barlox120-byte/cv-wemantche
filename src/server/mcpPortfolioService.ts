@@ -162,6 +162,8 @@ export interface McpToolStore extends McpSuiteStore {
 }
 
 export const MCP_SERVER_INSTRUCTIONS = [
+  'Ce serveur MCP donne accès à la suite complète Wemantche CV Go selon les droits du compte : CV A4 (PDF), lettres de motivation, suivi des candidatures, analyse ATS et CV en ligne / portfolios.',
+  'Pour les CV A4, lettres de motivation, suivi des candidatures et analyses ATS, tu peux utiliser directement les outils dédiés (`list_cv_documents`, `get_cv_document`, `create_cv_document`, `update_cv_document`, `list_cover_letters`, `create_cover_letter`, `list_job_applications`, `create_job_application`, `analyze_ats_match`, etc.).',
   'Avant de commencer toute discussion, analyse, proposition ou modification sur un CV en ligne ou portfolio :',
   '1. Appelle obligatoirement `list_mcp_targets` pour obtenir les deux listes : (a) les CV disponibles sans CV en ligne (`availableCvs`) et (b) les CV en ligne déjà existants (`onlineCvs`).',
   '2. Présente ces deux listes à l’utilisateur et demande-lui de sélectionner explicitement soit le CV avec lequel il veut créer son CV en ligne (règle stricte : 1 CV = 1 CV en ligne, via `create_online_cv_from_cv`), soit le CV en ligne existant qu’il veut modifier.',
@@ -1663,13 +1665,19 @@ function sanitizeBlocks(raw: unknown): Array<Record<string, unknown>> {
 }
 
 function ensureScope(scopes: McpTokenScope[], required: McpTokenScope): void {
-  if (required === 'portfolio:read') {
-    if (!scopes.includes('portfolio:read') && !scopes.includes('portfolio:write')) {
+  const canRead =
+    scopes.includes('suite:read') ||
+    scopes.includes('suite:write') ||
+    scopes.includes('portfolio:read') ||
+    scopes.includes('portfolio:write');
+  const canWrite = scopes.includes('suite:write') || scopes.includes('portfolio:write');
+  if (required === 'portfolio:read' || required === 'suite:read') {
+    if (!canRead) {
       throw new McpToolError('Permission insuffisante : accès en lecture requis.', -32003);
     }
     return;
   }
-  if (!scopes.includes('portfolio:write')) {
+  if (!canWrite) {
     throw new McpToolError(
       'Permission insuffisante : cette clé est en lecture seule. Créez une clé avec droit de modification.',
       -32003

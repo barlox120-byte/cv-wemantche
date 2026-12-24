@@ -269,13 +269,22 @@ function decryptRefreshToken(token: string): OAuthRefreshPayload | null {
 }
 
 function parseScopesString(raw: string): McpTokenScope[] {
+  const valid = new Set<McpTokenScope>([
+    'suite:read',
+    'suite:write',
+    'portfolio:read',
+    'portfolio:write',
+  ]);
   const list = raw
     .split(/\s+/)
-    .filter((s): s is McpTokenScope => s === 'portfolio:read' || s === 'portfolio:write');
+    .filter((s): s is McpTokenScope => valid.has(s as McpTokenScope));
+  if (list.includes('suite:write') && !list.includes('suite:read')) {
+    list.unshift('suite:read');
+  }
   if (list.includes('portfolio:write') && !list.includes('portfolio:read')) {
     list.unshift('portfolio:read');
   }
-  return list.length > 0 ? Array.from(new Set(list)) : ['portfolio:read'];
+  return list.length > 0 ? Array.from(new Set(list)) : ['suite:read', 'portfolio:read'];
 }
 
 function escapeHtml(val: string): string {
@@ -411,7 +420,10 @@ function renderConsentHtml(
   } catch {
     // ignore
   }
-  const readWriteSelected = ctx.scope.includes('portfolio:write') ? 'selected' : '';
+  const readWriteSelected =
+    ctx.scope.includes('suite:write') || ctx.scope.includes('portfolio:write')
+      ? 'selected'
+      : '';
   const readOnlySelected = readWriteSelected ? '' : 'selected';
   const hidden = (
     [
@@ -446,9 +458,16 @@ function renderConsentHtml(
       <div style="font-weight:800;font-size:15px;">Wemantche CV Go</div>
     </div>
     <h1 style="font-size:20px;margin:0 0 8px;">Connecter ${escapeHtml(ctx.clientName)}</h1>
-    <p style="font-size:13px;color:#475569;margin:0 0 18px;line-height:1.5;">
-      Connectez-vous avec votre compte Wemantche CV Go pour autoriser <strong>${escapeHtml(ctx.clientName)}</strong> (${escapeHtml(redirectHost)}) à accéder à vos portfolios en ligne.
+    <p style="font-size:13px;color:#475569;margin:0 0 12px;line-height:1.5;">
+      Connectez-vous avec votre compte Wemantche CV Go pour autoriser <strong>${escapeHtml(ctx.clientName)}</strong> (${escapeHtml(redirectHost)}) à accéder à votre espace Wemantche selon vos offres actives :
     </p>
+    <ul style="margin:0 0 16px;padding:10px 12px 10px 28px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;font-size:12px;color:#334155;line-height:1.55;">
+      <li><strong>CV A4 (PDF)</strong> — lecture, création, modification, duplication, suppression</li>
+      <li><strong>Lettres de motivation</strong> — lecture, rédaction et mise à jour</li>
+      <li><strong>Suivi des candidatures</strong> — ajout, statuts et gestion</li>
+      <li><strong>Analyse ATS</strong> — compatibilité CV / offre d’emploi</li>
+      <li><strong>CV en ligne &amp; Portfolios</strong> — design, sections, médias, SEO, stats, messages</li>
+    </ul>
     ${errorBlock}
     <form method="post" action="/oauth/authorize" autocomplete="off">
       ${hidden}
@@ -459,8 +478,8 @@ function renderConsentHtml(
       <input id="oauth-password" type="password" name="password" required style="width:100%;box-sizing:border-box;height:42px;border:1px solid #CBD5E1;border-radius:10px;padding:0 12px;font-size:14px;margin-bottom:14px;">
       <label for="oauth-mode" style="display:block;font-size:12px;font-weight:600;margin:0 0 6px;">Permissions accordées</label>
       <select id="oauth-mode" name="mode" style="width:100%;box-sizing:border-box;height:42px;border:1px solid #CBD5E1;border-radius:10px;padding:0 12px;font-size:14px;margin-bottom:18px;background:#fff;">
-        <option value="read_write" ${readWriteSelected}>Lecture et modification des portfolios</option>
-        <option value="read" ${readOnlySelected}>Lecture seule</option>
+        <option value="read_write" ${readWriteSelected}>Lecture et modification (CV, lettres, candidatures, ATS, CV en ligne)</option>
+        <option value="read" ${readOnlySelected}>Lecture seule (consultation et analyse ATS)</option>
       </select>
       <div style="display:flex;gap:10px;">
         <button type="submit" name="decision" value="deny" formnovalidate style="flex:1;height:42px;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;background:#F8FAFC;color:#334155;border:1px solid #CBD5E1;">Annuler</button>
@@ -502,7 +521,7 @@ export function createMcpOAuthRouter() {
     res.json({
       resource: `${base}/mcp`,
       authorization_servers: [base],
-      scopes_supported: ['portfolio:read', 'portfolio:write', 'offline_access'],
+      scopes_supported: ['suite:read', 'suite:write', 'portfolio:read', 'portfolio:write', 'offline_access'],
       bearer_methods_supported: ['header'],
       resource_documentation: base,
     });
@@ -526,7 +545,7 @@ export function createMcpOAuthRouter() {
       grant_types_supported: ['authorization_code', 'refresh_token'],
       token_endpoint_auth_methods_supported: ['none', 'client_secret_post', 'client_secret_basic'],
       code_challenge_methods_supported: ['S256'],
-      scopes_supported: ['portfolio:read', 'portfolio:write', 'offline_access'],
+      scopes_supported: ['suite:read', 'suite:write', 'portfolio:read', 'portfolio:write', 'offline_access'],
       service_documentation: base,
     });
   };
@@ -585,7 +604,7 @@ export function createMcpOAuthRouter() {
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],
       token_endpoint_auth_method: authMethod,
-      scope: 'portfolio:read portfolio:write offline_access',
+      scope: 'suite:read suite:write portfolio:read portfolio:write offline_access',
     };
     if (authMethod !== 'none') {
       payload.client_secret = deriveClientSecret(clientId);
@@ -601,7 +620,7 @@ export function createMcpOAuthRouter() {
     const state = String(req.query.state || '');
     const codeChallenge = String(req.query.code_challenge || '').trim();
     const codeChallengeMethod = String(req.query.code_challenge_method || 'S256').toUpperCase();
-    const scope = String(req.query.scope || 'portfolio:read portfolio:write').trim();
+    const scope = String(req.query.scope || 'suite:read suite:write portfolio:read portfolio:write').trim();
     const resource = String(req.query.resource || '').trim();
 
     if (responseType !== 'code' || !isAllowedRedirectUri(redirectUri) || !codeChallenge || codeChallengeMethod !== 'S256') {
@@ -659,7 +678,7 @@ export function createMcpOAuthRouter() {
     const state = String(req.body?.state || '');
     const codeChallenge = String(req.body?.code_challenge || '').trim();
     const codeChallengeMethod = String(req.body?.code_challenge_method || 'S256').toUpperCase();
-    const scope = String(req.body?.scope || 'portfolio:read portfolio:write').trim();
+    const scope = String(req.body?.scope || 'suite:read suite:write portfolio:read portfolio:write').trim();
     const resource = String(req.body?.resource || '').trim();
     const decision = String(req.body?.decision || '');
     const csrfField = String(req.body?.csrf_token || '').trim();
@@ -742,7 +761,9 @@ export function createMcpOAuthRouter() {
     const password = String(req.body?.password || '');
     const mode = req.body?.mode === 'read' ? 'read' : 'read_write';
     const scopes: McpTokenScope[] =
-      mode === 'read' ? ['portfolio:read'] : ['portfolio:read', 'portfolio:write'];
+      mode === 'read'
+        ? ['suite:read', 'portfolio:read']
+        : ['suite:read', 'suite:write', 'portfolio:read', 'portfolio:write'];
 
     if (!email || !password) {
       res.status(400).type('html').send(renderConsentHtml(ctx, csrfCookie, 'E-mail et mot de passe requis.'));

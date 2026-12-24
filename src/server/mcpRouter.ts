@@ -733,9 +733,14 @@ export function createMcpEndpointRouter(allowedOrigins: Set<string>) {
           res.status(402).json(jsonRpcError(rpcId, -32003, MCP_ACCESS_BLOCKED_MESSAGE));
           return;
         }
-        const canWrite = auth.scopes.includes('portfolio:write');
+        const canWrite =
+          auth.scopes.includes('suite:write') ||
+          auth.scopes.includes('portfolio:write');
         const visibleTools = MCP_TOOL_DEFINITIONS.filter(
-          (t) => t.requiredScope === 'portfolio:read' || canWrite
+          (t) =>
+            t.requiredScope === 'portfolio:read' ||
+            t.requiredScope === 'suite:read' ||
+            canWrite
         ).map((t) => ({
           name: t.name,
           description: t.description,
@@ -911,7 +916,9 @@ export function createMcpAdminRouter() {
       }
       const mode = req.body?.mode === 'read' ? 'read' : 'read_write';
       const scopes: McpTokenScope[] =
-        mode === 'read' ? ['portfolio:read'] : ['portfolio:read', 'portfolio:write'];
+        mode === 'read'
+          ? ['suite:read', 'portfolio:read']
+          : ['suite:read', 'suite:write', 'portfolio:read', 'portfolio:write'];
 
       let expiresAt: Date | null = null;
       if (req.body?.expiresInDays !== undefined && req.body?.expiresInDays !== null && req.body?.expiresInDays !== '') {
