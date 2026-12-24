@@ -7,6 +7,7 @@ import {
   setUserGroqApiKey,
 } from '../../utils/api';
 import { ChatGptMcpSettingsCard } from './ChatGptMcpSettingsCard';
+import { TalentDirectorySettingsCard } from './TalentDirectorySettingsCard';
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B56A4]/40 focus-visible:ring-offset-1';
@@ -271,6 +272,9 @@ export function DashboardSettingsTab() {
           )}
         </div>
       </section>
+
+      {/* Opt-In Recruiter Talent Directory */}
+      <TalentDirectorySettingsCard />
 
       {/* Personal Groq API Key (BYOK) */}
       <section

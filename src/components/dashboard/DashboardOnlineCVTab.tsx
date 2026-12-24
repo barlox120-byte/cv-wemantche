@@ -37,14 +37,7 @@ import {
   OnlineCVRecord,
   PortfolioData,
   PortfolioThemeId,
-  TalentAvailabilityStatus,
-  TalentWorkMode,
 } from '../../types/wemantche';
-import {
-  TALENT_AVAILABILITY_OPTIONS,
-  TALENT_SECTORS,
-  TALENT_WORK_MODE_OPTIONS,
-} from '../../utils/talentDirectory';
 import {
   PORTFOLIO_TEMPLATES,
   PortfolioTemplateMeta,
@@ -253,13 +246,6 @@ export function DashboardOnlineCVTab() {
   const [isPublic, setIsPublic] = useState<boolean>(true);
   const [showContact, setShowContact] = useState<boolean>(true);
   const [allowPdfDownload, setAllowPdfDownload] = useState<boolean>(true);
-  const [isOpenToWork, setIsOpenToWork] = useState<boolean>(false);
-  const [availabilityStatus, setAvailabilityStatus] =
-    useState<TalentAvailabilityStatus>('immediate');
-  const [preferredWorkModes, setPreferredWorkModes] = useState<TalentWorkMode[]>([]);
-  const [experienceYearsInput, setExperienceYearsInput] = useState<string>('');
-  const [targetSector, setTargetSector] = useState<string>('');
-  const [salaryExpectation, setSalaryExpectation] = useState<string>('');
 
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewViewport, setPreviewViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
@@ -352,28 +338,12 @@ export function DashboardOnlineCVTab() {
       setIsPublic(match.isPublic);
       setShowContact(match.showContact);
       setAllowPdfDownload(match.allowPdfDownload);
-      setIsOpenToWork(Boolean(match.isOpenToWork));
-      setAvailabilityStatus(match.availabilityStatus || 'immediate');
-      setPreferredWorkModes(match.preferredWorkModes || []);
-      setExperienceYearsInput(
-        match.experienceYears !== null && match.experienceYears !== undefined
-          ? String(match.experienceYears)
-          : ''
-      );
-      setTargetSector(match.targetSector || '');
-      setSalaryExpectation(match.salaryExpectation || '');
     } else if (!slugInput) {
       const base = selectedCv.personal.fullName || selectedCv.docTitle || 'mon-cv';
       setSlugInput(sanitizeSlugPreview(base));
       setIsPublic(true);
       setShowContact(true);
       setAllowPdfDownload(true);
-      setIsOpenToWork(false);
-      setAvailabilityStatus('immediate');
-      setPreferredWorkModes([]);
-      setExperienceYearsInput('');
-      setTargetSector('');
-      setSalaryExpectation('');
     }
     setSelectedTheme(resolvePortfolioTheme(selectedCv));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -406,28 +376,12 @@ export function DashboardOnlineCVTab() {
       setIsPublic(match.isPublic);
       setShowContact(match.showContact);
       setAllowPdfDownload(match.allowPdfDownload);
-      setIsOpenToWork(Boolean(match.isOpenToWork));
-      setAvailabilityStatus(match.availabilityStatus || 'immediate');
-      setPreferredWorkModes(match.preferredWorkModes || []);
-      setExperienceYearsInput(
-        match.experienceYears !== null && match.experienceYears !== undefined
-          ? String(match.experienceYears)
-          : ''
-      );
-      setTargetSector(match.targetSector || '');
-      setSalaryExpectation(match.salaryExpectation || '');
     } else {
       const base = doc?.personal.fullName || doc?.docTitle || 'mon-cv';
       setSlugInput(sanitizeSlugPreview(base));
       setIsPublic(true);
       setShowContact(true);
       setAllowPdfDownload(true);
-      setIsOpenToWork(false);
-      setAvailabilityStatus('immediate');
-      setPreferredWorkModes([]);
-      setExperienceYearsInput('');
-      setTargetSector('');
-      setSalaryExpectation('');
     }
     setSelectedTheme(resolvePortfolioTheme(doc));
   };
@@ -602,25 +556,12 @@ export function DashboardOnlineCVTab() {
         portfolioTheme: selectedTheme,
         portfolioData: portfolioData ? { ...portfolioData, themeId: selectedTheme } : undefined,
       };
-      const parsedExp =
-        experienceYearsInput.trim() === '' ? null : Number(experienceYearsInput.trim());
-      const safeExp =
-        parsedExp !== null && Number.isFinite(parsedExp) && parsedExp >= 0 && parsedExp <= 50
-          ? Math.round(parsedExp)
-          : null;
-
       const saved = await saveOnlineCv({
         cv: snapshotWithPortfolio,
         slug: cleanSlug,
         isPublic,
         showContact,
         allowPdfDownload,
-        isOpenToWork: isPublic ? isOpenToWork : false,
-        availabilityStatus,
-        preferredWorkModes,
-        experienceYears: safeExp,
-        targetSector: targetSector.trim() || null,
-        salaryExpectation: salaryExpectation.trim() || null,
       });
       setOnlineCvs((prev) =>
         dedupeOnlineCvsByCvId([saved, ...prev.filter((item) => item.cvId !== saved.cvId)])
@@ -645,6 +586,14 @@ export function DashboardOnlineCVTab() {
   };
 
   const handleCopy = async (slug: string) => {
+    if (!hasActiveOnlineCvSubscription) {
+      notify(
+        'Un abonnement CV en ligne actif est requis pour copier votre lien public.',
+        'error'
+      );
+      setDashboardTab('credits');
+      return;
+    }
     const url = `${origin}/?cv=${encodeURIComponent(slug)}`;
     try {
       await navigator.clipboard.writeText(url);
@@ -756,10 +705,26 @@ export function DashboardOnlineCVTab() {
             <button
               type="button"
               onClick={() => void handlePublish()}
-              disabled={saving || !selectedCv || cleanSlug.length < 3}
-              className={`h-8 px-3 rounded-lg bg-[#0057B8] hover:bg-[#063B73] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors shadow-xs ${FOCUS_RING}`}
+              disabled={
+                saving ||
+                !selectedCv ||
+                cleanSlug.length < 3 ||
+                (isPublic && !hasActiveOnlineCvSubscription)
+              }
+              title={
+                isPublic && !hasActiveOnlineCvSubscription
+                  ? 'Abonnement CV en ligne actif requis pour publier'
+                  : undefined
+              }
+              className={`h-8 px-3 rounded-lg bg-[#0057B8] hover:bg-[#063B73] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors shadow-xs ${FOCUS_RING}`}
             >
-              {saving ? <Loader2 size={13} className="animate-spin" /> : <Globe size={13} />}
+              {saving ? (
+                <Loader2 size={13} className="animate-spin" />
+              ) : isPublic && !hasActiveOnlineCvSubscription ? (
+                <Lock size={13} />
+              ) : (
+                <Globe size={13} />
+              )}
               <span>{existingForSelected ? 'Mettre à jour' : 'Publier'}</span>
             </button>
           </div>
@@ -852,17 +817,25 @@ export function DashboardOnlineCVTab() {
                 <div className="absolute right-0 mt-1.5 w-56 bg-white border border-[#DCE7F0] rounded-xl shadow-lg shadow-[#0B1F33]/10 p-1.5 z-40 space-y-0.5">
                   <button
                     type="button"
-                    disabled={!existingForSelected}
+                    disabled={!existingForSelected || !hasActiveOnlineCvSubscription}
                     onClick={() => {
                       if (existingForSelected) void handleCopy(existingForSelected.slug);
                       setActionsOpen(false);
                     }}
-                    className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[#0B1F33] hover:bg-[#F4F8FC] disabled:opacity-40 flex items-center gap-2 cursor-pointer"
+                    className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[#0B1F33] hover:bg-[#F4F8FC] disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2 cursor-pointer"
                   >
-                    <Copy size={13} className="text-[#5B7083]" />
-                    <span>Copier le lien</span>
+                    {!hasActiveOnlineCvSubscription ? (
+                      <Lock size={13} className="text-[#64748B]" />
+                    ) : (
+                      <Copy size={13} className="text-[#5B7083]" />
+                    )}
+                    <span>
+                      {!hasActiveOnlineCvSubscription
+                        ? 'Copier le lien (abonnement requis)'
+                        : 'Copier le lien'}
+                    </span>
                   </button>
-                  {existingForSelected && (
+                  {existingForSelected && hasActiveOnlineCvSubscription && (
                     <a
                       href={`/?cv=${encodeURIComponent(existingForSelected.slug)}`}
                       onClick={() => setActionsOpen(false)}
@@ -944,6 +917,14 @@ export function DashboardOnlineCVTab() {
               type="button"
               onClick={() => {
                 if (existingForSelected) {
+                  if (!hasActiveOnlineCvSubscription) {
+                    notify(
+                      'Un abonnement CV en ligne actif est requis pour copier votre lien public.',
+                      'error'
+                    );
+                    setDashboardTab('credits');
+                    return;
+                  }
                   void handleCopy(existingForSelected.slug);
                 } else {
                   setStudioTab('lien');
@@ -952,7 +933,7 @@ export function DashboardOnlineCVTab() {
               className="col-span-5 py-2 px-3 border-t border-[#DCE7F0] bg-[#EAF2F8] hover:bg-[#DCE7F0]/80 text-[#0057B8] flex items-center justify-between gap-2 text-[11px] font-bold cursor-pointer transition-colors"
             >
               <span className="inline-flex items-center gap-1.5 truncate">
-                {existingForSelected?.isPublic ? (
+                {existingForSelected?.isPublic && hasActiveOnlineCvSubscription ? (
                   <Eye size={12} className="text-[#0057B8] shrink-0" />
                 ) : existingForSelected ? (
                   <Lock size={12} className="text-[#64748B] shrink-0" />
@@ -965,7 +946,12 @@ export function DashboardOnlineCVTab() {
                 </span>
               </span>
               <span className="inline-flex items-center gap-1 shrink-0 font-semibold">
-                {existingForSelected && copiedSlug === existingForSelected.slug ? (
+                {existingForSelected && !hasActiveOnlineCvSubscription ? (
+                  <>
+                    <Lock size={12} />
+                    <span>Activer</span>
+                  </>
+                ) : existingForSelected && copiedSlug === existingForSelected.slug ? (
                   <>
                     <Check size={12} className="text-[#0057B8]" />
                     <span className="text-[#0057B8]">Copié</span>
@@ -1145,10 +1131,25 @@ export function DashboardOnlineCVTab() {
                     maxLength={60}
                     className={`w-full h-9 px-3 rounded-lg border border-[#DCE7F0] bg-white text-xs text-[#0B1F33] font-mono ${FOCUS_RING}`}
                   />
-                  <div className="px-2.5 py-2 rounded-lg bg-[#F4F8FC] border border-[#DCE7F0] text-[10.5px] font-mono text-[#0057B8] break-all flex items-center gap-1.5">
-                    <Link2 size={12} className="shrink-0" />
+                  <div
+                    className={`px-2.5 py-2 rounded-lg bg-[#F4F8FC] border border-[#DCE7F0] text-[10.5px] font-mono break-all flex items-center gap-1.5 ${
+                      hasActiveOnlineCvSubscription
+                        ? 'text-[#0057B8]'
+                        : 'text-[#64748B] select-none'
+                    }`}
+                  >
+                    {hasActiveOnlineCvSubscription ? (
+                      <Link2 size={12} className="shrink-0" />
+                    ) : (
+                      <Lock size={12} className="shrink-0" />
+                    )}
                     <span className="truncate">{liveUrl}</span>
                   </div>
+                  {!hasActiveOnlineCvSubscription && (
+                    <p className="text-[11px] text-[#64748B]">
+                      Activez un abonnement CV en ligne pour publier et copier ce lien.
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-2">
@@ -1204,158 +1205,44 @@ export function DashboardOnlineCVTab() {
                     </div>
                   </label>
 
-                  {/* Opt-in Recruiter Talent Directory */}
-                  <div className="rounded-xl border border-[#DCE7F0] bg-[#F8FAFF] p-3 space-y-3">
-                    <label className="flex items-start gap-2.5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={isOpenToWork && isPublic}
-                        disabled={!isPublic}
-                        onChange={(e) => setIsOpenToWork(e.target.checked)}
-                        className="mt-0.5 accent-[#0B56A4]"
-                      />
-                      <div className="text-xs leading-snug">
-                        <div className="font-semibold text-[#050A38] flex items-center gap-1.5">
-                          <Users size={12} className="text-[#0B56A4]" />
-                          <span>Visible dans l’annuaire Talents</span>
-                        </div>
-                        <div className="text-[11px] text-[#64748B] mt-0.5">
-                          {isPublic
-                            ? 'Permet aux entreprises de trouver votre profil et de vous contacter via la plateforme.'
-                            : 'Activez d’abord l’accès public pour apparaître dans la recherche recruteurs.'}
-                        </div>
-                      </div>
-                    </label>
-
-                    {isPublic && isOpenToWork && (
-                      <div className="space-y-2.5 pt-2.5 border-t border-[#E1EAF8]">
-                        <div>
-                          <label
-                            htmlFor="talent-optin-availability"
-                            className="block text-[11px] font-semibold text-[#475569] mb-1"
-                          >
-                            Disponibilité
-                          </label>
-                          <select
-                            id="talent-optin-availability"
-                            value={availabilityStatus}
-                            onChange={(e) =>
-                              setAvailabilityStatus(e.target.value as TalentAvailabilityStatus)
-                            }
-                            className={`w-full h-8 px-2.5 rounded-lg border border-[#DCE7F0] bg-white text-xs text-[#050A38] ${FOCUS_RING}`}
-                          >
-                            {TALENT_AVAILABILITY_OPTIONS.map((opt) => (
-                              <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div>
-                          <span className="block text-[11px] font-semibold text-[#475569] mb-1">
-                            Modes de travail souhaités
+                  {/* Recruiter Talent Directory shortcut (managed in Paramètres) */}
+                  <div className="rounded-xl border border-[#DCE7F0] bg-[#F8FAFF] p-3 space-y-2">
+                    <div className="flex items-start gap-2.5 text-xs leading-snug">
+                      <Users size={13} className="text-[#0B56A4] shrink-0 mt-0.5" />
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[#050A38]">
+                          Annuaire Talents :{' '}
+                          <span className="font-normal text-[#475569]">
+                            {existingForSelected?.isPublic && existingForSelected?.isOpenToWork
+                              ? 'Profil visible'
+                              : 'Masqué (par défaut)'}
                           </span>
-                          <div className="flex flex-wrap gap-1.5">
-                            {TALENT_WORK_MODE_OPTIONS.map((opt) => {
-                              const active = preferredWorkModes.includes(opt.value);
-                              return (
-                                <button
-                                  key={opt.value}
-                                  type="button"
-                                  onClick={() =>
-                                    setPreferredWorkModes((prev) =>
-                                      prev.includes(opt.value)
-                                        ? prev.filter((m) => m !== opt.value)
-                                        : [...prev, opt.value]
-                                    )
-                                  }
-                                  className={`h-7 px-2.5 rounded-md border text-[11px] font-medium cursor-pointer transition-colors ${FOCUS_RING} ${
-                                    active
-                                      ? 'bg-[#E7F0FF] border-[#0B56A4]/40 text-[#0B56A4] font-semibold'
-                                      : 'bg-white border-[#DCE7F0] text-[#475569] hover:bg-[#F4F8FF]'
-                                  }`}
-                                >
-                                  {opt.label}
-                                </button>
-                              );
-                            })}
-                          </div>
                         </div>
-
-                        <div className="grid grid-cols-2 gap-2">
-                          <div>
-                            <label
-                              htmlFor="talent-optin-exp"
-                              className="block text-[11px] font-semibold text-[#475569] mb-1"
-                            >
-                              Années d’exp.
-                            </label>
-                            <input
-                              id="talent-optin-exp"
-                              type="number"
-                              min={0}
-                              max={50}
-                              value={experienceYearsInput}
-                              onChange={(e) => setExperienceYearsInput(e.target.value)}
-                              placeholder="Ex. 4"
-                              className={`w-full h-8 px-2.5 rounded-lg border border-[#DCE7F0] bg-white text-xs text-[#050A38] font-mono tabular-nums ${FOCUS_RING}`}
-                            />
-                          </div>
-                          <div>
-                            <label
-                              htmlFor="talent-optin-salary"
-                              className="block text-[11px] font-semibold text-[#475569] mb-1"
-                            >
-                              Prétention (opt.)
-                            </label>
-                            <input
-                              id="talent-optin-salary"
-                              type="text"
-                              maxLength={80}
-                              value={salaryExpectation}
-                              onChange={(e) => setSalaryExpectation(e.target.value)}
-                              placeholder="Ex. 500k FCFA"
-                              className={`w-full h-8 px-2.5 rounded-lg border border-[#DCE7F0] bg-white text-xs text-[#050A38] ${FOCUS_RING}`}
-                            />
-                          </div>
-                        </div>
-
-                        <div>
-                          <label
-                            htmlFor="talent-optin-sector"
-                            className="block text-[11px] font-semibold text-[#475569] mb-1"
-                          >
-                            Secteur d’activité
-                          </label>
-                          <select
-                            id="talent-optin-sector"
-                            value={targetSector}
-                            onChange={(e) => setTargetSector(e.target.value)}
-                            className={`w-full h-8 px-2.5 rounded-lg border border-[#DCE7F0] bg-white text-xs text-[#050A38] ${FOCUS_RING}`}
-                          >
-                            <option value="">Sélectionner un secteur…</option>
-                            {TALENT_SECTORS.map((s) => (
-                              <option key={s} value={s}>
-                                {s}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRoute('talents');
-                            window.scrollTo({ top: 0, behavior: 'smooth' });
-                          }}
-                          className="text-[11px] font-semibold text-[#0B56A4] hover:underline inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <ExternalLink size={11} />
-                          <span>Ouvrir l’annuaire Talents</span>
-                        </button>
+                        <p className="text-[11px] text-[#64748B] mt-0.5">
+                          Activez votre visibilité recruteurs, votre disponibilité et vos critères dans Paramètres.
+                        </p>
                       </div>
-                    )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 pl-5">
+                      <button
+                        type="button"
+                        onClick={() => setDashboardTab('settings')}
+                        className={`text-[11px] font-semibold text-[#0B56A4] hover:underline cursor-pointer ${FOCUS_RING}`}
+                      >
+                        Configurer dans Paramètres
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRoute('talents');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className={`text-[11px] font-medium text-[#64748B] hover:text-[#050A38] inline-flex items-center gap-1 cursor-pointer ${FOCUS_RING}`}
+                      >
+                        <ExternalLink size={11} />
+                        <span>Voir l’annuaire</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -1382,19 +1269,45 @@ export function DashboardOnlineCVTab() {
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
+                      disabled={!hasActiveOnlineCvSubscription}
+                      title={
+                        !hasActiveOnlineCvSubscription
+                          ? 'Abonnement CV en ligne requis pour copier le lien'
+                          : undefined
+                      }
                       onClick={() => void handleCopy(existingForSelected.slug)}
-                      className={`flex-1 h-8 px-3 rounded-lg border border-[#DCE7F0] bg-white hover:bg-[#EAF2F8] text-[#0B1F33] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${FOCUS_RING}`}
+                      className={`flex-1 h-8 px-3 rounded-lg border border-[#DCE7F0] bg-white hover:bg-[#EAF2F8] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white text-[#0B1F33] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${FOCUS_RING}`}
                     >
-                      {copiedSlug === existingForSelected.slug ? <Check size={13} className="text-[#0057B8]" /> : <Copy size={13} />}
-                      <span>{copiedSlug === existingForSelected.slug ? 'Copié' : 'Copier'}</span>
+                      {!hasActiveOnlineCvSubscription ? (
+                        <Lock size={13} className="text-[#64748B]" />
+                      ) : copiedSlug === existingForSelected.slug ? (
+                        <Check size={13} className="text-[#0057B8]" />
+                      ) : (
+                        <Copy size={13} />
+                      )}
+                      <span>
+                        {copiedSlug === existingForSelected.slug ? 'Copié' : 'Copier'}
+                      </span>
                     </button>
-                    <a
-                      href={`/?cv=${encodeURIComponent(existingForSelected.slug)}`}
-                      className={`flex-1 h-8 px-3 rounded-lg bg-[#EAF2F8] hover:bg-[#DCE7F0] text-[#0057B8] text-xs font-semibold inline-flex items-center justify-center gap-1.5 ${FOCUS_RING}`}
-                    >
-                      <ExternalLink size={13} />
-                      <span>Ouvrir</span>
-                    </a>
+                    {hasActiveOnlineCvSubscription ? (
+                      <a
+                        href={`/?cv=${encodeURIComponent(existingForSelected.slug)}`}
+                        className={`flex-1 h-8 px-3 rounded-lg bg-[#EAF2F8] hover:bg-[#DCE7F0] text-[#0057B8] text-xs font-semibold inline-flex items-center justify-center gap-1.5 ${FOCUS_RING}`}
+                      >
+                        <ExternalLink size={13} />
+                        <span>Ouvrir</span>
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled
+                        title="Abonnement CV en ligne requis pour ouvrir le lien public"
+                        className={`flex-1 h-8 px-3 rounded-lg bg-[#F1F5F9] text-[#64748B] text-xs font-semibold inline-flex items-center justify-center gap-1.5 opacity-60 cursor-not-allowed ${FOCUS_RING}`}
+                      >
+                        <Lock size={13} />
+                        <span>Ouvrir</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={deletingId === existingForSelected.id}
@@ -1637,7 +1550,7 @@ export function DashboardOnlineCVTab() {
             >
               <Maximize2 size={11} />
             </button>
-            {existingForSelected && (
+            {existingForSelected && hasActiveOnlineCvSubscription && (
               <a
                 href={`/?cv=${encodeURIComponent(existingForSelected.slug)}`}
                 title="Ouvrir le lien public"
