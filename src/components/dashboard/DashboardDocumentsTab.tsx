@@ -17,6 +17,7 @@ import { CVDocument } from '../../types/wemantche';
 import { computeLetterMetrics } from '../../utils/coverLetterHelpers';
 import { paginateCoverLetter } from '../../utils/coverLetterPagination';
 import { computeCvCompleteness as computeCompleteness, safeLen } from '../../utils/cvCompleteness';
+import { MAX_DOWNLOADS_PER_TEMPLATE } from '../../utils/cvDownloadQuotas';
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B56A4]/40 focus-visible:ring-offset-1';
@@ -40,6 +41,7 @@ export function DashboardDocumentsTab({
   onClearGlobalSearch?: () => void;
 }) {
   const {
+    user,
     cvList,
     activeCv,
     selectCv,
@@ -56,9 +58,11 @@ export function DashboardDocumentsTab({
     openImportModal,
     favoriteTemplateIds,
     openTemplateInStudio,
+    getTemplateDownloadInfo,
     setRoute,
     notify,
   } = useWemantche();
+  const isAdmin = user?.role === 'administrateur';
 
   const [query, setQuery] = useState('');
   const [viewFilter, setViewFilter] = useState<'all' | 'cv' | 'letter'>('all');
@@ -365,10 +369,16 @@ export function DashboardDocumentsTab({
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
+                          disabled={
+                            !isAdmin &&
+                            (!getTemplateDownloadInfo(doc.templateId).ok ||
+                              cvList.filter((item) => item.templateId === doc.templateId).length >=
+                                MAX_DOWNLOADS_PER_TEMPLATE)
+                          }
                           onClick={() => duplicateCv(doc.id)}
                           title="Dupliquer"
                           aria-label="Dupliquer ce CV"
-                          className={`w-9 h-9 text-[#64748B] hover:text-[#050A38] hover:bg-[#F4F8FF] rounded-lg flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
+                          className={`w-9 h-9 text-[#64748B] hover:text-[#050A38] hover:bg-[#F4F8FF] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-[#64748B] rounded-lg flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
                         >
                           <Copy size={14} />
                         </button>

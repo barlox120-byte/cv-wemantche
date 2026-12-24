@@ -89,6 +89,7 @@ function CvDocumentCard({
   doc,
   isActive,
   canDelete,
+  canDuplicate,
   onOpen,
   onDuplicate,
   onDelete,
@@ -97,6 +98,7 @@ function CvDocumentCard({
   doc: CVDocument;
   isActive: boolean;
   canDelete: boolean;
+  canDuplicate: boolean;
   onOpen: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
@@ -182,10 +184,15 @@ function CvDocumentCard({
           <div className="flex items-center gap-0.5">
             <button
               type="button"
+              disabled={!canDuplicate}
               onClick={onDuplicate}
-              title="Dupliquer ce CV"
+              title={
+                canDuplicate
+                  ? 'Dupliquer ce CV'
+                  : `Limite atteinte pour ce modèle (${MAX_DOWNLOADS_PER_TEMPLATE}/${MAX_DOWNLOADS_PER_TEMPLATE})`
+              }
               aria-label="Dupliquer ce CV"
-              className={`w-7 h-7 rounded-md text-[#64748B] hover:text-[#050A38] hover:bg-[#F4F8FF] flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
+              className={`w-7 h-7 rounded-md text-[#64748B] hover:text-[#050A38] hover:bg-[#F4F8FF] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-[#64748B] flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
             >
               <Copy size={13} />
             </button>
@@ -400,6 +407,7 @@ export function StudioDocumentsHub({
     openImportModal,
     setRoute,
     cvDownloadQuotas,
+    getTemplateDownloadInfo,
   } = useWemantche();
 
   const [query, setQuery] = useState('');
@@ -596,21 +604,30 @@ export function StudioDocumentsHub({
 
           {/* Existing CV Cards */}
           {isCv &&
-            filteredCvs.map((doc) => (
-              <CvDocumentCard
-                key={doc.id}
-                doc={doc}
-                isActive={doc.id === activeCv.id}
-                canDelete={cvList.length > 1}
-                onOpen={() => {
-                  selectCv(doc.id);
-                  onOpenEditor?.();
-                }}
-                onDuplicate={() => duplicateCv(doc.id)}
-                onDelete={() => deleteCv(doc.id)}
-                onOpenLetter={() => openCoverLetterForCv(doc.id)}
-              />
-            ))}
+            filteredCvs.map((doc) => {
+              const docQuota = getTemplateDownloadInfo(doc.templateId);
+              const docModelCount = cvList.filter(
+                (item) => item.templateId === doc.templateId
+              ).length;
+              const canDuplicate =
+                isAdmin || (docQuota.ok && docModelCount < MAX_DOWNLOADS_PER_TEMPLATE);
+              return (
+                <CvDocumentCard
+                  key={doc.id}
+                  doc={doc}
+                  isActive={doc.id === activeCv.id}
+                  canDelete={cvList.length > 1}
+                  canDuplicate={canDuplicate}
+                  onOpen={() => {
+                    selectCv(doc.id);
+                    onOpenEditor?.();
+                  }}
+                  onDuplicate={() => duplicateCv(doc.id)}
+                  onDelete={() => deleteCv(doc.id)}
+                  onOpenLetter={() => openCoverLetterForCv(doc.id)}
+                />
+              );
+            })}
 
           {/* Existing Cover Letter Cards */}
           {!isCv &&

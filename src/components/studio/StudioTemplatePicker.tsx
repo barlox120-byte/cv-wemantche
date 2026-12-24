@@ -241,18 +241,25 @@ export function StudioTemplatePicker({
                   ? 'Admin'
                   : formatTemplatePriceCredits(priceCredits);
             const quota = getTemplateDownloadInfo(tpl.id);
+            const otherUses = cvList.filter(
+              (doc) => doc.id !== activeCv.id && doc.templateId === tpl.id
+            ).length;
+            const isCvUsesBlocked =
+              unlocked && !isAdmin && !isSelected && otherUses >= MAX_DOWNLOADS_PER_TEMPLATE;
             const isQuotaBlocked = unlocked && !isAdmin && !quota.ok;
+            const isDisabled = !isSelected && (isQuotaBlocked || isCvUsesBlocked);
             return (
               <button
                 key={tpl.id}
                 type="button"
+                disabled={isDisabled}
                 onClick={() => handleSelectTemplate(tpl)}
-                className={`text-left p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between gap-2.5 ${
+                className={`text-left p-4 rounded-2xl border transition-all flex flex-col justify-between gap-2.5 disabled:cursor-not-allowed ${
                   isSelected
-                    ? 'border-[#0057B8] bg-[#EAF2F8]/55 shadow-[0_8px_20px_rgba(0,87,184,0.10)]'
-                    : isQuotaBlocked
-                      ? 'border-[#DCE7F0] bg-[#F8FAFC] opacity-75'
-                      : 'border-[#DCE7F0] bg-white hover:border-[#0057B8]/45 hover:bg-[#F4F8FC]/60'
+                    ? 'border-[#0057B8] bg-[#EAF2F8]/55 shadow-[0_8px_20px_rgba(0,87,184,0.10)] cursor-pointer'
+                    : isDisabled
+                      ? 'border-[#DCE7F0] bg-[#F8FAFC] opacity-65'
+                      : 'border-[#DCE7F0] bg-white hover:border-[#0057B8]/45 hover:bg-[#F4F8FC]/60 cursor-pointer'
                 }`}
               >
                 <div className="space-y-1.5">
@@ -270,7 +277,7 @@ export function StudioTemplatePicker({
                       <span className="w-5 h-5 rounded-full bg-[#0057B8] text-white flex items-center justify-center shrink-0">
                         <Check size={12} />
                       </span>
-                    ) : !unlocked || isQuotaBlocked ? (
+                    ) : !unlocked || isDisabled ? (
                       <Lock size={14} className="text-[#5B7083] shrink-0" />
                     ) : null}
                   </div>

@@ -242,6 +242,7 @@ export function CreateCvTemplateModal({
 }: CreateCvTemplateModalProps) {
   const {
     user,
+    cvList,
     templatePrices,
     unlockedTemplateIds,
     hasActivePass,
@@ -303,15 +304,18 @@ export function CreateCvTemplateModal({
         !isAdmin &&
         subscriptionEntitlements.passIncludedTemplateIds.includes(tpl.id);
       const quota = getTemplateDownloadInfo(tpl.id);
+      const cvUsesCount = cvList.filter((doc) => doc.templateId === tpl.id).length;
       return {
         tpl,
         priceCredits,
         unlocked,
         unlockedByPass,
         quota,
+        cvUsesCount,
       };
     });
   }, [
+    cvList,
     templatePrices,
     unlockedTemplateIds,
     isAdmin,
@@ -365,6 +369,10 @@ export function CreateCvTemplateModal({
         `Limite de ${MAX_DISTINCT_TEMPLATES} modèles différents atteinte. Utilisez vos modèles déjà entamés (${MAX_DOWNLOADS_PER_TEMPLATE} téléchargements max. chacun).`,
         'error'
       );
+      return;
+    }
+
+    if (entry.cvUsesCount >= MAX_DOWNLOADS_PER_TEMPLATE && !isAdmin) {
       return;
     }
 
@@ -552,13 +560,16 @@ export function CreateCvTemplateModal({
                   ) : (
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4">
                       {filteredTemplates.map((entry) => {
-                        const { tpl, priceCredits, unlocked, unlockedByPass, quota } = entry;
+                        const { tpl, priceCredits, unlocked, unlockedByPass, quota, cvUsesCount } = entry;
                         const templateExhausted =
                           unlocked && !isAdmin && quota.templateRemaining <= 0;
+                        const cvUsesExhausted =
+                          unlocked && !isAdmin && cvUsesCount >= MAX_DOWNLOADS_PER_TEMPLATE;
                         const modelLimitBlocked =
                           unlocked && !isAdmin && quota.reason === 'model_limit';
                         const isBlocked =
                           templateExhausted ||
+                          cvUsesExhausted ||
                           modelLimitBlocked ||
                           (unlocked && globalLimitReached);
                         const lowQuota =
@@ -631,15 +642,21 @@ export function CreateCvTemplateModal({
                                 {!isAdmin && (
                                   <span
                                     className={`font-mono tabular-nums font-semibold shrink-0 ${
-                                      templateExhausted
+                                      templateExhausted || cvUsesExhausted
                                         ? 'text-red-600'
                                         : lowQuota
                                           ? 'text-amber-600'
                                           : 'text-[#334155]'
                                     }`}
-                                    title={`${quota.templateRemaining} téléchargement(s) restant(s) sur ${MAX_DOWNLOADS_PER_TEMPLATE}`}
+                                    title={
+                                      cvUsesExhausted
+                                        ? `${cvUsesCount}/${MAX_DOWNLOADS_PER_TEMPLATE} CV créés avec ce modèle (maximum atteint)`
+                                        : `${quota.templateRemaining} téléchargement(s) restant(s) sur ${MAX_DOWNLOADS_PER_TEMPLATE}`
+                                    }
                                   >
-                                    {quota.templateRemaining}/{MAX_DOWNLOADS_PER_TEMPLATE}
+                                    {cvUsesExhausted
+                                      ? `${cvUsesCount}/${MAX_DOWNLOADS_PER_TEMPLATE} CV`
+                                      : `${quota.templateRemaining}/${MAX_DOWNLOADS_PER_TEMPLATE}`}
                                   </span>
                                 )}
                               </div>
@@ -662,6 +679,11 @@ export function CreateCvTemplateModal({
                                 <>
                                   <AlertTriangle size={12} />
                                   <span>Limite {MAX_DOWNLOADS_PER_TEMPLATE}/{MAX_DOWNLOADS_PER_TEMPLATE} atteinte</span>
+                                </>
+                              ) : cvUsesExhausted ? (
+                                <>
+                                  <Lock size={12} />
+                                  <span>Limite {MAX_DOWNLOADS_PER_TEMPLATE}/{MAX_DOWNLOADS_PER_TEMPLATE} CV</span>
                                 </>
                               ) : modelLimitBlocked ? (
                                 <>
