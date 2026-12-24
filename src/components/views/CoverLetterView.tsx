@@ -1412,49 +1412,6 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                     </button>
                   </div>
                 </div>
-
-                <div className="bg-[#F4F8FF] border border-[#E1EAF8] rounded-xl p-3 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-[#050A38]">
-                      Assortir à un modèle CV
-                    </span>
-                    <span className="text-[11px] font-mono tabular-nums text-[#64748B]">
-                      {CV_TEMPLATES.length}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    {CV_TEMPLATES.map((tpl) => {
-                      const active = activeLetter.templateId === tpl.id;
-                      return (
-                        <button
-                          key={tpl.id}
-                          type="button"
-                          onClick={() =>
-                            setActiveLetter((prev) => ({
-                              ...prev,
-                              templateId: tpl.id,
-                              accentOverride: undefined,
-                            }))
-                          }
-                          className={`p-2 rounded-lg border text-left flex items-center gap-2 transition-colors cursor-pointer ${FOCUS_RING} ${
-                            active
-                              ? 'bg-[#E7F0FF] border-[#0B56A4]'
-                              : 'bg-white border-[#E1EAF8] hover:border-[#0B56A4]/40'
-                          }`}
-                        >
-                          <span
-                            className="w-3.5 h-3.5 rounded-full shrink-0 border border-black/10"
-                            style={{ backgroundColor: tpl.color.hex }}
-                          />
-                          <span className="text-[11.5px] font-semibold text-[#050A38] truncate">
-                            {tpl.name}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
               </div>
             )}
           </div>
