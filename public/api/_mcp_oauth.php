@@ -791,6 +791,12 @@ function handleOAuthAuthorizePhp(string $method): never
         }
 
         $userId = (string) $userRow['id'];
+        if (function_exists('getUserMcpEntitlementsPhp')) {
+            $entCheck = getUserMcpEntitlementsPhp($pdo, $userId);
+            if (empty($entCheck['canUseMcp'])) {
+                renderOAuthConsentPagePhp($ctx, $csrfCookie, MCP_ACCESS_BLOCKED_MESSAGE_PHP, 402);
+            }
+        }
         $tokenId = generateUuidV4Php();
         $rawToken = 'wmc_mcp_' . base64UrlEncode(random_bytes(32));
         $prefix = substr($rawToken, 0, 14);

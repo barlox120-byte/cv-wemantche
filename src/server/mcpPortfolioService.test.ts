@@ -211,10 +211,10 @@ const roAuth: McpAuthContext = {
   scopes: ['portfolio:read'],
 };
 
-test('exposes all 63 MCP portfolio tools (33 base + 30 extended write tools) with valid schemas', () => {
-  assert.equal(MCP_TOOL_DEFINITIONS.length, 63);
+test('exposes all 87 MCP tools (33 base + 30 extended + 24 suite) with valid schemas', () => {
+  assert.equal(MCP_TOOL_DEFINITIONS.length, 87);
   const names = MCP_TOOL_DEFINITIONS.map((t) => t.name);
-  assert.equal(new Set(names).size, 63, 'Duplicate MCP tool name detected');
+  assert.equal(new Set(names).size, 87, 'Duplicate MCP tool name detected');
   for (const required of [
     'list_mcp_targets',
     'create_online_cv_from_cv',
@@ -249,7 +249,7 @@ test('exposes all 63 MCP portfolio tools (33 base + 30 extended write tools) wit
     'get_portfolio_analytics',
     'list_portfolio_messages',
     'manage_portfolio_message',
-    // 30 new extended modification tools
+    // 30 extended modification tools
     'update_portfolio_contact_links',
     'update_portfolio_summary',
     'update_portfolio_social_links',
@@ -280,6 +280,31 @@ test('exposes all 63 MCP portfolio tools (33 base + 30 extended write tools) wit
     'clear_portfolio_gallery',
     'update_cv_document_template',
     'mark_all_messages_read',
+    // 24 suite tools
+    'get_account_entitlements',
+    'list_cv_documents',
+    'get_cv_document',
+    'create_cv_document',
+    'update_cv_document',
+    'duplicate_cv_document',
+    'delete_cv_document',
+    'list_cover_letters',
+    'get_cover_letter',
+    'create_cover_letter',
+    'update_cover_letter',
+    'duplicate_cover_letter',
+    'delete_cover_letter',
+    'list_job_applications',
+    'create_job_application',
+    'update_job_application',
+    'delete_job_application',
+    'analyze_ats_match',
+    'update_portfolio_favicon',
+    'update_portfolio_seo',
+    'get_portfolio_revision',
+    'manage_portfolio_structured_section',
+    'export_portfolio_json',
+    'import_portfolio_json',
   ]) {
     assert.ok(names.includes(required), `Missing tool: ${required}`);
   }

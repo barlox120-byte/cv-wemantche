@@ -9,9 +9,13 @@ import {
 import {
   ConflictError,
   applyPortfolioMutationWithRevisionDb,
+  createJobApplication,
   createMcpTokenDb,
   createOnlineCvFromExistingCvDb,
   createOnlineCvWithDocumentDb,
+  deleteCoverLetterDb,
+  deleteCvDocument,
+  deleteJobApplicationDb,
   deleteOnlineCvMessageDb,
   deleteUserOnlineCvByIdDb,
   ensureMcpTablesDb,
@@ -28,11 +32,14 @@ import {
   listUserOnlineCvRowsDb,
   revokeMcpTokenDb,
   rollbackPortfolioRevisionDb,
+  saveAtsAnalysisDb,
   updateOnlineCvMessageReadDb,
+  upsertCoverLetterDb,
+  upsertCvDocument,
   verifyMcpApiTokenDb,
 } from '../db/queries.ts';
 import { requireSession, type AuthenticatedRequest } from '../lib/auth.ts';
-import type { McpTokenScope } from '../types/wemantche.ts';
+import type { CoverLetterDocument, JobApplication, McpTokenScope } from '../types/wemantche.ts';
 import {
   MCP_SERVER_INSTRUCTIONS,
   MCP_TOOL_DEFINITIONS,
@@ -41,21 +48,85 @@ import {
   type McpToolStore,
 } from './mcpPortfolioService.ts';
 import {
+  MCP_ACCESS_BLOCKED_MESSAGE,
+  MCP_PROMPTS,
+  MCP_RESOURCES,
+  getMcpPrompt,
+  readMcpResource,
+  type McpEntitlementsSummary,
+} from './mcpSuiteTools.ts';
+import {
   PortfolioImageUploadError,
   savePortfolioImageFromInput,
 } from './portfolioImageStorage.ts';
 
-const MCP_SUBSCRIPTION_REQUIRED_MESSAGE =
-  'Le connecteur MCP (ChatGPT, Claude, Gemini) est inclus dans Portfolio 30j (1 000 FCFA) et Pass Recherche 90j (6 000 FCFA). Activez une offre dans votre espace Crédits pour continuer.';
+async function getUserMcpEntitlementsDb(userId: string): Promise<McpEntitlementsSummary> {
+  const pool = getPool();
+  if (!pool) {
+    return {
+      isAdmin: false,
+      hasAi: false,
+      hasOnlineCv: false,
+      unlockedTemplateIds: [],
+      creditsBalance: 0,
+      canUseMcp: false,
+      canUseCvTools: false,
+      canUsePortfolioTools: false,
+      activePlans: [],
+    };
+  }
+  const roleRes = await pool.query(`SELECT role FROM users WHERE id = $1 LIMIT 1`, [userId]);
+  const role = String(roleRes.rows[0]?.role || '');
+  const isAdmin = role === 'administrateur';
+  const [entitlements, unlockedTemplateIds, balRes, subsRes] = await Promise.all([
+    getUserActiveEntitlementsDb(pool, userId).catch(() => ({
+      hasAi: false,
+      hasOnlineCv: false,
+      aiExpiresAt: null,
+      onlineCvExpiresAt: null,
+    })),
+    listUserUnlockedTemplatesDb(pool, userId).catch(() => [] as string[]),
+    pool
+      .query(`SELECT COALESCE(SUM(amount), 0)::int AS balance FROM credit_transactions WHERE user_id = $1`, [userId])
+      .catch(() => ({ rows: [{ balance: 0 }] })),
+    pool
+      .query(
+        `SELECT us.plan_key, us.expires_at, sp.name
+         FROM user_subscriptions us
+         LEFT JOIN subscription_plans sp ON sp.key = us.plan_key
+         WHERE us.user_id = $1 AND us.status = 'active' AND us.expires_at > now()
+         ORDER BY us.expires_at DESC`,
+        [userId]
+      )
+      .catch(() => ({ rows: [] as Array<{ plan_key: string; name?: string; expires_at: Date | string }> })),
+  ]);
+
+  const hasAi = isAdmin || Boolean(entitlements.hasAi);
+  const hasOnlineCv = isAdmin || Boolean(entitlements.hasOnlineCv);
+  const canUseCvTools = isAdmin || hasAi || unlockedTemplateIds.length > 0;
+  const canUsePortfolioTools = isAdmin || hasOnlineCv;
+  const canUseMcp = isAdmin || canUseCvTools || canUsePortfolioTools;
+
+  return {
+    isAdmin,
+    hasAi,
+    hasOnlineCv,
+    unlockedTemplateIds,
+    creditsBalance: Number(balRes.rows[0]?.balance ?? 0),
+    canUseMcp,
+    canUseCvTools,
+    canUsePortfolioTools,
+    activePlans: subsRes.rows.map((r) => ({
+      planKey: String(r.plan_key),
+      name: r.name ? String(r.name) : undefined,
+      expiresAt: r.expires_at instanceof Date ? r.expires_at.toISOString() : String(r.expires_at),
+    })),
+  };
+}
 
 async function hasUserMcpAccessDb(userId: string): Promise<boolean> {
-  const pool = getPool();
-  if (!pool) return false;
-  const roleRes = await pool.query(`SELECT role FROM users WHERE id = $1 LIMIT 1`, [userId]);
-  if (!roleRes.rows[0]) return false;
-  if (roleRes.rows[0].role === 'administrateur') return true;
-  const entitlements = await getUserActiveEntitlementsDb(pool, userId);
-  return entitlements.hasOnlineCv;
+  const ent = await getUserMcpEntitlementsDb(userId);
+  return ent.canUseMcp;
 }
 
 async function runWithMcpSchemaRetry<T>(
@@ -290,6 +361,196 @@ function createDbToolStore(userId: string, tokenId: string, publicBaseUrl?: stri
       const unlocked = await listUserUnlockedTemplatesDb(pool, userId);
       return { allowed: unlocked.includes(templateId), priceCredits };
     },
+    async getEntitlements() {
+      return getUserMcpEntitlementsDb(userId);
+    },
+    async upsertCv(doc) {
+      const db = getDb();
+      if (!db) throw new McpToolError('Base PostgreSQL non configurée.', -32000);
+      return upsertCvDocument(db, userId, doc);
+    },
+    async deleteCv(cvId) {
+      const db = getDb();
+      if (!db) throw new McpToolError('Base PostgreSQL non configurée.', -32000);
+      return deleteCvDocument(db, userId, cvId);
+    },
+    async listCoverLetters() {
+      const pool = getPool();
+      if (!pool) throw new McpToolError('Base PostgreSQL non configurée.', -32000);
+      const r = await pool.query(
+        `SELECT * FROM cover_letters WHERE user_id = $1 ORDER BY updated_at DESC`,
+        [userId]
+      );
+      return r.rows.map((row): CoverLetterDocument => ({
+        id: String(row.id),
+        docTitle: String(row.doc_title || ''),
+        linkedCvId: String(row.linked_cv_id || ''),
+        templateId: String(row.template_id || 'mathew-gold'),
+        accentOverride: row.accent_override ? String(row.accent_override) : undefined,
+        layoutStyle: row.layout_style,
+        tone: row.tone,
+        updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at),
+        sender: row.sender || {},
+        recipient: row.recipient || {},
+        meta: row.meta || {},
+        content: row.content || {},
+      }));
+    },
+    async getCoverLetter(letterId) {
+      const pool = getPool();
+      if (!pool) throw new McpToolError('Base PostgreSQL non configurée.', -32000);
+      const r = await pool.query(
+        `SELECT * FROM cover_letters WHERE id = $1 AND user_id = $2 LIMIT 1`,
+        [letterId, userId]
+      );
+      const row = r.rows[0];
+      if (!row) return null;
+      return {
+        id: String(row.id),
+        docTitle: String(row.doc_title || ''),
+        linkedCvId: String(row.linked_cv_id || ''),
+        templateId: String(row.template_id || 'mathew-gold'),
+        accentOverride: row.accent_override ? String(row.accent_override) : undefined,
+        layoutStyle: row.layout_style,
+        tone: row.tone,
+        updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at),
+        sender: row.sender || {},
+        recipient: row.recipient || {},
+        meta: row.meta || {},
+        content: row.content || {},
+      };
+    },
+    async upsertCoverLetter(letter) {
+      const db = getDb();
+      if (!db) throw new McpToolError('Base PostgreSQL non configurée.', -32000);
+      return upsertCoverLetterDb(db, userId, letter);
+    },
+    async deleteCoverLetter(letterId) {
+      const db = getDb();
+      if (!db) throw new McpToolError('Base PostgreSQL non configurée.', -32000);
+      return deleteCoverLetterDb(db, userId, letterId);
+    },
+    async listApplications() {
+      const pool = getPool();
+      if (!pool) throw new McpToolError('Base PostgreSQL non configurée.', -32000);
+      const r = await pool.query(
+        `SELECT * FROM job_applications WHERE user_id = $1 ORDER BY created_at DESC`,
+        [userId]
+      );
+      return r.rows.map((row): JobApplication => ({
+        id: String(row.id),
+        cvId: String(row.cv_id || ''),
+        company: String(row.company || ''),
+        role: String(row.role || ''),
+        location: row.location ? String(row.location) : undefined,
+        salary: row.salary ? String(row.salary) : undefined,
+        status: row.status,
+        appliedAt: String(row.applied_at || ''),
+        jobUrl: row.job_url ? String(row.job_url) : undefined,
+        notes: row.notes ? String(row.notes) : undefined,
+      }));
+    },
+    async createApplication(payload) {
+      const db = getDb();
+      if (!db) throw new McpToolError('Base PostgreSQL non configurée.', -32000);
+      return createJobApplication(db, userId, payload);
+    },
+    async updateApplication(appId, patch) {
+      const pool = getPool();
+      if (!pool) throw new McpToolError('Base PostgreSQL non configurée.', -32000);
+      const sets: string[] = [];
+      const values: unknown[] = [];
+      const push = (col: string, val: unknown) => {
+        values.push(val);
+        sets.push(`${col} = $${values.length}`);
+      };
+      if (patch.company !== undefined) push('company', patch.company);
+      if (patch.role !== undefined) push('role', patch.role);
+      if (patch.cvId !== undefined) push('cv_id', patch.cvId);
+      if (patch.location !== undefined) push('location', patch.location || null);
+      if (patch.salary !== undefined) push('salary', patch.salary || null);
+      if (patch.status !== undefined) push('status', patch.status);
+      if (patch.appliedAt !== undefined) push('applied_at', patch.appliedAt);
+      if (patch.jobUrl !== undefined) push('job_url', patch.jobUrl || null);
+      if (patch.notes !== undefined) push('notes', patch.notes || null);
+      if (sets.length === 0) {
+        const cur = await pool.query(`SELECT * FROM job_applications WHERE id = $1 AND user_id = $2 LIMIT 1`, [appId, userId]);
+        const row = cur.rows[0];
+        if (!row) return null;
+        return {
+          id: String(row.id),
+          cvId: String(row.cv_id || ''),
+          company: String(row.company || ''),
+          role: String(row.role || ''),
+          location: row.location ? String(row.location) : undefined,
+          salary: row.salary ? String(row.salary) : undefined,
+          status: row.status,
+          appliedAt: String(row.applied_at || ''),
+          jobUrl: row.job_url ? String(row.job_url) : undefined,
+          notes: row.notes ? String(row.notes) : undefined,
+        };
+      }
+      values.push(appId, userId);
+      const r = await pool.query(
+        `UPDATE job_applications SET ${sets.join(', ')} WHERE id = $${values.length - 1} AND user_id = $${values.length} RETURNING *`,
+        values
+      );
+      const row = r.rows[0];
+      if (!row) return null;
+      return {
+        id: String(row.id),
+        cvId: String(row.cv_id || ''),
+        company: String(row.company || ''),
+        role: String(row.role || ''),
+        location: row.location ? String(row.location) : undefined,
+        salary: row.salary ? String(row.salary) : undefined,
+        status: row.status,
+        appliedAt: String(row.applied_at || ''),
+        jobUrl: row.job_url ? String(row.job_url) : undefined,
+        notes: row.notes ? String(row.notes) : undefined,
+      };
+    },
+    async deleteApplication(appId) {
+      const db = getDb();
+      if (!db) throw new McpToolError('Base PostgreSQL non configurée.', -32000);
+      return deleteJobApplicationDb(db, userId, appId);
+    },
+    async saveAtsAnalysis(input) {
+      const db = getDb();
+      if (!db) return;
+      await saveAtsAnalysisDb(db, {
+        userId,
+        cvId: input.cvId,
+        atsScore: input.atsScore,
+        jobExcerpt: input.jobExcerpt,
+        result: input.result,
+      });
+    },
+    async getRevisionDetail(revisionId) {
+      const pool = getPool();
+      if (!pool) throw new McpToolError('Base PostgreSQL non configurée.', -32000);
+      const r = await pool.query(
+        `SELECT pr.*, oc.slug AS portfolio_slug, oc.title AS portfolio_title
+         FROM portfolio_revisions pr
+         LEFT JOIN online_cvs oc ON oc.id = pr.online_cv_id
+         WHERE pr.id::text = $1 AND pr.user_id = $2
+         LIMIT 1`,
+        [revisionId, userId]
+      );
+      const row = r.rows[0];
+      if (!row) return null;
+      return {
+        id: String(row.id),
+        onlineCvId: String(row.online_cv_id),
+        portfolioSlug: String(row.portfolio_slug || ''),
+        portfolioTitle: String(row.portfolio_title || ''),
+        action: String(row.action || ''),
+        summary: String(row.summary || ''),
+        createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
+        previousMeta: row.previous_meta || {},
+        previousSnapshot: row.previous_snapshot,
+      };
+    },
   };
 }
 
@@ -448,10 +709,12 @@ export function createMcpEndpointRouter(allowedOrigins: Set<string>) {
             protocolVersion: negotiatedProtocol,
             capabilities: {
               tools: { listChanged: false },
+              resources: { listChanged: false },
+              prompts: { listChanged: false },
             },
             serverInfo: {
               name: 'wemantche-portfolio-mcp',
-              version: '1.0.0',
+              version: '2.0.0',
             },
             instructions: MCP_SERVER_INSTRUCTIONS,
           })
@@ -465,6 +728,11 @@ export function createMcpEndpointRouter(allowedOrigins: Set<string>) {
       }
 
       case 'tools/list': {
+        const ent = await getUserMcpEntitlementsDb(auth.userId);
+        if (!ent.canUseMcp) {
+          res.status(402).json(jsonRpcError(rpcId, -32003, MCP_ACCESS_BLOCKED_MESSAGE));
+          return;
+        }
         const canWrite = auth.scopes.includes('portfolio:write');
         const visibleTools = MCP_TOOL_DEFINITIONS.filter(
           (t) => t.requiredScope === 'portfolio:read' || canWrite
@@ -488,7 +756,7 @@ export function createMcpEndpointRouter(allowedOrigins: Set<string>) {
           if (!allowed) {
             res.status(402).json(
               jsonRpcResult(rpcId, {
-                content: [{ type: 'text', text: MCP_SUBSCRIPTION_REQUIRED_MESSAGE }],
+                content: [{ type: 'text', text: MCP_ACCESS_BLOCKED_MESSAGE }],
                 isError: true,
               })
             );
@@ -521,6 +789,67 @@ export function createMcpEndpointRouter(allowedOrigins: Set<string>) {
           console.error(`MCP tool execution error (${toolName}):`, error);
           res.status(500).json(jsonRpcError(rpcId, -32603, 'Erreur lors de l’exécution de l’outil.'));
         }
+        return;
+      }
+
+      case 'resources/list': {
+        const ent = await getUserMcpEntitlementsDb(auth.userId);
+        if (!ent.canUseMcp) {
+          res.status(402).json(jsonRpcError(rpcId, -32003, MCP_ACCESS_BLOCKED_MESSAGE));
+          return;
+        }
+        res.json(jsonRpcResult(rpcId, { resources: MCP_RESOURCES }));
+        return;
+      }
+
+      case 'resources/read': {
+        const ent = await getUserMcpEntitlementsDb(auth.userId);
+        if (!ent.canUseMcp) {
+          res.status(402).json(jsonRpcError(rpcId, -32003, MCP_ACCESS_BLOCKED_MESSAGE));
+          return;
+        }
+        const uri = typeof params.uri === 'string' ? params.uri.trim() : '';
+        if (!uri) {
+          res.status(400).json(jsonRpcError(rpcId, -32602, 'Paramètre uri requis.'));
+          return;
+        }
+        const store = createDbToolStore(auth.userId, auth.tokenId, publicBase);
+        const content = await readMcpResource(uri, store);
+        if (!content) {
+          res.status(404).json(jsonRpcError(rpcId, -32002, `Ressource introuvable : ${uri}`));
+          return;
+        }
+        res.json(jsonRpcResult(rpcId, { contents: [content] }));
+        return;
+      }
+
+      case 'prompts/list': {
+        const ent = await getUserMcpEntitlementsDb(auth.userId);
+        if (!ent.canUseMcp) {
+          res.status(402).json(jsonRpcError(rpcId, -32003, MCP_ACCESS_BLOCKED_MESSAGE));
+          return;
+        }
+        res.json(jsonRpcResult(rpcId, { prompts: MCP_PROMPTS }));
+        return;
+      }
+
+      case 'prompts/get': {
+        const ent = await getUserMcpEntitlementsDb(auth.userId);
+        if (!ent.canUseMcp) {
+          res.status(402).json(jsonRpcError(rpcId, -32003, MCP_ACCESS_BLOCKED_MESSAGE));
+          return;
+        }
+        const promptName = typeof params.name === 'string' ? params.name.trim() : '';
+        const promptArgs =
+          params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)
+            ? (params.arguments as Record<string, unknown>)
+            : {};
+        const prompt = getMcpPrompt(promptName, promptArgs);
+        if (!prompt) {
+          res.status(404).json(jsonRpcError(rpcId, -32002, `Prompt introuvable : ${promptName}`));
+          return;
+        }
+        res.json(jsonRpcResult(rpcId, prompt));
         return;
       }
 
@@ -570,7 +899,7 @@ export function createMcpAdminRouter() {
       const allowed = await hasUserMcpAccessDb(req.session!.uid);
       if (!allowed) {
         res.status(402).json({
-          error: MCP_SUBSCRIPTION_REQUIRED_MESSAGE,
+          error: MCP_ACCESS_BLOCKED_MESSAGE,
           code: 'mcp_subscription_required',
         });
         return;

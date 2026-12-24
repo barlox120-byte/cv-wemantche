@@ -62,6 +62,15 @@ import {
   MCP_EXTENDED_TOOL_DEFINITIONS,
   executeExtendedMcpTool,
 } from './mcpExtendedTools.ts';
+import {
+  MCP_ACCESS_BLOCKED_MESSAGE,
+  MCP_CV_ACCESS_REQUIRED_MESSAGE,
+  MCP_PORTFOLIO_ACCESS_REQUIRED_MESSAGE,
+  MCP_SUITE_TOOL_DEFINITIONS,
+  classifyMcpToolAccess,
+  executeSuiteMcpTool,
+  type McpSuiteStore,
+} from './mcpSuiteTools.ts';
 
 export interface McpPortfolioRow {
   id: string;
@@ -86,7 +95,7 @@ export interface McpRevisionSummary {
   createdAt: string;
 }
 
-export interface McpToolStore {
+export interface McpToolStore extends McpSuiteStore {
   publicBaseUrl?: string;
   listPortfolios: () => Promise<McpPortfolioRow[]>;
   getPortfolio: (identifier: string) => Promise<McpPortfolioRow | null>;
@@ -937,6 +946,7 @@ export const MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
     },
   },
   ...MCP_EXTENDED_TOOL_DEFINITIONS,
+  ...MCP_SUITE_TOOL_DEFINITIONS,
 ];
 
 export class McpToolError extends Error {
@@ -1709,6 +1719,20 @@ export async function executeMcpTool(
     throw new McpToolError(`Outil MCP inconnu : ${toolName}`, -32601);
   }
   ensureScope(auth.scopes, def.requiredScope);
+
+  if (store.getEntitlements) {
+    const ent = await store.getEntitlements();
+    if (!ent.canUseMcp) {
+      throw new McpToolError(MCP_ACCESS_BLOCKED_MESSAGE, -32003);
+    }
+    const category = classifyMcpToolAccess(toolName);
+    if (category === 'cv_suite' && !ent.canUseCvTools) {
+      throw new McpToolError(MCP_CV_ACCESS_REQUIRED_MESSAGE, -32003);
+    }
+    if (category === 'portfolio' && !ent.canUsePortfolioTools) {
+      throw new McpToolError(MCP_PORTFOLIO_ACCESS_REQUIRED_MESSAGE, -32003);
+    }
+  }
 
   const args =
     rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs)
@@ -3662,6 +3686,19 @@ export async function executeMcpTool(
       });
       if (extResult !== null) {
         return extResult;
+      }
+      const suiteResult = await executeSuiteMcpTool(toolName, args, auth, store, {
+        createError: (message, code) => new McpToolError(message, code),
+        ensureScope: (ctx, required) => ensureScope(ctx.scopes, required),
+        requirePortfolioId,
+        clampString: (raw, maxLen) => clampString(raw, maxLen) ?? '',
+        clampStringList,
+        sanitizeSafeHttpUrl: (raw) => sanitizeSafeHttpUrl(raw) ?? '',
+        getPortfolioContextFromRow,
+        formatPortfolioSummary,
+      });
+      if (suiteResult !== null) {
+        return suiteResult;
       }
       throw new McpToolError(`Outil MCP inconnu : ${toolName}`, -32601);
     }

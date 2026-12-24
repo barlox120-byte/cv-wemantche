@@ -2,7 +2,10 @@ import crypto from 'crypto';
 import express, { type Request, type Response } from 'express';
 import { eq, and, isNull } from 'drizzle-orm';
 import { getDb, getPool } from '../db/index.ts';
-import { getUserActiveEntitlementsDb } from '../db/adminQueries.ts';
+import {
+  getUserActiveEntitlementsDb,
+  listUserUnlockedTemplatesDb,
+} from '../db/adminQueries.ts';
 import { mcpApiTokens } from '../db/schema.ts';
 import {
   consumeOAuthJtiDb,
@@ -15,6 +18,7 @@ import {
 } from '../db/queries.ts';
 import { getSessionSecret, verifyPassword } from '../lib/auth.ts';
 import type { McpTokenScope } from '../types/wemantche.ts';
+import { MCP_ACCESS_BLOCKED_MESSAGE } from './mcpSuiteTools.ts';
 
 const ALLOWED_REDIRECT_HOSTS = ['chatgpt.com', 'chat.openai.com', 'openai.com', 'claude.ai'];
 const oauthRateBuckets = new Map<string, { count: number; resetAt: number }>();
@@ -726,18 +730,21 @@ export function createMcpOAuthRouter() {
       const isAdmin = user.role === 'administrateur';
       if (!isAdmin) {
         const pool = getPool();
-        const entitlements = pool ? await getUserActiveEntitlementsDb(pool, user.id) : null;
-        if (!entitlements?.hasOnlineCv) {
+        const [entitlements, unlockedTemplateIds] = pool
+          ? await Promise.all([
+              getUserActiveEntitlementsDb(pool, user.id).catch(() => null),
+              listUserUnlockedTemplatesDb(pool, user.id).catch(() => [] as string[]),
+            ])
+          : [null, [] as string[]];
+        const canUseMcp =
+          Boolean(entitlements?.hasOnlineCv) ||
+          Boolean(entitlements?.hasAi) ||
+          unlockedTemplateIds.length > 0;
+        if (!canUseMcp) {
           res
             .status(402)
             .type('html')
-            .send(
-              renderConsentHtml(
-                ctx,
-                csrfCookie,
-                'Le connecteur MCP est inclus dans Portfolio 30j (1 000 FCFA) et Pass Recherche 90j (6 000 FCFA). Activez une offre dans votre espace Crédits avant de connecter cet assistant.'
-              )
-            );
+            .send(renderConsentHtml(ctx, csrfCookie, MCP_ACCESS_BLOCKED_MESSAGE));
           return;
         }
       }

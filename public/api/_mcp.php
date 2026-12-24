@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/_mcp_extended.php';
+require_once __DIR__ . '/_mcp_suite.php';
 
 const MCP_SUPPORTED_PROTOCOLS = ['2025-03-26', '2024-11-05'];
 const MCP_DEFAULT_PROTOCOL = '2025-03-26';
@@ -705,7 +706,7 @@ function getMcpToolDefinitionsPhp(): array
             ],
         ],
     ];
-    return array_merge($base, getExtendedMcpToolDefinitionsPhp());
+    return array_merge($base, getExtendedMcpToolDefinitionsPhp(), getSuiteMcpToolDefinitionsPhp());
 }
 
 function generateUuidV4Php(): string
@@ -4654,6 +4655,10 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
             if ($extResult !== null) {
                 return $extResult;
             }
+            $suiteResult = executeSuiteMcpToolPhp($pdo, $userId, $tokenId, $toolName, $args);
+            if ($suiteResult !== null) {
+                return $suiteResult;
+            }
             throw new McpPhpToolError('Outil MCP inconnu : ' . $toolName, -32601);
         }
     }
@@ -4696,6 +4701,11 @@ function handleCreateMcpToken(): never
 {
     $session = requireSession();
     $pdo = requireDatabase();
+    $checkUid = (string) ($session['uid'] ?? '');
+    $entCheck = getUserMcpEntitlementsPhp($pdo, $checkUid);
+    if (empty($entCheck['canUseMcp'])) {
+        sendJson(402, ['error' => MCP_ACCESS_BLOCKED_MESSAGE_PHP, 'code' => 'mcp_subscription_required']);
+    }
     $body = readJsonBody();
 
     $name = isset($body['name']) && is_string($body['name']) ? trim($body['name']) : '';
@@ -4970,8 +4980,12 @@ function handleMcpProtocolRequest(string $method): never
                 'id' => $rpcId,
                 'result' => [
                     'protocolVersion' => $negotiated,
-                    'capabilities' => ['tools' => ['listChanged' => false]],
-                    'serverInfo' => ['name' => 'wemantche-portfolio-mcp', 'version' => '1.0.0'],
+                    'capabilities' => [
+                        'tools' => ['listChanged' => false],
+                        'resources' => ['listChanged' => false],
+                        'prompts' => ['listChanged' => false],
+                    ],
+                    'serverInfo' => ['name' => 'wemantche-portfolio-mcp', 'version' => '2.0.0'],
                     'instructions' => MCP_SERVER_INSTRUCTIONS,
                 ],
             ]);
@@ -4982,6 +4996,10 @@ function handleMcpProtocolRequest(string $method): never
         }
 
         case 'tools/list': {
+            $entCheck = getUserMcpEntitlementsPhp($pdo, $auth['userId']);
+            if (empty($entCheck['canUseMcp'])) {
+                sendJson(402, ['jsonrpc' => '2.0', 'id' => $rpcId, 'error' => ['code' => -32003, 'message' => MCP_ACCESS_BLOCKED_MESSAGE_PHP]]);
+            }
             $canWrite = in_array('portfolio:write', $auth['scopes'], true);
             $tools = [];
             foreach (getMcpToolDefinitionsPhp() as $t) {
@@ -5000,6 +5018,38 @@ function handleMcpProtocolRequest(string $method): never
             $toolName = isset($params['name']) && is_string($params['name']) ? trim($params['name']) : '';
             if ($toolName === '') {
                 sendJson(400, ['jsonrpc' => '2.0', 'id' => $rpcId, 'error' => ['code' => -32602, 'message' => 'Nom de l’outil (params.name) requis.']]);
+            }
+            $entCheck = getUserMcpEntitlementsPhp($pdo, $auth['userId']);
+            if (empty($entCheck['canUseMcp'])) {
+                sendJson(402, [
+                    'jsonrpc' => '2.0',
+                    'id' => $rpcId,
+                    'result' => [
+                        'content' => [['type' => 'text', 'text' => MCP_ACCESS_BLOCKED_MESSAGE_PHP]],
+                        'isError' => true,
+                    ],
+                ]);
+            }
+            $cat = classifyMcpToolAccessPhp($toolName);
+            if ($cat === 'cv_suite' && empty($entCheck['canUseCvTools'])) {
+                sendJson(200, [
+                    'jsonrpc' => '2.0',
+                    'id' => $rpcId,
+                    'result' => [
+                        'content' => [['type' => 'text', 'text' => MCP_CV_ACCESS_REQUIRED_MESSAGE_PHP]],
+                        'isError' => true,
+                    ],
+                ]);
+            }
+            if ($cat === 'portfolio' && empty($entCheck['canUsePortfolioTools'])) {
+                sendJson(200, [
+                    'jsonrpc' => '2.0',
+                    'id' => $rpcId,
+                    'result' => [
+                        'content' => [['type' => 'text', 'text' => MCP_PORTFOLIO_ACCESS_REQUIRED_MESSAGE_PHP]],
+                        'isError' => true,
+                    ],
+                ]);
             }
             $toolArgs = isset($params['arguments']) && is_array($params['arguments']) ? $params['arguments'] : [];
             try {
@@ -5026,6 +5076,52 @@ function handleMcpProtocolRequest(string $method): never
                 error_log('MCP PHP tool error (' . $toolName . '): ' . $e->getMessage());
                 sendJson(500, ['jsonrpc' => '2.0', 'id' => $rpcId, 'error' => ['code' => -32603, 'message' => 'Erreur lors de l’exécution de l’outil.']]);
             }
+        }
+
+        case 'resources/list': {
+            $entCheck = getUserMcpEntitlementsPhp($pdo, $auth['userId']);
+            if (empty($entCheck['canUseMcp'])) {
+                sendJson(402, ['jsonrpc' => '2.0', 'id' => $rpcId, 'error' => ['code' => -32003, 'message' => MCP_ACCESS_BLOCKED_MESSAGE_PHP]]);
+            }
+            sendJson(200, ['jsonrpc' => '2.0', 'id' => $rpcId, 'result' => ['resources' => getMcpResourcesPhp()]]);
+        }
+
+        case 'resources/read': {
+            $entCheck = getUserMcpEntitlementsPhp($pdo, $auth['userId']);
+            if (empty($entCheck['canUseMcp'])) {
+                sendJson(402, ['jsonrpc' => '2.0', 'id' => $rpcId, 'error' => ['code' => -32003, 'message' => MCP_ACCESS_BLOCKED_MESSAGE_PHP]]);
+            }
+            $uri = isset($params['uri']) && is_string($params['uri']) ? trim($params['uri']) : '';
+            if ($uri === '') {
+                sendJson(400, ['jsonrpc' => '2.0', 'id' => $rpcId, 'error' => ['code' => -32602, 'message' => 'Paramètre uri requis.']]);
+            }
+            $content = readMcpResourcePhp($pdo, $auth['userId'], $uri);
+            if ($content === null) {
+                sendJson(404, ['jsonrpc' => '2.0', 'id' => $rpcId, 'error' => ['code' => -32002, 'message' => 'Ressource introuvable : ' . $uri]]);
+            }
+            sendJson(200, ['jsonrpc' => '2.0', 'id' => $rpcId, 'result' => ['contents' => [$content]]]);
+        }
+
+        case 'prompts/list': {
+            $entCheck = getUserMcpEntitlementsPhp($pdo, $auth['userId']);
+            if (empty($entCheck['canUseMcp'])) {
+                sendJson(402, ['jsonrpc' => '2.0', 'id' => $rpcId, 'error' => ['code' => -32003, 'message' => MCP_ACCESS_BLOCKED_MESSAGE_PHP]]);
+            }
+            sendJson(200, ['jsonrpc' => '2.0', 'id' => $rpcId, 'result' => ['prompts' => getMcpPromptsPhp()]]);
+        }
+
+        case 'prompts/get': {
+            $entCheck = getUserMcpEntitlementsPhp($pdo, $auth['userId']);
+            if (empty($entCheck['canUseMcp'])) {
+                sendJson(402, ['jsonrpc' => '2.0', 'id' => $rpcId, 'error' => ['code' => -32003, 'message' => MCP_ACCESS_BLOCKED_MESSAGE_PHP]]);
+            }
+            $pName = isset($params['name']) && is_string($params['name']) ? trim($params['name']) : '';
+            $pArgs = isset($params['arguments']) && is_array($params['arguments']) ? $params['arguments'] : [];
+            $prompt = getMcpPromptPhp($pName, $pArgs);
+            if ($prompt === null) {
+                sendJson(404, ['jsonrpc' => '2.0', 'id' => $rpcId, 'error' => ['code' => -32002, 'message' => 'Prompt introuvable : ' . $pName]]);
+            }
+            sendJson(200, ['jsonrpc' => '2.0', 'id' => $rpcId, 'result' => $prompt]);
         }
 
         default:
