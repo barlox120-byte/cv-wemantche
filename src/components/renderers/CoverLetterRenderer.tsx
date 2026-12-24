@@ -65,28 +65,93 @@ function ContinuationHeader({
   );
 }
 
+function FormalRecipientBlock({
+  recipient,
+  primaryLabelColor,
+  widthClass = 'w-[48%]',
+  className = '',
+}: {
+  recipient: CoverLetterDocument['recipient'];
+  primaryLabelColor?: string;
+  widthClass?: string;
+  className?: string;
+}) {
+  const company = recipient.company?.trim();
+  const recipientName = recipient.recipientName?.trim();
+  const recipientRole = recipient.recipientRole?.trim();
+  const address = recipient.companyAddress?.trim();
+
+  const heading = recipientName || company || 'Madame, Monsieur';
+  const lines = [
+    recipientName && recipientRole ? recipientRole : null,
+    recipientName && company ? company : null,
+    !recipientName && recipientRole ? recipientRole : null,
+    address || null,
+  ].filter(Boolean) as string[];
+
+  return (
+    <div className={`ml-auto ${widthClass} text-left text-[8.2px] leading-[1.35] text-[#1E293B] ${className}`}>
+      <div
+        className="font-semibold text-[#0B1F33]"
+        style={primaryLabelColor ? { color: primaryLabelColor } : undefined}
+      >
+        {heading}
+      </div>
+      {lines.map((line, idx) => (
+        <div key={idx} className="text-[#334155]">
+          {line}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function LetterProseBody({
   slice,
   salutation,
   fontSizePx,
   lineHeight,
   paragraphGapPx,
-  indent = false,
-  boldSalutation = true,
+  boldSalutation = false,
   salutationUppercase = false,
-  justify = true,
 }: {
   slice: LetterPageSlice;
   salutation: string;
   fontSizePx: number;
   lineHeight: number;
   paragraphGapPx: number;
-  indent?: boolean;
   boldSalutation?: boolean;
   salutationUppercase?: boolean;
-  justify?: boolean;
 }) {
-  const alignCls = justify ? 'text-justify [hyphens:auto]' : 'text-left text-pretty';
+  const renderParagraph = (text: string, idx: number) => {
+    const isBulletList = text
+      .split('\n')
+      .some((line) => /^\s*[-•–]\s+/.test(line));
+    if (isBulletList) {
+      return (
+        <div key={idx} className="text-left space-y-1">
+          {text.split('\n').map((line, lIdx) => {
+            const trimmed = line.trim();
+            const isItem = /^[-•–]\s+/.test(trimmed);
+            return (
+              <p
+                key={lIdx}
+                className={isItem ? 'pl-4 text-left whitespace-pre-line' : 'text-left whitespace-pre-line'}
+              >
+                {trimmed}
+              </p>
+            );
+          })}
+        </div>
+      );
+    }
+    return (
+      <p key={idx} className="text-left text-pretty whitespace-pre-line">
+        {text}
+      </p>
+    );
+  };
+
   return (
     <div
       lang="fr"
@@ -99,7 +164,7 @@ function LetterProseBody({
     >
       {slice.showSalutation && (
         <p
-          className={`${boldSalutation ? 'font-bold text-[#050A38]' : 'text-[#050A38]'} ${
+          className={`${boldSalutation ? 'font-semibold text-[#0B1F33]' : 'text-[#0B1F33]'} ${
             salutationUppercase ? 'uppercase tracking-wide text-[8.8px]' : ''
           }`}
         >
@@ -107,17 +172,10 @@ function LetterProseBody({
         </p>
       )}
 
-      {slice.paragraphs.map((p, idx) => (
-        <p
-          key={idx}
-          className={`${alignCls} whitespace-pre-line ${indent ? 'indent-[20px]' : ''}`}
-        >
-          {p}
-        </p>
-      ))}
+      {slice.paragraphs.map((p, idx) => renderParagraph(p, idx))}
 
       {slice.showClosingAndSignature && slice.closingText && (
-        <p className={`${alignCls} whitespace-pre-line ${indent ? 'indent-[20px]' : ''}`}>
+        <p className="text-left text-pretty whitespace-pre-line">
           {slice.closingText}
         </p>
       )}
@@ -158,14 +216,14 @@ function CorporateLetterheadPage({
   })();
 
   const topOffsetStyle = (() => {
-    if (style === 'crimson-chevron') return { paddingTop: '34px' };
-    if (style === 'charcoal-crimson') return { paddingTop: '34px' };
-    if (style === 'azure-frame') return { paddingTop: '34px' };
+    if (style === 'crimson-chevron') return { paddingTop: '32px' };
+    if (style === 'charcoal-crimson') return { paddingTop: '32px' };
+    if (style === 'azure-frame') return { paddingTop: '32px' };
     if (style === 'apex-sunset') return { paddingTop: '28px' };
-    if (style === 'lime-diagonal') return { paddingTop: '52px' };
+    if (style === 'lime-diagonal') return { paddingTop: '50px' };
     if (style === 'forest-capsule') return { paddingTop: '90px' };
-    if (style === 'emerald-origami') return { paddingTop: '50px' };
-    return { paddingTop: slice.isFirstPage ? '52px' : '64px' }; // cyan-ribbon
+    if (style === 'emerald-origami') return { paddingTop: '48px' };
+    return { paddingTop: slice.isFirstPage ? '60px' : '64px' }; // cyan-ribbon clears 3D Z-ribbon
   })();
 
   const bottomOffsetPx = (() => {
@@ -184,14 +242,9 @@ function CorporateLetterheadPage({
     style === 'forest-capsule' ||
     style === 'emerald-origami';
 
-  const hasSignatureRight =
-    style === 'charcoal-crimson' || style === 'azure-frame';
-
-  const recipientLines = [
-    letter.recipient.recipientName,
-    letter.recipient.recipientRole,
-    letter.recipient.company,
-    letter.recipient.companyAddress,
+  const senderSubLines = [
+    letter.sender.title,
+    letter.sender.location,
   ]
     .map((v) => (v || '').trim())
     .filter(Boolean);
@@ -263,258 +316,110 @@ function CorporateLetterheadPage({
         }}
       >
         <div className="min-h-0 flex-1 flex flex-col">
-          {/* === PAGE 1 HEADER & META === */}
+          {/* === PAGE 1: UNIFIED FORMAL FRENCH LETTER FORMAT === */}
           {slice.isFirstPage ? (
             <>
-              {/* Charcoal-crimson centered header with responsive crimson rule */}
-              {style === 'charcoal-crimson' && (
-                <header className="flex items-center justify-center gap-3 pb-3 mb-2.5 shrink-0">
-                  <span
-                    className="flex-1 h-[1.5px] max-w-[92px] -ml-10"
-                    style={{ backgroundColor: primary }}
-                  />
-                  <div className="flex items-center min-w-0">
-                    <div className="text-center min-w-0">
-                      <div className="text-[12.5px] font-extrabold tracking-tight text-[#0B1F33] leading-tight truncate">
-                        {letter.sender.fullName || 'Nom Prénom'}
-                      </div>
-                      {letter.sender.title && (
-                        <div className="text-[7px] uppercase tracking-[0.14em] text-[#64748B] truncate mt-0.5">
-                          {letter.sender.title}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  <span className="flex-1 max-w-[92px]" aria-hidden="true" />
-                </header>
-              )}
-
-              {/* Azure-frame clean header + hairline rule */}
-              {style === 'azure-frame' && (
-                <header className="flex items-center pb-2.5 mb-3 border-b border-[#DCE7F0]">
-                  <div className="min-w-0">
-                    <div className="text-[12.5px] font-extrabold tracking-tight text-[#0B1F33] leading-tight truncate">
-                      {letter.sender.fullName || 'Nom Prénom'}
-                    </div>
-                    {letter.sender.title && (
-                      <div className="text-[7px] uppercase tracking-[0.14em] text-[#64748B] truncate mt-0.5">
-                        {letter.sender.title}
-                      </div>
-                    )}
-                  </div>
-                </header>
-              )}
-
-              {/* Crimson-chevron clean top identity (contacts rendered cleanly in footer bar) */}
-              {style === 'crimson-chevron' && (
-                <header className="flex items-center justify-between gap-4 pb-2.5 mb-3 border-b border-[#E2E8F0] shrink-0">
-                  <div className="flex items-center min-w-0">
-                    <div className="min-w-0">
-                      <div className="text-[13px] font-extrabold tracking-tight text-[#0B1F33] leading-tight truncate">
-                        {letter.sender.fullName || 'Nom Prénom'}
-                      </div>
-                      {letter.sender.title && (
-                        <div className="text-[7.6px] uppercase tracking-[0.1em] font-semibold truncate mt-0.5" style={{ color: accentText }}>
-                          {letter.sender.title}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  {letter.sender.linkedin && (
-                    <div className="text-right text-[7.3px] text-[#64748B] leading-snug shrink-0 max-w-[165px] truncate">
-                      {letter.sender.linkedin}
-                    </div>
-                  )}
-                </header>
-              )}
-
-              {/* Apex-sunset split header: brand left + FROM block right */}
-              {style === 'apex-sunset' && (
-                <header className="flex items-start justify-between gap-4 pb-3.5 mb-2">
-                  <div className="flex items-center min-w-0 pt-1">
-                    <div className="min-w-0">
-                      <div className="text-[12.5px] font-extrabold tracking-tight text-[#0B1F33] leading-tight truncate">
-                        {twoTone.first}{' '}
-                        <span className="font-normal">{twoTone.rest}</span>
-                      </div>
-                      {letter.sender.title && (
-                        <div className="text-[6.8px] uppercase tracking-[0.14em] text-[#64748B] truncate mt-0.5">
-                          {letter.sender.title}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  <div className="text-right pr-[24px] shrink-0 leading-snug">
-                    <div className="text-[6.8px] uppercase tracking-wider text-[#64748B]">De</div>
-                    <div className="text-[8.2px] font-bold text-[#0B1F33]">
-                      {letter.sender.fullName || 'Nom Prénom'}
-                    </div>
-                    {letter.sender.title && (
-                      <div className="text-[7px] text-[#64748B] max-w-[130px] truncate">
-                        {letter.sender.title}
-                      </div>
-                    )}
-                  </div>
-                </header>
-              )}
-
-              {/* Lime-diagonal top-left lockup */}
-              {style === 'lime-diagonal' && (
-                <header className="flex items-center pb-3 mb-2">
-                  <div className="min-w-0">
-                    <div className="text-[13px] font-extrabold tracking-tight text-[#0B1F33] leading-tight truncate">
-                      {twoTone.first}{' '}
-                      <span className="font-normal">{twoTone.rest}</span>
-                    </div>
-                    {letter.sender.title && (
-                      <div className="text-[7px] uppercase tracking-[0.14em] text-[#64748B] truncate mt-0.5">
-                        {letter.sender.title}
-                      </div>
-                    )}
-                  </div>
-                </header>
-              )}
-
-              {/* Emerald-origami clean header */}
-              {style === 'emerald-origami' && (
-                <header className="flex items-center pb-2.5 mb-2">
-                  <div className="min-w-0">
-                    <div className="text-[12.5px] font-extrabold tracking-tight text-[#0B1F33] leading-tight truncate">
-                      {letter.sender.fullName || 'Nom Prénom'}
-                    </div>
-                    {letter.sender.title && (
-                      <div className="text-[7.2px] text-[#64748B] truncate mt-0.5">
-                        {letter.sender.title}
-                      </div>
-                    )}
-                  </div>
-                </header>
-              )}
-
-              {/* Cyan-ribbon top-right two-tone identity */}
-              {style === 'cyan-ribbon' && (
-                <header className="flex items-center justify-end pb-2.5 mb-2">
-                  <div className="min-w-0 text-right">
-                    <div className="text-[12.5px] font-extrabold tracking-tight leading-tight truncate">
-                      <span style={{ color: accentText }}>{twoTone.first}</span>
-                      {twoTone.rest && (
-                        <span className="font-normal text-[#475569]"> {twoTone.rest}</span>
-                      )}
-                    </div>
-                    {letter.sender.title && (
-                      <div className="text-[6.8px] uppercase tracking-[0.14em] text-[#64748B] truncate mt-0.5">
-                        {letter.sender.title}
-                      </div>
-                    )}
-                  </div>
-                </header>
-              )}
-
-              {/* Recipient + Date Row */}
-              <div className="flex items-start justify-between gap-4 text-[7.8px] text-[#475569] mb-3">
-                <div className="space-y-0.5 leading-snug max-w-[275px]">
-                  <div className="text-[7px] font-bold uppercase tracking-wider text-[#64748B]">
-                    {style === 'emerald-origami' ? 'Candidat' : 'À'}
-                  </div>
-                  {style === 'emerald-origami' ? (
-                    <>
-                      <div className="text-[9px] font-extrabold uppercase tracking-wide" style={{ color: accentText }}>
-                        {letter.sender.fullName || 'Nom Prénom'}
-                      </div>
-                      <div className="text-[7.2px] text-[#475569] leading-snug">
-                        {[letter.sender.location, letter.sender.email, letter.sender.phone]
-                          .filter(Boolean)
-                          .join('  ·  ')}
-                      </div>
-                      {(letter.recipient.company || letter.recipient.recipientName) && (
-                        <div className="pt-1 text-[7.4px] text-[#334155]">
-                          <strong style={{ color: accentText }}>À : </strong>
-                          {[letter.recipient.recipientName, letter.recipient.company, letter.recipient.recipientRole]
-                            .filter(Boolean)
-                            .join(' — ')}
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      <div
-                        className="text-[9px] font-bold leading-tight"
-                        style={{
-                          color:
-                            style === 'charcoal-crimson' ||
-                            style === 'azure-frame' ||
-                            style === 'lime-diagonal' ||
-                            style === 'cyan-ribbon'
-                              ? accentText
-                              : '#0B1F33',
-                        }}
-                      >
-                        {letter.recipient.recipientName || letter.recipient.company || 'Direction des Ressources Humaines'}
-                      </div>
-                      {recipientLines
-                        .filter((l) => l !== (letter.recipient.recipientName || letter.recipient.company))
-                        .slice(0, 3)
-                        .map((line, i) => (
-                          <div key={i} className={style === 'cyan-ribbon' && i === 0 ? 'italic' : ''}>
-                            {line}
-                          </div>
-                        ))}
-                      {(style === 'apex-sunset' || style === 'lime-diagonal' || style === 'cyan-ribbon') && (
-                        <div className="pt-1 space-y-0.5 text-[7.2px]">
-                          {letter.sender.email && (
-                            <div>
-                              <strong style={style !== 'apex-sunset' ? { color: accentText } : undefined}>E : </strong>
-                              {letter.sender.email}
-                            </div>
-                          )}
-                          {letter.sender.phone && (
-                            <div>
-                              <strong style={style !== 'apex-sunset' ? { color: accentText } : undefined}>T : </strong>
-                              {letter.sender.phone}
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-
-                <div className="text-right shrink-0 text-[7.8px] text-[#475569] leading-snug">
-                  {style === 'forest-capsule' || style === 'cyan-ribbon' ? (
-                    <div>
-                      <strong
-                        className="uppercase tracking-wider text-[7.2px]"
-                        style={style === 'cyan-ribbon' ? { color: accentText } : { color: '#0B1F33' }}
-                      >
-                        Date :{' '}
-                      </strong>
-                      {letter.meta.cityDate}
-                    </div>
-                  ) : (
-                    <div>{letter.meta.cityDate}</div>
-                  )}
-                  {letter.meta.referenceCode && (
-                    <div className="font-mono text-[7px] text-[#64748B] mt-0.5">
-                      Réf. {letter.meta.referenceCode}
-                    </div>
-                  )}
-                  {slice.totalPages > 1 && (
+              {/* Top Row: Sender Identity (LEFT, styled per template) + Place & Date (RIGHT) */}
+              {style !== 'forest-capsule' ? (
+                <header
+                  className={`flex items-start justify-between gap-4 pb-2 mb-3 shrink-0 ${
+                    style === 'crimson-chevron' || style === 'azure-frame'
+                      ? 'border-b border-[#E2E8F0]'
+                      : ''
+                  }`}
+                >
+                  <div className="min-w-0 max-w-[56%]">
                     <div
-                      className="font-mono text-[7px] font-semibold mt-1 tabular-nums"
-                      style={{ color: accentText }}
+                      className="text-[12px] font-extrabold tracking-tight text-[#0B1F33] leading-tight truncate"
+                      style={style === 'cyan-ribbon' ? { color: accentText } : undefined}
                     >
-                      Page 1 / {slice.totalPages}
+                      {style === 'apex-sunset' || style === 'lime-diagonal' || style === 'cyan-ribbon' ? (
+                        <>
+                          {twoTone.first}{' '}
+                          <span className={style === 'cyan-ribbon' ? 'font-normal text-[#475569]' : 'font-normal'}>
+                            {twoTone.rest}
+                          </span>
+                        </>
+                      ) : (
+                        letter.sender.fullName || 'Nom Prénom'
+                      )}
                     </div>
-                  )}
-                </div>
-              </div>
+                    {senderSubLines.map((line, i) => (
+                      <div
+                        key={i}
+                        className="text-[7.4px] text-[#475569] leading-snug truncate mt-0.5"
+                      >
+                        {line}
+                      </div>
+                    ))}
+                    {letter.sender.email && (
+                      <div className="text-[7.1px] text-[#64748B] leading-snug truncate">
+                        {letter.sender.email}
+                      </div>
+                    )}
+                    {style === 'charcoal-crimson' && (
+                      <div
+                        className="h-[1.5px] w-[52px] mt-1.5"
+                        style={{ backgroundColor: primary }}
+                      />
+                    )}
+                  </div>
 
-              {/* Clean Object Line */}
-              <div className="mb-3 pb-1.5 border-b border-[#E2E8F0] text-[8.7px] leading-snug">
-                <span className="font-bold" style={{ color: accentText }}>
+                  <div
+                    className={`text-right shrink-0 text-[7.9px] text-[#334155] leading-snug ${
+                      style === 'apex-sunset' ? 'pr-[24px]' : ''
+                    } ${style === 'emerald-origami' ? 'pt-7' : 'pt-0.5'}`}
+                  >
+                    <div>{letter.meta.cityDate}</div>
+                    {letter.meta.referenceCode && (
+                      <div className="font-mono text-[6.9px] text-[#64748B] mt-0.5">
+                        Réf. {letter.meta.referenceCode}
+                      </div>
+                    )}
+                    {slice.totalPages > 1 && (
+                      <div
+                        className="font-mono text-[6.9px] font-semibold mt-0.5 tabular-nums"
+                        style={{ color: accentText }}
+                      >
+                        Page 1 / {slice.totalPages}
+                      </div>
+                    )}
+                  </div>
+                </header>
+              ) : (
+                <div className="flex items-start justify-end mb-2 text-right text-[7.9px] text-[#334155] leading-snug">
+                  <div>
+                    <div>{letter.meta.cityDate}</div>
+                    {letter.meta.referenceCode && (
+                      <div className="font-mono text-[6.9px] text-[#64748B] mt-0.5">
+                        Réf. {letter.meta.referenceCode}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Recipient Block: Indented Right Half, Text Left-Aligned */}
+              <FormalRecipientBlock
+                recipient={letter.recipient}
+                primaryLabelColor={
+                  style === 'charcoal-crimson' ||
+                  style === 'azure-frame' ||
+                  style === 'lime-diagonal' ||
+                  style === 'cyan-ribbon'
+                    ? accentText
+                    : '#0B1F33'
+                }
+                widthClass="w-[47%]"
+                className="mb-4"
+              />
+
+              {/* Object Line: Full Width Left-Aligned, Bold Italic */}
+              <div className="mb-3.5 pb-1.5 border-b border-[#E2E8F0] text-[8.7px] leading-snug">
+                <span className="font-bold italic" style={{ color: accentText }}>
                   Objet :{' '}
                 </span>
-                <span className="font-semibold text-[#0B1F33]">{objectLine}</span>
+                <span className="font-bold italic text-[#0B1F33]">{objectLine}</span>
               </div>
             </>
           ) : (
@@ -527,52 +432,25 @@ function CorporateLetterheadPage({
             />
           )}
 
-          {/* Prose Body */}
+          {/* Prose Body (Left-Aligned with indented dash bullets) */}
           <LetterProseBody
             slice={slice}
             salutation={letter.content.salutation}
             fontSizePx={slice.fontSizePx}
             lineHeight={slice.lineHeight}
             paragraphGapPx={slice.paragraphGapPx}
-            boldSalutation={style !== 'emerald-origami'}
-            salutationUppercase={style === 'cyan-ribbon'}
+            boldSalutation={false}
+            salutationUppercase={false}
           />
 
-          {/* Signature & Optional Side Contacts Row (anchored directly under closing text) */}
+          {/* Signature Block: Always on the Right Half (Optional side contact badges moved Left) */}
           {slice.showClosingAndSignature && (
             <div
               className={`flex items-end ${
-                hasRightSideContactsInFooter
-                  ? 'justify-between gap-4'
-                  : hasSignatureRight
-                    ? 'justify-end'
-                    : 'justify-start'
+                hasRightSideContactsInFooter ? 'justify-between gap-4' : 'justify-end'
               }`}
               style={{ marginTop: `${slice.signatureMarginTopPx}px` }}
             >
-              <LetterSignatureBlock
-                name={letter.content.signatureName || letter.sender.fullName}
-                role={letter.sender.title}
-                accent={
-                  style === 'apex-sunset'
-                    ? '#94A3B8'
-                    : style === 'forest-capsule' || style === 'lime-diagonal'
-                      ? '#334155'
-                      : accentText
-                }
-                cursive={useCursive}
-                align={hasSignatureRight ? 'right' : 'left'}
-                showRule={
-                  style === 'apex-sunset' ||
-                  style === 'lime-diagonal' ||
-                  style === 'forest-capsule' ||
-                  style === 'cyan-ribbon'
-                }
-                showSignatureLabel={style === 'apex-sunset' || style === 'cyan-ribbon'}
-                fromPrefix={style === 'cyan-ribbon' ? 'De.' : undefined}
-                uppercaseName={style === 'emerald-origami' || style === 'lime-diagonal'}
-              />
-
               {hasRightSideContactsInFooter && (
                 <LetterheadSideContacts
                   sender={letter.sender}
@@ -580,6 +458,31 @@ function CorporateLetterheadPage({
                   primary={primary}
                 />
               )}
+
+              <div className={hasRightSideContactsInFooter ? 'shrink-0' : 'w-[47%] flex justify-center'}>
+                <LetterSignatureBlock
+                  name={letter.content.signatureName || letter.sender.fullName}
+                  role={letter.sender.title}
+                  accent={
+                    style === 'apex-sunset'
+                      ? '#94A3B8'
+                      : style === 'forest-capsule' || style === 'lime-diagonal'
+                        ? '#334155'
+                        : accentText
+                  }
+                  cursive={useCursive}
+                  align="center"
+                  showRule={
+                    style === 'apex-sunset' ||
+                    style === 'lime-diagonal' ||
+                    style === 'forest-capsule' ||
+                    style === 'cyan-ribbon'
+                  }
+                  showSignatureLabel={style === 'apex-sunset' || style === 'cyan-ribbon'}
+                  fromPrefix={style === 'cyan-ribbon' ? 'De.' : undefined}
+                  uppercaseName={style === 'emerald-origami' || style === 'lime-diagonal'}
+                />
+              </div>
             </div>
           )}
         </div>
@@ -707,15 +610,6 @@ export function CoverLetterRenderer({
     .map((item) => (item || '').trim())
     .filter(Boolean);
 
-  const recipientLines = [
-    letter.recipient.company,
-    letter.recipient.recipientName,
-    letter.recipient.recipientRole,
-    letter.recipient.companyAddress,
-  ]
-    .map((item) => (item || '').trim())
-    .filter(Boolean);
-
   const visiblePages =
     onlyPageIndex !== undefined ? pages.slice(onlyPageIndex, onlyPageIndex + 1) : pages;
 
@@ -777,66 +671,61 @@ export function CoverLetterRenderer({
                     </div>
 
                     {slice.isFirstPage && (
-                      <>
-                        <div className="space-y-1.5 pt-3 border-t" style={{ borderColor: sideBorderColor }}>
-                          <div
-                            className="text-[7.5px] font-bold uppercase tracking-wider"
-                            style={{ color: sideAccentText }}
-                          >
-                            Coordonnées
-                          </div>
-                          <div className="space-y-1 text-[8px] opacity-90 leading-snug break-words">
-                            {contactItems.map((line, i) => (
-                              <div key={i}>{line}</div>
-                            ))}
-                          </div>
+                      <div className="space-y-1.5 pt-3 border-t" style={{ borderColor: sideBorderColor }}>
+                        <div
+                          className="text-[7.5px] font-bold uppercase tracking-wider"
+                          style={{ color: sideAccentText }}
+                        >
+                          Coordonnées
                         </div>
-
-                        {recipientLines.length > 0 && (
-                          <div className="space-y-1.5 pt-3 border-t" style={{ borderColor: sideBorderColor }}>
-                            <div
-                              className="text-[7.5px] font-bold uppercase tracking-wider"
-                              style={{ color: sideAccentText }}
-                            >
-                              Destinataire
-                            </div>
-                            <div className="space-y-0.5 text-[8px] opacity-90 leading-snug">
-                              {recipientLines.map((line, i) => (
-                                <div key={i} className={i === 0 ? 'font-bold opacity-100' : ''}>
-                                  {line}
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </div>
-
-                  <div className="text-[7.5px] opacity-75 pt-4 border-t leading-snug" style={{ borderColor: sideBorderColor }}>
-                    <div>{letter.meta.cityDate}</div>
-                    {letter.meta.referenceCode && <div className="mt-1">Réf. {letter.meta.referenceCode}</div>}
-                    {slice.totalPages > 1 && (
-                      <div className="mt-1.5 font-mono tabular-nums">
-                        Page {slice.pageNumber} / {slice.totalPages}
+                        <div className="space-y-1 text-[8px] opacity-90 leading-snug break-words">
+                          {contactItems.map((line, i) => (
+                            <div key={i}>{line}</div>
+                          ))}
+                        </div>
                       </div>
                     )}
                   </div>
+
+                  {slice.totalPages > 1 && (
+                    <div
+                      className="text-[7.5px] opacity-75 pt-4 border-t leading-snug font-mono tabular-nums"
+                      style={{ borderColor: sideBorderColor }}
+                    >
+                      Page {slice.pageNumber} / {slice.totalPages}
+                    </div>
+                  )}
                 </aside>
 
                 <main className="flex-1 px-7 py-7 flex flex-col bg-white min-w-0">
                   {slice.isFirstPage ? (
-                    <div className="pb-2.5 mb-3 border-b border-[#E2E8F0]">
-                      <div
-                        className="text-[7.8px] font-bold uppercase tracking-[0.14em]"
-                        style={{ color: accentTextOnWhite }}
-                      >
-                        Lettre de motivation
+                    <>
+                      <div className="flex items-start justify-end mb-3 text-right text-[8px] text-[#334155] leading-snug">
+                        <div>
+                          <div>{letter.meta.cityDate}</div>
+                          {letter.meta.referenceCode && (
+                            <div className="font-mono text-[7.2px] text-[#64748B] mt-0.5">
+                              Réf. {letter.meta.referenceCode}
+                            </div>
+                          )}
+                        </div>
                       </div>
-                      <h2 className="text-[12px] font-bold text-[#0B1F33] leading-snug mt-0.5">
-                        {letter.meta.objectLine || 'Candidature'}
-                      </h2>
-                    </div>
+
+                      <FormalRecipientBlock
+                        recipient={letter.recipient}
+                        widthClass="w-[56%]"
+                        className="mb-4"
+                      />
+
+                      <div className="pb-2 mb-3.5 border-b border-[#E2E8F0] text-[9px] leading-snug">
+                        <span className="font-bold italic" style={{ color: accentTextOnWhite }}>
+                          Objet :{' '}
+                        </span>
+                        <span className="font-bold italic text-[#0B1F33]">
+                          {letter.meta.objectLine || 'Candidature'}
+                        </span>
+                      </div>
+                    </>
                   ) : (
                     <ContinuationHeader
                       fullName={letter.sender.fullName}
@@ -853,7 +742,6 @@ export function CoverLetterRenderer({
                     fontSizePx={slice.fontSizePx}
                     lineHeight={slice.lineHeight}
                     paragraphGapPx={slice.paragraphGapPx}
-                    justify={false}
                   />
 
                   {slice.showClosingAndSignature && (
@@ -861,13 +749,15 @@ export function CoverLetterRenderer({
                       className="flex justify-end"
                       style={{ marginTop: `${slice.signatureMarginTopPx}px` }}
                     >
-                      <LetterSignatureBlock
-                        name={letter.content.signatureName || letter.sender.fullName}
-                        role={letter.sender.title}
-                        accent={accentTextOnWhite}
-                        cursive={useCursive}
-                        align="right"
-                      />
+                      <div className="w-[56%] flex justify-center">
+                        <LetterSignatureBlock
+                          name={letter.content.signatureName || letter.sender.fullName}
+                          role={letter.sender.title}
+                          accent={accentTextOnWhite}
+                          cursive={useCursive}
+                          align="center"
+                        />
+                      </div>
                     </div>
                   )}
                 </main>
@@ -894,51 +784,45 @@ export function CoverLetterRenderer({
                 <div className="flex-1 flex flex-col">
                   {slice.isFirstPage ? (
                     <>
-                      <div className="flex justify-between items-start gap-6 mb-3">
-                        <div className="space-y-0.5 text-[8.6px] leading-snug max-w-[205px]">
-                          <div className="text-[11.5px] font-bold text-[#0B1F33]">
+                      {/* Top row: Sender LEFT + Place/Date RIGHT */}
+                      <div className="flex justify-between items-start gap-6 mb-4">
+                        <div className="space-y-0.5 text-[8.4px] leading-snug max-w-[52%]">
+                          <div className="text-[11px] font-bold text-[#0B1F33]">
                             {letter.sender.fullName || 'Nom Prénom'}
                           </div>
                           {letter.sender.title && (
-                            <div className="text-[8.3px] text-[#475569] italic">{letter.sender.title}</div>
+                            <div className="text-[8.1px] text-[#475569] italic">{letter.sender.title}</div>
                           )}
-                          <div className="pt-1 space-y-0.5 text-[#334155]">
+                          <div className="pt-0.5 space-y-0.5 text-[#334155]">
                             {contactItems.map((line, i) => (
                               <div key={i}>{line}</div>
                             ))}
                           </div>
                         </div>
 
-                        <div className="text-right space-y-0.5 text-[8.6px] leading-snug max-w-[205px] pt-5">
-                          <div className="font-bold text-[#0B1F33]">
-                            {letter.recipient.company || 'Entreprise'}
-                          </div>
-                          {letter.recipient.recipientName && (
-                            <div>À l&apos;attention de {letter.recipient.recipientName}</div>
-                          )}
-                          {letter.recipient.recipientRole && (
-                            <div className="text-[#475569]">{letter.recipient.recipientRole}</div>
-                          )}
-                          {letter.recipient.companyAddress && (
-                            <div className="text-[#475569]">{letter.recipient.companyAddress}</div>
+                        <div className="text-right shrink-0 text-[8.5px] text-[#334155] leading-snug">
+                          <div>{letter.meta.cityDate}</div>
+                          {letter.meta.referenceCode && (
+                            <div className="text-[7.5px] text-[#64748B] font-mono mt-0.5">
+                              Réf. {letter.meta.referenceCode}
+                            </div>
                           )}
                         </div>
                       </div>
 
-                      <div className="text-right text-[8.6px] text-[#334155] mb-2.5">
-                        {letter.meta.cityDate}
-                      </div>
+                      {/* Recipient block indented right, text left-aligned */}
+                      <FormalRecipientBlock
+                        recipient={letter.recipient}
+                        widthClass="w-[47%]"
+                        className="mb-5"
+                      />
 
-                      <div className="pt-1 pb-1.5 mb-3 border-b border-[#CBD5E1] text-[9.2px]">
-                        <span className="font-bold text-[#0B1F33]">Objet : </span>
-                        <span className="font-semibold" style={{ color: accentTextOnWhite }}>
+                      {/* Object line left-aligned, bold italic */}
+                      <div className="mb-4 text-[9px] leading-snug">
+                        <span className="font-bold italic text-[#0B1F33]">Objet : </span>
+                        <span className="font-bold italic" style={{ color: accentTextOnWhite }}>
                           {letter.meta.objectLine || 'Candidature'}
                         </span>
-                        {letter.meta.referenceCode && (
-                          <span className="text-[8.2px] text-[#64748B]">
-                            {' '}· Réf. {letter.meta.referenceCode}
-                          </span>
-                        )}
                       </div>
                     </>
                   ) : (
@@ -957,21 +841,23 @@ export function CoverLetterRenderer({
                     fontSizePx={slice.fontSizePx}
                     lineHeight={slice.lineHeight}
                     paragraphGapPx={slice.paragraphGapPx}
-                    indent={true}
                     boldSalutation={false}
                   />
 
                   {slice.showClosingAndSignature && (
                     <div
-                      className="flex justify-end pr-4"
+                      className="flex justify-end"
                       style={{ marginTop: `${slice.signatureMarginTopPx}px` }}
                     >
-                      <LetterSignatureBlock
-                        name={letter.content.signatureName || letter.sender.fullName}
-                        accent={accentTextOnWhite}
-                        cursive={useCursive}
-                        align="left"
-                      />
+                      <div className="w-[47%] flex justify-center">
+                        <LetterSignatureBlock
+                          name={letter.content.signatureName || letter.sender.fullName}
+                          role={letter.sender.title}
+                          accent={accentTextOnWhite}
+                          cursive={useCursive}
+                          align="center"
+                        />
+                      </div>
                     </div>
                   )}
                 </div>
@@ -1026,28 +912,24 @@ export function CoverLetterRenderer({
                         </div>
                       </header>
 
-                      <div className="flex items-start justify-between gap-6 text-[8.4px] text-[#334155] mb-3">
-                        <div className="space-y-0.5 leading-snug">
-                          <div className="font-bold text-[#0B1F33]">{letter.recipient.company || 'Entreprise'}</div>
-                          {letter.recipient.recipientName && <div>{letter.recipient.recipientName}</div>}
-                          {letter.recipient.recipientRole && (
-                            <div className="text-[#5B7083]">{letter.recipient.recipientRole}</div>
-                          )}
-                          {letter.recipient.companyAddress && (
-                            <div className="text-[#5B7083]">{letter.recipient.companyAddress}</div>
-                          )}
-                        </div>
-                        <div className="text-right text-[8.2px] text-[#5B7083] shrink-0">
+                      <div className="flex items-start justify-end mb-2.5 text-right text-[8.2px] text-[#5B7083]">
+                        <div>
                           <div>{letter.meta.cityDate}</div>
                           {letter.meta.referenceCode && (
-                            <div className="font-mono text-[7.6px] mt-0.5">Réf. {letter.meta.referenceCode}</div>
+                            <div className="font-mono text-[7.4px] mt-0.5">Réf. {letter.meta.referenceCode}</div>
                           )}
                         </div>
                       </div>
 
-                      <div className="px-3.5 py-1.5 mb-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[9.2px]">
-                        <span className="font-bold text-[#0B1F33]">Objet : </span>
-                        <span className="font-semibold text-[#0B1F33]">
+                      <FormalRecipientBlock
+                        recipient={letter.recipient}
+                        widthClass="w-[47%]"
+                        className="mb-3.5"
+                      />
+
+                      <div className="px-3.5 py-1.5 mb-3.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[9px]">
+                        <span className="font-bold italic text-[#0B1F33]">Objet : </span>
+                        <span className="font-bold italic text-[#0B1F33]">
                           {letter.meta.objectLine || 'Candidature'}
                         </span>
                       </div>
@@ -1075,12 +957,15 @@ export function CoverLetterRenderer({
                       className="flex justify-end"
                       style={{ marginTop: `${slice.signatureMarginTopPx}px` }}
                     >
-                      <LetterSignatureBlock
-                        name={letter.content.signatureName || letter.sender.fullName}
-                        accent={accentTextOnWhite}
-                        cursive={useCursive}
-                        align="right"
-                      />
+                      <div className="w-[47%] flex justify-center">
+                        <LetterSignatureBlock
+                          name={letter.content.signatureName || letter.sender.fullName}
+                          role={letter.sender.title}
+                          accent={accentTextOnWhite}
+                          cursive={useCursive}
+                          align="center"
+                        />
+                      </div>
                     </div>
                   )}
                 </div>
@@ -1143,40 +1028,28 @@ export function CoverLetterRenderer({
                 <div className="px-9 pt-5 pb-3 flex-1 flex flex-col">
                   {slice.isFirstPage ? (
                     <>
-                      <div className="flex items-start justify-between gap-6 text-[8.4px] text-[#334155] mb-3">
-                        <div className="space-y-0.5 leading-snug">
-                          <div className="text-[7.2px] font-bold uppercase tracking-wider text-[#64748B]">
-                            Destinataire
-                          </div>
-                          <div className="font-bold text-[9.3px] text-[#0B1F33]">
-                            {letter.recipient.company || 'Entreprise'}
-                          </div>
-                          {letter.recipient.recipientName && (
-                            <div>À l&apos;attention de {letter.recipient.recipientName}</div>
-                          )}
-                          {letter.recipient.recipientRole && (
-                            <div className="text-[#5B7083]">{letter.recipient.recipientRole}</div>
-                          )}
-                          {letter.recipient.companyAddress && (
-                            <div className="text-[#5B7083]">{letter.recipient.companyAddress}</div>
-                          )}
-                        </div>
-
-                        <div className="text-right shrink-0 space-y-0.5">
-                          <div className="text-[8.4px] font-medium text-[#334155]">{letter.meta.cityDate}</div>
+                      <div className="flex items-start justify-end mb-2.5 text-right text-[8.3px] text-[#334155]">
+                        <div>
+                          <div className="font-medium">{letter.meta.cityDate}</div>
                           {letter.meta.referenceCode && (
-                            <div className="text-[7.6px] font-mono text-[#64748B]">
+                            <div className="text-[7.4px] font-mono text-[#64748B] mt-0.5">
                               Réf. {letter.meta.referenceCode}
                             </div>
                           )}
                         </div>
                       </div>
 
-                      <div className="pt-1.5 pb-1.5 mb-3 border-y border-[#E2E8F0] text-[9.2px]">
-                        <span className="font-bold" style={{ color: accentTextOnWhite }}>
+                      <FormalRecipientBlock
+                        recipient={letter.recipient}
+                        widthClass="w-[47%]"
+                        className="mb-3.5"
+                      />
+
+                      <div className="pt-1.5 pb-1.5 mb-3.5 border-y border-[#E2E8F0] text-[9px]">
+                        <span className="font-bold italic" style={{ color: accentTextOnWhite }}>
                           Objet :{' '}
                         </span>
-                        <span className="font-bold text-[#0B1F33]">
+                        <span className="font-bold italic text-[#0B1F33]">
                           {letter.meta.objectLine || 'Candidature'}
                         </span>
                       </div>
@@ -1204,12 +1077,15 @@ export function CoverLetterRenderer({
                       className="flex justify-end"
                       style={{ marginTop: `${slice.signatureMarginTopPx}px` }}
                     >
-                      <LetterSignatureBlock
-                        name={letter.content.signatureName || letter.sender.fullName}
-                        accent={accentTextOnWhite}
-                        cursive={useCursive}
-                        align="right"
-                      />
+                      <div className="w-[47%] flex justify-center">
+                        <LetterSignatureBlock
+                          name={letter.content.signatureName || letter.sender.fullName}
+                          role={letter.sender.title}
+                          accent={accentTextOnWhite}
+                          cursive={useCursive}
+                          align="center"
+                        />
+                      </div>
                     </div>
                   )}
                 </div>

@@ -384,14 +384,19 @@ export function LetterSignatureBlock({
   role?: string;
   accent: string;
   cursive: boolean;
-  align?: 'left' | 'right';
+  align?: 'left' | 'center' | 'right';
   showRule?: boolean;
   showSignatureLabel?: boolean;
   fromPrefix?: string;
   uppercaseName?: boolean;
 }) {
   const displayName = (name || 'Nom Prénom').trim();
-  const alignClass = align === 'right' ? 'text-right items-end' : 'text-left items-start';
+  const alignClass =
+    align === 'right'
+      ? 'text-right items-end'
+      : align === 'center'
+        ? 'text-center items-center'
+        : 'text-left items-start';
 
   return (
     <div className={`flex flex-col ${alignClass}`}>
@@ -430,7 +435,9 @@ export function LetterSignatureBlock({
 
       {showRule && (
         <div
-          className={`h-[1px] w-[112px] bg-[#94A3B8] mb-1 ${align === 'right' ? 'ml-auto' : ''}`}
+          className={`h-[1px] w-[112px] bg-[#94A3B8] mb-1 ${
+            align === 'right' ? 'ml-auto' : align === 'center' ? 'mx-auto' : ''
+          }`}
         />
       )}
 
@@ -684,33 +691,46 @@ export function LetterheadThumbnail({
           secondary={secondary}
           highlight={cfg.defaultHighlight}
         />
-        {/* Tiny skeleton lines simulating real stationery proportions */}
+        {/* Tiny skeleton lines simulating unified French formal letter format */}
         <div
           className={`absolute inset-x-0 flex flex-col gap-[3px] px-[14%] ${
             style === 'forest-capsule' || style === 'cyan-ribbon'
-              ? 'top-[24%]'
+              ? 'top-[22%]'
               : style === 'charcoal-crimson' || style === 'azure-frame'
-                ? 'top-[20%]'
-                : 'top-[22%]'
+                ? 'top-[19%]'
+                : 'top-[21%]'
           }`}
         >
-          <div className="w-[42%] h-[3px] rounded-full" style={{ backgroundColor: primary, opacity: 0.85 }} />
-          <div className="w-[28%] h-[2px] rounded-full bg-slate-300" />
-          <div className="h-[4px]" />
-          <div className="w-full h-[2px] rounded-full bg-slate-200" />
-          <div className="w-[94%] h-[2px] rounded-full bg-slate-200" />
-          <div className="w-[88%] h-[2px] rounded-full bg-slate-200" />
-          <div className="h-[3px]" />
-          <div className="w-full h-[2px] rounded-full bg-slate-200" />
-          <div className="w-[91%] h-[2px] rounded-full bg-slate-200" />
-          <div className="w-[70%] h-[2px] rounded-full bg-slate-200" />
-          <div className="h-[4px]" />
-          <div
-            className={`w-[30%] h-[2.5px] rounded-full ${
-              style === 'charcoal-crimson' || style === 'azure-frame' ? 'ml-auto' : ''
-            }`}
-            style={{ backgroundColor: primary, opacity: 0.5 }}
-          />
+          {/* Sender left + Date right */}
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex flex-col gap-[2px] w-[42%]">
+              <div className="w-full h-[3px] rounded-full" style={{ backgroundColor: primary, opacity: 0.85 }} />
+              <div className="w-[70%] h-[2px] rounded-full bg-slate-300" />
+            </div>
+            <div className="w-[26%] h-[2px] rounded-full bg-slate-300 mt-[1px]" />
+          </div>
+          {/* Recipient block indented right */}
+          <div className="ml-auto w-[44%] flex flex-col gap-[2px] mt-[3px]">
+            <div className="w-[82%] h-[2.5px] rounded-full bg-slate-400/80" />
+            <div className="w-[95%] h-[2px] rounded-full bg-slate-200" />
+            <div className="w-[65%] h-[2px] rounded-full bg-slate-200" />
+          </div>
+          {/* Object left */}
+          <div className="w-[52%] h-[2.5px] rounded-full mt-[4px]" style={{ backgroundColor: primary, opacity: 0.7 }} />
+          {/* Body */}
+          <div className="flex flex-col gap-[2.5px] mt-[4px]">
+            <div className="w-full h-[2px] rounded-full bg-slate-200" />
+            <div className="w-[94%] h-[2px] rounded-full bg-slate-200" />
+            <div className="w-[88%] h-[2px] rounded-full bg-slate-200" />
+            <div className="h-[2px]" />
+            <div className="w-full h-[2px] rounded-full bg-slate-200" />
+            <div className="w-[82%] h-[2px] rounded-full bg-slate-200" />
+          </div>
+          {/* Signature right */}
+          <div className="ml-auto w-[36%] flex flex-col items-center gap-[1.5px] mt-[5px]">
+            <div className="w-full h-[2.5px] rounded-full" style={{ backgroundColor: primary, opacity: 0.55 }} />
+            <div className="w-[68%] h-[1.5px] rounded-full bg-slate-300" />
+          </div>
         </div>
       </div>
     );
@@ -734,24 +754,46 @@ export function LetterheadThumbnail({
         <div className="mx-[10%] mt-[14%] pb-[4%] border-b-2" style={{ borderColor: primary }} />
       )}
       {style === 'classique-francais' && (
-        <div className="mx-[12%] mt-[12%] flex justify-between">
-          <div className="w-[34%] h-[4px] rounded-full bg-slate-400" />
-          <div className="w-[34%] h-[4px] rounded-full bg-slate-200 mt-2" />
+        <div className="mx-[12%] mt-[12%] flex justify-between items-start">
+          <div className="w-[34%] flex flex-col gap-[2px]">
+            <div className="w-full h-[3.5px] rounded-full bg-slate-500" />
+            <div className="w-[75%] h-[2px] rounded-full bg-slate-300" />
+          </div>
+          <div className="w-[26%] h-[2px] rounded-full bg-slate-300" />
         </div>
       )}
       <div
         className={`absolute flex flex-col gap-[3px] ${
-          style === 'editorial-bicolonne' ? 'left-[38%] right-[10%] top-[16%]' : 'inset-x-[12%] top-[28%]'
+          style === 'editorial-bicolonne' ? 'left-[37%] right-[10%] top-[12%]' : 'inset-x-[12%] top-[24%]'
         }`}
       >
-        <div className="w-[45%] h-[3px] rounded-full bg-slate-400" />
-        <div className="h-[3px]" />
-        <div className="w-full h-[2px] rounded-full bg-slate-200" />
-        <div className="w-[95%] h-[2px] rounded-full bg-slate-200" />
-        <div className="w-[88%] h-[2px] rounded-full bg-slate-200" />
-        <div className="h-[2px]" />
-        <div className="w-full h-[2px] rounded-full bg-slate-200" />
-        <div className="w-[82%] h-[2px] rounded-full bg-slate-200" />
+        {style !== 'classique-francais' && (
+          <div className="flex justify-end">
+            <div className="w-[28%] h-[2px] rounded-full bg-slate-300" />
+          </div>
+        )}
+        {/* Recipient right-indented */}
+        <div className="ml-auto w-[46%] flex flex-col gap-[2px] mt-[3px]">
+          <div className="w-[85%] h-[2.5px] rounded-full bg-slate-400" />
+          <div className="w-full h-[2px] rounded-full bg-slate-200" />
+          <div className="w-[70%] h-[2px] rounded-full bg-slate-200" />
+        </div>
+        {/* Object left */}
+        <div className="w-[50%] h-[2.5px] rounded-full bg-slate-500/80 mt-[4px]" />
+        {/* Body */}
+        <div className="flex flex-col gap-[2.5px] mt-[3px]">
+          <div className="w-full h-[2px] rounded-full bg-slate-200" />
+          <div className="w-[95%] h-[2px] rounded-full bg-slate-200" />
+          <div className="w-[88%] h-[2px] rounded-full bg-slate-200" />
+          <div className="h-[2px]" />
+          <div className="w-full h-[2px] rounded-full bg-slate-200" />
+          <div className="w-[82%] h-[2px] rounded-full bg-slate-200" />
+        </div>
+        {/* Signature right */}
+        <div className="ml-auto w-[36%] flex flex-col items-center gap-[1.5px] mt-[5px]">
+          <div className="w-full h-[2.5px] rounded-full bg-slate-400" />
+          <div className="w-[70%] h-[1.5px] rounded-full bg-slate-300" />
+        </div>
       </div>
     </div>
   );
