@@ -378,7 +378,7 @@ try {
         $username = isset($body['username']) && is_string($body['username']) ? trim($body['username']) : null;
         $password = isset($body['password']) && is_string($body['password']) ? $body['password'] : '';
         $otpCode = isset($body['otpCode']) && is_string($body['otpCode']) ? trim($body['otpCode']) : '';
-        $initialCv = isset($body['initialCv']) && is_array($body['initialCv']) ? $body['initialCv'] : null;
+        $initialCv = null;
 
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             sendJson(400, ['error' => 'Adresse e-mail invalide.']);

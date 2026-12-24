@@ -237,14 +237,16 @@ export function DashboardDocumentsTab({
           {filteredCvs.length === 0 ? (
             <div className="bg-white p-8 rounded-xl border border-[#E1EAF8] text-center space-y-3">
               <p className="text-sm font-medium text-[#050A38]">
-                Aucun CV ne correspond à votre recherche.
+                {cvList.length === 0
+                  ? 'Vous n’avez encore aucun CV.'
+                  : 'Aucun CV ne correspond à votre recherche.'}
               </p>
               <button
                 type="button"
-                onClick={() => setQuery('')}
+                onClick={() => (cvList.length === 0 ? createNewCv() : setQuery(''))}
                 className={`h-9 px-4 text-xs font-semibold text-white bg-[#0B56A4] hover:bg-[#082A73] rounded-lg cursor-pointer ${FOCUS_RING}`}
               >
-                Afficher tous mes CV
+                {cvList.length === 0 ? 'Créer mon premier CV' : 'Afficher tous mes CV'}
               </button>
             </div>
           ) : (
@@ -385,8 +387,21 @@ export function DashboardDocumentsTab({
           </div>
 
           {filteredLetters.length === 0 ? (
-            <div className="bg-white p-8 rounded-xl border border-[#E1EAF8] text-center text-xs text-[#64748B]">
-              Aucune lettre ne correspond à votre recherche.
+            <div className="bg-white p-8 rounded-xl border border-[#E1EAF8] text-center space-y-3 text-xs text-[#64748B]">
+              <p className="text-sm font-medium text-[#050A38]">
+                {coverLetters.length === 0
+                  ? 'Vous n’avez encore aucune lettre de motivation.'
+                  : 'Aucune lettre ne correspond à votre recherche.'}
+              </p>
+              {coverLetters.length === 0 && (
+                <button
+                  type="button"
+                  onClick={() => createNewLetter({ cvId: activeCv.id })}
+                  className={`h-9 px-4 text-xs font-semibold text-white bg-[#0B56A4] hover:bg-[#082A73] rounded-lg cursor-pointer ${FOCUS_RING}`}
+                >
+                  Créer ma première lettre
+                </button>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

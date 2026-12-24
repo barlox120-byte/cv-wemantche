@@ -1039,7 +1039,7 @@ app.post('/api/auth/register', async (req, res) => {
     const username = typeof req.body?.username === 'string' ? req.body.username.trim() : undefined;
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     const otpCode = typeof req.body?.otpCode === 'string' ? req.body.otpCode.trim() : '';
-    const initialCv = req.body?.initialCv;
+    const initialCv = undefined;
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({ error: 'Adresse e-mail invalide.' });

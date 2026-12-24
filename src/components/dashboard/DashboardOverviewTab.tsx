@@ -122,8 +122,15 @@ export function DashboardOverviewTab({
     [coverLetters, q]
   );
 
-  const activeDetails = useMemo(() => getCompletenessDetails(activeCv), [activeCv]);
-  const activeRubricsCount = useMemo(() => countFilledRubrics(activeCv), [activeCv]);
+  const hasAnyCv = cvList.length > 0;
+  const activeDetails = useMemo(
+    () => (hasAnyCv ? getCompletenessDetails(activeCv) : { pct: 0, passed: 0, total: 10 }),
+    [hasAnyCv, activeCv]
+  );
+  const activeRubricsCount = useMemo(
+    () => (hasAnyCv ? countFilledRubrics(activeCv) : 0),
+    [hasAnyCv, activeCv]
+  );
   const readyCvCount = useMemo(
     () => cvList.filter((doc) => getCompletenessDetails(doc).pct === 100).length,
     [cvList]
@@ -139,6 +146,17 @@ export function DashboardOverviewTab({
 
   const chartBars = useMemo(() => {
     if (chartMode === 'cv') {
+      if (!hasAnyCv) {
+        return [
+          { label: 'Profil', pct: 0 },
+          { label: 'Exp.', pct: 0 },
+          { label: 'Form.', pct: 0 },
+          { label: 'Comp.', pct: 0 },
+          { label: 'Lang.', pct: 0 },
+          { label: 'Proj.', pct: 0 },
+          { label: 'Cert.', pct: 0 },
+        ];
+      }
       const profileChecks = [
         activeCv.personal.fullName.trim(),
         activeCv.personal.title.trim(),
@@ -176,7 +194,7 @@ export function DashboardOverviewTab({
         pct: cvList.length > 0 ? Math.round((readyCvCount / cvList.length) * 100) : 0,
       },
     ];
-  }, [chartMode, activeCv, applications, coverLetters.length, cvList.length, readyCvCount]);
+  }, [chartMode, hasAnyCv, activeCv, applications, coverLetters.length, cvList.length, readyCvCount]);
 
   const nextAction = useMemo(() => {
     if (interviewApps.length > 0) {
@@ -187,6 +205,15 @@ export function DashboardOverviewTab({
         cta: 'Préparer l’entretien',
         icon: MessageSquare,
         action: () => openStudioTab('interview'),
+      };
+    }
+    if (!hasAnyCv) {
+      return {
+        title: 'Créez votre premier CV',
+        meta: 'Choisissez un modèle A4 ou importez votre CV existant',
+        cta: 'Créer mon premier CV',
+        icon: FileText,
+        action: () => createNewCv(),
       };
     }
     if (activeDetails.pct < 100) {
@@ -205,7 +232,7 @@ export function DashboardOverviewTab({
       icon: Target,
       action: () => openDashboardTab('ats'),
     };
-  }, [interviewApps, activeDetails, openStudioTab, openDashboardTab]);
+  }, [hasAnyCv, interviewApps, activeDetails, createNewCv, openStudioTab, openDashboardTab]);
 
   const NextActionIcon = nextAction.icon;
 
@@ -294,7 +321,9 @@ export function DashboardOverviewTab({
               </h2>
               <p className="text-xs text-[#64748B] mt-0.5">
                 {chartMode === 'cv'
-                  ? `Aperçu de complétion de « ${activeCv.docTitle || activeCv.personal.fullName} »`
+                  ? hasAnyCv
+                    ? `Aperçu de complétion de « ${activeCv.docTitle || activeCv.personal.fullName} »`
+                    : 'Aucun CV créé pour le moment — commencez par créer votre premier CV'
                   : 'Répartition actuelle de vos démarches et documents'}
               </p>
             </div>

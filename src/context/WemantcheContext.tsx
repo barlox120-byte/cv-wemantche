@@ -829,20 +829,24 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
           setDashboardTab((curr) => (curr === 'overview' ? 'admin' : curr));
         }
         if (Array.isArray(data.transactions)) setTransactions(data.transactions);
-        if (Array.isArray(data.cvList) && data.cvList.length > 0) {
+        if (Array.isArray(data.cvList)) {
           setCvList(data.cvList);
           setActiveCvId((prev) =>
-            data.cvList!.some((c) => c.id === prev)
-              ? prev
-              : data.activeCvId || data.cvList![0].id
+            data.cvList!.length === 0
+              ? ''
+              : data.cvList!.some((c) => c.id === prev)
+                ? prev
+                : data.activeCvId || data.cvList![0].id
           );
         }
-        if (Array.isArray(data.coverLetters) && data.coverLetters.length > 0) {
+        if (Array.isArray(data.coverLetters)) {
           setCoverLetters(data.coverLetters);
           setActiveLetterId((prev) =>
-            data.coverLetters!.some((l) => l.id === prev)
-              ? prev
-              : data.coverLetters![0].id
+            data.coverLetters!.length === 0
+              ? ''
+              : data.coverLetters!.some((l) => l.id === prev)
+                ? prev
+                : data.coverLetters![0].id
           );
         }
         if (Array.isArray(data.applications)) setApplications(data.applications);
@@ -1023,7 +1027,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     const endpoint = apiUrl(mode === 'signup' ? '/api/auth/register' : '/api/auth/login');
     const bodyPayload =
       mode === 'signup'
-        ? { email, password, fullName, username, otpCode, initialCv: activeCv }
+        ? { email, password, fullName, username, otpCode }
         : { email, password };
 
     let res: Response;
@@ -1079,26 +1083,29 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       setTransactions(data.transactions);
     }
 
-    if (mode === 'signup' && data.initialCv) {
-      const savedCv = data.initialCv;
-      setCvList((prev) => [
-        savedCv,
-        ...prev.filter((c) => c.id !== activeCv.id && c.id !== savedCv.id),
-      ]);
-      setActiveCvId(savedCv.id);
-    } else if (Array.isArray(data.cvList) && data.cvList.length > 0) {
-      setCvList(data.cvList);
-      setActiveCvId(data.activeCvId || data.cvList[0].id);
-    }
-    if (Array.isArray(data.coverLetters) && data.coverLetters.length > 0) {
-      setCoverLetters(data.coverLetters);
-      setActiveLetterId(data.coverLetters[0].id);
-    }
-    if (Array.isArray(data.applications)) {
-      setApplications(data.applications);
-    }
-    if (Array.isArray(data.favoriteTemplateIds) && data.favoriteTemplateIds.length > 0) {
-      setFavoriteTemplateIds(data.favoriteTemplateIds);
+    if (mode === 'signup') {
+      // Newly registered accounts always start completely empty (never inherit demo or prior localStorage CVs)
+      setCvList([]);
+      setActiveCvId('');
+      setCoverLetters([]);
+      setActiveLetterId('');
+      setApplications([]);
+      setFavoriteTemplateIds([]);
+    } else {
+      if (Array.isArray(data.cvList)) {
+        setCvList(data.cvList);
+        setActiveCvId(data.cvList.length > 0 ? data.activeCvId || data.cvList[0].id : '');
+      }
+      if (Array.isArray(data.coverLetters)) {
+        setCoverLetters(data.coverLetters);
+        setActiveLetterId(data.coverLetters.length > 0 ? data.coverLetters[0].id : '');
+      }
+      if (Array.isArray(data.applications)) {
+        setApplications(data.applications);
+      }
+      if (Array.isArray(data.favoriteTemplateIds)) {
+        setFavoriteTemplateIds(data.favoriteTemplateIds);
+      }
     }
 
     notify(
@@ -1553,13 +1560,44 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
   };
 
   const createNewCv = (templateId = DEFAULT_TEMPLATE_ID) => {
-    const newDoc: CVDocument = {
-      ...INITIAL_CV_DOCUMENT,
-      id: `cv_${Date.now().toString(36)}`,
-      docTitle: `Nouveau CV ${cvList.length + 1}`,
-      templateId,
-      updatedAt: new Date().toISOString(),
-    };
+    const newDoc: CVDocument = user
+      ? {
+          id: `cv_${Date.now().toString(36)}`,
+          docTitle: `Nouveau CV ${cvList.length + 1}`,
+          templateId,
+          updatedAt: new Date().toISOString(),
+          personal: {
+            fullName: user.fullName || '',
+            title: '',
+            email: user.email || '',
+            phone: '',
+            location: '',
+            linkedin: '',
+            website: '',
+            summary: '',
+          },
+          experiences: [],
+          education: [],
+          skills: [],
+          languages: [],
+          certifications: [],
+          projects: [],
+          internships: [],
+          volunteering: [],
+          publications: [],
+          achievements: [],
+          interests: [],
+          references: '',
+          sectionOrder: [...INITIAL_CV_DOCUMENT.sectionOrder],
+          hiddenSections: [],
+        }
+      : {
+          ...INITIAL_CV_DOCUMENT,
+          id: `cv_${Date.now().toString(36)}`,
+          docTitle: `Nouveau CV ${cvList.length + 1}`,
+          templateId,
+          updatedAt: new Date().toISOString(),
+        };
     setCvList((prev) => [newDoc, ...prev]);
     setActiveCvId(newDoc.id);
     setStudioSubTab('editor');
