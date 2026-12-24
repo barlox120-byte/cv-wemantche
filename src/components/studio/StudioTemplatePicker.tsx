@@ -10,6 +10,11 @@ import {
   isTemplateUnlockedForUser,
 } from '../../utils/templatePricing';
 import { UnlockTemplateModal } from '../modals/UnlockTemplateModal';
+import {
+  MAX_DISTINCT_TEMPLATES,
+  MAX_DOWNLOADS_PER_TEMPLATE,
+  MAX_TOTAL_CV_DOWNLOADS,
+} from '../../utils/cvDownloadQuotas';
 
 interface StudioTemplatePickerProps {
   activeCv: CVDocument;
@@ -43,7 +48,14 @@ export function StudioTemplatePicker({
   setActiveCv,
   notify,
 }: StudioTemplatePickerProps) {
-  const { user, templatePrices, unlockedTemplateIds, hasActivePass, subscriptionEntitlements } = useWemantche();
+  const {
+    user,
+    templatePrices,
+    unlockedTemplateIds,
+    hasActivePass,
+    subscriptionEntitlements,
+    getTemplateDownloadInfo,
+  } = useWemantche();
   const isAdmin = user?.role === 'administrateur';
   const [unlockTarget, setUnlockTarget] = useState<CVTemplate | null>(null);
   const currentTemplate: CVTemplate =
@@ -60,6 +72,30 @@ export function StudioTemplatePicker({
       passIncludedTemplateIds: subscriptionEntitlements.passIncludedTemplateIds,
     });
     if (unlocked) {
+      const quota = getTemplateDownloadInfo(tpl.id);
+      if (!isAdmin && !quota.ok) {
+        if (quota.reason === 'total_limit') {
+          notify(
+            `Limite globale atteinte (${MAX_TOTAL_CV_DOWNLOADS}/${MAX_TOTAL_CV_DOWNLOADS} téléchargements utilisés).`,
+            'error'
+          );
+          return;
+        }
+        if (quota.reason === 'template_limit') {
+          notify(
+            `Limite atteinte pour « ${tpl.name} » (${MAX_DOWNLOADS_PER_TEMPLATE}/${MAX_DOWNLOADS_PER_TEMPLATE} téléchargements utilisés). Choisissez un autre modèle.`,
+            'error'
+          );
+          return;
+        }
+        if (quota.reason === 'model_limit') {
+          notify(
+            `Limite de ${MAX_DISTINCT_TEMPLATES} modèles différents atteinte. Utilisez vos modèles déjà entamés.`,
+            'error'
+          );
+          return;
+        }
+      }
       setActiveCv((prev) => ({
         ...prev,
         templateId: tpl.id,
@@ -191,6 +227,8 @@ export function StudioTemplatePicker({
                 : isAdmin
                   ? 'Admin'
                   : formatTemplatePriceCredits(priceCredits);
+            const quota = getTemplateDownloadInfo(tpl.id);
+            const isQuotaBlocked = unlocked && !isAdmin && !quota.ok;
             return (
               <button
                 key={tpl.id}
@@ -199,7 +237,9 @@ export function StudioTemplatePicker({
                 className={`text-left p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between gap-2.5 ${
                   isSelected
                     ? 'border-[#0057B8] bg-[#EAF2F8]/55 shadow-[0_8px_20px_rgba(0,87,184,0.10)]'
-                    : 'border-[#DCE7F0] bg-white hover:border-[#0057B8]/45 hover:bg-[#F4F8FC]/60'
+                    : isQuotaBlocked
+                      ? 'border-[#DCE7F0] bg-[#F8FAFC] opacity-75'
+                      : 'border-[#DCE7F0] bg-white hover:border-[#0057B8]/45 hover:bg-[#F4F8FC]/60'
                 }`}
               >
                 <div className="space-y-1.5">
@@ -217,13 +257,14 @@ export function StudioTemplatePicker({
                       <span className="w-5 h-5 rounded-full bg-[#0057B8] text-white flex items-center justify-center shrink-0">
                         <Check size={12} />
                       </span>
-                    ) : !unlocked ? (
+                    ) : !unlocked || isQuotaBlocked ? (
                       <Lock size={14} className="text-[#5B7083] shrink-0" />
                     ) : null}
                   </div>
 
                   <div className="text-[11px] text-[#5B7083] font-mono tabular-nums">
-                    {tpl.style} · 13 rubriques max · {priceLabel}
+                    {tpl.style} · {priceLabel}
+                    {!isAdmin && unlocked ? ` · ${quota.templateRemaining}/${MAX_DOWNLOADS_PER_TEMPLATE} PDF` : ''}
                   </div>
 
                   <p className="text-xs text-[#5B7083] leading-relaxed">

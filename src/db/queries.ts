@@ -3233,26 +3233,15 @@ export async function consumeCvDownloadQuotaDb(
       });
 
     const nextMap: CvDownloadQuotaMap = { ...currentMap, [cleanTemplateId]: nextCount };
-    const totalUsed = Object.values(nextMap).reduce((sum, n) => sum + (Number.isFinite(n) ? n : 0), 0);
+    const updatedCheck = canDownloadWithQuota({
+      templateId: cleanTemplateId,
+      quotas: nextMap,
+      isAdmin: false,
+    });
     return {
       allowed: true,
       quotas: nextMap,
-      status: {
-        ok: totalUsed < MAX_TOTAL_CV_DOWNLOADS && nextCount < MAX_DOWNLOADS_PER_TEMPLATE,
-        reason:
-          totalUsed >= MAX_TOTAL_CV_DOWNLOADS
-            ? 'total_limit'
-            : nextCount >= MAX_DOWNLOADS_PER_TEMPLATE
-              ? 'template_limit'
-              : undefined,
-        bypassed: false,
-        templateUsed: nextCount,
-        templateRemaining: Math.max(0, MAX_DOWNLOADS_PER_TEMPLATE - nextCount),
-        totalUsed,
-        totalRemaining: Math.max(0, MAX_TOTAL_CV_DOWNLOADS - totalUsed),
-        maxPerTemplate: MAX_DOWNLOADS_PER_TEMPLATE,
-        maxTotal: MAX_TOTAL_CV_DOWNLOADS,
-      },
+      status: updatedCheck,
     };
   });
 }

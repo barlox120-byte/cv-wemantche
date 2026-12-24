@@ -952,6 +952,7 @@ try {
         $pdo->exec('CREATE TABLE IF NOT EXISTS user_cv_download_quotas (user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE, template_id TEXT NOT NULL, downloads_count INTEGER NOT NULL DEFAULT 0 CHECK (downloads_count >= 0), updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (user_id, template_id))');
 
         $maxPerTemplate = 4;
+        $maxModels = 4;
         $maxTotal = 16;
         $isAdmin = (($session['role'] ?? '') === 'administrateur');
         $uid = (string) $session['uid'];
@@ -973,6 +974,7 @@ try {
                 }
             }
             $tplUsed = $quotas[$templateId] ?? 0;
+            $distinctUsed = count($quotas);
 
             if ($isAdmin) {
                 $pdo->commit();
@@ -982,6 +984,7 @@ try {
                     'status' => [
                         'ok' => true, 'bypassed' => true,
                         'templateUsed' => $tplUsed, 'templateRemaining' => max(0, $maxPerTemplate - $tplUsed),
+                        'distinctUsed' => $distinctUsed, 'maxModels' => $maxModels,
                         'totalUsed' => $totalUsed, 'totalRemaining' => max(0, $maxTotal - $totalUsed),
                         'maxPerTemplate' => $maxPerTemplate, 'maxTotal' => $maxTotal,
                     ],
@@ -991,12 +994,13 @@ try {
             if ($totalUsed >= $maxTotal) {
                 $pdo->rollBack();
                 sendJson(429, [
-                    'error' => "Limite globale atteinte ({$maxTotal}/{$maxTotal} téléchargements CV utilisés).",
+                    'error' => "Limite globale atteinte ({$maxTotal}/{$maxTotal} téléchargements utilisés).",
                     'allowed' => false,
                     'quotas' => (object) $quotas,
                     'status' => [
                         'ok' => false, 'reason' => 'total_limit', 'bypassed' => false,
                         'templateUsed' => $tplUsed, 'templateRemaining' => max(0, $maxPerTemplate - $tplUsed),
+                        'distinctUsed' => $distinctUsed, 'maxModels' => $maxModels,
                         'totalUsed' => $totalUsed, 'totalRemaining' => 0,
                         'maxPerTemplate' => $maxPerTemplate, 'maxTotal' => $maxTotal,
                     ],
@@ -1011,6 +1015,22 @@ try {
                     'status' => [
                         'ok' => false, 'reason' => 'template_limit', 'bypassed' => false,
                         'templateUsed' => $tplUsed, 'templateRemaining' => 0,
+                        'distinctUsed' => $distinctUsed, 'maxModels' => $maxModels,
+                        'totalUsed' => $totalUsed, 'totalRemaining' => max(0, $maxTotal - $totalUsed),
+                        'maxPerTemplate' => $maxPerTemplate, 'maxTotal' => $maxTotal,
+                    ],
+                ]);
+            }
+            if ($tplUsed === 0 && $distinctUsed >= $maxModels) {
+                $pdo->rollBack();
+                sendJson(429, [
+                    'error' => "Limite de {$maxModels} modèles différents atteinte. Utilisez vos modèles déjà entamés.",
+                    'allowed' => false,
+                    'quotas' => (object) $quotas,
+                    'status' => [
+                        'ok' => false, 'reason' => 'model_limit', 'bypassed' => false,
+                        'templateUsed' => 0, 'templateRemaining' => $maxPerTemplate,
+                        'distinctUsed' => $distinctUsed, 'maxModels' => $maxModels,
                         'totalUsed' => $totalUsed, 'totalRemaining' => max(0, $maxTotal - $totalUsed),
                         'maxPerTemplate' => $maxPerTemplate, 'maxTotal' => $maxTotal,
                     ],
@@ -1024,6 +1044,7 @@ try {
 
             $quotas[$templateId] = $nextCount;
             $nextTotal = $totalUsed + 1;
+            $nextDistinct = count($quotas);
             sendJson(200, [
                 'allowed' => true,
                 'quotas' => (object) $quotas,
@@ -1032,6 +1053,7 @@ try {
                     'reason' => $nextTotal >= $maxTotal ? 'total_limit' : ($nextCount >= $maxPerTemplate ? 'template_limit' : null),
                     'bypassed' => false,
                     'templateUsed' => $nextCount, 'templateRemaining' => max(0, $maxPerTemplate - $nextCount),
+                    'distinctUsed' => $nextDistinct, 'maxModels' => $maxModels,
                     'totalUsed' => $nextTotal, 'totalRemaining' => max(0, $maxTotal - $nextTotal),
                     'maxPerTemplate' => $maxPerTemplate, 'maxTotal' => $maxTotal,
                 ],

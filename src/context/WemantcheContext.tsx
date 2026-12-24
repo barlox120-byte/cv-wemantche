@@ -1648,7 +1648,9 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
           error:
             pre.reason === 'total_limit'
               ? `Limite globale atteinte (${pre.totalUsed}/${pre.maxTotal} téléchargements PDF).`
-              : `Limite atteinte pour ce modèle (${pre.templateUsed}/${pre.maxPerTemplate}).`,
+              : pre.reason === 'model_limit'
+                ? `Limite de ${pre.maxModels} modèles différents atteinte. Utilisez vos modèles déjà entamés.`
+                : `Limite atteinte pour ce modèle (${pre.templateUsed}/${pre.maxPerTemplate}).`,
         };
       }
       const next = recordCvDownload(templateId);
@@ -1670,7 +1672,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       const data = (await res.json().catch(() => ({}))) as {
         allowed?: boolean;
         ok?: boolean;
-        reason?: 'template_limit' | 'total_limit';
+        reason?: 'template_limit' | 'model_limit' | 'total_limit';
         quotas?: unknown;
         status?: CvDownloadQuotaStatus;
         error?: string;
@@ -1695,7 +1697,9 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
             data.error ||
             (nextStatus.reason === 'total_limit'
               ? `Limite globale atteinte (${nextStatus.totalUsed}/${nextStatus.maxTotal} téléchargements PDF).`
-              : `Limite atteinte pour ce modèle (${nextStatus.templateUsed}/${nextStatus.maxPerTemplate}).`),
+              : nextStatus.reason === 'model_limit'
+                ? `Limite de ${nextStatus.maxModels} modèles différents atteinte. Utilisez vos modèles déjà entamés.`
+                : `Limite atteinte pour ce modèle (${nextStatus.templateUsed}/${nextStatus.maxPerTemplate}).`),
         };
       }
       return { ok: true, status: nextStatus };

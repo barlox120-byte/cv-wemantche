@@ -16,6 +16,7 @@ import { CV_TEMPLATES } from '../../data/cvTemplates';
 import { INITIAL_CV_DOCUMENT } from '../../data/defaultData';
 import type { CVTemplate } from '../../types/wemantche';
 import {
+  MAX_DISTINCT_TEMPLATES,
   MAX_DOWNLOADS_PER_TEMPLATE,
   MAX_TOTAL_CV_DOWNLOADS,
   getTotalDownloadsRemaining,
@@ -359,6 +360,14 @@ export function CreateCvTemplateModal({
       return;
     }
 
+    if (!quota.ok && quota.reason === 'model_limit') {
+      notify(
+        `Limite de ${MAX_DISTINCT_TEMPLATES} modèles différents atteinte. Utilisez vos modèles déjà entamés (${MAX_DOWNLOADS_PER_TEMPLATE} téléchargements max. chacun).`,
+        'error'
+      );
+      return;
+    }
+
     onClose();
     onSelectTemplate(tpl.id);
   };
@@ -546,7 +555,12 @@ export function CreateCvTemplateModal({
                         const { tpl, priceCredits, unlocked, unlockedByPass, quota } = entry;
                         const templateExhausted =
                           unlocked && !isAdmin && quota.templateRemaining <= 0;
-                        const isBlocked = templateExhausted || (unlocked && globalLimitReached);
+                        const modelLimitBlocked =
+                          unlocked && !isAdmin && quota.reason === 'model_limit';
+                        const isBlocked =
+                          templateExhausted ||
+                          modelLimitBlocked ||
+                          (unlocked && globalLimitReached);
                         const lowQuota =
                           unlocked && !isAdmin && quota.templateRemaining === 1;
 
@@ -649,6 +663,11 @@ export function CreateCvTemplateModal({
                                   <AlertTriangle size={12} />
                                   <span>Limite {MAX_DOWNLOADS_PER_TEMPLATE}/{MAX_DOWNLOADS_PER_TEMPLATE} atteinte</span>
                                 </>
+                              ) : modelLimitBlocked ? (
+                                <>
+                                  <Lock size={12} />
+                                  <span>Max {MAX_DISTINCT_TEMPLATES} modèles utilisés</span>
+                                </>
                               ) : globalLimitReached && unlocked ? (
                                 <>
                                   <Lock size={12} />
@@ -678,7 +697,7 @@ export function CreateCvTemplateModal({
                   <span className="inline-flex items-center gap-1.5">
                     <Sparkles size={13} className="text-[#0B56A4]" />
                     <span>
-                      Chaque téléchargement PDF décompte 1 utilisation sur le modèle choisi (max {MAX_DOWNLOADS_PER_TEMPLATE}) et sur le total ({MAX_TOTAL_CV_DOWNLOADS}).
+                      Chaque téléchargement PDF décompte 1 utilisation sur le modèle choisi (max {MAX_DOWNLOADS_PER_TEMPLATE}/modèle, {MAX_DISTINCT_TEMPLATES} modèles max., {MAX_TOTAL_CV_DOWNLOADS} au total).
                     </span>
                   </span>
                   <button

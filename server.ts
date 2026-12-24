@@ -2025,8 +2025,10 @@ app.post('/api/db/cv-download-quotas/consume', requireSession, async (req: Authe
       return res.status(429).json({
         error:
           result.status.reason === 'total_limit'
-            ? `Limite globale atteinte (${result.status.maxTotal}/${result.status.maxTotal} téléchargements CV utilisés).`
-            : `Limite atteinte pour ce modèle (${result.status.maxPerTemplate}/${result.status.maxPerTemplate} téléchargements utilisés).`,
+            ? `Limite globale atteinte (${result.status.maxTotal}/${result.status.maxTotal} téléchargements utilisés).`
+            : result.status.reason === 'model_limit'
+              ? `Limite de ${result.status.maxModels} modèles différents atteinte. Utilisez vos modèles déjà entamés.`
+              : `Limite atteinte pour ce modèle (${result.status.maxPerTemplate}/${result.status.maxPerTemplate} téléchargements utilisés).`,
         ...result,
       });
     }

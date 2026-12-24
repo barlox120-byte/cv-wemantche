@@ -9,6 +9,7 @@ interface DossierPreviewModalProps {
   cv: CVDocument;
   letter: CoverLetterDocument;
   canExport: boolean;
+  onBeforeExport?: () => Promise<boolean>;
   onRequireUpgrade: () => void;
   onClose: () => void;
 }
@@ -17,6 +18,7 @@ export function DossierPreviewModal({
   cv,
   letter,
   canExport,
+  onBeforeExport,
   onRequireUpgrade,
   onClose,
 }: DossierPreviewModalProps) {
@@ -32,6 +34,10 @@ export function DossierPreviewModal({
     if (downloading) return;
     setDownloading(true);
     try {
+      if (onBeforeExport) {
+        const allowed = await onBeforeExport();
+        if (!allowed) return;
+      }
       const baseName =
         cv.docTitle || cv.personal.fullName || letter.docTitle || 'candidature';
       await exportContainersToPdf(

@@ -40,6 +40,7 @@ import { apiUrl, parseApiJson, withUserGroqHeaders } from '../../utils/api';
 import { exportCvDocx } from '../../utils/docxExport';
 import { exportContainersToPdf, sanitizePdfFilename } from '../../utils/pdfExport';
 import {
+  MAX_DISTINCT_TEMPLATES,
   MAX_DOWNLOADS_PER_TEMPLATE,
   MAX_TOTAL_CV_DOWNLOADS,
 } from '../../utils/cvDownloadQuotas';
@@ -119,12 +120,17 @@ export function CVStudioView({
     if (!currentQuota.ok) {
       if (currentQuota.reason === 'total_limit') {
         notify(
-          `Limite globale atteinte (${MAX_TOTAL_CV_DOWNLOADS}/${MAX_TOTAL_CV_DOWNLOADS} téléchargements CV utilisés).`,
+          `Limite globale atteinte (${MAX_TOTAL_CV_DOWNLOADS}/${MAX_TOTAL_CV_DOWNLOADS} téléchargements utilisés).`,
+          'error'
+        );
+      } else if (currentQuota.reason === 'model_limit') {
+        notify(
+          `Limite de ${MAX_DISTINCT_TEMPLATES} modèles différents atteinte. Utilisez vos modèles déjà entamés (${MAX_DOWNLOADS_PER_TEMPLATE} téléchargements max. chacun).`,
           'error'
         );
       } else {
         notify(
-          `Limite atteinte pour « ${currentTemplate.name} » (${MAX_DOWNLOADS_PER_TEMPLATE}/${MAX_DOWNLOADS_PER_TEMPLATE}). Choisissez un autre modèle ou débloquez-le à nouveau.`,
+          `Limite atteinte pour « ${currentTemplate.name} » (${MAX_DOWNLOADS_PER_TEMPLATE}/${MAX_DOWNLOADS_PER_TEMPLATE}). Choisissez un autre modèle.`,
           'error'
         );
         setCreatePickerOpen(true);
@@ -139,8 +145,10 @@ export function CVStudioView({
         notify(
           consumeResult.error ||
             (consumeResult.status.reason === 'total_limit'
-              ? `Limite globale atteinte (${MAX_TOTAL_CV_DOWNLOADS}/${MAX_TOTAL_CV_DOWNLOADS} téléchargements CV utilisés).`
-              : `Limite atteinte pour « ${currentTemplate.name} » (${MAX_DOWNLOADS_PER_TEMPLATE}/${MAX_DOWNLOADS_PER_TEMPLATE}).`),
+              ? `Limite globale atteinte (${MAX_TOTAL_CV_DOWNLOADS}/${MAX_TOTAL_CV_DOWNLOADS} téléchargements utilisés).`
+              : consumeResult.status.reason === 'model_limit'
+                ? `Limite de ${MAX_DISTINCT_TEMPLATES} modèles différents atteinte.`
+                : `Limite atteinte pour « ${currentTemplate.name} » (${MAX_DOWNLOADS_PER_TEMPLATE}/${MAX_DOWNLOADS_PER_TEMPLATE}).`),
           'error'
         );
         if (consumeResult.status.reason === 'template_limit') {
@@ -445,7 +453,9 @@ export function CVStudioView({
                       ? `Télécharger ce CV (${currentQuota.templateRemaining}/${MAX_DOWNLOADS_PER_TEMPLATE} restants pour ce modèle · ${currentQuota.totalRemaining}/${MAX_TOTAL_CV_DOWNLOADS} au total)`
                       : currentQuota.reason === 'total_limit'
                         ? `Limite globale de ${MAX_TOTAL_CV_DOWNLOADS} téléchargements atteinte`
-                        : `Limite de ${MAX_DOWNLOADS_PER_TEMPLATE} téléchargements atteinte pour ce modèle`
+                        : currentQuota.reason === 'model_limit'
+                          ? `Limite de ${MAX_DISTINCT_TEMPLATES} modèles différents atteinte`
+                          : `Limite de ${MAX_DOWNLOADS_PER_TEMPLATE} téléchargements atteinte pour ce modèle`
               }
               className={`h-8 px-3 rounded-lg disabled:opacity-65 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors shadow-xs ${FOCUS_RING} ${
                 !canExportCurrentCv
@@ -470,7 +480,9 @@ export function CVStudioView({
                     : !currentQuota.ok
                       ? currentQuota.reason === 'total_limit'
                         ? `Limite ${MAX_TOTAL_CV_DOWNLOADS}/${MAX_TOTAL_CV_DOWNLOADS}`
-                        : `Limite ${MAX_DOWNLOADS_PER_TEMPLATE}/${MAX_DOWNLOADS_PER_TEMPLATE}`
+                        : currentQuota.reason === 'model_limit'
+                          ? `Max ${MAX_DISTINCT_TEMPLATES} modèles`
+                          : `Limite ${MAX_DOWNLOADS_PER_TEMPLATE}/${MAX_DOWNLOADS_PER_TEMPLATE}`
                       : currentQuota.bypassed
                         ? 'Télécharger PDF'
                         : `PDF (${currentQuota.templateRemaining}/${MAX_DOWNLOADS_PER_TEMPLATE})`}

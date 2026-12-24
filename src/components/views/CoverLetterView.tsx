@@ -61,6 +61,11 @@ import { LetterWordRibbon } from '../studio/LetterWordRibbon';
 import { DossierPreviewModal } from '../modals/DossierPreviewModal';
 import { exportCoverLetterDocx } from '../../utils/docxExport';
 import { exportContainersToPdf, sanitizePdfFilename } from '../../utils/pdfExport';
+import {
+  MAX_DISTINCT_TEMPLATES,
+  MAX_DOWNLOADS_PER_TEMPLATE,
+  MAX_TOTAL_CV_DOWNLOADS,
+} from '../../utils/cvDownloadQuotas';
 
 type LetterWorkbenchTab =
   | 'expediteur'
@@ -136,6 +141,8 @@ export function CoverLetterView({
     deleteLetter,
     selectCv,
     canExportTemplate,
+    getTemplateDownloadInfo,
+    consumeCvDownload,
     openDashboardTab,
     notify,
   } = useWemantche();
@@ -715,47 +722,109 @@ export function CoverLetterView({
               </span>
             </div>
 
-            <button
-              type="button"
-              disabled={downloadingPdf}
-              onClick={async () => {
-                if (!canExportTemplate(linkedCv.templateId)) {
-                  notify(
-                    'Débloquez le modèle associé (100 crédits) ou activez un Pass (30j / 90j) pour exporter votre lettre en PDF.',
-                    'info'
-                  );
-                  openDashboardTab('credits');
-                  return;
-                }
-                if (downloadingPdf) return;
-                setDownloadingPdf(true);
-                try {
-                  // Let interactive={false} render so dashed zone outlines/labels never appear in PDF
-                  await new Promise((resolve) =>
-                    requestAnimationFrame(() => requestAnimationFrame(resolve))
-                  );
-                  const filename = sanitizePdfFilename(
-                    `Lettre-${activeLetter.docTitle || activeLetter.recipient.company || activeLetter.sender.fullName || 'motivation'}`,
-                    'Lettre-Wemantche'
-                  );
-                  await exportContainersToPdf([pdfCaptureRef.current], { filename });
-                  notify(`PDF téléchargé : ${filename}`, 'success');
-                } catch (err) {
-                  console.error('Cover letter PDF export failed:', err);
-                  notify('Impossible de générer le PDF de la lettre pour le moment.', 'error');
-                } finally {
-                  setDownloadingPdf(false);
-                }
-              }}
-              className={`h-8 px-3 rounded-lg bg-[#0B56A4] hover:bg-[#082A73] disabled:opacity-65 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors shadow-xs ${FOCUS_RING}`}
-            >
-              {downloadingPdf ? (
-                <Loader2 size={13} className="animate-spin" />
-              ) : (
-                <Download size={13} />
-              )}
-              <span>{downloadingPdf ? 'Génération…' : 'Télécharger PDF'}</span>
-            </button>
+            {(() => {
+              const canExportLetter = canExportTemplate(linkedCv.templateId);
+              const letterQuota = getTemplateDownloadInfo(linkedCv.templateId);
+              return (
+                <button
+                  type="button"
+                  disabled={downloadingPdf}
+                  onClick={async () => {
+                    if (!canExportLetter) {
+                      notify(
+                        'Débloquez le modèle associé ou activez un Pass (30j / 90j) pour exporter votre lettre en PDF.',
+                        'info'
+                      );
+                      openDashboardTab('credits');
+                      return;
+                    }
+                    if (!letterQuota.ok) {
+                      const msg =
+                        letterQuota.reason === 'total_limit'
+                          ? `Limite globale atteinte (${MAX_TOTAL_CV_DOWNLOADS}/${MAX_TOTAL_CV_DOWNLOADS} téléchargements PDF utilisés).`
+                          : letterQuota.reason === 'model_limit'
+                            ? `Limite de ${MAX_DISTINCT_TEMPLATES} modèles différents atteinte. Utilisez vos modèles déjà entamés.`
+                            : `Limite atteinte pour ce modèle (${MAX_DOWNLOADS_PER_TEMPLATE}/${MAX_DOWNLOADS_PER_TEMPLATE} téléchargements utilisés).`;
+                      notify(msg, 'error');
+                      return;
+                    }
+                    if (downloadingPdf) return;
+                    setDownloadingPdf(true);
+                    try {
+                      const consumeResult = await consumeCvDownload(linkedCv.templateId);
+                      if (!consumeResult.ok) {
+                        notify(
+                          consumeResult.error ||
+                            `Limite atteinte (${MAX_DOWNLOADS_PER_TEMPLATE}/modèle · ${MAX_TOTAL_CV_DOWNLOADS} au total).`,
+                          'error'
+                        );
+                        return;
+                      }
+                      // Let interactive={false} render so dashed zone outlines/labels never appear in PDF
+                      await new Promise((resolve) =>
+                        requestAnimationFrame(() => requestAnimationFrame(resolve))
+                      );
+                      const filename = sanitizePdfFilename(
+                        `Lettre-${activeLetter.docTitle || activeLetter.recipient.company || activeLetter.sender.fullName || 'motivation'}`,
+                        'Lettre-Wemantche'
+                      );
+                      await exportContainersToPdf([pdfCaptureRef.current], { filename });
+                      const updated = consumeResult.status;
+                      if (updated.bypassed) {
+                        notify(`PDF téléchargé : ${filename}`, 'success');
+                      } else {
+                        notify(
+                          `PDF téléchargé : ${filename} · ${updated.templateRemaining}/${MAX_DOWNLOADS_PER_TEMPLATE} restant(s) pour ce modèle (${updated.totalRemaining}/${MAX_TOTAL_CV_DOWNLOADS} au total).`,
+                          'success'
+                        );
+                      }
+                    } catch (err) {
+                      console.error('Cover letter PDF export failed:', err);
+                      notify('Impossible de générer le PDF de la lettre pour le moment.', 'error');
+                    } finally {
+                      setDownloadingPdf(false);
+                    }
+                  }}
+                  title={
+                    !canExportLetter
+                      ? 'Modèle acheté ou Pass actif requis pour exporter en PDF'
+                      : letterQuota.bypassed
+                        ? 'Télécharger cette lettre au format PDF'
+                        : letterQuota.ok
+                          ? `Télécharger cette lettre (${letterQuota.templateRemaining}/${MAX_DOWNLOADS_PER_TEMPLATE} restants pour ce modèle · ${letterQuota.totalRemaining}/${MAX_TOTAL_CV_DOWNLOADS} au total)`
+                          : letterQuota.reason === 'total_limit'
+                            ? `Limite globale de ${MAX_TOTAL_CV_DOWNLOADS} téléchargements atteinte`
+                            : letterQuota.reason === 'model_limit'
+                              ? `Limite de ${MAX_DISTINCT_TEMPLATES} modèles différents atteinte`
+                              : `Limite de ${MAX_DOWNLOADS_PER_TEMPLATE} téléchargements atteinte pour ce modèle`
+                  }
+                  className={`h-8 px-3 rounded-lg disabled:opacity-65 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors shadow-xs ${FOCUS_RING} ${
+                    canExportLetter && !letterQuota.ok
+                      ? 'bg-red-600 hover:bg-red-700'
+                      : 'bg-[#0B56A4] hover:bg-[#082A73]'
+                  }`}
+                >
+                  {downloadingPdf ? (
+                    <Loader2 size={13} className="animate-spin" />
+                  ) : (
+                    <Download size={13} />
+                  )}
+                  <span>
+                    {downloadingPdf
+                      ? 'Génération…'
+                      : canExportLetter && !letterQuota.ok
+                        ? letterQuota.reason === 'total_limit'
+                          ? `Limite ${MAX_TOTAL_CV_DOWNLOADS}/${MAX_TOTAL_CV_DOWNLOADS}`
+                          : letterQuota.reason === 'model_limit'
+                            ? `Max ${MAX_DISTINCT_TEMPLATES} modèles`
+                            : `Limite ${MAX_DOWNLOADS_PER_TEMPLATE}/${MAX_DOWNLOADS_PER_TEMPLATE}`
+                        : canExportLetter && !letterQuota.bypassed
+                          ? `PDF (${letterQuota.templateRemaining}/${MAX_DOWNLOADS_PER_TEMPLATE})`
+                          : 'Télécharger PDF'}
+                  </span>
+                </button>
+              );
+            })()}
           </div>
 
           {/* 2. Slim Document Strip (Select + New + Actions Menu) */}
@@ -1948,9 +2017,27 @@ export function CoverLetterView({
           cv={linkedCv}
           letter={activeLetter}
           canExport={canExportTemplate(linkedCv.templateId)}
+          onBeforeExport={async () => {
+            const res = await consumeCvDownload(linkedCv.templateId);
+            if (!res.ok) {
+              notify(
+                res.error ||
+                  `Limite atteinte (${MAX_DOWNLOADS_PER_TEMPLATE}/modèle · ${MAX_TOTAL_CV_DOWNLOADS} au total).`,
+                'error'
+              );
+              return false;
+            }
+            if (!res.status.bypassed) {
+              notify(
+                `Quota mis à jour : ${res.status.templateRemaining}/${MAX_DOWNLOADS_PER_TEMPLATE} restant(s) pour ce modèle (${res.status.totalRemaining}/${MAX_TOTAL_CV_DOWNLOADS} au total).`,
+                'success'
+              );
+            }
+            return true;
+          }}
           onRequireUpgrade={() => {
             notify(
-              'Débloquez le modèle associé (100 crédits) ou activez un Pass (30j / 90j) pour exporter le dossier complet en PDF.',
+              'Débloquez le modèle associé ou activez un Pass (30j / 90j) pour exporter le dossier complet en PDF.',
               'info'
             );
             openDashboardTab('credits');

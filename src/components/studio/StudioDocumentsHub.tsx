@@ -5,7 +5,6 @@ import {
   FileText,
   FileUp,
   LayoutGrid,
-  Mail,
   Plus,
   Search,
   Trash2,
@@ -21,6 +20,7 @@ import { CVRenderer } from '../renderers/CVRenderer';
 import { CoverLetterRenderer } from '../renderers/CoverLetterRenderer';
 import { CreateCvTemplateModal } from '../modals/CreateCvTemplateModal';
 import {
+  MAX_DISTINCT_TEMPLATES,
   MAX_DOWNLOADS_PER_TEMPLATE,
   MAX_TOTAL_CV_DOWNLOADS,
   getTotalDownloadsRemaining,
@@ -173,9 +173,8 @@ function CvDocumentCard({
             type="button"
             onClick={onOpenLetter}
             title="Ouvrir ou créer une lettre associée à ce CV"
-            className={`h-7 px-2.5 rounded-md bg-[#F4F8FF] hover:bg-[#E7F0FF] text-[#0B56A4] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${FOCUS_RING}`}
+            className={`h-7 px-2.5 rounded-md bg-[#F4F8FF] hover:bg-[#E7F0FF] text-[#0B56A4] text-[11px] font-semibold inline-flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
           >
-            <Mail size={12} />
             <span>Lettre</span>
           </button>
 
@@ -453,9 +452,11 @@ export function StudioDocumentsHub({
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-[#E7F0FF] text-[#0B56A4] flex items-center justify-center shrink-0">
-                {isCv ? <FileText size={18} /> : <Mail size={18} />}
-              </div>
+              {isCv && (
+                <div className="w-9 h-9 rounded-xl bg-[#E7F0FF] text-[#0B56A4] flex items-center justify-center shrink-0">
+                  <FileText size={18} />
+                </div>
+              )}
               <div>
                 <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#050A38]">
                   {isCv ? 'Mes CV' : 'Mes lettres de motivation'}
@@ -527,10 +528,10 @@ export function StudioDocumentsHub({
             </div>
 
             <div className="flex items-center gap-3">
-              {isCv && !isAdmin && (
+              {!isAdmin && (
                 <div
                   className="text-[11.5px] font-medium text-[#334155] font-mono tabular-nums whitespace-nowrap"
-                  title={`Maximum ${MAX_DOWNLOADS_PER_TEMPLATE} téléchargements par modèle et ${MAX_TOTAL_CV_DOWNLOADS} au total`}
+                  title={`Maximum ${MAX_DOWNLOADS_PER_TEMPLATE} téléchargements par modèle · ${MAX_DISTINCT_TEMPLATES} modèles max. · ${MAX_TOTAL_CV_DOWNLOADS} au total`}
                 >
                   Quota PDF :{' '}
                   <span

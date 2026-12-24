@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  MAX_DISTINCT_TEMPLATES,
   MAX_DOWNLOADS_PER_TEMPLATE,
   MAX_TOTAL_CV_DOWNLOADS,
   canDownloadWithQuota,
+  getDistinctTemplatesUsed,
   getDownloadQuotaStorageKey,
   getTemplateDownloadsRemaining,
   getTemplateDownloadsUsed,
@@ -14,8 +16,9 @@ import {
   sanitizeDownloadQuotas,
 } from './cvDownloadQuotas';
 
-test('constants enforce 4 per template and 16 total downloads', () => {
+test('constants enforce 4 per template, 4 distinct models, and 16 total downloads', () => {
   assert.equal(MAX_DOWNLOADS_PER_TEMPLATE, 4);
+  assert.equal(MAX_DISTINCT_TEMPLATES, 4);
   assert.equal(MAX_TOTAL_CV_DOWNLOADS, 16);
 });
 
@@ -67,6 +70,29 @@ test('blocks all templates once 16 total downloads are reached', () => {
   assert.equal(blockedNew.reason, 'total_limit');
   assert.equal(blockedNew.templateRemaining, 4);
   assert.equal(blockedNew.totalRemaining, 0);
+});
+
+test('blocks a 5th distinct template while allowing up to 4 downloads on each of the 4 started models', () => {
+  const quotas = {
+    'mathew-gold': 1,
+    'jonathan-navy': 1,
+    'jon-waves': 1,
+    'hanif-amber': 1,
+  };
+
+  assert.equal(getDistinctTemplatesUsed(quotas), 4);
+  assert.equal(getTotalDownloadsUsed(quotas), 4);
+
+  const fifth = canDownloadWithQuota({ templateId: 'crimson-tabs', quotas });
+  assert.equal(fifth.ok, false);
+  assert.equal(fifth.reason, 'model_limit');
+  assert.equal(fifth.distinctUsed, 4);
+  assert.equal(fifth.maxModels, 4);
+
+  const existing = canDownloadWithQuota({ templateId: 'mathew-gold', quotas });
+  assert.equal(existing.ok, true);
+  assert.equal(existing.templateRemaining, 3);
+  assert.equal(existing.totalRemaining, 12);
 });
 
 test('admin bypasses both per-template and total download caps', () => {

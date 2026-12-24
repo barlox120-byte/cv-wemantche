@@ -1,9 +1,10 @@
 export const MAX_DOWNLOADS_PER_TEMPLATE = 4;
+export const MAX_DISTINCT_TEMPLATES = 4;
 export const MAX_TOTAL_CV_DOWNLOADS = 16;
 
 export type CvDownloadQuotaMap = Record<string, number>;
 
-export type CvDownloadBlockReason = 'template_limit' | 'total_limit';
+export type CvDownloadBlockReason = 'template_limit' | 'model_limit' | 'total_limit';
 
 export interface CvDownloadQuotaStatus {
   ok: boolean;
@@ -11,6 +12,8 @@ export interface CvDownloadQuotaStatus {
   bypassed: boolean;
   templateUsed: number;
   templateRemaining: number;
+  distinctUsed: number;
+  maxModels: number;
   totalUsed: number;
   totalRemaining: number;
   maxPerTemplate: number;
@@ -53,6 +56,16 @@ export function getTemplateDownloadsRemaining(
   return Math.max(0, MAX_DOWNLOADS_PER_TEMPLATE - getTemplateDownloadsUsed(quotas, templateId));
 }
 
+export function getDistinctTemplatesUsed(quotas: CvDownloadQuotaMap): number {
+  let count = 0;
+  for (const value of Object.values(quotas)) {
+    if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
 export function getTotalDownloadsUsed(quotas: CvDownloadQuotaMap): number {
   let total = 0;
   for (const value of Object.values(quotas)) {
@@ -75,6 +88,7 @@ export function canDownloadWithQuota(params: {
   const { templateId, quotas, isAdmin = false } = params;
   const templateUsed = getTemplateDownloadsUsed(quotas, templateId);
   const templateRemaining = Math.max(0, MAX_DOWNLOADS_PER_TEMPLATE - templateUsed);
+  const distinctUsed = getDistinctTemplatesUsed(quotas);
   const totalUsed = getTotalDownloadsUsed(quotas);
   const totalRemaining = Math.max(0, MAX_TOTAL_CV_DOWNLOADS - totalUsed);
 
@@ -84,6 +98,8 @@ export function canDownloadWithQuota(params: {
       bypassed: true,
       templateUsed,
       templateRemaining,
+      distinctUsed,
+      maxModels: MAX_DISTINCT_TEMPLATES,
       totalUsed,
       totalRemaining,
       maxPerTemplate: MAX_DOWNLOADS_PER_TEMPLATE,
@@ -98,6 +114,8 @@ export function canDownloadWithQuota(params: {
       bypassed: false,
       templateUsed,
       templateRemaining,
+      distinctUsed,
+      maxModels: MAX_DISTINCT_TEMPLATES,
       totalUsed,
       totalRemaining: 0,
       maxPerTemplate: MAX_DOWNLOADS_PER_TEMPLATE,
@@ -112,6 +130,24 @@ export function canDownloadWithQuota(params: {
       bypassed: false,
       templateUsed,
       templateRemaining: 0,
+      distinctUsed,
+      maxModels: MAX_DISTINCT_TEMPLATES,
+      totalUsed,
+      totalRemaining,
+      maxPerTemplate: MAX_DOWNLOADS_PER_TEMPLATE,
+      maxTotal: MAX_TOTAL_CV_DOWNLOADS,
+    };
+  }
+
+  if (templateUsed === 0 && distinctUsed >= MAX_DISTINCT_TEMPLATES) {
+    return {
+      ok: false,
+      reason: 'model_limit',
+      bypassed: false,
+      templateUsed,
+      templateRemaining,
+      distinctUsed,
+      maxModels: MAX_DISTINCT_TEMPLATES,
       totalUsed,
       totalRemaining,
       maxPerTemplate: MAX_DOWNLOADS_PER_TEMPLATE,
@@ -124,6 +160,8 @@ export function canDownloadWithQuota(params: {
     bypassed: false,
     templateUsed,
     templateRemaining,
+    distinctUsed,
+    maxModels: MAX_DISTINCT_TEMPLATES,
     totalUsed,
     totalRemaining,
     maxPerTemplate: MAX_DOWNLOADS_PER_TEMPLATE,

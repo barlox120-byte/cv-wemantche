@@ -6,7 +6,6 @@ import {
   FileUp,
   Heart,
   LayoutGrid,
-  Mail,
   Plus,
   Search,
   Trash2,
@@ -357,9 +356,8 @@ export function DashboardDocumentsTab({
                         <button
                           type="button"
                           onClick={() => openCoverLetterForCv(doc.id)}
-                          className={`h-9 px-3 bg-[#E7F0FF] hover:bg-[#E1EAF8] text-[#0B56A4] text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
+                          className={`h-9 px-3 bg-[#E7F0FF] hover:bg-[#E1EAF8] text-[#0B56A4] text-xs font-semibold rounded-lg inline-flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
                         >
-                          <Mail size={13} />
                           <span>Lettre</span>
                         </button>
                       </div>
@@ -513,7 +511,7 @@ export function DashboardDocumentsTab({
                         onClick={() => selectLetter(letter.id)}
                         className={`h-9 px-3.5 bg-[#0B56A4] hover:bg-[#082A73] text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
                       >
-                        <Mail size={13} />
+                        <FileEdit size={13} />
                         <span>Éditer</span>
                       </button>
 
