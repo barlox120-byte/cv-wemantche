@@ -8,12 +8,10 @@ import {
   Layers,
   Loader2,
   RefreshCw,
-  ShieldCheck,
   Smartphone,
   Sparkles,
 } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
-import { CREDIT_PACKS } from '../../data/defaultData';
 import { AI_ACTION_DEFINITIONS } from '../../utils/aiCreditPricing';
 import {
   computeRemainingDays,
@@ -54,7 +52,6 @@ export function DashboardCreditsTab() {
     user,
     creditsBalance,
     transactions,
-    startFedapayCheckout,
     startSubscriptionCheckout,
     verifyFedapayTransaction,
     listFedapayPayments,
@@ -66,7 +63,6 @@ export function DashboardCreditsTab() {
     notify,
   } = useWemantche();
   const [filterType, setFilterType] = useState<TxFilter>('all');
-  const [loadingPackId, setLoadingPackId] = useState<string | null>(null);
   const [loadingPlanKey, setLoadingPlanKey] = useState<SubscriptionPlanKey | null>(null);
   const [verifyingPending, setVerifyingPending] = useState(false);
   const [payments, setPayments] = useState<FedapayPaymentRecord[]>([]);
@@ -112,24 +108,8 @@ export function DashboardCreditsTab() {
     [transactions, filterType]
   );
 
-  const handleBuyPack = async (packId: string) => {
-    if (loadingPackId || loadingPlanKey) return;
-    setLoadingPackId(packId);
-    try {
-      await startFedapayCheckout(packId);
-    } catch (err: unknown) {
-      notify(
-        err instanceof Error
-          ? err.message
-          : 'Impossible d’ouvrir la page de paiement FedaPay.',
-        'error'
-      );
-      setLoadingPackId(null);
-    }
-  };
-
   const handleSubscribePlan = async (planKey: SubscriptionPlanKey) => {
-    if (loadingPlanKey || loadingPackId) return;
+    if (loadingPlanKey) return;
     setLoadingPlanKey(planKey);
     try {
       await startSubscriptionCheckout(planKey);
@@ -332,7 +312,7 @@ export function DashboardCreditsTab() {
 
                   <button
                     type="button"
-                    disabled={isFree || Boolean(loadingPlanKey) || Boolean(loadingPackId)}
+                    disabled={isFree || Boolean(loadingPlanKey)}
                     onClick={() => void handleSubscribePlan(plan.planKey)}
                     className={`w-full h-9 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 transition-colors ${FOCUS_RING} ${
                       isBundle
@@ -360,63 +340,8 @@ export function DashboardCreditsTab() {
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left column: Credit packs + task tariff */}
+        {/* Left column: Included AI features */}
         <div className="lg:col-span-5 space-y-5">
-          <section
-            aria-labelledby="credits-packs-heading"
-            className="bg-white p-5 rounded-xl border border-[#E1EAF8] space-y-4"
-          >
-            <div className="space-y-1">
-              <h2
-                id="credits-packs-heading"
-                className="text-sm font-bold text-[#050A38] flex items-center gap-2"
-              >
-                <CreditCard size={16} className="text-[#0B56A4] shrink-0" />
-                <span>Acheter des modèles à l&apos;unité</span>
-              </h2>
-              <p className="text-xs text-[#64748B] leading-relaxed">
-                Chaque modèle (CV + lettre assortie) coûte 1 000 FCFA à vie. Rechargez votre solde via Mobile Money ou carte bancaire.
-              </p>
-            </div>
-
-            <div className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-xl overflow-hidden">
-              {CREDIT_PACKS.map((pack) => {
-                const isBusy = loadingPackId === pack.id;
-                return (
-                  <div
-                    key={pack.id}
-                    className="flex items-center justify-between gap-3 px-4 py-3 bg-white hover:bg-[#F8FAFC] transition-colors"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-sm font-semibold text-[#050A38] font-mono tabular-nums">
-                        {pack.credits} crédits
-                      </div>
-                      <div className="text-xs text-[#64748B] truncate">Pack {pack.label}</div>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={Boolean(loadingPackId)}
-                      onClick={() => handleBuyPack(pack.id)}
-                      className={`h-9 px-3.5 bg-[#0B56A4] hover:bg-[#082A73] disabled:opacity-60 text-white text-xs font-semibold rounded-lg font-mono tabular-nums inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
-                    >
-                      {isBusy ? (
-                        <Loader2 size={13} className="animate-spin" />
-                      ) : (
-                        <Smartphone size={13} />
-                      )}
-                      <span>{pack.price.toLocaleString('fr-FR')} FCFA</span>
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center gap-2 text-[11px] text-[#64748B]">
-              <ShieldCheck size={14} className="text-[#0B56A4] shrink-0" />
-              <span>Crédits ajoutés automatiquement dès validation FedaPay.</span>
-            </div>
-          </section>
-
           {/* AI features included in monthly AI subscription */}
           <section
             aria-labelledby="credits-tariff-heading"
