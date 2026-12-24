@@ -49,7 +49,6 @@ import {
   setUserGroqApiKey,
   withUserGroqHeaders,
 } from '../../utils/api';
-import { exportContainersToPdf, sanitizePdfFilename } from '../../utils/pdfExport';
 
 interface FillResponse {
   structuredCv: ImportedStructuredCvPayload;
@@ -553,6 +552,9 @@ export function StudioAIView() {
                     if (downloadingPdf) return;
                     setDownloadingPdf(true);
                     try {
+                      const { exportContainersToPdf, sanitizePdfFilename } = await import(
+                        '../../utils/pdfExport'
+                      );
                       const filename = sanitizePdfFilename(
                         `CV-${resultCv.docTitle || resultCv.personal.fullName || 'mon-cv'}`,
                         'CV-Wemantche'
