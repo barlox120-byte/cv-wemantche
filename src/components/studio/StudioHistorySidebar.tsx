@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
-  FileEdit,
   KeyRound,
   MoreHorizontal,
   PanelLeftClose,
@@ -23,8 +22,6 @@ interface StudioHistorySidebarProps {
   mobileOpen: boolean;
   onToggleDesktop: () => void;
   onCloseMobile: () => void;
-  workspaceMode: 'agent' | 'cv';
-  onSwitchMode: (mode: 'agent' | 'cv') => void;
   threads: StudioThread[];
   activeThreadId: string | null;
   onNewChat: () => void;
@@ -55,8 +52,6 @@ export function StudioHistorySidebar({
   mobileOpen,
   onToggleDesktop,
   onCloseMobile,
-  workspaceMode,
-  onSwitchMode,
   threads,
   activeThreadId,
   onNewChat,
@@ -182,29 +177,13 @@ export function StudioHistorySidebar({
             if (isMobileDrawer) onCloseMobile();
           }}
           className={`w-full h-9 px-2.5 rounded-lg text-[13px] font-medium flex items-center gap-2.5 text-left transition-colors cursor-pointer ${FOCUS_RING} ${
-            workspaceMode === 'agent' && !activeThreadId
+            !activeThreadId
               ? 'bg-[#EAF2FE] text-[#050A38]'
               : 'text-[#1E293B] hover:bg-[#EEF4FC]'
           }`}
         >
           <SquarePen size={15} className="text-[#0B56A4] shrink-0" />
           <span className="truncate">Nouveau chat</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            onSwitchMode('cv');
-            if (isMobileDrawer) onCloseMobile();
-          }}
-          className={`w-full h-9 px-2.5 rounded-lg text-[13px] font-medium flex items-center gap-2.5 text-left transition-colors cursor-pointer ${FOCUS_RING} ${
-            workspaceMode === 'cv'
-              ? 'bg-[#EAF2FE] text-[#050A38]'
-              : 'text-[#1E293B] hover:bg-[#EEF4FC]'
-          }`}
-        >
-          <FileEdit size={15} className="text-[#475569] shrink-0" />
-          <span className="truncate">Import &amp; Création CV</span>
         </button>
       </div>
 
@@ -253,8 +232,7 @@ export function StudioHistorySidebar({
               </div>
 
               {group.items.map((thread) => {
-                const isActive =
-                  workspaceMode === 'agent' && thread.id === activeThreadId;
+                const isActive = thread.id === activeThreadId;
                 const isEditing = editingId === thread.id;
                 const isMenuOpen = menuOpenId === thread.id;
 

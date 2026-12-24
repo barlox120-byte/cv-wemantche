@@ -568,7 +568,36 @@ Schéma JSON exact attendu :
   }
 });
 
-// Agent 1: Extracteur de texte brut depuis PDF / Word (.docx) / TXT
+async function runGeminiOcr(opts: {
+  mimeType: string;
+  buffer: Buffer;
+  kind: 'document' | 'image';
+  label: string;
+}): Promise<string> {
+  if (!geminiPdfClient) {
+    throw new Error('GEMINI_API_KEY non configurée pour l’extraction OCR.');
+  }
+  const interaction = await geminiPdfClient.interactions.create({
+    model: 'gemini-4-hydrogen',
+    store: false,
+    system_instruction:
+      "Tu es l'Agent OCR de Wemantche. Transcris fidèlement et mot pour mot uniquement le texte visible dans le document ou l'image (titres, coordonnées, tableaux, listes, dates, colonnes), dans l'ordre naturel de lecture. Ne résume pas, ne reformule pas, ne corrige pas et n'invente rien.",
+    input: [
+      {
+        type: opts.kind,
+        mime_type: opts.mimeType,
+        data: opts.buffer.toString('base64'),
+      },
+      {
+        type: 'text',
+        text: `Extrais par OCR tout le texte lisible contenu dans : ${opts.label}.`,
+      },
+    ],
+  });
+  return (interaction.output_text || '').trim();
+}
+
+// Agent 1: Extracteur OCR unifié depuis PDF / Word (.docx) / TXT
 app.post('/api/ai/cv-import/extract', (req, res) => {
   cvUpload.single('file')(req, res, async (uploadErr: any) => {
     if (uploadErr) {
@@ -588,7 +617,7 @@ app.post('/api/ai/cv-import/extract', (req, res) => {
         return res.status(400).json({ error: 'Aucun fichier reçu.' });
       }
 
-      const originalName = file.originalname || 'cv-importe';
+      const originalName = file.originalname || 'document-importe';
       const ext = path.extname(originalName).toLowerCase();
       const mime = (file.mimetype || '').toLowerCase();
 
@@ -615,49 +644,98 @@ app.post('/api/ai/cv-import/extract', (req, res) => {
 
       let extractedText = '';
       let sourceFormat = 'Document';
+      let ocrApplied = false;
+      let ocrMode: 'pdf-ocr' | 'docx-hybrid-ocr' | 'docx-text' | 'plain-text' = 'plain-text';
+      let ocrImagesCount = 0;
 
       if (isTxt) {
         sourceFormat = 'Texte (.txt)';
         extractedText = file.buffer.toString('utf8').trim();
+        ocrApplied = false;
+        ocrMode = 'plain-text';
       } else if (isDocx) {
-        sourceFormat = 'Word (.docx)';
-        const result = await mammoth.extractRawText({ buffer: file.buffer });
-        extractedText = (result.value || '').trim();
+        // 1. Extract native Word text
+        const rawResult = await mammoth.extractRawText({ buffer: file.buffer });
+        const baseText = (rawResult.value || '').trim();
+
+        // 2. Collect embedded raster images inside the .docx (scans, screenshots, headers) for OCR
+        const embeddedImages: Array<{ mimeType: string; buffer: Buffer }> = [];
+        try {
+          await mammoth.convertToHtml(
+            { buffer: file.buffer },
+            {
+              convertImage: mammoth.images.imgElement(async (image: any) => {
+                if (embeddedImages.length >= 6) return { src: '' };
+                const contentType = String(image?.contentType || '').toLowerCase();
+                if (!/^image\/(png|jpe?g|webp)$/.test(contentType)) {
+                  return { src: '' };
+                }
+                const b64 = await image.read('base64');
+                const buf = Buffer.from(b64, 'base64');
+                if (buf.length >= 1500) {
+                  embeddedImages.push({ mimeType: contentType, buffer: buf });
+                }
+                return { src: '' };
+              }),
+            }
+          );
+        } catch {
+          // Non-fatal: continue with extracted Word text
+        }
+
+        const ocrSegments: string[] = [];
+        if (geminiPdfClient && embeddedImages.length > 0) {
+          const ocrResults = await Promise.allSettled(
+            embeddedImages.map((img, i) =>
+              runGeminiOcr({
+                mimeType: img.mimeType,
+                buffer: img.buffer,
+                kind: 'image',
+                label: `${originalName} (image intégrée ${i + 1})`,
+              })
+            )
+          );
+          ocrResults.forEach((result, idx) => {
+            if (result.status === 'fulfilled' && result.value.length > 0) {
+              ocrSegments.push(`[Texte OCR — image intégrée ${idx + 1}]\n${result.value}`);
+              ocrImagesCount += 1;
+            }
+          });
+        }
+
+        if (ocrSegments.length > 0) {
+          extractedText = [baseText, ...ocrSegments].filter(Boolean).join('\n\n').trim();
+          sourceFormat = 'Word (.docx · OCR)';
+          ocrApplied = true;
+          ocrMode = 'docx-hybrid-ocr';
+        } else {
+          extractedText = baseText;
+          sourceFormat = 'Word (.docx · Texte & OCR)';
+          ocrApplied = true;
+          ocrMode = 'docx-text';
+        }
       } else if (isPdf) {
-        sourceFormat = 'PDF';
         if (!geminiPdfClient) {
           return res.status(503).json({
             error:
-              'La lecture directe de PDF nécessite GEMINI_API_KEY (Groq Qwen 3.8 27B traite uniquement le texte). Importez votre CV au format Word (.docx) ou texte (.txt), ou décrivez votre parcours dans le Studio AI.',
+              'L’extraction OCR des documents PDF nécessite GEMINI_API_KEY côté serveur. Vérifiez la configuration dans Settings > Secrets.',
           });
         }
-        const pdfResponse = await geminiPdfClient.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents: {
-            parts: [
-              {
-                inlineData: {
-                  mimeType: 'application/pdf',
-                  data: file.buffer.toString('base64'),
-                },
-              },
-              {
-                text: 'Extrais intégralement et mot pour mot tout le texte lisible contenu dans ce document PDF dans son ordre de lecture naturel.',
-              },
-            ],
-          },
-          config: {
-            systemInstruction:
-              "Tu es l'Agent Extracteur de texte de Wemantche. Transcris mot pour mot uniquement le texte visible dans le PDF, sans résumer, sans reformuler, sans corriger et sans rien ajouter d'autre.",
-          },
+        extractedText = await runGeminiOcr({
+          mimeType: 'application/pdf',
+          buffer: file.buffer,
+          kind: 'document',
+          label: originalName,
         });
-        extractedText = (pdfResponse.text || '').trim();
+        sourceFormat = 'PDF (OCR)';
+        ocrApplied = true;
+        ocrMode = 'pdf-ocr';
       }
 
       if (!extractedText || extractedText.length < 15) {
         return res.status(422).json({
           error:
-            "Aucun texte lisible n'a pu être extrait de ce document. Vérifiez que le fichier n'est pas vide ou protégé par mot de passe.",
+            "Aucun texte lisible n'a pu être extrait par OCR depuis ce document. Vérifiez que le fichier n'est pas vide, flou ou protégé par mot de passe.",
         });
       }
 
@@ -671,13 +749,16 @@ app.post('/api/ai/cv-import/extract', (req, res) => {
         sourceFormat,
         charCount: extractedText.length,
         lineCount,
+        ocrApplied,
+        ocrMode,
+        ocrImagesCount,
       });
     } catch (error: any) {
-      console.error('CV extract agent error:', error);
+      console.error('OCR extract agent error:', error);
       return res.status(500).json({
         error:
           error?.message ||
-          "Erreur de l'Agent Extracteur lors de la lecture du document.",
+          "Erreur lors de l'extraction OCR du document.",
       });
     }
   });

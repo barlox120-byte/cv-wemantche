@@ -57,6 +57,7 @@ export interface AgentMessage {
   content: string;
   attachmentName?: string;
   attachmentKind?: 'doc' | 'image';
+  attachmentOcr?: boolean;
   toolTrace?: AgentTraceStep[];
   touched?: AgentTouchedEntities;
   suggestedNextActions?: string[];
@@ -95,7 +96,8 @@ interface StudioAgentPanelProps {
     updater: (prev: AgentMessage[]) => AgentMessage[]
   ) => void;
   activeThreadId: string | null;
-  onSwitchToCvImporter: () => void;
+  incomingDroppedFile?: File | null;
+  onConsumeDroppedFile?: () => void;
   onRefreshWorkspace: () => Promise<void>;
   onOpenCv: (cvId: string) => void;
   onPreviewCv: (cvId: string) => void;
@@ -377,7 +379,8 @@ export function StudioAgentPanel({
   onCommitMessage,
   onUpdateThreadMessages,
   activeThreadId,
-  onSwitchToCvImporter,
+  incomingDroppedFile,
+  onConsumeDroppedFile,
   onRefreshWorkspace,
   onOpenCv,
   onPreviewCv,
@@ -394,6 +397,7 @@ export function StudioAgentPanel({
   const contextMenuRef = useRef<HTMLDivElement | null>(null);
 
   const [sending, setSending] = useState(false);
+  const [statusPhase, setStatusPhase] = useState<'idle' | 'ocr' | 'thinking'>('idle');
   const [rollingBackId, setRollingBackId] = useState<string | null>(null);
   const [attachedFile, setAttachedFile] = useState<File | null>(null);
   const [attachedImage, setAttachedImage] = useState<File | null>(null);
@@ -447,6 +451,25 @@ export function StudioAgentPanel({
     document.addEventListener('mousedown', onOutside);
     return () => document.removeEventListener('mousedown', onOutside);
   }, [plusMenuOpen, contextMenuOpen]);
+
+  // Accept dragged-and-dropped file from parent shell
+  useEffect(() => {
+    if (!incomingDroppedFile) return;
+    if (incomingDroppedFile.type.startsWith('image/')) {
+      if (incomingDroppedFile.size > MAX_IMAGE_BYTES) {
+        setErrorMsg('L’image dépasse 2 Mo. Compressez-la ou choisissez un fichier plus léger.');
+      } else {
+        setAttachedImage(incomingDroppedFile);
+        setAttachedFile(null);
+        setErrorMsg(null);
+      }
+    } else {
+      setAttachedFile(incomingDroppedFile);
+      setAttachedImage(null);
+      setErrorMsg(null);
+    }
+    onConsumeDroppedFile?.();
+  }, [incomingDroppedFile, onConsumeDroppedFile]);
 
   // Scroll to bottom when switching to a thread or receiving a message
   useEffect(() => {
@@ -516,6 +539,9 @@ export function StudioAgentPanel({
       let attachmentImageDataUrl: string | undefined;
 
       if (opts.fileToExtract) {
+        const lower = opts.fileToExtract.name.toLowerCase();
+        const needsOcr = lower.endsWith('.pdf') || lower.endsWith('.docx');
+        setStatusPhase(needsOcr ? 'ocr' : 'thinking');
         const formData = new FormData();
         formData.append('file', opts.fileToExtract);
         const extractRes = await fetch(apiUrl('/api/ai/cv-import/extract'), {
@@ -525,10 +551,16 @@ export function StudioAgentPanel({
         const extracted = await parseApiJson<{
           extractedText: string;
           fileName: string;
-        }>(extractRes, 'Impossible d’extraire le texte du fichier joint.');
-        attachmentFileName = extracted.fileName;
+          sourceFormat?: string;
+          ocrApplied?: boolean;
+        }>(extractRes, 'Impossible d’extraire le texte par OCR depuis ce fichier.');
+        attachmentFileName = extracted.ocrApplied
+          ? `${extracted.fileName} (${extracted.sourceFormat || 'OCR'})`
+          : extracted.fileName;
         attachmentText = extracted.extractedText;
       }
+
+      setStatusPhase('thinking');
 
       if (opts.imageToRead) {
         attachmentImageFileName = opts.imageToRead.name;
@@ -595,6 +627,7 @@ export function StudioAgentPanel({
       notify(msg, 'error');
     } finally {
       setSending(false);
+      setStatusPhase('idle');
     }
   };
 
@@ -623,12 +656,16 @@ export function StudioAgentPanel({
       content: m.content,
     }));
 
+    const isOcrDoc = Boolean(
+      currentFile && /\.(pdf|docx)$/i.test(currentFile.name)
+    );
     const userMsg: AgentMessage = {
       id: `u_${Date.now()}`,
       role: 'user',
       content: effectiveText,
       attachmentName: currentImage?.name || currentFile?.name,
       attachmentKind: currentImage ? 'image' : currentFile ? 'doc' : undefined,
+      attachmentOcr: isOcrDoc || undefined,
     };
 
     const targetThreadId = onCommitMessage(userMsg, effectiveText);
@@ -687,9 +724,11 @@ export function StudioAgentPanel({
             <span className="font-medium truncate">
               {attachedImage?.name || attachedFile?.name}
             </span>
-            {attachedImage && (
+            {attachedImage ? (
               <span className="text-[11px] text-[#64748B] shrink-0">· Image portfolio</span>
-            )}
+            ) : attachedFile && /\.(pdf|docx)$/i.test(attachedFile.name) ? (
+              <span className="text-[11px] text-[#0B56A4] shrink-0">· Extraction OCR avant envoi</span>
+            ) : null}
           </div>
           <button
             type="button"
@@ -760,7 +799,7 @@ export function StudioAgentPanel({
                     className="w-full h-9 px-3 rounded-xl hover:bg-[#F4F8FF] text-xs font-medium text-[#050A38] flex items-center gap-2.5 cursor-pointer"
                   >
                     <Paperclip size={14} className="text-[#0B56A4] shrink-0" />
-                    <span>Joindre un CV (PDF, Word, TXT)</span>
+                    <span>Joindre PDF / Word (OCR)</span>
                   </button>
                   <button
                     type="button"
@@ -772,18 +811,6 @@ export function StudioAgentPanel({
                   >
                     <ImagePlus size={14} className="text-[#0B56A4] shrink-0" />
                     <span>Joindre une image (portfolio)</span>
-                  </button>
-                  <div className="my-1 border-t border-[#F1F5F9]" />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPlusMenuOpen(false);
-                      onSwitchToCvImporter();
-                    }}
-                    className="w-full h-9 px-3 rounded-xl hover:bg-[#F4F8FF] text-xs font-medium text-[#050A38] flex items-center gap-2.5 cursor-pointer"
-                  >
-                    <FileEdit size={14} className="text-[#64748B] shrink-0" />
-                    <span>Import &amp; Création CV A4</span>
                   </button>
                 </motion.div>
               )}
@@ -797,7 +824,7 @@ export function StudioAgentPanel({
             className={`hidden sm:inline-flex h-8 px-2.5 rounded-full hover:bg-[#F1F5F9] text-xs font-medium text-[#475569] hover:text-[#050A38] items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors ${FOCUS_RING}`}
           >
             <Paperclip size={13} className="text-[#64748B]" />
-            <span>Fichier</span>
+            <span>PDF / Word</span>
           </button>
         </div>
 
@@ -1096,6 +1123,9 @@ export function StudioAgentPanel({
                               <Paperclip size={12} />
                             )}
                             <span>{msg.attachmentName}</span>
+                            {msg.attachmentOcr && (
+                              <span className="text-[#64748B]">· OCR</span>
+                            )}
                           </div>
                         )}
                         <div>{msg.content}</div>
@@ -1313,7 +1343,11 @@ export function StudioAgentPanel({
                   </span>
                   <span className="inline-flex items-center gap-2 text-xs text-[#64748B]">
                     <Loader2 size={14} className="animate-spin text-[#0B56A4]" />
-                    <span>Réflexion en cours…</span>
+                    <span>
+                      {statusPhase === 'ocr'
+                        ? 'Extraction OCR du document en cours…'
+                        : 'Réflexion en cours…'}
+                    </span>
                   </span>
                 </div>
               )}
