@@ -50,6 +50,7 @@ export function StudioTemplatePicker({
 }: StudioTemplatePickerProps) {
   const {
     user,
+    cvList,
     templatePrices,
     unlockedTemplateIds,
     hasActivePass,
@@ -91,6 +92,18 @@ export function StudioTemplatePicker({
         if (quota.reason === 'model_limit') {
           notify(
             `Limite de ${MAX_DISTINCT_TEMPLATES} modèles différents atteinte. Utilisez vos modèles déjà entamés.`,
+            'error'
+          );
+          return;
+        }
+      }
+      if (!isAdmin && tpl.id !== activeCv.templateId) {
+        const otherUses = cvList.filter(
+          (doc) => doc.id !== activeCv.id && doc.templateId === tpl.id
+        ).length;
+        if (otherUses >= MAX_DOWNLOADS_PER_TEMPLATE) {
+          notify(
+            `Ce modèle est déjà utilisé sur ${MAX_DOWNLOADS_PER_TEMPLATE} CV (maximum autorisé par modèle).`,
             'error'
           );
           return;

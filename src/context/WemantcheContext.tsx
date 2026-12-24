@@ -49,6 +49,9 @@ import {
   getEffectiveTemplatePriceCredits,
 } from '../utils/templatePricing';
 import {
+  MAX_DISTINCT_TEMPLATES,
+  MAX_DOWNLOADS_PER_TEMPLATE,
+  MAX_TOTAL_CV_DOWNLOADS,
   type CvDownloadQuotaMap,
   type CvDownloadQuotaStatus,
   canDownloadWithQuota,
@@ -1912,6 +1915,34 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
           subscriptionEntitlements.passIncludedTemplateIds[0] ||
           templateId
         : templateId;
+    if (!opts?.allowLockedPreview && userRef.current?.role !== 'administrateur') {
+      const quotaCheck = canDownloadWithQuota({
+        templateId: resolvedTemplateId,
+        quotas: cvDownloadQuotas,
+        isAdmin: false,
+      });
+      if (!quotaCheck.ok) {
+        notify(
+          quotaCheck.reason === 'total_limit'
+            ? `Limite globale atteinte (${MAX_TOTAL_CV_DOWNLOADS}/${MAX_TOTAL_CV_DOWNLOADS} téléchargements utilisés).`
+            : quotaCheck.reason === 'model_limit'
+              ? `Limite de ${MAX_DISTINCT_TEMPLATES} modèles différents atteinte. Utilisez vos modèles déjà entamés.`
+              : `Limite atteinte pour ce modèle (${MAX_DOWNLOADS_PER_TEMPLATE}/${MAX_DOWNLOADS_PER_TEMPLATE} utilisations). Choisissez un autre modèle.`,
+          'error'
+        );
+        return;
+      }
+      const existingUsesCount = cvList.filter(
+        (doc) => doc.templateId === resolvedTemplateId
+      ).length;
+      if (existingUsesCount >= MAX_DOWNLOADS_PER_TEMPLATE) {
+        notify(
+          `Vous utilisez déjà ce modèle sur ${MAX_DOWNLOADS_PER_TEMPLATE} CV (maximum autorisé par modèle). Choisissez un autre modèle.`,
+          'error'
+        );
+        return;
+      }
+    }
     const newDoc: CVDocument = user
       ? {
           id: `cv_${Date.now().toString(36)}`,
@@ -2131,6 +2162,34 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
   const duplicateCv = (id: string) => {
     const source = cvList.find((c) => c.id === id);
     if (!source) return;
+    if (userRef.current?.role !== 'administrateur') {
+      const quotaCheck = canDownloadWithQuota({
+        templateId: source.templateId,
+        quotas: cvDownloadQuotas,
+        isAdmin: false,
+      });
+      if (!quotaCheck.ok) {
+        notify(
+          quotaCheck.reason === 'total_limit'
+            ? `Limite globale atteinte (${MAX_TOTAL_CV_DOWNLOADS}/${MAX_TOTAL_CV_DOWNLOADS} téléchargements utilisés).`
+            : quotaCheck.reason === 'model_limit'
+              ? `Limite de ${MAX_DISTINCT_TEMPLATES} modèles différents atteinte. Utilisez vos modèles déjà entamés.`
+              : `Limite atteinte pour ce modèle (${MAX_DOWNLOADS_PER_TEMPLATE}/${MAX_DOWNLOADS_PER_TEMPLATE} utilisations). Duplication bloquée.`,
+          'error'
+        );
+        return;
+      }
+      const existingUsesCount = cvList.filter(
+        (doc) => doc.templateId === source.templateId
+      ).length;
+      if (existingUsesCount >= MAX_DOWNLOADS_PER_TEMPLATE) {
+        notify(
+          `Vous utilisez déjà ce modèle sur ${MAX_DOWNLOADS_PER_TEMPLATE} CV (maximum autorisé par modèle).`,
+          'error'
+        );
+        return;
+      }
+    }
     const copy: CVDocument = {
       ...JSON.parse(JSON.stringify(source)),
       id: `cv_${Date.now().toString(36)}`,

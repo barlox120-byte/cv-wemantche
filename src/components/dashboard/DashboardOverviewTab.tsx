@@ -6,9 +6,9 @@ import {
   CheckCircle2,
   Coins,
   Crown,
+  FileEdit,
   FileText,
   Globe,
-  Mail,
   MessageSquare,
   Plus,
   Target,
@@ -647,9 +647,8 @@ export function DashboardOverviewTab({
             <button
               type="button"
               onClick={() => openDashboardTab('letter')}
-              className={`h-8 px-2.5 rounded-lg bg-[#F4F8FF] hover:bg-[#E7F0FF] text-[12px] font-semibold text-[#0B56A4] inline-flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${FOCUS_RING}`}
+              className={`h-8 px-2.5 rounded-lg bg-[#F4F8FF] hover:bg-[#E7F0FF] text-[12px] font-semibold text-[#0B56A4] inline-flex items-center justify-center cursor-pointer transition-colors whitespace-nowrap ${FOCUS_RING}`}
             >
-              <Mail size={13} />
               <span>Lettres</span>
             </button>
           </div>
@@ -736,7 +735,7 @@ export function DashboardOverviewTab({
               className={`w-full h-10 px-3.5 rounded-xl bg-white/10 hover:bg-white/18 text-left text-[12.5px] font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
             >
               <span className="inline-flex items-center gap-2.5 truncate">
-                <Mail size={15} className="text-[#93C5FD] shrink-0" />
+                <FileEdit size={15} className="text-[#93C5FD] shrink-0" />
                 <span className="truncate">Créer une lettre assortie au CV</span>
               </span>
               <ArrowRight size={14} className="text-white/60 shrink-0" />

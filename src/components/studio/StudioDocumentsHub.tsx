@@ -23,6 +23,7 @@ import {
   MAX_DISTINCT_TEMPLATES,
   MAX_DOWNLOADS_PER_TEMPLATE,
   MAX_TOTAL_CV_DOWNLOADS,
+  getDistinctTemplatesUsed,
   getTotalDownloadsRemaining,
 } from '../../utils/cvDownloadQuotas';
 
@@ -411,6 +412,10 @@ export function StudioDocumentsHub({
     () => getTotalDownloadsRemaining(cvDownloadQuotas),
     [cvDownloadQuotas]
   );
+  const distinctModelsUsed = useMemo(
+    () => getDistinctTemplatesUsed(cvDownloadQuotas),
+    [cvDownloadQuotas]
+  );
 
   const filteredCvs = useMemo(() => {
     if (!normalizedQuery) return cvList;
@@ -531,9 +536,13 @@ export function StudioDocumentsHub({
               {!isAdmin && (
                 <div
                   className="text-[11.5px] font-medium text-[#334155] font-mono tabular-nums whitespace-nowrap"
-                  title={`Maximum ${MAX_DOWNLOADS_PER_TEMPLATE} téléchargements par modèle · ${MAX_DISTINCT_TEMPLATES} modèles max. · ${MAX_TOTAL_CV_DOWNLOADS} au total`}
+                  title={`Maximum ${MAX_DOWNLOADS_PER_TEMPLATE} téléchargements par modèle · ${MAX_DISTINCT_TEMPLATES} modèles max. · ${MAX_TOTAL_CV_DOWNLOADS} au total (4 si un seul modèle)`}
                 >
-                  Quota PDF :{' '}
+                  Modèles :{' '}
+                  <span className="font-bold text-[#050A38]">
+                    {distinctModelsUsed}/{MAX_DISTINCT_TEMPLATES}
+                  </span>{' '}
+                  · PDF :{' '}
                   <span
                     className={`font-bold ${
                       totalDownloadsRemaining === 0
