@@ -17,6 +17,8 @@ import {
   PortfolioRevisionDetailRecord,
   PortfolioRevisionRecord,
   StudioSubTab,
+  TalentAvailabilityStatus,
+  TalentWorkMode,
   UserAccount,
   AdminAiUsageRow,
   AdminAuditLogRow,
@@ -133,6 +135,12 @@ interface WemantcheContextValue {
     isPublic: boolean;
     showContact: boolean;
     allowPdfDownload: boolean;
+    isOpenToWork?: boolean;
+    availabilityStatus?: TalentAvailabilityStatus;
+    preferredWorkModes?: TalentWorkMode[];
+    experienceYears?: number | null;
+    targetSector?: string | null;
+    salaryExpectation?: string | null;
   }) => Promise<OnlineCVRecord>;
   deleteOnlineCv: (onlineCvId: string) => Promise<void>;
   uploadPortfolioImage: (
@@ -2112,6 +2120,12 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     isPublic: boolean;
     showContact: boolean;
     allowPdfDownload: boolean;
+    isOpenToWork?: boolean;
+    availabilityStatus?: TalentAvailabilityStatus;
+    preferredWorkModes?: TalentWorkMode[];
+    experienceYears?: number | null;
+    targetSector?: string | null;
+    salaryExpectation?: string | null;
   }): Promise<OnlineCVRecord> => {
     if (!sessionToken) {
       throw new Error('Connectez-vous pour publier un CV en ligne.');
@@ -2133,6 +2147,20 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         isPublic: params.isPublic,
         showContact: params.showContact,
         allowPdfDownload: params.allowPdfDownload,
+        ...(params.isOpenToWork !== undefined ? { isOpenToWork: params.isOpenToWork } : {}),
+        ...(params.availabilityStatus !== undefined
+          ? { availabilityStatus: params.availabilityStatus }
+          : {}),
+        ...(params.preferredWorkModes !== undefined
+          ? { preferredWorkModes: params.preferredWorkModes }
+          : {}),
+        ...(params.experienceYears !== undefined
+          ? { experienceYears: params.experienceYears }
+          : {}),
+        ...(params.targetSector !== undefined ? { targetSector: params.targetSector } : {}),
+        ...(params.salaryExpectation !== undefined
+          ? { salaryExpectation: params.salaryExpectation }
+          : {}),
         snapshot: params.cv,
       }),
     });

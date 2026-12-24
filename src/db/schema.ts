@@ -263,6 +263,18 @@ export const onlineCvs = pgTable(
     isPublic: boolean('is_public').notNull().default(true),
     showContact: boolean('show_contact').notNull().default(true),
     allowPdfDownload: boolean('allow_pdf_download').notNull().default(true),
+    isOpenToWork: boolean('is_open_to_work').notNull().default(false),
+    availabilityStatus: text('availability_status')
+      .$type<'immediate' | 'under_1_month' | 'listening' | 'mission'>()
+      .notNull()
+      .default('immediate'),
+    preferredWorkModes: jsonb('preferred_work_modes')
+      .$type<Array<'onsite' | 'hybrid' | 'remote'>>()
+      .notNull()
+      .default([]),
+    experienceYears: integer('experience_years'),
+    targetSector: text('target_sector'),
+    salaryExpectation: text('salary_expectation'),
     snapshot: jsonb('snapshot').$type<CVDocument>().notNull(),
     viewsCount: integer('views_count').notNull().default(0),
     lastViewedAt: timestamp('last_viewed_at', { withTimezone: true }),
@@ -274,6 +286,7 @@ export const onlineCvs = pgTable(
     uniqueIndex('online_cvs_slug_unique_idx').on(table.slug),
     uniqueIndex('online_cvs_cv_id_unique_idx').on(table.cvId),
     index('online_cvs_user_updated_idx').on(table.userId, table.updatedAt),
+    index('online_cvs_directory_idx').on(table.isPublic, table.isOpenToWork, table.updatedAt),
   ]
 );
 

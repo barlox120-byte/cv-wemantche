@@ -29,10 +29,22 @@ import {
   Sparkles,
   Tablet,
   Trash2,
+  Users,
   X,
 } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
-import { OnlineCVRecord, PortfolioData, PortfolioThemeId } from '../../types/wemantche';
+import {
+  OnlineCVRecord,
+  PortfolioData,
+  PortfolioThemeId,
+  TalentAvailabilityStatus,
+  TalentWorkMode,
+} from '../../types/wemantche';
+import {
+  TALENT_AVAILABILITY_OPTIONS,
+  TALENT_SECTORS,
+  TALENT_WORK_MODE_OPTIONS,
+} from '../../utils/talentDirectory';
 import {
   PORTFOLIO_TEMPLATES,
   PortfolioTemplateMeta,
@@ -216,6 +228,7 @@ export function DashboardOnlineCVTab() {
     subscriptionEntitlements,
     subscriptionPlans,
     setDashboardTab,
+    setRoute,
     user,
     notify,
   } = useWemantche();
@@ -240,6 +253,13 @@ export function DashboardOnlineCVTab() {
   const [isPublic, setIsPublic] = useState<boolean>(true);
   const [showContact, setShowContact] = useState<boolean>(true);
   const [allowPdfDownload, setAllowPdfDownload] = useState<boolean>(true);
+  const [isOpenToWork, setIsOpenToWork] = useState<boolean>(false);
+  const [availabilityStatus, setAvailabilityStatus] =
+    useState<TalentAvailabilityStatus>('immediate');
+  const [preferredWorkModes, setPreferredWorkModes] = useState<TalentWorkMode[]>([]);
+  const [experienceYearsInput, setExperienceYearsInput] = useState<string>('');
+  const [targetSector, setTargetSector] = useState<string>('');
+  const [salaryExpectation, setSalaryExpectation] = useState<string>('');
 
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewViewport, setPreviewViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
@@ -332,12 +352,28 @@ export function DashboardOnlineCVTab() {
       setIsPublic(match.isPublic);
       setShowContact(match.showContact);
       setAllowPdfDownload(match.allowPdfDownload);
+      setIsOpenToWork(Boolean(match.isOpenToWork));
+      setAvailabilityStatus(match.availabilityStatus || 'immediate');
+      setPreferredWorkModes(match.preferredWorkModes || []);
+      setExperienceYearsInput(
+        match.experienceYears !== null && match.experienceYears !== undefined
+          ? String(match.experienceYears)
+          : ''
+      );
+      setTargetSector(match.targetSector || '');
+      setSalaryExpectation(match.salaryExpectation || '');
     } else if (!slugInput) {
       const base = selectedCv.personal.fullName || selectedCv.docTitle || 'mon-cv';
       setSlugInput(sanitizeSlugPreview(base));
       setIsPublic(true);
       setShowContact(true);
       setAllowPdfDownload(true);
+      setIsOpenToWork(false);
+      setAvailabilityStatus('immediate');
+      setPreferredWorkModes([]);
+      setExperienceYearsInput('');
+      setTargetSector('');
+      setSalaryExpectation('');
     }
     setSelectedTheme(resolvePortfolioTheme(selectedCv));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -370,12 +406,28 @@ export function DashboardOnlineCVTab() {
       setIsPublic(match.isPublic);
       setShowContact(match.showContact);
       setAllowPdfDownload(match.allowPdfDownload);
+      setIsOpenToWork(Boolean(match.isOpenToWork));
+      setAvailabilityStatus(match.availabilityStatus || 'immediate');
+      setPreferredWorkModes(match.preferredWorkModes || []);
+      setExperienceYearsInput(
+        match.experienceYears !== null && match.experienceYears !== undefined
+          ? String(match.experienceYears)
+          : ''
+      );
+      setTargetSector(match.targetSector || '');
+      setSalaryExpectation(match.salaryExpectation || '');
     } else {
       const base = doc?.personal.fullName || doc?.docTitle || 'mon-cv';
       setSlugInput(sanitizeSlugPreview(base));
       setIsPublic(true);
       setShowContact(true);
       setAllowPdfDownload(true);
+      setIsOpenToWork(false);
+      setAvailabilityStatus('immediate');
+      setPreferredWorkModes([]);
+      setExperienceYearsInput('');
+      setTargetSector('');
+      setSalaryExpectation('');
     }
     setSelectedTheme(resolvePortfolioTheme(doc));
   };
@@ -550,12 +602,25 @@ export function DashboardOnlineCVTab() {
         portfolioTheme: selectedTheme,
         portfolioData: portfolioData ? { ...portfolioData, themeId: selectedTheme } : undefined,
       };
+      const parsedExp =
+        experienceYearsInput.trim() === '' ? null : Number(experienceYearsInput.trim());
+      const safeExp =
+        parsedExp !== null && Number.isFinite(parsedExp) && parsedExp >= 0 && parsedExp <= 50
+          ? Math.round(parsedExp)
+          : null;
+
       const saved = await saveOnlineCv({
         cv: snapshotWithPortfolio,
         slug: cleanSlug,
         isPublic,
         showContact,
         allowPdfDownload,
+        isOpenToWork: isPublic ? isOpenToWork : false,
+        availabilityStatus,
+        preferredWorkModes,
+        experienceYears: safeExp,
+        targetSector: targetSector.trim() || null,
+        salaryExpectation: salaryExpectation.trim() || null,
       });
       setOnlineCvs((prev) =>
         dedupeOnlineCvsByCvId([saved, ...prev.filter((item) => item.cvId !== saved.cvId)])
@@ -1138,6 +1203,160 @@ export function DashboardOnlineCVTab() {
                       </div>
                     </div>
                   </label>
+
+                  {/* Opt-in Recruiter Talent Directory */}
+                  <div className="rounded-xl border border-[#DCE7F0] bg-[#F8FAFF] p-3 space-y-3">
+                    <label className="flex items-start gap-2.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={isOpenToWork && isPublic}
+                        disabled={!isPublic}
+                        onChange={(e) => setIsOpenToWork(e.target.checked)}
+                        className="mt-0.5 accent-[#0B56A4]"
+                      />
+                      <div className="text-xs leading-snug">
+                        <div className="font-semibold text-[#050A38] flex items-center gap-1.5">
+                          <Users size={12} className="text-[#0B56A4]" />
+                          <span>Visible dans l’annuaire Talents</span>
+                        </div>
+                        <div className="text-[11px] text-[#64748B] mt-0.5">
+                          {isPublic
+                            ? 'Permet aux entreprises de trouver votre profil et de vous contacter via la plateforme.'
+                            : 'Activez d’abord l’accès public pour apparaître dans la recherche recruteurs.'}
+                        </div>
+                      </div>
+                    </label>
+
+                    {isPublic && isOpenToWork && (
+                      <div className="space-y-2.5 pt-2.5 border-t border-[#E1EAF8]">
+                        <div>
+                          <label
+                            htmlFor="talent-optin-availability"
+                            className="block text-[11px] font-semibold text-[#475569] mb-1"
+                          >
+                            Disponibilité
+                          </label>
+                          <select
+                            id="talent-optin-availability"
+                            value={availabilityStatus}
+                            onChange={(e) =>
+                              setAvailabilityStatus(e.target.value as TalentAvailabilityStatus)
+                            }
+                            className={`w-full h-8 px-2.5 rounded-lg border border-[#DCE7F0] bg-white text-xs text-[#050A38] ${FOCUS_RING}`}
+                          >
+                            {TALENT_AVAILABILITY_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <span className="block text-[11px] font-semibold text-[#475569] mb-1">
+                            Modes de travail souhaités
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {TALENT_WORK_MODE_OPTIONS.map((opt) => {
+                              const active = preferredWorkModes.includes(opt.value);
+                              return (
+                                <button
+                                  key={opt.value}
+                                  type="button"
+                                  onClick={() =>
+                                    setPreferredWorkModes((prev) =>
+                                      prev.includes(opt.value)
+                                        ? prev.filter((m) => m !== opt.value)
+                                        : [...prev, opt.value]
+                                    )
+                                  }
+                                  className={`h-7 px-2.5 rounded-md border text-[11px] font-medium cursor-pointer transition-colors ${FOCUS_RING} ${
+                                    active
+                                      ? 'bg-[#E7F0FF] border-[#0B56A4]/40 text-[#0B56A4] font-semibold'
+                                      : 'bg-white border-[#DCE7F0] text-[#475569] hover:bg-[#F4F8FF]'
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label
+                              htmlFor="talent-optin-exp"
+                              className="block text-[11px] font-semibold text-[#475569] mb-1"
+                            >
+                              Années d’exp.
+                            </label>
+                            <input
+                              id="talent-optin-exp"
+                              type="number"
+                              min={0}
+                              max={50}
+                              value={experienceYearsInput}
+                              onChange={(e) => setExperienceYearsInput(e.target.value)}
+                              placeholder="Ex. 4"
+                              className={`w-full h-8 px-2.5 rounded-lg border border-[#DCE7F0] bg-white text-xs text-[#050A38] font-mono tabular-nums ${FOCUS_RING}`}
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor="talent-optin-salary"
+                              className="block text-[11px] font-semibold text-[#475569] mb-1"
+                            >
+                              Prétention (opt.)
+                            </label>
+                            <input
+                              id="talent-optin-salary"
+                              type="text"
+                              maxLength={80}
+                              value={salaryExpectation}
+                              onChange={(e) => setSalaryExpectation(e.target.value)}
+                              placeholder="Ex. 500k FCFA"
+                              className={`w-full h-8 px-2.5 rounded-lg border border-[#DCE7F0] bg-white text-xs text-[#050A38] ${FOCUS_RING}`}
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="talent-optin-sector"
+                            className="block text-[11px] font-semibold text-[#475569] mb-1"
+                          >
+                            Secteur d’activité
+                          </label>
+                          <select
+                            id="talent-optin-sector"
+                            value={targetSector}
+                            onChange={(e) => setTargetSector(e.target.value)}
+                            className={`w-full h-8 px-2.5 rounded-lg border border-[#DCE7F0] bg-white text-xs text-[#050A38] ${FOCUS_RING}`}
+                          >
+                            <option value="">Sélectionner un secteur…</option>
+                            {TALENT_SECTORS.map((s) => (
+                              <option key={s} value={s}>
+                                {s}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRoute('talents');
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                          className="text-[11px] font-semibold text-[#0B56A4] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <ExternalLink size={11} />
+                          <span>Ouvrir l’annuaire Talents</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 {portfolioData && (

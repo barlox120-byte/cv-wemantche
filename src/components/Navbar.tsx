@@ -96,10 +96,14 @@ export function Navbar() {
       action: () => scrollToHomeSection('tarifs'),
     },
     {
-      id: 'faq',
-      label: 'FAQ',
-      active: route === 'home' && activeSection === 'faq',
-      action: () => scrollToHomeSection('faq'),
+      id: 'talents',
+      label: 'Talents',
+      active: route === 'talents',
+      action: () => {
+        setMobileOpen(false);
+        setRoute('talents');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      },
     },
     {
       id: 'studio',

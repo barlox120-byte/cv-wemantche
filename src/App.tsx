@@ -13,6 +13,11 @@ const TemplatesGalleryView = lazyWithRetry(() =>
     default: m.TemplatesGalleryView,
   }))
 );
+const TalentsDirectoryView = lazyWithRetry(() =>
+  import('./components/views/TalentsDirectoryView').then((m) => ({
+    default: m.TalentsDirectoryView,
+  }))
+);
 const DashboardView = lazyWithRetry(() =>
   import('./components/views/DashboardView').then((m) => ({
     default: m.DashboardView,
@@ -91,6 +96,7 @@ function AppShell() {
             <Suspense fallback={<RouteFallback />}>
               {effectiveRoute === 'home' && <HomeView />}
               {effectiveRoute === 'templates' && <TemplatesGalleryView />}
+              {effectiveRoute === 'talents' && <TalentsDirectoryView />}
               {(effectiveRoute === 'workspace' || effectiveRoute === 'studio') && (
                 <DashboardView />
               )}

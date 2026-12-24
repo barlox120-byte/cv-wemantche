@@ -23,6 +23,12 @@ test('parseNavHash and formatNavHash round-trip public routes and legal tabs', (
     '#/templates'
   );
 
+  assert.deepEqual(parseNavHash('#/talents'), { route: 'talents' });
+  assert.equal(
+    formatNavHash({ route: 'talents', dashboardTab: 'overview', studioSubTab: 'editor' }),
+    '#/talents'
+  );
+
   assert.deepEqual(parseNavHash('#/login'), { route: 'login' });
   assert.deepEqual(parseNavHash('#/legal'), { route: 'legal', legalTab: 'mentions' });
   assert.deepEqual(parseNavHash('#/legal/cgv'), { route: 'legal', legalTab: 'cgv' });

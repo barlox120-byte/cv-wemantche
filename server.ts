@@ -39,6 +39,7 @@ import {
   resetUserPasswordByEmail,
   rollbackPortfolioRevisionDb,
   saveAtsAnalysisDb,
+  searchPublicTalentsDb,
   searchUserCvs,
   updateJobApplicationStatusDb,
   updateOnlineCvMessageReadDb,
@@ -49,6 +50,12 @@ import {
   upsertOnlineCvDb,
   verifyAndConsumeEmailOtp,
 } from './src/db/queries.ts';
+import {
+  normalizeAvailabilityStatus,
+  normalizeExperienceYears,
+  normalizeWorkModes,
+  sanitizeOptionalText,
+} from './src/utils/talentDirectory.ts';
 import {
   generateNumericOtp,
   hashOtpCode,
@@ -2533,6 +2540,28 @@ app.put('/api/online-cvs', requireSession, async (req: AuthenticatedRequest, res
     const isPublic = req.body?.isPublic !== undefined ? Boolean(req.body.isPublic) : true;
     const showContact = req.body?.showContact !== undefined ? Boolean(req.body.showContact) : true;
     const allowPdfDownload = req.body?.allowPdfDownload !== undefined ? Boolean(req.body.allowPdfDownload) : true;
+    const isOpenToWork =
+      req.body?.isOpenToWork !== undefined ? Boolean(req.body.isOpenToWork) : undefined;
+    const availabilityStatus =
+      req.body?.availabilityStatus !== undefined
+        ? normalizeAvailabilityStatus(req.body.availabilityStatus)
+        : undefined;
+    const preferredWorkModes =
+      req.body?.preferredWorkModes !== undefined
+        ? normalizeWorkModes(req.body.preferredWorkModes)
+        : undefined;
+    const experienceYears =
+      req.body?.experienceYears !== undefined
+        ? normalizeExperienceYears(req.body.experienceYears)
+        : undefined;
+    const targetSector =
+      req.body?.targetSector !== undefined
+        ? sanitizeOptionalText(req.body.targetSector, 80)
+        : undefined;
+    const salaryExpectation =
+      req.body?.salaryExpectation !== undefined
+        ? sanitizeOptionalText(req.body.salaryExpectation, 80)
+        : undefined;
     const snapshot = req.body?.snapshot && typeof req.body.snapshot === 'object' ? req.body.snapshot : null;
 
     if (!cvId || !snapshot) {
@@ -2575,6 +2604,12 @@ app.put('/api/online-cvs', requireSession, async (req: AuthenticatedRequest, res
       isPublic,
       showContact,
       allowPdfDownload,
+      isOpenToWork,
+      availabilityStatus,
+      preferredWorkModes,
+      experienceYears,
+      targetSector,
+      salaryExpectation,
       snapshot,
     });
     return res.json({ onlineCv: saved });
@@ -2597,6 +2632,52 @@ app.delete('/api/online-cvs/:id', requireSession, async (req: AuthenticatedReque
   } catch (error) {
     console.error('Delete online CV error:', error);
     return res.status(500).json({ error: 'Erreur lors de la suppression.' });
+  }
+});
+
+app.get('/api/public/talents', async (req, res) => {
+  const db = getDb();
+  if (!db) {
+    return res.status(503).json({
+      error: 'Base PostgreSQL non configurée. L’annuaire talents nécessite la base de données.',
+    });
+  }
+  try {
+    const q = typeof req.query.q === 'string' ? req.query.q.slice(0, 120) : '';
+    const location = typeof req.query.location === 'string' ? req.query.location.slice(0, 80) : '';
+    const skill = typeof req.query.skill === 'string' ? req.query.skill.slice(0, 60) : '';
+    const sector = typeof req.query.sector === 'string' ? req.query.sector.slice(0, 80) : '';
+    const availability =
+      typeof req.query.availability === 'string' ? req.query.availability.slice(0, 30) : '';
+    const workMode =
+      typeof req.query.workMode === 'string' ? req.query.workMode.slice(0, 20) : '';
+    const rawMinExp = Number(req.query.minExp);
+    const minExp =
+      Number.isFinite(rawMinExp) && rawMinExp > 0 ? Math.min(50, Math.floor(rawMinExp)) : undefined;
+    const rawSort = typeof req.query.sort === 'string' ? req.query.sort.trim() : 'recent';
+    const sort: 'recent' | 'experience' | 'views' =
+      rawSort === 'experience' || rawSort === 'views' ? rawSort : 'recent';
+    const rawLimit = Number(req.query.limit);
+    const rawOffset = Number(req.query.offset);
+    const limit = Number.isFinite(rawLimit) ? Math.min(48, Math.max(1, Math.floor(rawLimit))) : 18;
+    const offset = Number.isFinite(rawOffset) ? Math.max(0, Math.floor(rawOffset)) : 0;
+
+    const payload = await searchPublicTalentsDb(db, {
+      q,
+      location,
+      skill,
+      sector,
+      availability,
+      workMode,
+      minExp,
+      sort,
+      limit,
+      offset,
+    });
+    return res.json(payload);
+  } catch (error) {
+    console.error('Public talents directory error:', error);
+    return res.status(500).json({ error: 'Erreur lors de la recherche de talents.' });
   }
 });
 

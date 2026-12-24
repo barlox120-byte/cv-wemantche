@@ -27,6 +27,7 @@ import {
   Sparkles,
   Target,
   User,
+  Users,
   X,
 } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
@@ -299,6 +300,17 @@ export function DashboardView() {
       onSelect: () => {
         closeMobile();
         setRoute('templates');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      },
+    },
+    {
+      id: 'talents',
+      label: 'Annuaire Talents',
+      icon: Users,
+      isActive: false,
+      onSelect: () => {
+        closeMobile();
+        setRoute('talents');
         window.scrollTo({ top: 0, behavior: 'smooth' });
       },
     },

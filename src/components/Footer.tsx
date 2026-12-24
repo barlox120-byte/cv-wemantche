@@ -120,6 +120,16 @@ export function Footer() {
               >
                 Wemantche CV
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRoute('talents');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="text-[18px] sm:text-[20px] font-extrabold tracking-[-0.02em] text-white hover:text-white/85 transition-colors cursor-pointer text-left"
+              >
+                Annuaire Talents
+              </button>
               <a
                 href="https://wa.me/2290149489871?text=Bonjour%20Wemantche%2C%20je%20souhaite%20un%20devis."
                 target="_blank"

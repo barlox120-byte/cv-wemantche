@@ -42,8 +42,21 @@ import type {
   PortfolioRevisionDetailRecord,
   PortfolioRevisionRecord,
   PublicOnlineCVPayload,
+  TalentAvailabilityStatus,
+  TalentDirectoryResponse,
+  TalentWorkMode,
   UserAccount,
 } from '../types/wemantche.ts';
+import {
+  buildPublicTalentProfile,
+  matchesTalentFilters,
+  normalizeAvailabilityStatus,
+  normalizeExperienceYears,
+  normalizeWorkModes,
+  sanitizeOptionalText,
+  sortTalentProfiles,
+  type TalentFilterParams,
+} from '../utils/talentDirectory.ts';
 import { classifyTrafficSource } from '../utils/portfolioNavbar.ts';
 
 export class InsufficientCreditsError extends Error {
@@ -1160,6 +1173,33 @@ export async function logAiUsageDb(
 // ============================================================================
 // Online CVs (Published Shareable CV Links & View Tracking)
 // ============================================================================
+let talentDirectorySchemaEnsured = false;
+
+export async function ensureTalentDirectoryColumnsDb(db: WemantcheDatabase): Promise<void> {
+  if (talentDirectorySchemaEnsured) return;
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE online_cvs
+        ADD COLUMN IF NOT EXISTS is_open_to_work BOOLEAN NOT NULL DEFAULT false,
+        ADD COLUMN IF NOT EXISTS availability_status TEXT NOT NULL DEFAULT 'immediate',
+        ADD COLUMN IF NOT EXISTS preferred_work_modes JSONB NOT NULL DEFAULT '[]'::jsonb,
+        ADD COLUMN IF NOT EXISTS experience_years INTEGER,
+        ADD COLUMN IF NOT EXISTS target_sector TEXT,
+        ADD COLUMN IF NOT EXISTS salary_expectation TEXT
+    `));
+    await db.execute(sql.raw(`
+      CREATE INDEX IF NOT EXISTS online_cvs_directory_idx
+        ON online_cvs (is_public, is_open_to_work, updated_at DESC)
+    `));
+    talentDirectorySchemaEnsured = true;
+  } catch (err) {
+    console.warn(
+      'ensureTalentDirectoryColumnsDb warning:',
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
 function mapRowToOnlineCv(row: OnlineCvRow): OnlineCVRecord {
   return {
     id: row.id,
@@ -1169,6 +1209,12 @@ function mapRowToOnlineCv(row: OnlineCvRow): OnlineCVRecord {
     isPublic: row.isPublic,
     showContact: row.showContact,
     allowPdfDownload: row.allowPdfDownload,
+    isOpenToWork: Boolean(row.isOpenToWork),
+    availabilityStatus: normalizeAvailabilityStatus(row.availabilityStatus),
+    preferredWorkModes: normalizeWorkModes(row.preferredWorkModes),
+    experienceYears: normalizeExperienceYears(row.experienceYears),
+    targetSector: sanitizeOptionalText(row.targetSector, 80),
+    salaryExpectation: sanitizeOptionalText(row.salaryExpectation, 80),
     viewsCount: row.viewsCount,
     lastViewedAt: row.lastViewedAt ? row.lastViewedAt.toISOString() : null,
     publishedAt: row.publishedAt.toISOString(),
@@ -1180,11 +1226,25 @@ export async function listOnlineCvsDb(
   db: WemantcheDatabase,
   userId: string
 ): Promise<OnlineCVRecord[]> {
-  const rows = await db
-    .select()
-    .from(onlineCvs)
-    .where(eq(onlineCvs.userId, userId))
-    .orderBy(desc(onlineCvs.updatedAt));
+  let rows: OnlineCvRow[];
+  try {
+    rows = await db
+      .select()
+      .from(onlineCvs)
+      .where(eq(onlineCvs.userId, userId))
+      .orderBy(desc(onlineCvs.updatedAt));
+  } catch (err) {
+    if (getPgErrorCode(err) === '42703') {
+      await ensureTalentDirectoryColumnsDb(db);
+      rows = await db
+        .select()
+        .from(onlineCvs)
+        .where(eq(onlineCvs.userId, userId))
+        .orderBy(desc(onlineCvs.updatedAt));
+    } else {
+      throw err;
+    }
+  }
   const seen = new Set<string>();
   const unique: OnlineCVRecord[] = [];
   for (const row of rows) {
@@ -1205,9 +1265,16 @@ export async function upsertOnlineCvDb(
     isPublic: boolean;
     showContact: boolean;
     allowPdfDownload: boolean;
+    isOpenToWork?: boolean;
+    availabilityStatus?: TalentAvailabilityStatus;
+    preferredWorkModes?: TalentWorkMode[];
+    experienceYears?: number | null;
+    targetSector?: string | null;
+    salaryExpectation?: string | null;
     snapshot: CVDocument;
   }
 ): Promise<OnlineCVRecord> {
+  await ensureTalentDirectoryColumnsDb(db);
   const now = new Date();
   return db.transaction(async (tx) => {
     const [cvOwner] = await tx
@@ -1268,6 +1335,31 @@ export async function upsertOnlineCvDb(
       }
     }
 
+    const nextIsOpenToWork =
+      input.isOpenToWork !== undefined
+        ? Boolean(input.isOpenToWork)
+        : Boolean(existingOnline?.isOpenToWork ?? false);
+    const nextAvailabilityStatus =
+      input.availabilityStatus !== undefined
+        ? normalizeAvailabilityStatus(input.availabilityStatus)
+        : normalizeAvailabilityStatus(existingOnline?.availabilityStatus);
+    const nextPreferredWorkModes =
+      input.preferredWorkModes !== undefined
+        ? normalizeWorkModes(input.preferredWorkModes)
+        : normalizeWorkModes(existingOnline?.preferredWorkModes);
+    const nextExperienceYears =
+      input.experienceYears !== undefined
+        ? normalizeExperienceYears(input.experienceYears)
+        : normalizeExperienceYears(existingOnline?.experienceYears);
+    const nextTargetSector =
+      input.targetSector !== undefined
+        ? sanitizeOptionalText(input.targetSector, 80)
+        : sanitizeOptionalText(existingOnline?.targetSector, 80);
+    const nextSalaryExpectation =
+      input.salaryExpectation !== undefined
+        ? sanitizeOptionalText(input.salaryExpectation, 80)
+        : sanitizeOptionalText(existingOnline?.salaryExpectation, 80);
+
     const [saved] = await tx
       .insert(onlineCvs)
       .values({
@@ -1278,6 +1370,12 @@ export async function upsertOnlineCvDb(
         isPublic: input.isPublic,
         showContact: input.showContact,
         allowPdfDownload: input.allowPdfDownload,
+        isOpenToWork: nextIsOpenToWork,
+        availabilityStatus: nextAvailabilityStatus,
+        preferredWorkModes: nextPreferredWorkModes,
+        experienceYears: nextExperienceYears,
+        targetSector: nextTargetSector,
+        salaryExpectation: nextSalaryExpectation,
         snapshot: input.snapshot,
         publishedAt: now,
         updatedAt: now,
@@ -1290,6 +1388,12 @@ export async function upsertOnlineCvDb(
           isPublic: input.isPublic,
           showContact: input.showContact,
           allowPdfDownload: input.allowPdfDownload,
+          isOpenToWork: nextIsOpenToWork,
+          availabilityStatus: nextAvailabilityStatus,
+          preferredWorkModes: nextPreferredWorkModes,
+          experienceYears: nextExperienceYears,
+          targetSector: nextTargetSector,
+          salaryExpectation: nextSalaryExpectation,
           snapshot: input.snapshot,
           updatedAt: now,
         },
@@ -2841,4 +2945,83 @@ export async function getOnlineCvAnalyticsDb(
   };
 }
 
+// ============================================================================
+// Public Talent Directory (Opt-In Recruiter Discovery)
+// ============================================================================
+export async function searchPublicTalentsDb(
+  db: WemantcheDatabase,
+  params: TalentFilterParams & { limit?: number; offset?: number }
+): Promise<TalentDirectoryResponse> {
+  await ensureTalentDirectoryColumnsDb(db);
 
+  const safeLimit = Math.min(48, Math.max(1, Math.floor(params.limit ?? 18)));
+  const safeOffset = Math.max(0, Math.floor(params.offset ?? 0));
+
+  const rows = await db
+    .select({
+      slug: onlineCvs.slug,
+      title: onlineCvs.title,
+      showContact: onlineCvs.showContact,
+      allowPdfDownload: onlineCvs.allowPdfDownload,
+      availabilityStatus: onlineCvs.availabilityStatus,
+      preferredWorkModes: onlineCvs.preferredWorkModes,
+      experienceYears: onlineCvs.experienceYears,
+      targetSector: onlineCvs.targetSector,
+      salaryExpectation: onlineCvs.salaryExpectation,
+      viewsCount: onlineCvs.viewsCount,
+      updatedAt: onlineCvs.updatedAt,
+      snapshot: onlineCvs.snapshot,
+    })
+    .from(onlineCvs)
+    .where(and(eq(onlineCvs.isPublic, true), eq(onlineCvs.isOpenToWork, true)))
+    .orderBy(desc(onlineCvs.updatedAt))
+    .limit(250);
+
+  const allProfiles = rows.map((row) => buildPublicTalentProfile(row));
+
+  // Build facets from the full opted-in directory so filters always stay helpful
+  const sectorMap = new Map<string, number>();
+  const locationMap = new Map<string, number>();
+  const skillMap = new Map<string, number>();
+  let immediateCount = 0;
+
+  for (const profile of allProfiles) {
+    if (profile.availabilityStatus === 'immediate') immediateCount += 1;
+    if (profile.targetSector) {
+      sectorMap.set(profile.targetSector, (sectorMap.get(profile.targetSector) || 0) + 1);
+    }
+    if (profile.location) {
+      locationMap.set(profile.location, (locationMap.get(profile.location) || 0) + 1);
+    }
+    for (const sk of profile.skills.slice(0, 8)) {
+      skillMap.set(sk, (skillMap.get(sk) || 0) + 1);
+    }
+  }
+
+  const matched = allProfiles.filter((profile) => matchesTalentFilters(profile, params));
+  const sorted = sortTalentProfiles(matched, params.sort || 'recent');
+  const items = sorted.slice(safeOffset, safeOffset + safeLimit);
+
+  return {
+    items,
+    total: sorted.length,
+    limit: safeLimit,
+    offset: safeOffset,
+    facets: {
+      sectors: Array.from(sectorMap.entries())
+        .map(([value, count]) => ({ value, count }))
+        .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value))
+        .slice(0, 20),
+      locations: Array.from(locationMap.entries())
+        .map(([value, count]) => ({ value, count }))
+        .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value))
+        .slice(0, 20),
+      topSkills: Array.from(skillMap.entries())
+        .map(([value, count]) => ({ value, count }))
+        .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value))
+        .slice(0, 16),
+      totalDirectoryProfiles: allProfiles.length,
+      immediateCount,
+    },
+  };
+}

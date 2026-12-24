@@ -14,6 +14,7 @@ export const NAV_STORAGE_KEY = 'wmcv.v3.last_nav';
 export const RESTORABLE_ROUTES = new Set<AppRoute>([
   'home',
   'templates',
+  'talents',
   'workspace',
   'studio',
   'login',
@@ -64,6 +65,9 @@ export function parseNavHash(hash: string): Partial<PersistedNavState> | null {
   if (first === 'templates') {
     return { route: 'templates' };
   }
+  if (first === 'talents') {
+    return { route: 'talents' };
+  }
   if (first === 'login') {
     return { route: 'login' };
   }
@@ -110,6 +114,8 @@ export function formatNavHash(state: PersistedNavState): string {
       return '';
     case 'templates':
       return '#/templates';
+    case 'talents':
+      return '#/talents';
     case 'login':
       return '#/login';
     case 'legal':

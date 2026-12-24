@@ -1,6 +1,7 @@
 export type AppRoute =
   | 'home'
   | 'templates'
+  | 'talents'
   | 'studio'
   | 'workspace'
   | 'login'
@@ -683,6 +684,14 @@ export interface FedapayPaymentRecord {
   updatedAt: string;
 }
 
+export type TalentAvailabilityStatus =
+  | 'immediate'
+  | 'under_1_month'
+  | 'listening'
+  | 'mission';
+
+export type TalentWorkMode = 'onsite' | 'hybrid' | 'remote';
+
 export interface OnlineCVRecord {
   id: string;
   cvId: string;
@@ -691,10 +700,64 @@ export interface OnlineCVRecord {
   isPublic: boolean;
   showContact: boolean;
   allowPdfDownload: boolean;
+  isOpenToWork: boolean;
+  availabilityStatus: TalentAvailabilityStatus;
+  preferredWorkModes: TalentWorkMode[];
+  experienceYears: number | null;
+  targetSector: string | null;
+  salaryExpectation: string | null;
   viewsCount: number;
   lastViewedAt?: string | null;
   publishedAt: string;
   updatedAt: string;
+}
+
+export interface PublicTalentProfile {
+  slug: string;
+  fullName: string;
+  title: string;
+  location: string;
+  summary: string;
+  photoDataUrl?: string;
+  skills: string[];
+  languages: Array<{ name: string; level: string }>;
+  experiences: Array<{
+    role: string;
+    company: string;
+    location?: string;
+    period: string;
+    description: string;
+  }>;
+  education: Array<{
+    degree: string;
+    school: string;
+    year: string;
+  }>;
+  availabilityStatus: TalentAvailabilityStatus;
+  preferredWorkModes: TalentWorkMode[];
+  experienceYears: number | null;
+  targetSector: string | null;
+  salaryExpectation: string | null;
+  showContact: boolean;
+  allowPdfDownload: boolean;
+  viewsCount: number;
+  updatedAt: string;
+}
+
+export interface TalentDirectoryFacets {
+  sectors: Array<{ value: string; count: number }>;
+  locations: Array<{ value: string; count: number }>;
+  topSkills: Array<{ value: string; count: number }>;
+  totalDirectoryProfiles: number;
+  immediateCount: number;
+}
+
+export interface TalentDirectoryResponse {
+  items: PublicTalentProfile[];
+  total: number;
+  limit: number;
+  offset: number;
+  facets: TalentDirectoryFacets;
 }
 
 export interface PublicOnlineCVPayload {
