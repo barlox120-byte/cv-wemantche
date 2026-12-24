@@ -237,7 +237,7 @@ function CorporateLetterheadPage({
     if (style === 'apex-sunset') return { paddingTop: '28px' };
     if (style === 'lime-diagonal') return { paddingTop: '50px' };
     if (style === 'forest-capsule') return { paddingTop: '90px' };
-    if (style === 'emerald-origami') return { paddingTop: '48px' };
+    if (style === 'emerald-origami') return { paddingTop: slice.isFirstPage ? '48px' : '96px' };
     return { paddingTop: slice.isFirstPage ? '60px' : '64px' }; // cyan-ribbon clears 3D Z-ribbon
   })();
 
@@ -383,7 +383,7 @@ function CorporateLetterheadPage({
                   <div
                     className={`text-right shrink-0 text-[7.9px] text-[#334155] leading-snug ${
                       style === 'apex-sunset' ? 'pr-[24px]' : ''
-                    } ${style === 'emerald-origami' ? 'pt-7' : 'pt-0.5'}`}
+                    } ${style === 'emerald-origami' ? 'pt-[54px]' : 'pt-0.5'}`}
                   >
                     <div>{letter.meta.cityDate}</div>
                     {letter.meta.referenceCode && (
@@ -551,14 +551,8 @@ function CorporateLetterheadPage({
 
       {/* Discreet page footer indicator placed inside safe margin away from diagonal ribbons */}
       {slice.totalPages > 1 &&
-        (style === 'lime-diagonal' || style === 'forest-capsule' || style === 'emerald-origami') && (
-          <div
-            className={`absolute font-mono text-[7px] text-[#64748B] tabular-nums z-10 ${
-              style === 'emerald-origami'
-                ? 'right-[40px] top-[34px]'
-                : 'right-[38px] bottom-[44px]'
-            }`}
-          >
+        (style === 'lime-diagonal' || style === 'forest-capsule') && (
+          <div className="absolute right-[38px] bottom-[44px] font-mono text-[7px] text-[#64748B] tabular-nums z-10">
             {slice.pageNumber} / {slice.totalPages}
           </div>
         )}

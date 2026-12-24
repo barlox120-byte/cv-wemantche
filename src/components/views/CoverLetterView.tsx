@@ -66,13 +66,25 @@ const CLASSIC_LAYOUTS = LETTER_LAYOUT_CONFIGS.filter((l) => l.group === 'classic
 const ACCENT_PALETTE = [
   { label: 'Cobalt Wemantche', hex: '#0B56A4' },
   { label: 'Bleu Nuit', hex: '#082A73' },
+  { label: 'Bleu Azur', hex: '#0099E5' },
+  { label: 'Cyan Océan', hex: '#0284C7' },
+  { label: 'Sarcelle', hex: '#0F766E' },
+  { label: 'Vert Émeraude', hex: '#16A34A' },
+  { label: 'Vert Lime', hex: '#65B319' },
+  { label: 'Vert Sapin', hex: '#14532D' },
   { label: 'Or Bronze', hex: '#C59B27' },
-  { label: 'Vert Émeraude', hex: '#0F766E' },
-  { label: 'Rouge Carmin', hex: '#B91C1C' },
-  { label: 'Violet Royal', hex: '#6C4CE6' },
-  { label: 'Anthracite', hex: '#1E293B' },
+  { label: 'Ambre', hex: '#D97706' },
   { label: 'Terracotta', hex: '#9A3412' },
+  { label: 'Corail', hex: '#EA580C' },
+  { label: 'Rouge Carmin', hex: '#DC143C' },
+  { label: 'Bordeaux', hex: '#881337' },
+  { label: 'Rose Magenta', hex: '#DB2777' },
+  { label: 'Violet Royal', hex: '#6C4CE6' },
+  { label: 'Indigo', hex: '#4338CA' },
+  { label: 'Anthracite', hex: '#1E293B' },
 ];
+
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 const WORKBENCH_TABS: {
   id: LetterWorkbenchTab;
@@ -185,6 +197,18 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
     [activeLetter.layoutStyle]
   );
   const isLetterhead = isCorporateLetterhead(activeLetter.layoutStyle);
+  const currentAccentHex = useMemo(() => {
+    const raw =
+      activeLetter.accentOverride ||
+      (isLetterhead ? layoutConfig.defaultPrimary : activeTemplate.vars.accent);
+    return HEX_COLOR_RE.test((raw || '').trim()) ? raw.trim().toUpperCase() : '#0B56A4';
+  }, [activeLetter.accentOverride, isLetterhead, layoutConfig.defaultPrimary, activeTemplate.vars.accent]);
+  const [customHexDraft, setCustomHexDraft] = useState(currentAccentHex);
+
+  useEffect(() => {
+    setCustomHexDraft(currentAccentHex);
+  }, [currentAccentHex]);
+
   const computedPageCount = useMemo(
     () => paginateCoverLetter(activeLetter).length,
     [activeLetter]
@@ -1352,13 +1376,8 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
 
                   <div className="flex flex-wrap items-center gap-2">
                     {ACCENT_PALETTE.map((swatch) => {
-                      const currentHex =
-                        activeLetter.accentOverride ||
-                        (isLetterhead
-                          ? layoutConfig.defaultPrimary
-                          : activeTemplate.vars.accent);
                       const selected =
-                        currentHex.toLowerCase() === swatch.hex.toLowerCase();
+                        currentAccentHex.toLowerCase() === swatch.hex.toLowerCase();
                       return (
                         <button
                           key={swatch.hex}
@@ -1371,15 +1390,66 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                             }))
                           }
                           aria-label={`Choisir la couleur ${swatch.label}`}
-                          className={`w-8 h-8 rounded-full border-2 transition-transform cursor-pointer ${FOCUS_RING} ${
+                          className={`w-7 h-7 rounded-full border-2 transition-transform cursor-pointer ${FOCUS_RING} ${
                             selected
                               ? 'border-[#050A38] scale-110'
-                              : 'border-white shadow-xs'
+                              : 'border-white shadow-xs hover:scale-105'
                           }`}
                           style={{ backgroundColor: swatch.hex }}
                         />
                       );
                     })}
+                  </div>
+
+                  {/* Custom color picker + hex code */}
+                  <div className="flex items-center gap-2 pt-1 border-t border-[#E1EAF8]">
+                    <label
+                      htmlFor="lm-custom-color-picker"
+                      className="text-[11px] font-medium text-[#64748B] whitespace-nowrap"
+                    >
+                      Personnalisée
+                    </label>
+                    <input
+                      id="lm-custom-color-picker"
+                      type="color"
+                      aria-label="Choisir une couleur personnalisée"
+                      value={currentAccentHex}
+                      onChange={(e) => {
+                        const next = e.target.value.toUpperCase();
+                        setCustomHexDraft(next);
+                        setActiveLetter((prev) => ({
+                          ...prev,
+                          accentOverride: next,
+                        }));
+                      }}
+                      className="w-8 h-8 p-0.5 rounded-lg border border-[#E1EAF8] bg-white cursor-pointer shrink-0"
+                    />
+                    <input
+                      id="lm-custom-color-hex"
+                      type="text"
+                      aria-label="Code couleur hexadécimal"
+                      value={customHexDraft}
+                      maxLength={7}
+                      onChange={(e) => {
+                        const raw = e.target.value.startsWith('#')
+                          ? e.target.value
+                          : `#${e.target.value}`;
+                        setCustomHexDraft(raw.toUpperCase());
+                        if (HEX_COLOR_RE.test(raw)) {
+                          setActiveLetter((prev) => ({
+                            ...prev,
+                            accentOverride: raw.toUpperCase(),
+                          }));
+                        }
+                      }}
+                      onBlur={() => {
+                        if (!HEX_COLOR_RE.test(customHexDraft)) {
+                          setCustomHexDraft(currentAccentHex);
+                        }
+                      }}
+                      placeholder="#0B56A4"
+                      className="w-24 h-8 px-2 text-xs font-mono uppercase bg-white border border-[#E1EAF8] rounded-lg text-[#050A38] focus:outline-none focus:border-[#0B56A4]"
+                    />
                   </div>
 
                   <div className="flex flex-wrap gap-2 pt-0.5">
