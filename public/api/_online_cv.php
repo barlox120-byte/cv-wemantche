@@ -73,6 +73,12 @@ function ensureOnlineCvTables(PDO $pdo): void
             is_public BOOLEAN NOT NULL DEFAULT true,
             show_contact BOOLEAN NOT NULL DEFAULT true,
             allow_pdf_download BOOLEAN NOT NULL DEFAULT true,
+            is_open_to_work BOOLEAN NOT NULL DEFAULT false,
+            availability_status TEXT NOT NULL DEFAULT 'immediate',
+            preferred_work_modes JSONB NOT NULL DEFAULT '[]'::jsonb,
+            experience_years INTEGER,
+            target_sector TEXT,
+            salary_expectation TEXT,
             snapshot JSONB NOT NULL,
             views_count INTEGER NOT NULL DEFAULT 0,
             last_viewed_at TIMESTAMPTZ,
@@ -88,6 +94,12 @@ function ensureOnlineCvTables(PDO $pdo): void
         "ALTER TABLE online_cvs ADD COLUMN IF NOT EXISTS is_public BOOLEAN NOT NULL DEFAULT true",
         "ALTER TABLE online_cvs ADD COLUMN IF NOT EXISTS show_contact BOOLEAN NOT NULL DEFAULT true",
         "ALTER TABLE online_cvs ADD COLUMN IF NOT EXISTS allow_pdf_download BOOLEAN NOT NULL DEFAULT true",
+        "ALTER TABLE online_cvs ADD COLUMN IF NOT EXISTS is_open_to_work BOOLEAN NOT NULL DEFAULT false",
+        "ALTER TABLE online_cvs ADD COLUMN IF NOT EXISTS availability_status TEXT NOT NULL DEFAULT 'immediate'",
+        "ALTER TABLE online_cvs ADD COLUMN IF NOT EXISTS preferred_work_modes JSONB NOT NULL DEFAULT '[]'::jsonb",
+        "ALTER TABLE online_cvs ADD COLUMN IF NOT EXISTS experience_years INTEGER",
+        "ALTER TABLE online_cvs ADD COLUMN IF NOT EXISTS target_sector TEXT",
+        "ALTER TABLE online_cvs ADD COLUMN IF NOT EXISTS salary_expectation TEXT",
         "ALTER TABLE online_cvs ADD COLUMN IF NOT EXISTS snapshot JSONB NOT NULL DEFAULT '{}'::jsonb",
         "ALTER TABLE online_cvs ADD COLUMN IF NOT EXISTS views_count INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE online_cvs ADD COLUMN IF NOT EXISTS last_viewed_at TIMESTAMPTZ",
@@ -97,6 +109,8 @@ function ensureOnlineCvTables(PDO $pdo): void
         "CREATE UNIQUE INDEX IF NOT EXISTS online_cvs_slug_unique_idx ON online_cvs (slug)",
         "CREATE UNIQUE INDEX IF NOT EXISTS online_cvs_cv_id_unique_idx ON online_cvs (cv_id)",
         "CREATE INDEX IF NOT EXISTS online_cvs_user_updated_idx ON online_cvs (user_id, updated_at DESC)",
+        "CREATE INDEX IF NOT EXISTS online_cvs_directory_idx ON online_cvs (is_public, is_open_to_work, updated_at DESC)",
+        "CREATE INDEX IF NOT EXISTS online_cvs_sector_idx ON online_cvs (target_sector) WHERE is_public = true AND is_open_to_work = true",
     ];
     foreach ($alterStatements as $sql) {
         try {
@@ -133,6 +147,146 @@ function formatOnlineCvDbError(Throwable $e): string
     return "Erreur base de données sur CV en ligne{$suffix}. Vérifiez que les tables online_cvs et users existent dans la base configurée.";
 }
 
+function parsePgBoolPhp(mixed $val, bool $fallback = false): bool
+{
+    if (is_bool($val)) {
+        return $val;
+    }
+    if (is_int($val)) {
+        return $val === 1;
+    }
+    if (is_string($val)) {
+        $lower = strtolower(trim($val));
+        if (in_array($lower, ['1', 't', 'true', 'yes', 'on'], true)) {
+            return true;
+        }
+        if (in_array($lower, ['0', 'f', 'false', 'no', 'off', ''], true)) {
+            return false;
+        }
+    }
+    return $fallback;
+}
+
+function normalizeTalentAvailabilityPhp(mixed $raw): string
+{
+    if (is_string($raw)) {
+        $trimmed = trim($raw);
+        if (in_array($trimmed, ['immediate', 'under_1_month', 'listening', 'mission'], true)) {
+            return $trimmed;
+        }
+    }
+    return 'immediate';
+}
+
+function normalizeTalentWorkModesPhp(mixed $raw): array
+{
+    if (!is_array($raw)) {
+        return [];
+    }
+    $allowed = ['onsite', 'hybrid', 'remote'];
+    $seen = [];
+    foreach ($raw as $item) {
+        if (!is_string($item)) {
+            continue;
+        }
+        $trimmed = trim($item);
+        if (in_array($trimmed, $allowed, true) && !in_array($trimmed, $seen, true)) {
+            $seen[] = $trimmed;
+        }
+    }
+    return $seen;
+}
+
+function normalizeTalentExperienceYearsPhp(mixed $raw): ?int
+{
+    if ($raw === null || $raw === '' || is_bool($raw)) {
+        return null;
+    }
+    if (!is_int($raw) && !is_float($raw) && !(is_string($raw) && is_numeric(trim($raw)))) {
+        return null;
+    }
+    $num = (float) $raw;
+    if (!is_finite($num)) {
+        return null;
+    }
+    $rounded = (int) round($num);
+    if ($rounded < 0 || $rounded > 50) {
+        return null;
+    }
+    return $rounded;
+}
+
+function sanitizeTalentOptionalTextPhp(mixed $raw, int $maxLen): ?string
+{
+    if (!is_string($raw)) {
+        return null;
+    }
+    $clean = trim((string) preg_replace('/\s+/u', ' ', $raw));
+    if ($clean === '') {
+        return null;
+    }
+    return onlineCvSubStrPhp($clean, 0, $maxLen);
+}
+
+function isSafeTalentImageUrlPhp(mixed $url): bool
+{
+    if (!is_string($url)) {
+        return false;
+    }
+    $trimmed = trim($url);
+    if ($trimmed === '') {
+        return false;
+    }
+    if (str_starts_with($trimmed, '/')) {
+        return !str_starts_with($trimmed, '//');
+    }
+    if (stripos($trimmed, 'data:image/') === 0) {
+        return !preg_match('/^data:image\/svg\+xml/i', $trimmed);
+    }
+    $parts = parse_url($trimmed);
+    if (!is_array($parts) || !isset($parts['scheme']) || !isset($parts['host'])) {
+        return false;
+    }
+    $scheme = strtolower((string) $parts['scheme']);
+    return $scheme === 'https' || $scheme === 'http';
+}
+
+function normalizeTalentSearchTextPhp(string $value): string
+{
+    $str = trim($value);
+    if ($str === '') {
+        return '';
+    }
+    $accentMap = [
+        'à' => 'a', 'á' => 'a', 'â' => 'a', 'ã' => 'a', 'ä' => 'a', 'å' => 'a', 'æ' => 'ae',
+        'À' => 'a', 'Á' => 'a', 'Â' => 'a', 'Ã' => 'a', 'Ä' => 'a', 'Å' => 'a', 'Æ' => 'ae',
+        'ç' => 'c', 'Ç' => 'c',
+        'è' => 'e', 'é' => 'e', 'ê' => 'e', 'ë' => 'e',
+        'È' => 'e', 'É' => 'e', 'Ê' => 'e', 'Ë' => 'e',
+        'ì' => 'i', 'í' => 'i', 'î' => 'i', 'ï' => 'i',
+        'Ì' => 'i', 'Í' => 'i', 'Î' => 'i', 'Ï' => 'i',
+        'ñ' => 'n', 'Ñ' => 'n',
+        'ò' => 'o', 'ó' => 'o', 'ô' => 'o', 'õ' => 'o', 'ö' => 'o', 'ø' => 'o', 'œ' => 'oe',
+        'Ò' => 'o', 'Ó' => 'o', 'Ô' => 'o', 'Õ' => 'o', 'Ö' => 'o', 'Ø' => 'o', 'Œ' => 'oe',
+        'ù' => 'u', 'ú' => 'u', 'û' => 'u', 'ü' => 'u',
+        'Ù' => 'u', 'Ú' => 'u', 'Û' => 'u', 'Ü' => 'u',
+        'ý' => 'y', 'ÿ' => 'y', 'Ý' => 'y', 'Ÿ' => 'y',
+        '’' => "'",
+    ];
+    $str = strtr($str, $accentMap);
+    if (class_exists('Normalizer')) {
+        $nfd = Normalizer::normalize($str, Normalizer::FORM_D);
+        if (is_string($nfd)) {
+            $stripped = preg_replace('/\p{Mn}+/u', '', $nfd);
+            if (is_string($stripped)) {
+                $str = $stripped;
+            }
+        }
+    }
+    $str = function_exists('mb_strtolower') ? mb_strtolower($str, 'UTF-8') : strtolower($str);
+    return trim($str);
+}
+
 function mapRowToOnlineCv(array $row): array
 {
     $publishedAt = isset($row['published_at']) && $row['published_at'] !== null ? (string) $row['published_at'] : null;
@@ -140,15 +294,22 @@ function mapRowToOnlineCv(array $row): array
     $lastViewed = isset($row['last_viewed_at']) && $row['last_viewed_at'] !== null && $row['last_viewed_at'] !== ''
         ? (string) $row['last_viewed_at']
         : null;
+    $rawModes = decodeJsonColumn($row['preferred_work_modes'] ?? null, []);
 
     return [
         'id' => (string) ($row['id'] ?? ''),
         'cvId' => (string) ($row['cv_id'] ?? ''),
         'slug' => (string) ($row['slug'] ?? ''),
         'title' => (string) ($row['title'] ?? 'CV en ligne'),
-        'isPublic' => (bool) ($row['is_public'] ?? true),
-        'showContact' => (bool) ($row['show_contact'] ?? true),
-        'allowPdfDownload' => (bool) ($row['allow_pdf_download'] ?? true),
+        'isPublic' => parsePgBoolPhp($row['is_public'] ?? true, true),
+        'showContact' => parsePgBoolPhp($row['show_contact'] ?? true, true),
+        'allowPdfDownload' => parsePgBoolPhp($row['allow_pdf_download'] ?? true, true),
+        'isOpenToWork' => parsePgBoolPhp($row['is_open_to_work'] ?? false, false),
+        'availabilityStatus' => normalizeTalentAvailabilityPhp($row['availability_status'] ?? null),
+        'preferredWorkModes' => normalizeTalentWorkModesPhp($rawModes),
+        'experienceYears' => normalizeTalentExperienceYearsPhp($row['experience_years'] ?? null),
+        'targetSector' => sanitizeTalentOptionalTextPhp($row['target_sector'] ?? null, 80),
+        'salaryExpectation' => sanitizeTalentOptionalTextPhp($row['salary_expectation'] ?? null, 80),
         'viewsCount' => (int) ($row['views_count'] ?? 0),
         'lastViewedAt' => $lastViewed !== null ? toIsoString($lastViewed) : null,
         'publishedAt' => toIsoString($publishedAt),
@@ -199,6 +360,18 @@ function handleUpsertOnlineCv(): never
     $isPublic = isset($body['isPublic']) ? (bool) $body['isPublic'] : true;
     $showContact = isset($body['showContact']) ? (bool) $body['showContact'] : true;
     $allowPdfDownload = isset($body['allowPdfDownload']) ? (bool) $body['allowPdfDownload'] : true;
+    $hasOpenToWork = array_key_exists('isOpenToWork', $body);
+    $isOpenToWorkInput = $hasOpenToWork ? (bool) $body['isOpenToWork'] : false;
+    $hasAvailability = array_key_exists('availabilityStatus', $body);
+    $availabilityInput = $hasAvailability ? normalizeTalentAvailabilityPhp($body['availabilityStatus']) : 'immediate';
+    $hasWorkModes = array_key_exists('preferredWorkModes', $body);
+    $workModesInput = $hasWorkModes ? normalizeTalentWorkModesPhp($body['preferredWorkModes']) : [];
+    $hasExperienceYears = array_key_exists('experienceYears', $body);
+    $experienceYearsInput = $hasExperienceYears ? normalizeTalentExperienceYearsPhp($body['experienceYears']) : null;
+    $hasTargetSector = array_key_exists('targetSector', $body);
+    $targetSectorInput = $hasTargetSector ? sanitizeTalentOptionalTextPhp($body['targetSector'], 80) : null;
+    $hasSalaryExpectation = array_key_exists('salaryExpectation', $body);
+    $salaryExpectationInput = $hasSalaryExpectation ? sanitizeTalentOptionalTextPhp($body['salaryExpectation'], 80) : null;
     $snapshotOverride = is_array($body['snapshot'] ?? null) ? $body['snapshot'] : null;
 
     if ($cvId === '') {
@@ -238,7 +411,29 @@ function handleUpsertOnlineCv(): never
             sendJson(404, ['error' => 'Enregistrez d’abord ce CV dans votre espace avant de le publier en ligne.']);
         }
 
-        $doUpsert = static function () use ($pdo, $userId, $cvId, $slug, $isPublic, $showContact, $allowPdfDownload, $snapshotOverride, $cvRow): array {
+        $doUpsert = static function () use (
+            $pdo,
+            $userId,
+            $cvId,
+            $slug,
+            $isPublic,
+            $showContact,
+            $allowPdfDownload,
+            $hasOpenToWork,
+            $isOpenToWorkInput,
+            $hasAvailability,
+            $availabilityInput,
+            $hasWorkModes,
+            $workModesInput,
+            $hasExperienceYears,
+            $experienceYearsInput,
+            $hasTargetSector,
+            $targetSectorInput,
+            $hasSalaryExpectation,
+            $salaryExpectationInput,
+            $snapshotOverride,
+            $cvRow
+        ): array {
             $slugStmt = $pdo->prepare('SELECT cv_id FROM online_cvs WHERE slug = :slug LIMIT 1');
             $slugStmt->execute([':slug' => $slug]);
             $slugRow = $slugStmt->fetch();
@@ -300,13 +495,37 @@ function handleUpsertOnlineCv(): never
                 : (string) ($cvRow['doc_title'] ?? 'CV en ligne');
             $snapshotJson = json_encode($snapshot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}';
 
+            $resolvedOpenToWork = $hasOpenToWork
+                ? $isOpenToWorkInput
+                : ($existingRow ? parsePgBoolPhp($existingRow['is_open_to_work'] ?? false, false) : false);
+            $resolvedAvailability = $hasAvailability
+                ? $availabilityInput
+                : ($existingRow ? normalizeTalentAvailabilityPhp($existingRow['availability_status'] ?? null) : 'immediate');
+            $resolvedWorkModes = $hasWorkModes
+                ? $workModesInput
+                : ($existingRow ? normalizeTalentWorkModesPhp(decodeJsonColumn($existingRow['preferred_work_modes'] ?? null, [])) : []);
+            $resolvedExperienceYears = $hasExperienceYears
+                ? $experienceYearsInput
+                : ($existingRow ? normalizeTalentExperienceYearsPhp($existingRow['experience_years'] ?? null) : null);
+            $resolvedTargetSector = $hasTargetSector
+                ? $targetSectorInput
+                : ($existingRow ? sanitizeTalentOptionalTextPhp($existingRow['target_sector'] ?? null, 80) : null);
+            $resolvedSalaryExpectation = $hasSalaryExpectation
+                ? $salaryExpectationInput
+                : ($existingRow ? sanitizeTalentOptionalTextPhp($existingRow['salary_expectation'] ?? null, 80) : null);
+            $workModesJson = json_encode($resolvedWorkModes, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '[]';
+
             $stmt = $pdo->prepare(
                 'INSERT INTO online_cvs (
                     user_id, cv_id, slug, title, is_public, show_contact,
-                    allow_pdf_download, snapshot, published_at, updated_at
+                    allow_pdf_download, is_open_to_work, availability_status,
+                    preferred_work_modes, experience_years, target_sector,
+                    salary_expectation, snapshot, published_at, updated_at
                 ) VALUES (
                     :uid, :cv_id, :slug, :title, :is_public, :show_contact,
-                    :allow_pdf, CAST(:snapshot AS jsonb), now(), now()
+                    :allow_pdf, :is_open_to_work, :availability_status,
+                    CAST(:work_modes AS jsonb), :experience_years, :target_sector,
+                    :salary_expectation, CAST(:snapshot AS jsonb), now(), now()
                 )
                 ON CONFLICT (cv_id) DO UPDATE SET
                     slug = EXCLUDED.slug,
@@ -314,6 +533,12 @@ function handleUpsertOnlineCv(): never
                     is_public = EXCLUDED.is_public,
                     show_contact = EXCLUDED.show_contact,
                     allow_pdf_download = EXCLUDED.allow_pdf_download,
+                    is_open_to_work = EXCLUDED.is_open_to_work,
+                    availability_status = EXCLUDED.availability_status,
+                    preferred_work_modes = EXCLUDED.preferred_work_modes,
+                    experience_years = EXCLUDED.experience_years,
+                    target_sector = EXCLUDED.target_sector,
+                    salary_expectation = EXCLUDED.salary_expectation,
                     snapshot = EXCLUDED.snapshot,
                     updated_at = now()
                 RETURNING *'
@@ -325,6 +550,24 @@ function handleUpsertOnlineCv(): never
             $stmt->bindValue(':is_public', $isPublic, PDO::PARAM_BOOL);
             $stmt->bindValue(':show_contact', $showContact, PDO::PARAM_BOOL);
             $stmt->bindValue(':allow_pdf', $allowPdfDownload, PDO::PARAM_BOOL);
+            $stmt->bindValue(':is_open_to_work', $resolvedOpenToWork, PDO::PARAM_BOOL);
+            $stmt->bindValue(':availability_status', $resolvedAvailability, PDO::PARAM_STR);
+            $stmt->bindValue(':work_modes', $workModesJson, PDO::PARAM_STR);
+            if ($resolvedExperienceYears === null) {
+                $stmt->bindValue(':experience_years', null, PDO::PARAM_NULL);
+            } else {
+                $stmt->bindValue(':experience_years', $resolvedExperienceYears, PDO::PARAM_INT);
+            }
+            if ($resolvedTargetSector === null) {
+                $stmt->bindValue(':target_sector', null, PDO::PARAM_NULL);
+            } else {
+                $stmt->bindValue(':target_sector', $resolvedTargetSector, PDO::PARAM_STR);
+            }
+            if ($resolvedSalaryExpectation === null) {
+                $stmt->bindValue(':salary_expectation', null, PDO::PARAM_NULL);
+            } else {
+                $stmt->bindValue(':salary_expectation', $resolvedSalaryExpectation, PDO::PARAM_STR);
+            }
             $stmt->bindValue(':snapshot', $snapshotJson, PDO::PARAM_STR);
             $stmt->execute();
 
@@ -1174,4 +1417,401 @@ function handleSubmitPublicOnlineCvContact(string $rawSlug): never
         sendJson(500, ['error' => formatOnlineCvContactErrorPhp($e)]);
     }
 }
+
+// ============================================================================
+// Public Talent Directory (Opt-In Recruiter Discovery)
+// ============================================================================
+
+function buildPublicTalentProfilePhp(array $row): array
+{
+    $snap = decodeJsonColumn($row['snapshot'] ?? null, []);
+    $personal = is_array($snap['personal'] ?? null) ? $snap['personal'] : [];
+    $rowTitle = isset($row['title']) ? (string) $row['title'] : '';
+
+    $fullName = sanitizeTalentOptionalTextPhp($personal['fullName'] ?? null, 120)
+        ?? sanitizeTalentOptionalTextPhp($rowTitle, 120)
+        ?? 'Profil candidat';
+    $title = sanitizeTalentOptionalTextPhp($personal['title'] ?? null, 140)
+        ?? sanitizeTalentOptionalTextPhp($rowTitle, 140)
+        ?? 'Professionnel';
+    $location = sanitizeTalentOptionalTextPhp($personal['location'] ?? null, 100) ?? '';
+    $summary = sanitizeTalentOptionalTextPhp($personal['summary'] ?? null, 420) ?? '';
+    $rawPhoto = $personal['photoDataUrl'] ?? null;
+    $photoDataUrl = isSafeTalentImageUrlPhp($rawPhoto) ? trim((string) $rawPhoto) : null;
+
+    $skills = [];
+    if (is_array($snap['skills'] ?? null)) {
+        foreach ($snap['skills'] as $sk) {
+            if (!is_array($sk)) {
+                continue;
+            }
+            $name = sanitizeTalentOptionalTextPhp($sk['name'] ?? null, 50);
+            if ($name !== null) {
+                $skills[] = $name;
+                if (count($skills) >= 12) {
+                    break;
+                }
+            }
+        }
+    }
+
+    $languages = [];
+    if (is_array($snap['languages'] ?? null)) {
+        foreach ($snap['languages'] as $lang) {
+            if (!is_array($lang)) {
+                continue;
+            }
+            $name = sanitizeTalentOptionalTextPhp($lang['name'] ?? null, 40);
+            if ($name === null) {
+                continue;
+            }
+            $level = sanitizeTalentOptionalTextPhp($lang['level'] ?? null, 40) ?? '';
+            $languages[] = ['name' => $name, 'level' => $level];
+            if (count($languages) >= 6) {
+                break;
+            }
+        }
+    }
+
+    $experiences = [];
+    if (is_array($snap['experiences'] ?? null)) {
+        foreach ($snap['experiences'] as $exp) {
+            if (!is_array($exp)) {
+                continue;
+            }
+            $role = sanitizeTalentOptionalTextPhp($exp['role'] ?? null, 120);
+            $company = sanitizeTalentOptionalTextPhp($exp['company'] ?? null, 120);
+            if ($role === null && $company === null) {
+                continue;
+            }
+            $item = [
+                'role' => $role ?? 'Poste',
+                'company' => $company ?? '',
+                'period' => sanitizeTalentOptionalTextPhp($exp['period'] ?? null, 60) ?? '',
+                'description' => sanitizeTalentOptionalTextPhp($exp['description'] ?? null, 320) ?? '',
+            ];
+            $expLoc = sanitizeTalentOptionalTextPhp($exp['location'] ?? null, 80);
+            if ($expLoc !== null) {
+                $item['location'] = $expLoc;
+            }
+            $experiences[] = $item;
+            if (count($experiences) >= 5) {
+                break;
+            }
+        }
+    }
+
+    $education = [];
+    if (is_array($snap['education'] ?? null)) {
+        foreach ($snap['education'] as $ed) {
+            if (!is_array($ed)) {
+                continue;
+            }
+            $degree = sanitizeTalentOptionalTextPhp($ed['degree'] ?? null, 120);
+            $school = sanitizeTalentOptionalTextPhp($ed['school'] ?? null, 120);
+            if ($degree === null && $school === null) {
+                continue;
+            }
+            $education[] = [
+                'degree' => $degree ?? 'Diplôme',
+                'school' => $school ?? '',
+                'year' => sanitizeTalentOptionalTextPhp($ed['year'] ?? null, 30) ?? '',
+            ];
+            if (count($education) >= 4) {
+                break;
+            }
+        }
+    }
+
+    $rawModes = decodeJsonColumn($row['preferred_work_modes'] ?? null, []);
+    $updatedAtRaw = isset($row['updated_at']) && $row['updated_at'] !== null ? (string) $row['updated_at'] : null;
+
+    $profile = [
+        'slug' => (string) ($row['slug'] ?? ''),
+        'fullName' => $fullName,
+        'title' => $title,
+        'location' => $location,
+        'summary' => $summary,
+        'skills' => $skills,
+        'languages' => $languages,
+        'experiences' => $experiences,
+        'education' => $education,
+        'availabilityStatus' => normalizeTalentAvailabilityPhp($row['availability_status'] ?? null),
+        'preferredWorkModes' => normalizeTalentWorkModesPhp($rawModes),
+        'experienceYears' => normalizeTalentExperienceYearsPhp($row['experience_years'] ?? null),
+        'targetSector' => sanitizeTalentOptionalTextPhp($row['target_sector'] ?? null, 80),
+        'salaryExpectation' => sanitizeTalentOptionalTextPhp($row['salary_expectation'] ?? null, 80),
+        'showContact' => parsePgBoolPhp($row['show_contact'] ?? true, true),
+        'allowPdfDownload' => parsePgBoolPhp($row['allow_pdf_download'] ?? true, true),
+        'viewsCount' => max(0, (int) ($row['views_count'] ?? 0)),
+        'updatedAt' => toIsoString($updatedAtRaw),
+    ];
+
+    if ($photoDataUrl !== null) {
+        $profile['photoDataUrl'] = $photoDataUrl;
+    }
+
+    return $profile;
+}
+
+function matchesTalentFiltersPhp(array $profile, array $filters): bool
+{
+    $qNorm = normalizeTalentSearchTextPhp((string) ($filters['q'] ?? ''));
+    if ($qNorm !== '') {
+        $tokens = preg_split('/\s+/u', $qNorm, -1, PREG_SPLIT_NO_EMPTY);
+        $parts = [
+            (string) ($profile['fullName'] ?? ''),
+            (string) ($profile['title'] ?? ''),
+            (string) ($profile['location'] ?? ''),
+            (string) ($profile['summary'] ?? ''),
+            (string) ($profile['targetSector'] ?? ''),
+        ];
+        foreach (($profile['skills'] ?? []) as $sk) {
+            $parts[] = (string) $sk;
+        }
+        foreach (($profile['experiences'] ?? []) as $exp) {
+            $parts[] = ((string) ($exp['role'] ?? '')) . ' ' . ((string) ($exp['company'] ?? '')) . ' ' . ((string) ($exp['description'] ?? ''));
+        }
+        foreach (($profile['education'] ?? []) as $ed) {
+            $parts[] = ((string) ($ed['degree'] ?? '')) . ' ' . ((string) ($ed['school'] ?? ''));
+        }
+        $haystack = normalizeTalentSearchTextPhp(implode(' ', $parts));
+        if (is_array($tokens)) {
+            foreach ($tokens as $tok) {
+                if (!str_contains($haystack, $tok)) {
+                    return false;
+                }
+            }
+        }
+    }
+
+    $locNorm = normalizeTalentSearchTextPhp((string) ($filters['location'] ?? ''));
+    if ($locNorm !== '') {
+        if (!str_contains(normalizeTalentSearchTextPhp((string) ($profile['location'] ?? '')), $locNorm)) {
+            return false;
+        }
+    }
+
+    $skillNorm = normalizeTalentSearchTextPhp((string) ($filters['skill'] ?? ''));
+    if ($skillNorm !== '') {
+        $hasSkill = false;
+        foreach (($profile['skills'] ?? []) as $sk) {
+            if (str_contains(normalizeTalentSearchTextPhp((string) $sk), $skillNorm)) {
+                $hasSkill = true;
+                break;
+            }
+        }
+        if (!$hasSkill) {
+            return false;
+        }
+    }
+
+    $sector = trim((string) ($filters['sector'] ?? ''));
+    if ($sector !== '' && $sector !== 'all') {
+        $sectorNorm = normalizeTalentSearchTextPhp($sector);
+        if (normalizeTalentSearchTextPhp((string) ($profile['targetSector'] ?? '')) !== $sectorNorm) {
+            return false;
+        }
+    }
+
+    $availability = trim((string) ($filters['availability'] ?? ''));
+    if ($availability !== '' && $availability !== 'all') {
+        if ((string) ($profile['availabilityStatus'] ?? '') !== $availability) {
+            return false;
+        }
+    }
+
+    $workMode = trim((string) ($filters['workMode'] ?? ''));
+    if ($workMode !== '' && $workMode !== 'all') {
+        $modes = is_array($profile['preferredWorkModes'] ?? null) ? $profile['preferredWorkModes'] : [];
+        if (!in_array($workMode, $modes, true)) {
+            return false;
+        }
+    }
+
+    $minExp = $filters['minExp'] ?? null;
+    if (is_int($minExp) && $minExp > 0) {
+        $expYears = $profile['experienceYears'] ?? null;
+        if (!is_int($expYears) || $expYears < $minExp) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+function sortTalentProfilesPhp(array &$profiles, string $sort): void
+{
+    if ($sort === 'experience') {
+        usort($profiles, static function (array $a, array $b): int {
+            $expA = is_int($a['experienceYears'] ?? null) ? $a['experienceYears'] : -1;
+            $expB = is_int($b['experienceYears'] ?? null) ? $b['experienceYears'] : -1;
+            if ($expB !== $expA) {
+                return $expB <=> $expA;
+            }
+            return strcmp((string) ($b['updatedAt'] ?? ''), (string) ($a['updatedAt'] ?? ''));
+        });
+        return;
+    }
+
+    if ($sort === 'views') {
+        usort($profiles, static function (array $a, array $b): int {
+            $vA = (int) ($a['viewsCount'] ?? 0);
+            $vB = (int) ($b['viewsCount'] ?? 0);
+            if ($vB !== $vA) {
+                return $vB <=> $vA;
+            }
+            return strcmp((string) ($b['updatedAt'] ?? ''), (string) ($a['updatedAt'] ?? ''));
+        });
+        return;
+    }
+
+    usort($profiles, static function (array $a, array $b): int {
+        return strcmp((string) ($b['updatedAt'] ?? ''), (string) ($a['updatedAt'] ?? ''));
+    });
+}
+
+function buildTalentFacetListPhp(array $counts, int $limit): array
+{
+    $list = [];
+    foreach ($counts as $value => $count) {
+        $list[] = ['value' => (string) $value, 'count' => (int) $count];
+    }
+    usort($list, static function (array $a, array $b): int {
+        if ($b['count'] !== $a['count']) {
+            return $b['count'] <=> $a['count'];
+        }
+        return strcasecmp($a['value'], $b['value']);
+    });
+    return array_slice($list, 0, $limit);
+}
+
+function handleSearchPublicTalents(): never
+{
+    $pdo = requireDatabase();
+
+    $q = is_string($_GET['q'] ?? null) ? onlineCvSubStrPhp($_GET['q'], 0, 120) : '';
+    $location = is_string($_GET['location'] ?? null) ? onlineCvSubStrPhp($_GET['location'], 0, 80) : '';
+    $skill = is_string($_GET['skill'] ?? null) ? onlineCvSubStrPhp($_GET['skill'], 0, 60) : '';
+    $sector = is_string($_GET['sector'] ?? null) ? onlineCvSubStrPhp($_GET['sector'], 0, 80) : '';
+    $availability = is_string($_GET['availability'] ?? null) ? onlineCvSubStrPhp($_GET['availability'], 0, 30) : '';
+    $workMode = is_string($_GET['workMode'] ?? null) ? onlineCvSubStrPhp($_GET['workMode'], 0, 20) : '';
+
+    $minExp = null;
+    if (isset($_GET['minExp']) && is_numeric($_GET['minExp'])) {
+        $rawMin = (int) floor((float) $_GET['minExp']);
+        if ($rawMin > 0) {
+            $minExp = min(50, $rawMin);
+        }
+    }
+
+    $rawSort = is_string($_GET['sort'] ?? null) ? trim($_GET['sort']) : 'recent';
+    $sort = in_array($rawSort, ['recent', 'experience', 'views'], true) ? $rawSort : 'recent';
+
+    $limit = 18;
+    if (isset($_GET['limit']) && is_numeric($_GET['limit'])) {
+        $limit = min(48, max(1, (int) floor((float) $_GET['limit'])));
+    }
+
+    $offset = 0;
+    if (isset($_GET['offset']) && is_numeric($_GET['offset'])) {
+        $offset = max(0, (int) floor((float) $_GET['offset']));
+    }
+
+    try {
+        $sql = 'SELECT slug, title, show_contact, allow_pdf_download, availability_status,
+                       preferred_work_modes, experience_years, target_sector, salary_expectation,
+                       views_count, updated_at, snapshot
+                FROM online_cvs
+                WHERE is_public = true AND is_open_to_work = true
+                ORDER BY updated_at DESC
+                LIMIT 250';
+
+        try {
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute();
+            $rows = $stmt->fetchAll();
+        } catch (PDOException $firstErr) {
+            $sqlState = (string) $firstErr->getCode();
+            if ($sqlState === '42P01' || $sqlState === '42703') {
+                ensureOnlineCvTables($pdo);
+                $stmt = $pdo->prepare($sql);
+                $stmt->execute();
+                $rows = $stmt->fetchAll();
+            } else {
+                throw $firstErr;
+            }
+        }
+
+        $allProfiles = [];
+        foreach ($rows as $row) {
+            if (is_array($row)) {
+                $allProfiles[] = buildPublicTalentProfilePhp($row);
+            }
+        }
+
+        $sectorCounts = [];
+        $locationCounts = [];
+        $skillCounts = [];
+        $immediateCount = 0;
+
+        foreach ($allProfiles as $profile) {
+            if (($profile['availabilityStatus'] ?? '') === 'immediate') {
+                $immediateCount += 1;
+            }
+            $sec = $profile['targetSector'] ?? null;
+            if (is_string($sec) && $sec !== '') {
+                $sectorCounts[$sec] = ($sectorCounts[$sec] ?? 0) + 1;
+            }
+            $loc = $profile['location'] ?? '';
+            if (is_string($loc) && $loc !== '') {
+                $locationCounts[$loc] = ($locationCounts[$loc] ?? 0) + 1;
+            }
+            $profileSkills = array_slice(is_array($profile['skills'] ?? null) ? $profile['skills'] : [], 0, 8);
+            foreach ($profileSkills as $sk) {
+                if (is_string($sk) && $sk !== '') {
+                    $skillCounts[$sk] = ($skillCounts[$sk] ?? 0) + 1;
+                }
+            }
+        }
+
+        $filters = [
+            'q' => $q,
+            'location' => $location,
+            'skill' => $skill,
+            'sector' => $sector,
+            'availability' => $availability,
+            'workMode' => $workMode,
+            'minExp' => $minExp,
+        ];
+
+        $matched = [];
+        foreach ($allProfiles as $profile) {
+            if (matchesTalentFiltersPhp($profile, $filters)) {
+                $matched[] = $profile;
+            }
+        }
+
+        sortTalentProfilesPhp($matched, $sort);
+        $items = array_slice($matched, $offset, $limit);
+
+        sendJson(200, [
+            'items' => $items,
+            'total' => count($matched),
+            'limit' => $limit,
+            'offset' => $offset,
+            'facets' => [
+                'sectors' => buildTalentFacetListPhp($sectorCounts, 20),
+                'locations' => buildTalentFacetListPhp($locationCounts, 20),
+                'topSkills' => buildTalentFacetListPhp($skillCounts, 16),
+                'totalDirectoryProfiles' => count($allProfiles),
+                'immediateCount' => $immediateCount,
+            ],
+        ]);
+    } catch (Throwable $e) {
+        error_log('Public talents directory error: ' . $e->getMessage());
+        sendJson(500, ['error' => 'Erreur lors de la recherche de talents.']);
+    }
+}
+
 

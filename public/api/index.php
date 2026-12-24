@@ -234,6 +234,9 @@ try {
     if ($method === 'POST' && preg_match('#^public/cv/([^/]+)/contact$#', $route, $m)) {
         handleSubmitPublicOnlineCvContact(rawurldecode($m[1]));
     }
+    if ($method === 'GET' && $route === 'public/talents') {
+        handleSearchPublicTalents();
+    }
     if ($method === 'GET' && preg_match('#^public/cv/([^/]+)$#', $route, $m)) {
         handleGetPublicOnlineCv(rawurldecode($m[1]));
     }
