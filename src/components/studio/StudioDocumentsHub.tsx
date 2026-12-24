@@ -93,7 +93,6 @@ function CvDocumentCard({
   onOpen,
   onDuplicate,
   onDelete,
-  onOpenLetter,
 }: {
   doc: CVDocument;
   isActive: boolean;
@@ -102,7 +101,6 @@ function CvDocumentCard({
   onOpen: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
-  onOpenLetter: () => void;
 }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const tpl = CV_TEMPLATES.find((t) => t.id === doc.templateId) || DEFAULT_CV_TEMPLATE;
@@ -171,16 +169,7 @@ function CvDocumentCard({
           )}
         </div>
 
-        <div className="pt-2.5 border-t border-[#F1F5F9] flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={onOpenLetter}
-            title="Ouvrir ou créer une lettre associée à ce CV"
-            className={`h-7 px-2.5 rounded-md bg-[#F4F8FF] hover:bg-[#E7F0FF] text-[#0B56A4] text-[11px] font-semibold inline-flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
-          >
-            <span>Lettre</span>
-          </button>
-
+        <div className="pt-2.5 border-t border-[#F1F5F9] flex items-center justify-end gap-2">
           <div className="flex items-center gap-0.5">
             <button
               type="button"
@@ -403,7 +392,6 @@ export function StudioDocumentsHub({
     createNewLetter,
     duplicateLetter,
     deleteLetter,
-    openCoverLetterForCv,
     openImportModal,
     setRoute,
     cvDownloadQuotas,
@@ -624,7 +612,6 @@ export function StudioDocumentsHub({
                   }}
                   onDuplicate={() => duplicateCv(doc.id)}
                   onDelete={() => deleteCv(doc.id)}
-                  onOpenLetter={() => openCoverLetterForCv(doc.id)}
                 />
               );
             })}

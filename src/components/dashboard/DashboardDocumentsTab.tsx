@@ -52,7 +52,6 @@ export function DashboardDocumentsTab({
     activeLetter,
     selectLetter,
     createNewLetter,
-    openCoverLetterForCv,
     duplicateLetter,
     deleteLetter,
     openImportModal,
@@ -356,13 +355,6 @@ export function DashboardDocumentsTab({
                         >
                           <FileEdit size={13} />
                           <span>Ouvrir</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openCoverLetterForCv(doc.id)}
-                          className={`h-9 px-3 bg-[#E7F0FF] hover:bg-[#E1EAF8] text-[#0B56A4] text-xs font-semibold rounded-lg inline-flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
-                        >
-                          <span>Lettre</span>
                         </button>
                       </div>
 
