@@ -136,7 +136,7 @@ export function UnlockTemplateModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={() => !unlocking && !startingFedapay && onClose()}
-          className="fixed inset-0 z-[140] bg-[#0B1F33]/65 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[140] bg-[#0B1F33]/65 flex items-center justify-center p-4"
         >
           <motion.div
             role="dialog"

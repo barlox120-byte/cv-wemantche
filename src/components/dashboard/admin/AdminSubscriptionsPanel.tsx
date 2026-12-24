@@ -1,15 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  AlertCircle,
   Ban,
   CalendarPlus,
   Check,
   Globe,
+  Layers,
   Loader2,
   RefreshCw,
   Search,
-  Sparkles,
-  Layers,
-  AlertCircle,
+  Zap,
 } from 'lucide-react';
 import {
   useWemantche,
@@ -36,7 +36,7 @@ type PlanDraft = {
 };
 
 function getPlanIcon(planKey: SubscriptionPlanKey) {
-  if (planKey === 'ai_monthly') return <Sparkles size={15} className="text-[#1D4ED8]" />;
+  if (planKey === 'ai_monthly') return <Zap size={15} className="text-[#1D4ED8]" />;
   if (planKey === 'online_cv_monthly') return <Globe size={15} className="text-[#1D4ED8]" />;
   return <Layers size={15} className="text-[#1D4ED8]" />;
 }

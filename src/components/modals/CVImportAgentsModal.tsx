@@ -241,7 +241,7 @@ export function CVImportAgentsModal() {
     <AnimatePresence>
       {isImportModalOpen && (
         <div
-          className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0B1F33]/55 backdrop-blur-xs"
+          className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0B1F33]/55"
           role="dialog"
           aria-modal="true"
           aria-labelledby="cv-import-modal-title"

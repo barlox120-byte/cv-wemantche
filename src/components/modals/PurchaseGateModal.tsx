@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo } from 'react';
-import { Check, Crown, Globe, LayoutGrid, Sparkles, X } from 'lucide-react';
+import { Check, Crown, Globe, LayoutGrid, X, Zap } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
 import { CV_TEMPLATES } from '../../data/cvTemplates';
 import { CREDIT_VALUE_XOF } from '../../utils/adminCredits';
@@ -73,7 +73,7 @@ export function PurchaseGateModal() {
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-[#050A38]/65 backdrop-blur-xs"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-[#050A38]/65"
       role="dialog"
       aria-modal="true"
       aria-labelledby="purchase-gate-title"
@@ -119,7 +119,7 @@ export function PurchaseGateModal() {
                   ? Globe
                   : offer.highlighted
                     ? Crown
-                    : Sparkles;
+                    : Zap;
 
             if (offer.highlighted) {
               return (

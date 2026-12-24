@@ -25,7 +25,7 @@ export function PaymentReceiptModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#050A38]/55 backdrop-blur-xs flex items-center justify-center p-4 receipt-print-root"
+      className="fixed inset-0 z-50 bg-[#050A38]/55 flex items-center justify-center p-4 receipt-print-root"
       onClick={onClose}
     >
       <div

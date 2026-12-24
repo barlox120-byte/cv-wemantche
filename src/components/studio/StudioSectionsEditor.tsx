@@ -1,9 +1,9 @@
 import React, { useRef, useState } from 'react';
 import {
   Camera,
+  ListPlus,
   Plus,
   RefreshCw,
-  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { CVDocument, CVExperience, CVSectionKey } from '../../types/wemantche';
@@ -255,7 +255,7 @@ export function StudioSectionsEditor({
                       {isLoading ? (
                         <RefreshCw size={12} className="animate-spin" />
                       ) : (
-                        <Sparkles size={12} />
+                        <ListPlus size={12} />
                       )}
                       <span>Reformuler par IA</span>
                     </button>

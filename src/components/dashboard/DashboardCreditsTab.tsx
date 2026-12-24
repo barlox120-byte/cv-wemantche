@@ -10,7 +10,6 @@ import {
   Loader2,
   RefreshCw,
   Smartphone,
-  Sparkles,
 } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
 import { AI_ACTION_DEFINITIONS } from '../../utils/aiCreditPricing';
@@ -343,7 +342,7 @@ export function DashboardCreditsTab() {
               id="subscriptions-heading"
               className="text-sm font-bold text-[#050A38] flex items-center gap-2"
             >
-              <Sparkles size={16} className="text-[#0B56A4] shrink-0" />
+              <CreditCard size={16} className="text-[#0B56A4] shrink-0" />
               <span>Pass &amp; Formules (paiement unique)</span>
             </h2>
             <p className="text-xs text-[#64748B]">
@@ -399,7 +398,7 @@ export function DashboardCreditsTab() {
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-2 text-sm font-bold">
                         {isAiPlan && (
-                          <Sparkles size={15} className={isBundle ? 'text-white' : 'text-[#0B56A4]'} />
+                          <CreditCard size={15} className={isBundle ? 'text-white' : 'text-[#0B56A4]'} />
                         )}
                         {isOnlinePlan && (
                           <Globe size={15} className={isBundle ? 'text-white' : 'text-[#0B56A4]'} />
@@ -545,7 +544,7 @@ export function DashboardCreditsTab() {
                 id="credits-tariff-heading"
                 className="text-sm font-bold text-[#050A38] flex items-center gap-2"
               >
-                <Sparkles size={15} className="text-[#0B56A4] shrink-0" />
+                <CreditCard size={15} className="text-[#0B56A4] shrink-0" />
                 <span>Outils IA inclus</span>
               </h2>
               <span

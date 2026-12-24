@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, RefreshCw, RotateCcw, Sparkles } from 'lucide-react';
+import { Check, RefreshCw, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { useWemantche } from '../../../context/WemantcheContext';
 import { CREDIT_VALUE_XOF } from '../../../utils/adminCredits';
 import {
@@ -242,7 +242,7 @@ export function AdminAiPricingPanel() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-[15px] font-semibold text-[#0F172A] inline-flex items-center gap-2">
-              <Sparkles size={15} className="text-[#1D4ED8]" />
+              <SlidersHorizontal size={15} className="text-[#1D4ED8]" />
               <span>Tarif global des tâches IA</span>
             </h2>
             <p className="text-xs text-[#64748B] mt-0.5">

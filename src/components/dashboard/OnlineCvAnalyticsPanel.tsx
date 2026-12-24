@@ -137,7 +137,7 @@ export function OnlineCvAnalyticsPanel({
 
             <div className="p-2.5 rounded-xl bg-[#F4F8FC] border border-[#DCE7F0]">
               <div className="text-[10px] font-semibold text-[#5B7083] flex items-center gap-1">
-                <Mail size={11} className="text-indigo-600" />
+                <Mail size={11} strokeWidth={1.75} className="text-[#0B56A4]" />
                 <span>Messages reçus</span>
               </div>
               <div className="text-lg font-extrabold text-[#0B1F33] tabular-nums mt-0.5">

@@ -18,8 +18,8 @@ import {
   Palette,
   Plus,
   RefreshCw,
+  Sliders,
   SlidersHorizontal,
-  Sparkles,
   Star,
   Upload,
   User,
@@ -652,7 +652,7 @@ export function CVStudioView({
                   : 'bg-[#EAF2F8] hover:bg-[#DCE7F0]/80 text-[#0057B8] border-b-transparent'
               }`}
             >
-              <Sparkles size={13} />
+              <Sliders size={13} />
               <span>Studio IA · Remplissage JSON</span>
             </button>
           </div>
@@ -766,7 +766,7 @@ export function CVStudioView({
         >
           {/* Floating Top-Right Translucent Zoom Bar (mirrors cv.wema-ai.site) */}
           <div
-            className="no-print absolute top-3 right-3.5 z-20 flex items-center gap-1.5 bg-[#0B1F33]/82 backdrop-blur-md text-white rounded-lg px-2 py-1 shadow-md"
+            className="no-print absolute top-3 right-3.5 z-20 flex items-center gap-1.5 bg-[#0B1F33]/82 text-white rounded-lg px-2 py-1 shadow-md"
             role="group"
             aria-label="Contrôle du zoom A4"
           >

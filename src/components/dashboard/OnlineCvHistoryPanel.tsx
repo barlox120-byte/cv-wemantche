@@ -168,7 +168,7 @@ export function OnlineCvHistoryPanel({
                       <span
                         className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-semibold ${
                           rev.isMcp
-                            ? 'bg-indigo-50 text-indigo-700'
+                            ? 'bg-[#E7F0FF] text-[#0B56A4]'
                             : 'bg-[#EAF2F8] text-[#0057B8]'
                         }`}
                       >
@@ -223,7 +223,7 @@ export function OnlineCvHistoryPanel({
       {previewRev && (
         <div
           onClick={() => setPreviewRev(null)}
-          className="fixed inset-0 z-50 bg-[#0B1F33]/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6"
+          className="fixed inset-0 z-50 bg-[#050A38]/65 flex items-center justify-center p-3 sm:p-6"
           role="dialog"
           aria-modal="true"
           aria-label="Aperçu d’une ancienne version"

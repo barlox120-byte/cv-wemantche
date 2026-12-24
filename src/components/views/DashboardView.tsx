@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   Briefcase,
   Coins,
+  Cpu,
   Crown,
   FileEdit,
   FileText,
@@ -24,7 +25,6 @@ import {
   Search,
   Settings,
   Shield,
-  Sparkles,
   Target,
   User,
   Users,
@@ -249,7 +249,7 @@ export function DashboardView() {
     {
       id: 'ai-studio',
       label: 'Studio AI',
-      icon: Sparkles,
+      icon: Cpu,
       locked: !canAiStudio,
       isActive: dashboardTab === 'ai-studio',
       onSelect: () => {
@@ -1423,7 +1423,7 @@ function LockedTabFallback({
               onClick={() => onOpenGate(target)}
               className={`h-10 px-4 rounded-xl bg-white hover:bg-[#F4F8FF] border border-[#E1EAF8] text-[#050A38] text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
             >
-              <Sparkles size={14} className="text-[#0B56A4]" />
+              <Cpu size={14} className="text-[#0B56A4]" />
               <span>Voir les formules adaptées</span>
             </button>
           )}

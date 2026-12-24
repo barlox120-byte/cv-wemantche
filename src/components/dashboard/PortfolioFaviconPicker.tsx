@@ -2,11 +2,11 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   Check,
   Globe,
+  ImagePlus,
   Link2,
   Loader2,
   RotateCcw,
   Search,
-  Sparkles,
   Upload,
 } from 'lucide-react';
 import type { PortfolioFaviconConfig } from '../../types/wemantche';
@@ -193,7 +193,7 @@ export function PortfolioFaviconPicker({
               : 'text-[#5B7083] hover:text-[#0B1F33]'
           }`}
         >
-          <Sparkles size={11} />
+          <ImagePlus size={11} />
           <span>50 modèles</span>
         </button>
         <button

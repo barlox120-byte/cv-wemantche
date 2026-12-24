@@ -697,7 +697,7 @@ export function ChatGptMcpSettingsCard() {
             </h3>
             {revisions.length === 0 ? (
               <p className="text-xs text-[#64748B]">
-                Chaque changement effectué depuis ChatGPT est sauvegardé ici pour vous permettre de revenir en arrière en un clic.
+                Chaque changement effectué depuis ChatGPT est sauvegardé ici pour vous permettre de revenir à une version précédente directement.
               </p>
             ) : (
               <ul className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-lg overflow-hidden">

@@ -10,14 +10,14 @@ import {
   FolderGit2,
   GraduationCap,
   Heart,
-  Layers,
   Languages,
+  Layers,
   Lock,
   Palette,
   Plus,
   RefreshCw,
   RotateCcw,
-  Sparkles,
+  SlidersHorizontal,
   Star,
   Trash2,
   Trophy,
@@ -457,7 +457,7 @@ export function StudioWorkbenchTabs({
                     {isLoading ? (
                       <RefreshCw size={10} className="animate-spin" />
                     ) : (
-                      <Sparkles size={10} />
+                      <SlidersHorizontal size={10} />
                     )}
                     <span>Améliorer IA</span>
                   </button>
@@ -734,7 +734,7 @@ export function StudioWorkbenchTabs({
               {enhancingKey === 'summary' ? (
                 <RefreshCw size={10} className="animate-spin" />
               ) : (
-                <Sparkles size={10} />
+                <SlidersHorizontal size={10} />
               )}
               <span>Rédiger avec l&apos;IA</span>
             </button>

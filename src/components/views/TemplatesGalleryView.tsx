@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, Check, Eye, Heart, Lock, Sparkles, X } from 'lucide-react';
+import { ArrowRight, Check, Eye, Heart, Lock, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useWemantche } from '../../context/WemantcheContext';
 import { CV_GALLERY_GROUPS, CV_TEMPLATES } from '../../data/cvTemplates';
@@ -219,10 +219,10 @@ export function TemplatesGalleryView() {
             return (
               <article
                 key={tpl.id}
-                className={`group bg-white rounded-2xl border overflow-hidden flex flex-col justify-between transition-all duration-200 ${
+                className={`group bg-white rounded-xl border overflow-hidden flex flex-col justify-between transition-colors duration-150 ${
                   isActive
-                    ? 'border-[#0057B8] shadow-[0_14px_34px_rgba(0,87,184,0.12)]'
-                    : 'border-[#DCE7F0] hover:border-[#0057B8]/45 hover:shadow-[0_12px_30px_rgba(11,31,51,0.08)]'
+                    ? 'border-[#0B56A4]'
+                    : 'border-[#DCE5F2] hover:border-[#0B56A4]/60'
                 }`}
               >
                 {/* Live A4 Miniature Stage */}
@@ -247,10 +247,11 @@ export function TemplatesGalleryView() {
                       aria-label={
                         isFav ? 'Retirer des favoris' : 'Ajouter aux favoris'
                       }
-                      className="w-8 h-8 rounded-full bg-white/95 border border-[#DCE7F0] flex items-center justify-center text-[#0B1F33] hover:text-rose-600 shadow-xs cursor-pointer transition-colors"
+                      className="w-8 h-8 rounded-lg bg-white border border-[#DCE5F2] flex items-center justify-center text-[#050A38] hover:text-rose-600 cursor-pointer transition-colors"
                     >
                       <Heart
                         size={14}
+                        strokeWidth={1.75}
                         className={isFav ? 'fill-rose-500 text-rose-500' : ''}
                       />
                     </button>
@@ -258,9 +259,9 @@ export function TemplatesGalleryView() {
                       type="button"
                       onClick={() => setModalTemplate(tpl)}
                       aria-label={`Agrandir ${tpl.name}`}
-                      className="w-8 h-8 rounded-full bg-white/95 border border-[#DCE7F0] flex items-center justify-center text-[#0B1F33] hover:text-[#0057B8] shadow-xs cursor-pointer transition-colors"
+                      className="w-8 h-8 rounded-lg bg-white border border-[#DCE5F2] flex items-center justify-center text-[#050A38] hover:text-[#0B56A4] cursor-pointer transition-colors"
                     >
-                      <Eye size={14} />
+                      <Eye size={14} strokeWidth={1.75} />
                     </button>
                   </div>
                 </div>
@@ -364,7 +365,7 @@ export function TemplatesGalleryView() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setModalTemplate(null)}
-              className="fixed inset-0 z-50 bg-[#0B1F33]/65 backdrop-blur-xs flex items-center justify-center p-4"
+              className="fixed inset-0 z-50 bg-[#050A38]/60 flex items-center justify-center p-4"
             >
               <motion.div
                 role="dialog"
@@ -485,7 +486,7 @@ export function TemplatesGalleryView() {
                       >
                         {unlocked ? (
                           <>
-                            <Sparkles size={14} />
+                            <ArrowRight size={14} strokeWidth={1.75} />
                             <span>Ouvrir dans le Studio CV</span>
                           </>
                         ) : (

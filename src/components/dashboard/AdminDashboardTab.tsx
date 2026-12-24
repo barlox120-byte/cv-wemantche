@@ -15,7 +15,7 @@ import {
   RefreshCw,
   ScrollText,
   ShieldCheck,
-  Sparkles,
+  SlidersHorizontal,
   Tag,
   Users,
   X,
@@ -196,7 +196,7 @@ export function AdminDashboardTab() {
         {
           id: 'ai-pricing',
           label: 'Crédits IA',
-          icon: Sparkles,
+          icon: SlidersHorizontal,
         },
         {
           id: 'online-cvs',

@@ -26,9 +26,9 @@ import {
   RefreshCw,
   SlidersHorizontal,
   Smartphone,
-  Sparkles,
   Tablet,
   Trash2,
+  UserCheck,
   Users,
   X,
 } from 'lucide-react';
@@ -89,7 +89,7 @@ const STUDIO_TABS: {
   icon: React.ComponentType<{ size?: number; className?: string }>;
 }[] = [
   { id: 'modele', label: 'Modèle', icon: Palette },
-  { id: 'identite', label: 'Identité', icon: Sparkles },
+  { id: 'identite', label: 'Identité', icon: UserCheck },
   { id: 'sections', label: 'Sections', icon: LayoutList },
   { id: 'menu', label: 'Menu', icon: Menu },
   { id: 'contenu', label: 'Contenu', icon: Layers },
@@ -1509,7 +1509,7 @@ export function DashboardOnlineCVTab() {
         >
           {/* Floating Top-Right Translucent Control Bar (mirrors CV Studio zoom bar) */}
           <div
-            className="no-print absolute top-3 right-3.5 z-20 flex items-center gap-1 bg-[#0B1F33]/82 backdrop-blur-md text-white rounded-lg px-2 py-1 shadow-md"
+            className="no-print absolute top-3 right-3.5 z-20 flex items-center gap-1 bg-[#0B1F33]/82 text-white rounded-lg px-2 py-1 shadow-md"
             role="group"
             aria-label="Contrôle de l'aperçu"
           >
@@ -1633,7 +1633,7 @@ export function DashboardOnlineCVTab() {
       {/* Fullscreen Preview Modal */}
       {previewOpen && previewDoc && (
         <div
-          className="fixed inset-0 z-50 bg-[#0B1F33]/65 backdrop-blur-xs flex flex-col p-3 sm:p-6"
+          className="fixed inset-0 z-50 bg-[#0B1F33]/65 flex flex-col p-3 sm:p-6"
           role="dialog"
           aria-modal="true"
           aria-label="Aperçu du CV en ligne"
