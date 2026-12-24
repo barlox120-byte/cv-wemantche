@@ -840,7 +840,7 @@ function ensureMcpTables(PDO $pdo): void
                         name TEXT NOT NULL,
                         token_prefix TEXT NOT NULL,
                         token_hash TEXT NOT NULL,
-                        scopes JSONB NOT NULL DEFAULT '[\"portfolio:read\",\"portfolio:write\"]'::jsonb,
+                        scopes JSONB NOT NULL DEFAULT '[\"suite:read\",\"suite:write\",\"portfolio:read\",\"portfolio:write\"]'::jsonb,
                         last_used_at TIMESTAMPTZ,
                         expires_at TIMESTAMPTZ,
                         revoked_at TIMESTAMPTZ,
@@ -4672,6 +4672,55 @@ function executeMcpToolPhp(PDO $pdo, string $toolName, array $args, array $auth)
 // ============================================================================
 // Public HTTP Handlers (Dashboard REST /api/mcp/* + Streamable HTTP /mcp)
 // ============================================================================
+function recordMcpDiagPhp(string $kind, string $stage, int $status, string $reason): void
+{
+    $file = rtrim(sys_get_temp_dir(), '/\\') . '/wmcv_mcp_diag_' . $kind . '.json';
+    $payload = [
+        'ts' => gmdate('c'),
+        'stage' => substr(preg_replace('/[^a-zA-Z0-9_:-]/', '', $stage) ?? '', 0, 48),
+        'status' => $status,
+        'reason' => substr(preg_replace('/[^a-zA-Z0-9_:-]/', '', $reason) ?? '', 0, 64),
+    ];
+    @file_put_contents($file, json_encode($payload), LOCK_EX);
+}
+
+function readMcpDiagPhp(string $kind): ?array
+{
+    $file = rtrim(sys_get_temp_dir(), '/\\') . '/wmcv_mcp_diag_' . $kind . '.json';
+    if (!is_file($file)) {
+        return null;
+    }
+    $raw = @file_get_contents($file);
+    if (!is_string($raw) || $raw === '') {
+        return null;
+    }
+    $decoded = json_decode($raw, true);
+    return is_array($decoded) ? $decoded : null;
+}
+
+function handleMcpHealth(): never
+{
+    $pdo = isDatabaseConfigured() ? getPdo() : null;
+    $tables = [
+        'online_cvs' => false,
+        'mcp_api_tokens' => false,
+        'portfolio_revisions' => false,
+        'mcp_oauth_used_jtis' => false,
+    ];
+    if ($pdo instanceof PDO) {
+        foreach (array_keys($tables) as $tbl) {
+            $tables[$tbl] = mcpTableExistsPhp($pdo, $tbl);
+        }
+    }
+    sendJson(200, [
+        'dbConnected' => $pdo instanceof PDO,
+        'tables' => $tables,
+        'toolsCount' => count(getMcpToolDefinitionsPhp()),
+        'lastOAuth' => readMcpDiagPhp('oauth'),
+        'lastMcp' => readMcpDiagPhp('mcp'),
+    ]);
+}
+
 function handleMcpInfo(): never
 {
     requireSession();
@@ -5001,6 +5050,7 @@ function handleMcpProtocolRequest(string $method): never
                 ? $sessionHeader
                 : bin2hex(random_bytes(16));
             header('Mcp-Session-Id: ' . $sessionId);
+            recordMcpDiagPhp('mcp', 'initialize', 200, 'ok');
             sendJson(200, [
                 'jsonrpc' => '2.0',
                 'id' => $rpcId,
@@ -5024,6 +5074,7 @@ function handleMcpProtocolRequest(string $method): never
         case 'tools/list': {
             $entCheck = getUserMcpEntitlementsPhp($pdo, $auth['userId']);
             if (empty($entCheck['canUseMcp'])) {
+                recordMcpDiagPhp('mcp', 'tools_list', 402, 'subscription_required');
                 sendJson(402, ['jsonrpc' => '2.0', 'id' => $rpcId, 'error' => ['code' => -32003, 'message' => MCP_ACCESS_BLOCKED_MESSAGE_PHP]]);
             }
             $canWrite = in_array('suite:write', $auth['scopes'], true) || in_array('portfolio:write', $auth['scopes'], true);
@@ -5037,6 +5088,7 @@ function handleMcpProtocolRequest(string $method): never
                     ];
                 }
             }
+            recordMcpDiagPhp('mcp', 'tools_list', 200, 'ok_count_' . count($tools));
             sendJson(200, ['jsonrpc' => '2.0', 'id' => $rpcId, 'result' => ['tools' => $tools]]);
         }
 

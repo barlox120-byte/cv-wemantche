@@ -21,6 +21,9 @@ $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
 if ($method === 'OPTIONS') {
     $preflightPath = (string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
     $preflightRoute = trim((string) ($_GET['route'] ?? preg_replace('#^/api/#', '', $preflightPath)), '/');
+    if ($preflightRoute === 'mcp') {
+        handleMcpProtocolRequest('OPTIONS');
+    }
     if (
         $preflightRoute === '.well-known/oauth-protected-resource'
         || str_starts_with($preflightRoute, '.well-known/oauth-protected-resource/')
@@ -239,6 +242,9 @@ try {
     // -------------------------------------------------------------------------
     if ($route === 'mcp') {
         handleMcpProtocolRequest($method);
+    }
+    if ($method === 'GET' && $route === 'mcp/health') {
+        handleMcpHealth();
     }
     if ($method === 'GET' && $route === 'mcp/info') {
         handleMcpInfo();

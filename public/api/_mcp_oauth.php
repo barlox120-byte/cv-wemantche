@@ -213,7 +213,15 @@ function consumeOAuthJtiOncePhp(string $jti, int $exp, ?PDO $pdo = null): string
             return $inserted ? 'ok' : 'replayed';
         } catch (Throwable $e) {
             error_log('consumeOAuthJtiOncePhp DB error: ' . $e->getMessage());
-            return 'error';
+            $sqlState = function_exists('getSqlStatePhp') ? getSqlStatePhp($e) : '';
+            if ($sqlState === '42P01' || $sqlState === '42501') {
+                // Fall back to atomic local replay protection when PostgreSQL table/permission is unavailable
+                if (function_exists('recordMcpDiagPhp')) {
+                    recordMcpDiagPhp('oauth', 'jti_db', 500, 'fallback_' . $sqlState);
+                }
+            } else {
+                return 'error';
+            }
         }
     }
 
@@ -270,8 +278,8 @@ function extractOAuthClientCredentialsPhp(array $body): array
                 $decoded = base64_decode(trim(substr($trimmed, 6)), true);
                 if (is_string($decoded) && str_contains($decoded, ':')) {
                     [$basicId, $basicSecret] = explode(':', $decoded, 2);
-                    $clientId = urldecode($basicId);
-                    $clientSecret = urldecode($basicSecret);
+                    $clientId = trim(urldecode($basicId));
+                    $clientSecret = trim(urldecode($basicSecret));
                     break;
                 }
             }
@@ -679,6 +687,9 @@ function handleOAuthRegisterPhp(): never
         $response['client_secret_expires_at'] = 0;
     }
 
+    if (function_exists('recordMcpDiagPhp')) {
+        recordMcpDiagPhp('oauth', 'register', 201, 'auth_' . $authMethod);
+    }
     sendJson(201, $response);
 }
 
@@ -1032,6 +1043,9 @@ function handleOAuthTokenPhp(): never
     }
 
     if ($grantType !== 'authorization_code') {
+        if (function_exists('recordMcpDiagPhp')) {
+            recordMcpDiagPhp('oauth', 'token', 400, 'unsupported_grant_type');
+        }
         sendJson(400, ['error' => 'unsupported_grant_type', 'error_description' => 'Seuls authorization_code et refresh_token sont supportés.']);
     }
 
@@ -1041,24 +1055,42 @@ function handleOAuthTokenPhp(): never
     $clientId = $creds['clientId'];
 
     if ($code === '' || $codeVerifier === '') {
+        if (function_exists('recordMcpDiagPhp')) {
+            recordMcpDiagPhp('oauth', 'token', 400, 'missing_code_or_verifier');
+        }
         sendJson(400, ['error' => 'invalid_request', 'error_description' => 'code et code_verifier requis.']);
     }
 
     $payload = decryptOAuthCodePhp($code);
     if ($payload === null) {
+        if (function_exists('recordMcpDiagPhp')) {
+            recordMcpDiagPhp('oauth', 'token', 400, 'code_decrypt_failed');
+        }
         sendJson(400, ['error' => 'invalid_grant', 'error_description' => 'Code d’autorisation invalide.']);
     }
     if (!isset($payload['exp']) || !is_int($payload['exp']) || $payload['exp'] < time()) {
+        if (function_exists('recordMcpDiagPhp')) {
+            recordMcpDiagPhp('oauth', 'token', 400, 'code_expired');
+        }
         sendJson(400, ['error' => 'invalid_grant', 'error_description' => 'Code d’autorisation expiré.']);
     }
     if ($redirectUri === '' || !hash_equals((string) ($payload['ruri'] ?? ''), $redirectUri)) {
+        if (function_exists('recordMcpDiagPhp')) {
+            recordMcpDiagPhp('oauth', 'token', 400, $redirectUri === '' ? 'redirect_missing' : 'redirect_mismatch');
+        }
         sendJson(400, ['error' => 'invalid_grant', 'error_description' => 'redirect_uri incompatible ou manquant.']);
     }
     if ($clientId === '' || !hash_equals((string) ($payload['cid'] ?? ''), $clientId)) {
+        if (function_exists('recordMcpDiagPhp')) {
+            recordMcpDiagPhp('oauth', 'token', 400, $clientId === '' ? 'client_id_missing' : 'client_id_mismatch');
+        }
         sendJson(400, ['error' => 'invalid_client', 'error_description' => 'client_id incompatible ou manquant.']);
     }
     if ($creds['clientSecret'] !== '' && str_starts_with($clientId, 'wmc_cid_')) {
         if (!hash_equals(deriveOAuthClientSecretPhp($clientId), $creds['clientSecret'])) {
+            if (function_exists('recordMcpDiagPhp')) {
+                recordMcpDiagPhp('oauth', 'token', 401, 'client_secret_mismatch');
+            }
             sendJson(401, ['error' => 'invalid_client', 'error_description' => 'client_secret invalide.']);
         }
     }
@@ -1066,21 +1098,33 @@ function handleOAuthTokenPhp(): never
     $expectedChallenge = (string) ($payload['chal'] ?? '');
     $computedChallenge = base64UrlEncode(hash('sha256', $codeVerifier, true));
     if ($expectedChallenge === '' || !hash_equals($expectedChallenge, $computedChallenge)) {
+        if (function_exists('recordMcpDiagPhp')) {
+            recordMcpDiagPhp('oauth', 'token', 400, 'pkce_mismatch');
+        }
         sendJson(400, ['error' => 'invalid_grant', 'error_description' => 'Vérification PKCE S256 échouée.']);
     }
 
     $pdo = requireDatabase();
     $jtiStatus = consumeOAuthJtiOncePhp((string) ($payload['jti'] ?? ''), (int) $payload['exp'], $pdo);
     if ($jtiStatus === 'error') {
+        if (function_exists('recordMcpDiagPhp')) {
+            recordMcpDiagPhp('oauth', 'token', 500, 'jti_db_error');
+        }
         sendJson(500, ['error' => 'server_error', 'error_description' => 'Table mcp_oauth_used_jtis indisponible dans PostgreSQL.']);
     }
     if ($jtiStatus !== 'ok') {
+        if (function_exists('recordMcpDiagPhp')) {
+            recordMcpDiagPhp('oauth', 'token', 400, 'jti_replayed');
+        }
         sendJson(400, ['error' => 'invalid_grant', 'error_description' => 'Ce code d’autorisation a déjà été utilisé.']);
     }
 
     $rawToken = (string) ($payload['tok'] ?? '');
     $tokenId = (string) ($payload['tid'] ?? '');
     if ($rawToken === '' || !isValidUuidPhp($tokenId)) {
+        if (function_exists('recordMcpDiagPhp')) {
+            recordMcpDiagPhp('oauth', 'token', 400, 'bad_token_payload');
+        }
         sendJson(400, ['error' => 'invalid_grant', 'error_description' => 'Jeton OAuth invalide.']);
     }
 
@@ -1088,10 +1132,13 @@ function handleOAuthTokenPhp(): never
     $stmt->execute([':id' => $tokenId]);
     $row = $stmt->fetch();
     if (!$row || !empty($row['revoked_at'])) {
+        if (function_exists('recordMcpDiagPhp')) {
+            recordMcpDiagPhp('oauth', 'token', 400, !$row ? 'token_not_found' : 'token_revoked');
+        }
         sendJson(400, ['error' => 'invalid_grant', 'error_description' => 'Ce jeton a été révoqué.']);
     }
 
-    $scopeStr = (string) ($payload['scope'] ?? 'portfolio:read portfolio:write');
+    $scopeStr = (string) ($payload['scope'] ?? 'suite:read suite:write portfolio:read portfolio:write');
     $refreshToken = encryptOAuthRefreshTokenPhp([
         'jti' => bin2hex(random_bytes(16)),
         'uid' => (string) ($payload['uid'] ?? ''),
@@ -1101,6 +1148,9 @@ function handleOAuthTokenPhp(): never
         'exp' => time() + (180 * 86400),
     ]);
 
+    if (function_exists('recordMcpDiagPhp')) {
+        recordMcpDiagPhp('oauth', 'token', 200, 'ok');
+    }
     sendJson(200, [
         'access_token' => $rawToken,
         'refresh_token' => $refreshToken,
