@@ -161,7 +161,7 @@ export function TemplatesGalleryView() {
               Choisissez votre architecture CV A4
             </h1>
             <p className="text-sm sm:text-base text-[#5B7083] leading-relaxed">
-              Prévisualisez et personnalisez librement chaque modèle dans le studio, puis débloquez-le à vie (1 000 FCFA) ou accédez aux {CV_TEMPLATES.length} modèles en illimité avec un Pass Sprint 30j ou Recherche 90j.
+              Prévisualisez et personnalisez librement chaque modèle dans le studio, puis débloquez-le à vie (1 000 FCFA = 100 crédits) ou accédez aux {CV_TEMPLATES.length} modèles en illimité avec un Pass Sprint 30j ou Recherche 90j.
             </p>
           </div>
 
@@ -271,7 +271,7 @@ export function TemplatesGalleryView() {
                 ? 'Inclus (Pass)'
                 : isAdmin
                   ? 'Accès admin'
-                  : `${formatTemplatePriceShort(priceCredits)} · achat unique`;
+                  : `${formatTemplatePriceShort(priceCredits)} = ${priceCredits} crédits`;
 
             return (
               <article
@@ -412,8 +412,8 @@ export function TemplatesGalleryView() {
             : unlockedByPass
               ? 'Inclus avec votre Pass actif'
               : isAdmin
-                ? `Tarif : ${formatTemplatePriceShort(priceCredits)} (accès admin)`
-                : `${formatTemplatePriceShort(priceCredits)} · achat unique`;
+                ? `Tarif : ${formatTemplatePriceShort(priceCredits)} = ${priceCredits} crédits (accès admin)`
+                : `${formatTemplatePriceShort(priceCredits)} = ${priceCredits} crédits · achat unique`;
 
           return (
             <motion.div
@@ -490,7 +490,7 @@ export function TemplatesGalleryView() {
                         Tarif à l&apos;unité
                       </div>
                       <div className="font-mono text-sm font-bold text-[#0B1F33] tabular-nums">
-                        {formatTemplatePriceShort(priceCredits)}
+                        {formatTemplatePriceShort(priceCredits)} = {priceCredits} crédits
                       </div>
                       <p className="text-[11px] text-[#5B7083]">
                         {ownedPaid
@@ -499,7 +499,7 @@ export function TemplatesGalleryView() {
                             ? 'Inclus pendant toute la durée de votre Pass actif.'
                             : isAdmin
                               ? 'Accès complet inclus pour votre rôle administrateur.'
-                              : 'Achat unique (modèle + lettre assortie) ou tout inclus via Pass 30j / 90j.'}
+                              : 'Achat unique (modèle + 12 en-têtes de lettres) ou tout inclus via Pass 30j / 90j.'}
                       </p>
                     </div>
 
@@ -609,7 +609,7 @@ export function TemplatesGalleryView() {
                 <div className="px-4 py-3 flex items-center justify-between gap-2">
                   <dt className="text-[#5B7083]">Prix unique</dt>
                   <dd className="font-mono font-bold text-[#0B1F33] tabular-nums">
-                    {formatTemplatePriceShort(unlockTargetPrice)}
+                    {formatTemplatePriceShort(unlockTargetPrice)} = {unlockTargetPrice} crédits
                   </dd>
                 </div>
                 <div className="px-4 py-3 flex items-center justify-between gap-2">

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Ban,
+  CalendarPlus,
   CheckCircle2,
   Coins,
   Eye,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useWemantche } from '../../../context/WemantcheContext';
 import type { AdminUserDetailPayload, AdminUserRow } from '../../../types/wemantche';
+import { AssignPlanModal } from './AssignPlanModal';
 import { GrantCreditsModal } from './GrantCreditsModal';
 
 const FOCUS_RING =
@@ -62,6 +64,7 @@ export function AdminUsersPanel({
   const [saving, setSaving] = useState(false);
 
   const [creditTarget, setCreditTarget] = useState<AdminUserRow | null>(null);
+  const [planTarget, setPlanTarget] = useState<AdminUserRow | null>(null);
 
   const [pwdTarget, setPwdTarget] = useState<AdminUserRow | null>(null);
   const [newPassword, setNewPassword] = useState('');
@@ -341,10 +344,20 @@ export function AdminUsersPanel({
                             onClick={() => setCreditTarget(row)}
                             title="Attribuer ou retirer des crédits / somme FCFA"
                             aria-label={`Créditer le compte de ${row.fullName}`}
-                            className={`h-8 px-2.5 mr-1 rounded-lg bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#1D4ED8] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${FOCUS_RING}`}
+                            className={`h-8 px-2.5 rounded-lg bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#1D4ED8] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${FOCUS_RING}`}
                           >
                             <Coins size={13} />
                             <span>Créditer</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPlanTarget(row)}
+                            title="Assigner, prolonger ou révoquer un plan"
+                            aria-label={`Assigner un plan à ${row.fullName}`}
+                            className={`h-8 px-2.5 mr-1 rounded-lg bg-[#0F172A] hover:bg-[#1E293B] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${FOCUS_RING}`}
+                          >
+                            <CalendarPlus size={13} />
+                            <span>Plan</span>
                           </button>
                           <button
                             type="button"
@@ -528,6 +541,18 @@ export function AdminUsersPanel({
         />
       )}
 
+      {/* Assign / Extend / Revoke Plan Modal */}
+      {planTarget && (
+        <AssignPlanModal
+          targetUser={planTarget}
+          onClose={() => setPlanTarget(null)}
+          onSuccess={() => {
+            void loadUsers();
+            onChanged?.();
+          }}
+        />
+      )}
+
       {/* Reset Password Modal */}
       {pwdTarget && (
         <div
@@ -641,14 +666,24 @@ export function AdminUsersPanel({
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 {detailData && (
-                  <button
-                    type="button"
-                    onClick={() => setCreditTarget(detailData.user)}
-                    className={`h-8 px-3 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${FOCUS_RING}`}
-                  >
-                    <Coins size={13} />
-                    <span>Créditer ce compte</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setPlanTarget(detailData.user)}
+                      className={`h-8 px-3 rounded-lg bg-[#0F172A] hover:bg-[#1E293B] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${FOCUS_RING}`}
+                    >
+                      <CalendarPlus size={13} />
+                      <span>Plan</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCreditTarget(detailData.user)}
+                      className={`h-8 px-3 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${FOCUS_RING}`}
+                    >
+                      <Coins size={13} />
+                      <span>Créditer ce compte</span>
+                    </button>
+                  </>
                 )}
                 <button
                   type="button"

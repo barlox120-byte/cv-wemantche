@@ -404,7 +404,12 @@ export function AdminSubscriptionsPanel() {
             <label className="block text-[11px] font-medium text-[#64748B]">Formule</label>
             <select
               value={grantPlanKey}
-              onChange={(e) => setGrantPlanKey(e.target.value as SubscriptionPlanKey)}
+              onChange={(e) => {
+                const nextKey = e.target.value as SubscriptionPlanKey;
+                setGrantPlanKey(nextKey);
+                const found = plans.find((p) => p.planKey === nextKey);
+                if (found) setGrantDays(String(found.durationDays));
+              }}
               className={`w-full h-9 px-3 rounded-lg border border-[#E2E8F0] bg-white text-xs text-[#0F172A] ${FOCUS_RING}`}
             >
               {plans.map((p) => (

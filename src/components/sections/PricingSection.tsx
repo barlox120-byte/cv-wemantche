@@ -93,6 +93,7 @@ export function PricingSection() {
         title: 'Modèle à l’unité',
         pricePrefix: unitPricesVary ? 'dès' : undefined,
         priceLabel: formatXof(minUnitPriceXof),
+        periodLabel: `= ${Math.round(minUnitPriceXof / CREDIT_VALUE_XOF).toLocaleString('fr-FR')} crédits`,
         metaNote: 'Valable à vie · sans renouvellement',
         description:
           'Débloquez un design de CV A4 avec les papiers à en-tête pour vos lettres.',
