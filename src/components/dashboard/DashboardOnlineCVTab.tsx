@@ -338,7 +338,7 @@ export function DashboardOnlineCVTab() {
       setIsPublic(match.isPublic);
       setShowContact(match.showContact);
       setAllowPdfDownload(match.allowPdfDownload);
-    } else if (!slugInput) {
+    } else {
       const base = selectedCv.personal.fullName || selectedCv.docTitle || 'mon-cv';
       setSlugInput(sanitizeSlugPreview(base));
       setIsPublic(true);
@@ -543,7 +543,7 @@ export function DashboardOnlineCVTab() {
     }
     if (isPublic && !hasActiveOnlineCvSubscription) {
       notify(
-        'Un abonnement mensuel CV en ligne actif est requis pour publier votre portfolio public.',
+        'Un Pass Portfolio 30j ou Pass Recherche 90j actif est requis pour publier votre portfolio public.',
         'error'
       );
       setDashboardTab('credits');
@@ -588,7 +588,7 @@ export function DashboardOnlineCVTab() {
   const handleCopy = async (slug: string) => {
     if (!hasActiveOnlineCvSubscription) {
       notify(
-        'Un abonnement CV en ligne actif est requis pour copier votre lien public.',
+        'Un Pass Portfolio 30j ou Pass Recherche 90j actif est requis pour copier votre lien public.',
         'error'
       );
       setDashboardTab('credits');
@@ -737,7 +737,7 @@ export function DashboardOnlineCVTab() {
               return (
                 <div className="shrink-0 px-3.5 py-2 bg-[#F4F8FF] border-b border-[#E1EAF8] flex items-center justify-between gap-2 text-[11px] text-[#050A38]">
                   <span className="truncate">
-                    CV en ligne actif jusqu&apos;au{' '}
+                    CV en ligne actif jusqu’au{' '}
                     <span className="font-semibold text-[#0B56A4]">
                       {formatExpiryDateFr(subscriptionEntitlements.onlineCvExpiresAt)}
                     </span>
@@ -749,10 +749,10 @@ export function DashboardOnlineCVTab() {
               return (
                 <div className="shrink-0 px-3.5 py-2.5 bg-[#E7F0FF] border-b border-[#0B56A4]/20 flex items-center justify-between gap-2">
                   <div className="text-[11px] leading-snug text-[#050A38] min-w-0">
-                    <div className="font-semibold">Abonnement CV en ligne requis</div>
+                    <div className="font-semibold">Pass Portfolio requis</div>
                     <div className="text-[#0B56A4] font-mono tabular-nums">
                       {formatSubscriptionPriceLabel(
-                        onlinePlan?.priceXof ?? 1500,
+                        onlinePlan?.priceXof ?? 1000,
                         onlinePlan?.durationDays ?? 30
                       )}
                     </div>
@@ -919,7 +919,7 @@ export function DashboardOnlineCVTab() {
                 if (existingForSelected) {
                   if (!hasActiveOnlineCvSubscription) {
                     notify(
-                      'Un abonnement CV en ligne actif est requis pour copier votre lien public.',
+                      'Un Pass Portfolio 30j ou Pass Recherche 90j actif est requis pour copier votre lien public.',
                       'error'
                     );
                     setDashboardTab('credits');
@@ -1147,7 +1147,7 @@ export function DashboardOnlineCVTab() {
                   </div>
                   {!hasActiveOnlineCvSubscription && (
                     <p className="text-[11px] text-[#64748B]">
-                      Activez un abonnement CV en ligne pour publier et copier ce lien.
+                      Activez un Pass Portfolio 30j ou Pass Recherche 90j pour publier et copier ce lien.
                     </p>
                   )}
                 </div>
@@ -1366,15 +1366,27 @@ export function DashboardOnlineCVTab() {
                             </div>
                             <span
                               className={`text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 inline-flex items-center gap-1 ${
-                                online?.isPublic
+                                online?.isPublic && hasActiveOnlineCvSubscription
                                   ? 'bg-[#EAF2F8] text-[#0057B8] border border-[#BFDBFE]'
-                                  : online
-                                    ? 'bg-slate-100 text-slate-600 border border-slate-200'
-                                    : 'bg-[#F4F8FC] text-[#64748B] border border-[#DCE7F0]'
+                                  : online?.isPublic && !hasActiveOnlineCvSubscription
+                                    ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                                    : online
+                                      ? 'bg-slate-100 text-slate-600 border border-slate-200'
+                                      : 'bg-[#F4F8FC] text-[#64748B] border border-[#DCE7F0]'
                               }`}
                             >
-                              {online?.isPublic ? <Eye size={10} /> : online ? <EyeOff size={10} /> : null}
-                              {online ? (online.isPublic ? 'Public' : 'Privé') : 'Brouillon'}
+                              {online?.isPublic && hasActiveOnlineCvSubscription ? (
+                                <Eye size={10} />
+                              ) : online ? (
+                                <EyeOff size={10} />
+                              ) : null}
+                              {online
+                                ? online.isPublic
+                                  ? hasActiveOnlineCvSubscription
+                                    ? 'Public'
+                                    : 'Pass requis'
+                                  : 'Privé'
+                                : 'Brouillon'}
                             </span>
                           </button>
                         </li>

@@ -18,33 +18,15 @@ import { CV_TEMPLATES, DEFAULT_CV_TEMPLATE } from '../../data/cvTemplates';
 import { getLetterLayoutConfig } from '../../data/letterheads';
 import { CVDocument, JobApplicationStatus } from '../../types/wemantche';
 import { summarizeActiveSubscriptions } from '../../utils/subscriptions';
+import {
+  CV_COMPLETENESS_TOTAL_CHECKS,
+  getCvCompletenessDetails as getCompletenessDetails,
+  safeLen,
+  safeTrim,
+} from '../../utils/cvCompleteness';
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B56A4]/35 focus-visible:ring-offset-1';
-
-const safeTrim = (value: unknown): string =>
-  typeof value === 'string' ? value.trim() : '';
-
-const safeLen = (value: unknown): number =>
-  Array.isArray(value) ? value.length : 0;
-
-function getCompletenessDetails(doc?: CVDocument | null) {
-  const personal = doc?.personal;
-  const checks = [
-    Boolean(safeTrim(personal?.fullName)),
-    Boolean(safeTrim(personal?.title)),
-    Boolean(safeTrim(personal?.email)),
-    Boolean(safeTrim(personal?.phone) || safeTrim(personal?.location)),
-    safeTrim(personal?.summary).length >= 30,
-    safeLen(doc?.experiences) >= 1,
-    safeLen(doc?.education) >= 1,
-    safeLen(doc?.skills) >= 3,
-    safeLen(doc?.languages) >= 1,
-  ];
-  const passed = checks.filter(Boolean).length;
-  const pct = Math.round((passed / checks.length) * 100);
-  return { pct, passed, total: checks.length };
-}
 
 function countFilledRubrics(doc?: CVDocument | null): number {
   const personal = doc?.personal;
@@ -142,7 +124,10 @@ export function DashboardOverviewTab({
 
   const hasAnyCv = cvList.length > 0;
   const activeDetails = useMemo(
-    () => (hasAnyCv ? getCompletenessDetails(activeCv) : { pct: 0, passed: 0, total: 10 }),
+    () =>
+      hasAnyCv
+        ? getCompletenessDetails(activeCv)
+        : { pct: 0, passed: 0, total: CV_COMPLETENESS_TOTAL_CHECKS },
     [hasAnyCv, activeCv]
   );
   const activeRubricsCount = useMemo(
@@ -414,7 +399,7 @@ export function DashboardOverviewTab({
           <div className="text-xs text-[#64748B] truncate tabular-nums">
             {activeSubSummary.hasAny && activeSubSummary.primary
               ? `${activeSubSummary.primary.name} · ${activeSubSummary.primary.remainingDays} j restant${activeSubSummary.primary.remainingDays > 1 ? 's' : ''}`
-              : `Solde disponible · ≈ ${(creditsBalance * 10).toLocaleString('fr-FR')} FCFA`}
+              : `${creditsBalance.toLocaleString('fr-FR')} crédit${creditsBalance > 1 ? 's' : ''} disponible${creditsBalance > 1 ? 's' : ''}`}
           </div>
         </button>
       </div>
@@ -464,7 +449,7 @@ export function DashboardOverviewTab({
 
           <div className="grid grid-cols-7 gap-2.5 sm:gap-3.5 items-end h-[180px] pt-4">
             {chartBars.map((bar) => {
-              const clampedHeight = Math.max(8, Math.min(100, bar.pct));
+              const clampedHeight = bar.pct <= 0 ? 0 : Math.max(4, Math.min(100, bar.pct));
               const fillClass =
                 bar.pct >= 80
                   ? 'bg-[#082A73]'
@@ -569,7 +554,11 @@ export function DashboardOverviewTab({
           {filteredCvs.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center py-6 text-center gap-2">
               <FileText size={20} className="text-[#94A3B8]" />
-              <p className="text-xs text-[#64748B]">Aucun CV ne correspond à la recherche.</p>
+              <p className="text-xs text-[#64748B]">
+                {cvList.length === 0
+                  ? 'Aucun CV créé pour le moment.'
+                  : 'Aucun CV ne correspond à la recherche.'}
+              </p>
             </div>
           ) : (
             <div className="divide-y divide-[#E1EAF8]">

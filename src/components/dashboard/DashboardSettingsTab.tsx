@@ -39,11 +39,17 @@ export function DashboardSettingsTab() {
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fullName.trim() || !email.trim()) {
-      notify('Renseignez votre nom et votre e-mail.', 'error');
+    const cleanName = fullName.trim();
+    const cleanEmail = email.trim();
+    if (!cleanName || !cleanEmail) {
+      notify('Renseignez votre nom et votre adresse e-mail.', 'error');
       return;
     }
-    updateUserProfile(fullName, email);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      notify('Veuillez saisir une adresse e-mail valide.', 'error');
+      return;
+    }
+    updateUserProfile(cleanName, cleanEmail);
   };
 
   const handleSaveGroqKey = (e: React.FormEvent) => {
@@ -194,7 +200,7 @@ export function DashboardSettingsTab() {
               Sauvegarde &amp; Export
             </h2>
             <p className="text-xs text-[#64748B] leading-relaxed">
-              Téléchargez une archive JSON complète de votre espace local.
+              Téléchargez une copie JSON de vos documents enregistrés sur cet appareil (ne supprime rien sur votre compte en ligne).
             </p>
           </div>
 
@@ -218,17 +224,17 @@ export function DashboardSettingsTab() {
             className={`w-full h-10 px-4 bg-[#E7F0FF] hover:bg-[#E1EAF8] border border-[#E1EAF8] text-xs font-semibold text-[#0B56A4] rounded-lg inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
           >
             <Download size={14} />
-            <span>Exporter une sauvegarde JSON complète</span>
+            <span>Exporter une sauvegarde JSON</span>
           </button>
         </div>
 
         <div className="pt-4 border-t border-[#E2E8F0] space-y-3">
           <div className="space-y-0.5">
             <div className="text-xs font-semibold text-[#050A38]">
-              Réinitialisation locale
+              Cache du navigateur
             </div>
             <p className="text-[11px] text-[#64748B]">
-              Supprime les données enregistrées dans ce navigateur.
+              Vide uniquement la copie locale de ce navigateur sans supprimer votre compte serveur.
             </p>
           </div>
 
@@ -291,11 +297,10 @@ export function DashboardSettingsTab() {
                 id="settings-groq-heading"
                 className="text-sm font-bold text-[#050A38]"
               >
-                Clé API Groq personnelle
+                Clé API Groq personnelle (optionnel)
               </h2>
               <p className="text-xs text-[#64748B]">
-                Chaque utilisateur utilise sa propre clé Groq (modèle{' '}
-                <span className="font-mono text-[#050A38]">qwen/qwen3.8-27b</span>). Stockée uniquement dans ce navigateur.
+                Optionnel : utilisez votre propre clé pour les tâches IA. Elle reste stockée uniquement dans ce navigateur.
               </p>
             </div>
           </div>
@@ -316,7 +321,7 @@ export function DashboardSettingsTab() {
                 type={showGroqKey ? 'text' : 'password'}
                 value={groqKeyInput}
                 onChange={(e) => setGroqKeyInput(e.target.value)}
-                placeholder="gsk_..."
+                placeholder="gsk_…"
                 autoComplete="off"
                 spellCheck={false}
                 aria-label="Votre clé API Groq"

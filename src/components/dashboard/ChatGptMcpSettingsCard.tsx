@@ -370,7 +370,7 @@ export function ChatGptMcpSettingsCard() {
                 type="button"
                 onClick={() =>
                   void handleCopy(
-                    'Suite Wemantche CV : créer/modifier tout CV A4, lettre, candidature, ATS et portfolio uniquement sur cv.wemantche.com via ce MCP (jamais dans le chat, Canvas, Python ou fichier local).',
+                    `Suite Wemantche CV : créer/modifier tout CV A4, lettre, candidature, ATS et portfolio uniquement sur ${window.location.host} via ce MCP (jamais dans le chat, Canvas, Python ou fichier local).`,
                     'desc'
                   )
                 }
@@ -415,7 +415,7 @@ export function ChatGptMcpSettingsCard() {
               </button>
             </div>
             <p className="text-[11px] text-[#64748B]">
-              Découverte OAuth 2.1 + PKCE active directement sur LWS (via <span className="font-mono">/api</span>) comme sur Node.js — aucun ID client ni secret requis.
+              Découverte OAuth 2.1 + PKCE active automatiquement — aucun ID client ni secret requis.
             </p>
           </div>
 
@@ -424,7 +424,7 @@ export function ChatGptMcpSettingsCard() {
               role="alert"
               className="p-3.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900"
             >
-              Reconnectez-vous à votre compte sur le serveur API pour activer la création et la gestion des clés d’accès ChatGPT.
+              Reconnectez-vous à votre compte pour activer la création et la gestion des clés d’accès ChatGPT.
             </div>
           )}
 
@@ -433,7 +433,7 @@ export function ChatGptMcpSettingsCard() {
               role="alert"
               className="p-3.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900"
             >
-              La base PostgreSQL n’est pas encore connectée sur ce serveur. Configurez les variables de base de données et exécutez la migration SQL pour activer la création des clés ChatGPT.
+              Le service de clés d’accès MCP est temporairement indisponible. Réessayez plus tard.
             </div>
           )}
 

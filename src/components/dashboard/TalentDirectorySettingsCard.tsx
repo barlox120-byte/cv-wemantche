@@ -36,6 +36,7 @@ export function TalentDirectorySettingsCard() {
     listOnlineCvs,
     saveOnlineCv,
     openDashboardTab,
+    hasActiveOnlineCvSubscription,
     setRoute,
     notify,
   } = useWemantche();
@@ -133,6 +134,14 @@ export function TalentDirectorySettingsCard() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedOnline) return;
+    if (!hasActiveOnlineCvSubscription) {
+      notify(
+        'Un Pass Portfolio 30j ou Pass Recherche 90j actif est requis pour modifier votre visibilité dans l’annuaire.',
+        'error'
+      );
+      openDashboardTab('credits');
+      return;
+    }
     if (!matchingCvDoc) {
       notify(
         'Le document CV associé est introuvable dans cet espace. Ouvrez « CV en ligne » pour le synchroniser.',
@@ -477,10 +486,25 @@ export function TalentDirectorySettingsCard() {
             )}
           </div>
 
+          {!hasActiveOnlineCvSubscription && (
+            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
+              <span>
+                Activez un Pass Portfolio 30j ou Pass Recherche 90j pour apparaître dans l’annuaire Talents.
+              </span>
+              <button
+                type="button"
+                onClick={() => openDashboardTab('credits')}
+                className="font-semibold underline cursor-pointer shrink-0"
+              >
+                Voir les Pass
+              </button>
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <button
               type="submit"
-              disabled={saving || !selectedOnline.isPublic}
+              disabled={saving || !selectedOnline.isPublic || !hasActiveOnlineCvSubscription}
               className={`h-9 px-4 bg-[#0B56A4] hover:bg-[#082A73] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
             >
               {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
@@ -488,7 +512,7 @@ export function TalentDirectorySettingsCard() {
             </button>
 
             <span className="text-[11px] text-[#64748B]">
-              {isVisibleInDirectory
+              {isVisibleInDirectory && hasActiveOnlineCvSubscription
                 ? 'Profil actuellement activé pour la recherche recruteurs.'
                 : 'Profil masqué de l’annuaire Talents (désactivé par défaut).'}
             </span>

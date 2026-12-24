@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Briefcase, Mail, Plus, Search, Target, Trash2, X } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
 import { JobApplicationStatus } from '../../types/wemantche';
@@ -46,11 +46,14 @@ export function DashboardApplicationsTab({
     activeCv,
     openDashboardTab,
     openCoverLetterForCv,
+    selectCv,
+    notify,
   } = useWemantche();
 
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | JobApplicationStatus>('all');
   const [showAddForm, setShowAddForm] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const [company, setCompany] = useState('');
   const [role, setRole] = useState('');
@@ -58,6 +61,12 @@ export function DashboardApplicationsTab({
   const [cvId, setCvId] = useState(activeCv.id);
   const [status, setStatus] = useState<JobApplicationStatus>('applied');
   const [notes, setNotes] = useState('');
+
+  useEffect(() => {
+    if (!cvList.some((c) => c.id === cvId)) {
+      setCvId(activeCv.id);
+    }
+  }, [cvList, cvId, activeCv.id]);
 
   const counts = useMemo(() => {
     const map: Record<JobApplicationStatus, number> = {
@@ -397,21 +406,50 @@ export function DashboardApplicationsTab({
                           </button>
                           <button
                             type="button"
-                            onClick={() => openDashboardTab('ats')}
-                            title="Tester l'offre dans l'Analyseur ATS"
+                            onClick={() => {
+                              const targetCvId = app.cvId || activeCv.id;
+                              if (cvList.some((c) => c.id === targetCvId)) {
+                                selectCv(targetCvId);
+                              }
+                              openDashboardTab('ats');
+                              notify(`Collez l’offre « ${app.role} — ${app.company} » pour lancer l’analyse ATS.`, 'info');
+                            }}
+                            title="Tester l’offre dans l’Analyseur ATS"
                             className={`h-8 px-2.5 text-[11px] font-semibold text-[#0B56A4] bg-[#E7F0FF] hover:bg-[#0B56A4] hover:text-white rounded-lg inline-flex items-center gap-1 cursor-pointer transition-colors ${FOCUS_RING}`}
                           >
                             <Target size={12} />
                             <span>ATS</span>
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => deleteApplication(app.id)}
-                            aria-label={`Supprimer ${app.company}`}
-                            className={`w-8 h-8 text-[#64748B] hover:text-red-600 hover:bg-red-50 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                          {confirmDeleteId === app.id ? (
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  deleteApplication(app.id);
+                                  setConfirmDeleteId(null);
+                                }}
+                                className={`h-8 px-2.5 text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg cursor-pointer ${FOCUS_RING}`}
+                              >
+                                Confirmer
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className={`h-8 px-2 text-[11px] font-semibold text-[#64748B] hover:bg-[#F4F8FF] rounded-lg cursor-pointer ${FOCUS_RING}`}
+                              >
+                                Non
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(app.id)}
+                              aria-label={`Supprimer ${app.company}`}
+                              className={`w-8 h-8 text-[#64748B] hover:text-red-600 hover:bg-red-50 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -443,14 +481,36 @@ export function DashboardApplicationsTab({
                         CV : {linkedCv}
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => deleteApplication(app.id)}
-                      aria-label={`Supprimer ${app.company}`}
-                      className={`w-9 h-9 text-[#64748B] hover:text-red-600 rounded-lg flex items-center justify-center shrink-0 cursor-pointer ${FOCUS_RING}`}
-                    >
-                      <Trash2 size={15} />
-                    </button>
+                    {confirmDeleteId === app.id ? (
+                      <div className="inline-flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            deleteApplication(app.id);
+                            setConfirmDeleteId(null);
+                          }}
+                          className={`h-8 px-2.5 text-[11px] font-semibold text-white bg-red-600 rounded-lg cursor-pointer ${FOCUS_RING}`}
+                        >
+                          Confirmer
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className={`h-8 px-2 text-[11px] font-semibold text-[#64748B] rounded-lg cursor-pointer ${FOCUS_RING}`}
+                        >
+                          Non
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(app.id)}
+                        aria-label={`Supprimer ${app.company}`}
+                        className={`w-9 h-9 text-[#64748B] hover:text-red-600 rounded-lg flex items-center justify-center shrink-0 cursor-pointer ${FOCUS_RING}`}
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -489,7 +549,14 @@ export function DashboardApplicationsTab({
                       </button>
                       <button
                         type="button"
-                        onClick={() => openDashboardTab('ats')}
+                        onClick={() => {
+                          const targetCvId = app.cvId || activeCv.id;
+                          if (cvList.some((c) => c.id === targetCvId)) {
+                            selectCv(targetCvId);
+                          }
+                          openDashboardTab('ats');
+                          notify(`Collez l’offre « ${app.role} — ${app.company} » pour lancer l’analyse ATS.`, 'info');
+                        }}
                         className={`h-9 px-3 text-xs font-semibold text-[#0B56A4] bg-[#E7F0FF] rounded-lg inline-flex items-center gap-1 cursor-pointer ${FOCUS_RING}`}
                       >
                         <Target size={13} />

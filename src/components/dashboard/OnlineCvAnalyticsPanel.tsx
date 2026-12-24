@@ -144,7 +144,9 @@ export function OnlineCvAnalyticsPanel({
                 {data.totalMessages}
               </div>
               <div className="text-[9.5px] text-[#64748B]">
-                {data.unreadMessages > 0 ? `${data.unreadMessages} non lu(s)` : 'Tous lus'}
+                {data.unreadMessages > 0
+                  ? `${data.unreadMessages} non lu${data.unreadMessages > 1 ? 's' : ''}`
+                  : 'Tous lus'}
               </div>
             </div>
 
@@ -154,7 +156,7 @@ export function OnlineCvAnalyticsPanel({
                 <span>Engagement</span>
               </div>
               <div className="text-lg font-extrabold text-[#0B1F33] tabular-nums mt-0.5">
-                {engagementRate}%
+                {engagementRate}&nbsp;%
               </div>
               <div className="text-[9.5px] text-[#64748B]">Clics / vues</div>
             </div>
@@ -183,21 +185,24 @@ export function OnlineCvAnalyticsPanel({
                 const dateLabel = new Date(`${day.date}T00:00:00Z`).toLocaleDateString('fr-FR', {
                   day: '2-digit',
                   month: '2-digit',
+                  timeZone: 'UTC',
                 });
+                const viewsLabel = `${day.views} vue${day.views > 1 ? 's' : ''}`;
+                const clicksLabel = `${day.clicks} clic${day.clicks > 1 ? 's' : ''}`;
                 return (
                   <div
                     key={day.date}
-                    title={`${dateLabel} : ${day.views} vue(s), ${day.clicks} clic(s)`}
+                    title={`${dateLabel} : ${viewsLabel}, ${clicksLabel}`}
                     className="flex-1 h-full flex items-end justify-center gap-[1px] min-w-[2px] group"
                   >
                     <div
                       className="w-full rounded-t-[2px] bg-[#0057B8]/85 group-hover:bg-[#0057B8] transition-all"
-                      style={{ height: `${day.views > 0 ? Math.max(8, vPct) : 2}%`, opacity: day.views > 0 ? 1 : 0.15 }}
+                      style={{ height: `${day.views > 0 ? Math.max(6, vPct) : 0}%` }}
                     />
                     {day.clicks > 0 && (
                       <div
                         className="w-full rounded-t-[2px] bg-[#60A5FA]"
-                        style={{ height: `${Math.max(8, cPct)}%` }}
+                        style={{ height: `${Math.max(6, cPct)}%` }}
                       />
                     )}
                   </div>
@@ -230,7 +235,7 @@ export function OnlineCvAnalyticsPanel({
                           {formatSourceLabel(s.source)}
                         </span>
                         <span className="text-[#64748B] tabular-nums">
-                          {s.count} ({pct}%)
+                          {s.count} ({pct}&nbsp;%)
                         </span>
                       </div>
                       <div className="h-1.5 rounded-full bg-[#EAF2F8] overflow-hidden">
@@ -303,7 +308,7 @@ export function OnlineCvAnalyticsPanel({
                     className="px-2.5 py-1.5 rounded-lg bg-[#F4F8FC] border border-[#DCE7F0] text-[10.5px] font-medium text-[#0B1F33]"
                   >
                     {DEVICE_LABELS[d.device] || d.device} :{' '}
-                    <strong>{Math.round((d.count / totalDevices) * 100)}%</strong> ({d.count})
+                    <strong>{Math.round((d.count / totalDevices) * 100)}&nbsp;%</strong> ({d.count})
                   </div>
                 ))}
               </div>

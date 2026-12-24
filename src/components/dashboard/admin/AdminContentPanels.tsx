@@ -51,6 +51,7 @@ export function AdminOnlineCvsPanel({ onChanged }: { onChanged?: () => void }) {
   const [rows, setRows] = useState<AdminOnlineCvRow[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -85,7 +86,8 @@ export function AdminOnlineCvsPanel({ onChanged }: { onChanged?: () => void }) {
   const handleDelete = async (row: AdminOnlineCvRow) => {
     try {
       await deleteAdminOnlineCv(row.id);
-      notify(`CV /cv/${row.slug} dépublié et supprimé.`, 'info');
+      setConfirmDeleteId(null);
+      notify(`CV /?cv=${row.slug} dépublié et supprimé.`, 'info');
       await load();
       onChanged?.();
     } catch (err) {
@@ -142,7 +144,14 @@ export function AdminOnlineCvsPanel({ onChanged }: { onChanged?: () => void }) {
                   <tr key={r.id} className="hover:bg-[#F8FAFC]">
                     <td className="py-2.5 px-4">
                       <div className="font-semibold text-[#0F172A]">{r.title}</div>
-                      <div className="text-[11px] font-mono text-[#1D4ED8]">/cv/{r.slug}</div>
+                      <a
+                        href={`/?cv=${encodeURIComponent(r.slug)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[11px] font-mono text-[#1D4ED8] hover:underline"
+                      >
+                        /?cv={r.slug}
+                      </a>
                     </td>
                     <td className="py-2.5 px-3">
                       <div className="font-medium text-[#0F172A]">{r.ownerName}</div>
@@ -194,24 +203,43 @@ export function AdminOnlineCvsPanel({ onChanged }: { onChanged?: () => void }) {
                     <td className="py-2.5 px-4">
                       <div className="flex items-center justify-end gap-1">
                         <a
-                          href={`/cv/${encodeURIComponent(r.slug)}`}
+                          href={`/?cv=${encodeURIComponent(r.slug)}`}
                           target="_blank"
                           rel="noreferrer"
                           title="Ouvrir le lien public"
-                          aria-label={`Ouvrir /cv/${r.slug}`}
+                          aria-label={`Ouvrir /?cv=${r.slug}`}
                           className={`w-8 h-8 rounded-lg hover:bg-[#EFF6FF] text-[#1D4ED8] flex items-center justify-center ${FOCUS_RING}`}
                         >
                           <ExternalLink size={14} />
                         </a>
-                        <button
-                          type="button"
-                          onClick={() => void handleDelete(r)}
-                          title="Supprimer ce CV en ligne"
-                          aria-label={`Supprimer /cv/${r.slug}`}
-                          className={`w-8 h-8 rounded-lg hover:bg-[#FEE2E2] text-[#B91C1C] flex items-center justify-center cursor-pointer ${FOCUS_RING}`}
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                        {confirmDeleteId === r.id ? (
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => void handleDelete(r)}
+                              className={`h-7 px-2 rounded-md bg-[#B91C1C] hover:bg-[#991B1B] text-white text-[11px] font-semibold cursor-pointer ${FOCUS_RING}`}
+                            >
+                              Confirmer
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className={`h-7 px-2 rounded-md border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[#334155] text-[11px] font-medium cursor-pointer ${FOCUS_RING}`}
+                            >
+                              Annuler
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(r.id)}
+                            title="Supprimer ce CV en ligne"
+                            aria-label={`Supprimer /?cv=${r.slug}`}
+                            className={`w-8 h-8 rounded-lg hover:bg-[#FEE2E2] text-[#B91C1C] flex items-center justify-center cursor-pointer ${FOCUS_RING}`}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -316,10 +344,10 @@ export function AdminPaymentsPanel() {
                       <div className="text-[11px] text-[#64748B]">{p.userEmail}</div>
                     </td>
                     <td className="py-2.5 px-3 font-mono text-[#475569] tabular-nums">
-                      {p.packId} · +{p.credits}
+                      {p.credits > 0 ? `${p.packId} · +${p.credits} cr.` : p.packId}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono font-semibold text-[#0F172A] tabular-nums">
-                      {p.amountXof.toLocaleString('fr-FR')} {p.currency}
+                    <td className="py-2.5 px-3 text-right font-mono font-semibold text-[#0F172A] tabular-nums whitespace-nowrap">
+                      {p.amountXof.toLocaleString('fr-FR')} {p.currency === 'XOF' ? 'FCFA' : p.currency}
                     </td>
                     <td className="py-2.5 px-3">
                       <span
@@ -358,6 +386,7 @@ export function AdminMessagesPanel({ onChanged }: { onChanged?: () => void }) {
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -388,6 +417,7 @@ export function AdminMessagesPanel({ onChanged }: { onChanged?: () => void }) {
   const remove = async (m: AdminMessageRow) => {
     try {
       await deleteAdminMessage(m.id);
+      setConfirmDeleteId(null);
       notify('Message supprimé.', 'info');
       await load();
       onChanged?.();
@@ -464,7 +494,7 @@ export function AdminMessagesPanel({ onChanged }: { onChanged?: () => void }) {
                     )}
                   </div>
                   <div className="text-[11px] text-[#64748B] mt-0.5">
-                    Pour <strong className="text-[#334155]">{m.ownerName}</strong> (/cv/
+                    Pour <strong className="text-[#334155]">{m.ownerName}</strong> (/?cv=
                     {m.onlineCvSlug}) · {fmtDate(m.createdAt)}
                   </div>
                 </div>
@@ -478,15 +508,34 @@ export function AdminMessagesPanel({ onChanged }: { onChanged?: () => void }) {
                     {m.isRead ? <Mail size={12} /> : <MailOpen size={12} />}
                     <span>{m.isRead ? 'Marquer non lu' : 'Marquer lu'}</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => void remove(m)}
-                    title="Supprimer"
-                    aria-label={`Supprimer le message de ${m.senderName}`}
-                    className={`w-8 h-8 rounded-lg hover:bg-[#FEE2E2] text-[#B91C1C] flex items-center justify-center cursor-pointer ${FOCUS_RING}`}
-                  >
-                    <Trash2 size={14} />
-                  </button>
+                  {confirmDeleteId === m.id ? (
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => void remove(m)}
+                        className={`h-8 px-2.5 rounded-lg bg-[#B91C1C] hover:bg-[#991B1B] text-white text-[11px] font-semibold cursor-pointer ${FOCUS_RING}`}
+                      >
+                        Confirmer
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className={`h-8 px-2 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[#334155] text-[11px] font-medium cursor-pointer ${FOCUS_RING}`}
+                      >
+                        Annuler
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(m.id)}
+                      title="Supprimer"
+                      aria-label={`Supprimer le message de ${m.senderName}`}
+                      className={`w-8 h-8 rounded-lg hover:bg-[#FEE2E2] text-[#B91C1C] flex items-center justify-center cursor-pointer ${FOCUS_RING}`}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  )}
                 </div>
               </div>
               {m.subject && <div className="text-xs font-semibold text-[#1D4ED8]">{m.subject}</div>}
@@ -507,17 +556,21 @@ export function AdminAuditPanel() {
   const [aiUsage, setAiUsage] = useState<AdminAiUsageRow[]>([]);
   const [status, setStatus] = useState<AdminPlatformStatus | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [exporting, setExporting] = useState(false);
 
   const load = async () => {
     setLoading(true);
+    setError('');
     try {
       const data = await getAdminAuditLogs();
       setAuditLogs(data.auditLogs);
       setAiUsage(data.aiUsage);
       setStatus(data.platformStatus);
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Erreur chargement audit.', 'error');
+      const msg = err instanceof Error ? err.message : 'Erreur chargement audit.';
+      setError(msg);
+      notify(msg, 'error');
     } finally {
       setLoading(false);
     }
@@ -563,7 +616,11 @@ export function AdminAuditPanel() {
         'totalSpentXof',
         'createdAt',
       ];
-      const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const esc = (v: unknown) => {
+        const raw = String(v ?? '');
+        const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+        return `"${safe.replace(/"/g, '""')}"`;
+      };
       const csv = [
         headers.join(','),
         ...users.map((u) => headers.map((h) => esc(u[h])).join(',')),
@@ -609,6 +666,17 @@ export function AdminAuditPanel() {
                   </span>
                 </div>
               ))}
+            </div>
+          ) : error ? (
+            <div className="p-3.5 rounded-lg bg-[#FEF2F2] border border-[#FECACA] flex flex-wrap items-center justify-between gap-2 text-xs text-[#B91C1C]">
+              <span>{error}</span>
+              <button
+                type="button"
+                onClick={() => void load()}
+                className="h-7 px-3 rounded-md bg-white border border-[#FCA5A5] text-[#B91C1C] font-semibold hover:bg-[#FEE2E2] cursor-pointer"
+              >
+                Réessayer
+              </button>
             </div>
           ) : (
             <p className="text-xs text-[#64748B]">Chargement…</p>

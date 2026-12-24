@@ -70,8 +70,32 @@ export function AdminUsersPanel({
   const [newPassword, setNewPassword] = useState('');
 
   const [deleteTarget, setDeleteTarget] = useState<AdminUserRow | null>(null);
+  const [confirmAction, setConfirmAction] = useState<{
+    type: 'role' | 'suspend';
+    row: AdminUserRow;
+  } | null>(null);
   const [detailData, setDetailData] = useState<AdminUserDetailPayload | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+
+  useEffect(() => {
+    const anyModalOpen =
+      createOpen || !!pwdTarget || !!deleteTarget || !!confirmAction || detailLoading || !!detailData;
+    if (!anyModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (creditTarget || planTarget) return;
+      if (confirmAction) setConfirmAction(null);
+      else if (deleteTarget) setDeleteTarget(null);
+      else if (pwdTarget) setPwdTarget(null);
+      else if (createOpen) setCreateOpen(false);
+      else if (detailLoading || detailData) {
+        setDetailData(null);
+        setDetailLoading(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [createOpen, pwdTarget, deleteTarget, confirmAction, detailLoading, detailData, creditTarget, planTarget]);
 
   const loadUsers = async () => {
     setLoading(true);
@@ -125,24 +149,32 @@ export function AdminUsersPanel({
 
   const handleToggleRole = async (row: AdminUserRow) => {
     const nextRole = row.role === 'administrateur' ? 'utilisateur' : 'administrateur';
+    setSaving(true);
     try {
       await updateAdminUser(row.id, { role: nextRole });
       notify(`Rôle mis à jour : ${nextRole}.`, 'success');
+      setConfirmAction(null);
       await loadUsers();
       onChanged?.();
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Impossible de changer le rôle.', 'error');
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleToggleSuspend = async (row: AdminUserRow) => {
+    setSaving(true);
     try {
       await updateAdminUser(row.id, { isSuspended: !row.isSuspended });
       notify(row.isSuspended ? 'Compte réactivé.' : 'Compte suspendu.', 'success');
+      setConfirmAction(null);
       await loadUsers();
       onChanged?.();
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Impossible de modifier le statut.', 'error');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -322,8 +354,8 @@ export function AdminUsersPanel({
                       <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#475569]">
                         {row.cvsCount} CV · {row.onlineCvsCount} web
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#0F172A]">
-                        {row.totalSpentXof.toLocaleString('fr-FR')} F
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#0F172A] whitespace-nowrap">
+                        {row.totalSpentXof.toLocaleString('fr-FR')} FCFA
                       </td>
                       <td className="py-2.5 px-3 text-[#64748B] font-mono tabular-nums whitespace-nowrap">
                         {formatDateFr(row.createdAt)}
@@ -374,7 +406,7 @@ export function AdminUsersPanel({
                           <button
                             type="button"
                             disabled={isSelf}
-                            onClick={() => void handleToggleRole(row)}
+                            onClick={() => setConfirmAction({ type: 'role', row })}
                             title={
                               row.role === 'administrateur'
                                 ? 'Rétrograder en utilisateur'
@@ -388,7 +420,7 @@ export function AdminUsersPanel({
                           <button
                             type="button"
                             disabled={isSelf}
-                            onClick={() => void handleToggleSuspend(row)}
+                            onClick={() => setConfirmAction({ type: 'suspend', row })}
                             title={row.isSuspended ? 'Réactiver le compte' : 'Suspendre le compte'}
                             aria-label={`${row.isSuspended ? 'Réactiver' : 'Suspendre'} ${row.fullName}`}
                             className={`w-8 h-8 rounded-lg hover:bg-[#FEF3C7] text-[#B45309] disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center cursor-pointer ${FOCUS_RING}`}
@@ -422,6 +454,9 @@ export function AdminUsersPanel({
           role="dialog"
           aria-modal="true"
           aria-label="Créer un compte"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setCreateOpen(false);
+          }}
           className="fixed inset-0 z-50 bg-[#020617]/55 flex items-center justify-center p-4"
         >
           <form
@@ -547,6 +582,11 @@ export function AdminUsersPanel({
           targetUser={planTarget}
           onClose={() => setPlanTarget(null)}
           onSuccess={() => {
+            if (detailData?.user.id === planTarget.id) {
+              void getAdminUserDetails(planTarget.id)
+                .then((detail) => setDetailData(detail))
+                .catch(() => {});
+            }
             void loadUsers();
             onChanged?.();
           }}
@@ -559,6 +599,9 @@ export function AdminUsersPanel({
           role="dialog"
           aria-modal="true"
           aria-label="Nouveau mot de passe"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPwdTarget(null);
+          }}
           className="fixed inset-0 z-50 bg-[#020617]/55 flex items-center justify-center p-4"
         >
           <form
@@ -610,12 +653,90 @@ export function AdminUsersPanel({
         </div>
       )}
 
+      {/* Confirm Role / Suspend Modal */}
+      {confirmAction && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirmer la modification du compte"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setConfirmAction(null);
+          }}
+          className="fixed inset-0 z-50 bg-[#020617]/55 flex items-center justify-center p-4"
+        >
+          <div className="bg-white border border-[#E2E8F0] rounded-xl w-full max-w-sm p-6 space-y-4 shadow-xl">
+            <h3 className="font-display text-lg font-bold text-[#0F172A]">
+              {confirmAction.type === 'role'
+                ? confirmAction.row.role === 'administrateur'
+                  ? 'Rétrograder cet administrateur ?'
+                  : 'Promouvoir en administrateur ?'
+                : confirmAction.row.isSuspended
+                  ? 'Réactiver ce compte ?'
+                  : 'Suspendre ce compte ?'}
+            </h3>
+            <p className="text-xs text-[#64748B] leading-relaxed">
+              {confirmAction.type === 'role' ? (
+                confirmAction.row.role === 'administrateur' ? (
+                  <>
+                    <strong className="text-[#0F172A]">{confirmAction.row.email}</strong> perdra
+                    l’accès à la console d’administration.
+                  </>
+                ) : (
+                  <>
+                    <strong className="text-[#0F172A]">{confirmAction.row.email}</strong> obtiendra
+                    les droits complets d’administration.
+                  </>
+                )
+              ) : confirmAction.row.isSuspended ? (
+                <>
+                  <strong className="text-[#0F172A]">{confirmAction.row.email}</strong> pourra de
+                  nouveau se connecter et utiliser ses services.
+                </>
+              ) : (
+                <>
+                  <strong className="text-[#0F172A]">{confirmAction.row.email}</strong> ne pourra
+                  plus accéder à son espace tant que le compte reste suspendu.
+                </>
+              )}
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmAction(null)}
+                className="h-9 px-4 rounded-lg border border-[#CBD5E1] text-xs font-semibold cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() =>
+                  void (confirmAction.type === 'role'
+                    ? handleToggleRole(confirmAction.row)
+                    : handleToggleSuspend(confirmAction.row))
+                }
+                className={`h-9 px-4 rounded-lg text-white text-xs font-semibold cursor-pointer disabled:opacity-60 ${
+                  confirmAction.type === 'suspend' && !confirmAction.row.isSuspended
+                    ? 'bg-[#B45309] hover:bg-[#92400E]'
+                    : 'bg-[#0F172A] hover:bg-[#1E293B]'
+                }`}
+              >
+                Confirmer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Delete Confirmation Modal */}
       {deleteTarget && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Confirmer la suppression"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setDeleteTarget(null);
+          }}
           className="fixed inset-0 z-50 bg-[#020617]/55 flex items-center justify-center p-4"
         >
           <div className="bg-white border border-[#E2E8F0] rounded-xl w-full max-w-sm p-6 space-y-4 shadow-xl">
@@ -654,6 +775,12 @@ export function AdminUsersPanel({
           role="dialog"
           aria-modal="true"
           aria-label="Dossier utilisateur"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setDetailData(null);
+              setDetailLoading(false);
+            }
+          }}
           className="fixed inset-0 z-50 bg-[#020617]/55 flex items-center justify-center p-4"
         >
           <div className="bg-white border border-[#E2E8F0] rounded-xl w-full max-w-2xl max-h-[85vh] overflow-y-auto p-6 space-y-5 shadow-xl">
@@ -727,8 +854,8 @@ export function AdminUsersPanel({
                     </div>
                     <div className="p-3">
                       <div className="text-[#64748B]">Paiements</div>
-                      <div className="font-mono text-lg font-bold text-[#0F172A] tabular-nums">
-                        {detailData.user.totalSpentXof.toLocaleString('fr-FR')} F
+                      <div className="font-mono text-lg font-bold text-[#0F172A] tabular-nums whitespace-nowrap">
+                        {detailData.user.totalSpentXof.toLocaleString('fr-FR')} FCFA
                       </div>
                     </div>
                   </div>
@@ -742,12 +869,20 @@ export function AdminUsersPanel({
                     ) : (
                       <div className="divide-y divide-[#F1F5F9] border border-[#E2E8F0] rounded-lg">
                         {detailData.onlineCvs.map((o) => (
-                          <div key={o.id} className="flex items-center justify-between px-3 py-2.5">
-                            <span className="font-medium text-[#0F172A]">
-                              /cv/{o.slug} — {o.title}
+                          <div key={o.id} className="flex items-center justify-between px-3 py-2.5 gap-2">
+                            <span className="font-medium text-[#0F172A] truncate">
+                              <a
+                                href={`/?cv=${encodeURIComponent(o.slug)}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="font-mono text-[#1D4ED8] hover:underline"
+                              >
+                                /?cv={o.slug}
+                              </a>{' '}
+                              — {o.title}
                             </span>
-                            <span className="font-mono text-[#64748B] tabular-nums">
-                              {o.viewsCount} vues · {o.isPublic ? 'Public' : 'Privé'}
+                            <span className="font-mono text-[#64748B] tabular-nums shrink-0">
+                              {o.viewsCount} {o.viewsCount > 1 ? 'vues' : 'vue'} · {o.isPublic ? 'Public' : 'Privé'}
                             </span>
                           </div>
                         ))}

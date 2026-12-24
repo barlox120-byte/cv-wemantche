@@ -17,31 +17,10 @@ import { getLetterLayoutConfig } from '../../data/letterheads';
 import { CVDocument } from '../../types/wemantche';
 import { computeLetterMetrics } from '../../utils/coverLetterHelpers';
 import { paginateCoverLetter } from '../../utils/coverLetterPagination';
+import { computeCvCompleteness as computeCompleteness, safeLen } from '../../utils/cvCompleteness';
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B56A4]/40 focus-visible:ring-offset-1';
-
-const safeTrim = (value: unknown): string =>
-  typeof value === 'string' ? value.trim() : '';
-
-const safeLen = (value: unknown): number =>
-  Array.isArray(value) ? value.length : 0;
-
-function computeCompleteness(doc?: CVDocument | null): number {
-  const personal = doc?.personal;
-  const checks = [
-    Boolean(safeTrim(personal?.fullName)),
-    Boolean(safeTrim(personal?.title)),
-    Boolean(safeTrim(personal?.email)),
-    Boolean(safeTrim(personal?.phone) || safeTrim(personal?.location)),
-    safeTrim(personal?.summary).length >= 30,
-    safeLen(doc?.experiences) >= 1,
-    safeLen(doc?.education) >= 1,
-    safeLen(doc?.skills) >= 3,
-    safeLen(doc?.languages) >= 1,
-  ];
-  return Math.round((checks.filter(Boolean).length / checks.length) * 100);
-}
 
 export function DashboardDocumentsTab({
   searchQuery = '',
@@ -71,6 +50,8 @@ export function DashboardDocumentsTab({
 
   const [query, setQuery] = useState('');
   const [viewFilter, setViewFilter] = useState<'all' | 'cv' | 'letter'>('all');
+  const [confirmDeleteCvId, setConfirmDeleteCvId] = useState<string | null>(null);
+  const [confirmDeleteLetterId, setConfirmDeleteLetterId] = useState<string | null>(null);
 
   const effectiveQuery = (query.trim() || searchQuery.trim()).toLowerCase();
 
@@ -186,7 +167,7 @@ export function DashboardDocumentsTab({
             className={`h-9 px-3 bg-white hover:bg-[#F4F8FF] text-[#050A38] border border-[#E1EAF8] text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
           >
             <LayoutGrid size={14} className="text-[#0B56A4]" />
-            <span>Modèles (20)</span>
+            <span>Modèles ({CV_TEMPLATES.length})</span>
           </button>
 
           <button
@@ -357,15 +338,37 @@ export function DashboardDocumentsTab({
                         >
                           <Download size={14} />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => deleteCv(doc.id)}
-                          title="Supprimer"
-                          aria-label="Supprimer ce CV"
-                          className={`w-9 h-9 text-[#64748B] hover:text-red-600 hover:bg-red-50 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                        {confirmDeleteCvId === doc.id ? (
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                deleteCv(doc.id);
+                                setConfirmDeleteCvId(null);
+                              }}
+                              className={`h-8 px-2.5 text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg cursor-pointer ${FOCUS_RING}`}
+                            >
+                              Confirmer
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteCvId(null)}
+                              className={`h-8 px-2 text-[11px] font-semibold text-[#64748B] hover:bg-[#F4F8FF] rounded-lg cursor-pointer ${FOCUS_RING}`}
+                            >
+                              Annuler
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteCvId(doc.id)}
+                            title="Supprimer"
+                            aria-label="Supprimer ce CV"
+                            className={`w-9 h-9 text-[#64748B] hover:text-red-600 hover:bg-red-50 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
                       </div>
                     </div>
                   </article>
@@ -479,17 +482,38 @@ export function DashboardDocumentsTab({
                         >
                           <Copy size={14} />
                         </button>
-                        {coverLetters.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => deleteLetter(letter.id)}
-                            title="Supprimer cette lettre"
-                            aria-label="Supprimer cette lettre"
-                            className={`w-9 h-9 text-[#64748B] hover:text-red-600 hover:bg-red-50 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        )}
+                        {coverLetters.length > 1 &&
+                          (confirmDeleteLetterId === letter.id ? (
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  deleteLetter(letter.id);
+                                  setConfirmDeleteLetterId(null);
+                                }}
+                                className={`h-8 px-2.5 text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg cursor-pointer ${FOCUS_RING}`}
+                              >
+                                Confirmer
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteLetterId(null)}
+                                className={`h-8 px-2 text-[11px] font-semibold text-[#64748B] hover:bg-[#F4F8FF] rounded-lg cursor-pointer ${FOCUS_RING}`}
+                              >
+                                Annuler
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteLetterId(letter.id)}
+                              title="Supprimer cette lettre"
+                              aria-label="Supprimer cette lettre"
+                              className={`w-9 h-9 text-[#64748B] hover:text-red-600 hover:bg-red-50 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          ))}
                       </div>
                     </div>
                   </article>

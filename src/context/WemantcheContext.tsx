@@ -1421,7 +1421,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
   const startSubscriptionCheckout = async (planKey: SubscriptionPlanKey): Promise<void> => {
     if (!sessionToken || !user) {
       setRouteState('login');
-      notify('Connectez-vous pour souscrire à un abonnement mensuel.', 'info');
+      notify('Connectez-vous pour activer un Pass.', 'info');
       return;
     }
     const res = await dbFetch('/api/fedapay/checkout', {

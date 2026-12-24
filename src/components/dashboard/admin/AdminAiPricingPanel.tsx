@@ -6,10 +6,10 @@ import {
   AI_ACTION_DEFINITIONS,
   DEFAULT_AI_ACTION_COSTS,
   formatAiActionCostLabel,
+  validateAiCostInput,
   type AiActionKey,
   type AiActionPriceMetaMap,
 } from '../../../utils/aiCreditPricing';
-import { validateTemplatePriceInput } from '../../../utils/templatePricing';
 
 type PricingUnit = 'credits' | 'xof';
 
@@ -83,7 +83,7 @@ export function AdminAiPricingPanel() {
     setUnit(nextUnit);
     syncDraftsFromMeta(costsMeta, nextUnit);
     setBulkValue((prev) => {
-      const check = validateTemplatePriceInput({ unit, rawValue: prev });
+      const check = validateAiCostInput({ unit, rawValue: prev });
       if (!check.ok) return nextUnit === 'xof' ? '50' : '5';
       return toInputString(check.priceCredits, nextUnit);
     });
@@ -98,7 +98,7 @@ export function AdminAiPricingPanel() {
     if (typeof overrideCredits === 'number') {
       targetCredits = Math.max(0, Math.floor(overrideCredits));
     } else {
-      const check = validateTemplatePriceInput({
+      const check = validateAiCostInput({
         unit,
         rawValue: drafts[actionKey] ?? '0',
       });
@@ -133,7 +133,7 @@ export function AdminAiPricingPanel() {
     if (typeof overrideCredits === 'number') {
       targetCredits = Math.max(0, Math.floor(overrideCredits));
     } else {
-      const check = validateTemplatePriceInput({ unit, rawValue: bulkValue });
+      const check = validateAiCostInput({ unit, rawValue: bulkValue });
       if (!check.ok) {
         notify(check.error, 'error');
         return;
@@ -204,7 +204,7 @@ export function AdminAiPricingPanel() {
     return Math.round((sum / AI_ACTION_DEFINITIONS.length) * 10) / 10;
   }, [costsMeta]);
 
-  const bulkPreview = validateTemplatePriceInput({ unit, rawValue: bulkValue });
+  const bulkPreview = validateAiCostInput({ unit, rawValue: bulkValue });
 
   return (
     <div className="space-y-4">
@@ -308,7 +308,7 @@ export function AdminAiPricingPanel() {
             <Check size={14} />
             <span>
               {savingBulk
-                ? 'Application...'
+                ? 'Application…'
                 : `Appliquer aux ${AI_ACTION_DEFINITIONS.length} actions`}
             </span>
           </button>
@@ -392,7 +392,7 @@ export function AdminAiPricingPanel() {
                 {loading && Object.keys(drafts).length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-10 text-center text-[#64748B]">
-                      Chargement du barème IA...
+                      Chargement du barème IA…
                     </td>
                   </tr>
                 ) : (
@@ -400,7 +400,7 @@ export function AdminAiPricingPanel() {
                     const currentCredits =
                       costsMeta[def.id]?.priceCredits ?? def.defaultCredits;
                     const draftRaw = drafts[def.id] ?? toInputString(currentCredits, unit);
-                    const check = validateTemplatePriceInput({ unit, rawValue: draftRaw });
+                    const check = validateAiCostInput({ unit, rawValue: draftRaw });
                     const isDirty = check.ok && check.priceCredits !== currentCredits;
                     const isSaving = savingKey === def.id;
 
@@ -472,7 +472,7 @@ export function AdminAiPricingPanel() {
                                   : 'bg-[#F1F5F9] text-[#64748B]'
                               }`}
                             >
-                              {isSaving ? '...' : 'Enregistrer'}
+                              {isSaving ? '…' : 'Enregistrer'}
                             </button>
                             {currentCredits > 0 && (
                               <button

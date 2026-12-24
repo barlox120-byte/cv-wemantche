@@ -39,6 +39,7 @@ export function OnlineCvMessagesPanel({
   const [error, setError] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -73,8 +74,13 @@ export function OnlineCvMessagesPanel({
         const nextUnread = Math.max(0, unreadCount - 1);
         setUnreadCount(nextUnread);
         onUnreadCountChange?.(nextUnread);
-      } catch {
-        // Ignore silent read update failure
+      } catch (err: unknown) {
+        onNotify?.(
+          err instanceof Error
+            ? err.message
+            : 'Impossible de marquer ce message comme lu.',
+          'error'
+        );
       }
     }
   };
@@ -105,6 +111,8 @@ export function OnlineCvMessagesPanel({
     try {
       await onDelete(onlineCvId, msg.id);
       setMessages((prev) => prev.filter((m) => m.id !== msg.id));
+      if (expandedId === msg.id) setExpandedId(null);
+      setConfirmDeleteId(null);
       if (!msg.isRead) {
         const nextUnread = Math.max(0, unreadCount - 1);
         setUnreadCount(nextUnread);
@@ -220,10 +228,12 @@ export function OnlineCvMessagesPanel({
                         {msg.senderName}
                       </span>
                       <span className="text-[9.5px] text-[#64748B] shrink-0">
-                        {new Date(msg.createdAt).toLocaleDateString('fr-FR', {
-                          day: '2-digit',
-                          month: 'short',
-                        })}
+                        {Number.isNaN(new Date(msg.createdAt).getTime())
+                          ? '—'
+                          : new Date(msg.createdAt).toLocaleDateString('fr-FR', {
+                              day: '2-digit',
+                              month: 'short',
+                            })}
                       </span>
                     </div>
                     <div className="text-[10.5px] text-[#0057B8] truncate">
@@ -248,7 +258,9 @@ export function OnlineCvMessagesPanel({
                     </p>
                     <div className="text-[9.5px] text-[#64748B]">
                       Source : {formatSourceLabel(msg.source)} ·{' '}
-                      {new Date(msg.createdAt).toLocaleString('fr-FR')}
+                      {Number.isNaN(new Date(msg.createdAt).getTime())
+                        ? '—'
+                        : new Date(msg.createdAt).toLocaleString('fr-FR')}
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <a
@@ -269,15 +281,35 @@ export function OnlineCvMessagesPanel({
                         <Check size={11} />
                         <span>{msg.isRead ? 'Marquer non lu' : 'Marquer lu'}</span>
                       </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void handleDelete(msg)}
-                        aria-label="Supprimer ce message"
-                        className="h-7 w-7 rounded-lg border border-red-200 bg-white hover:bg-red-50 text-red-600 flex items-center justify-center cursor-pointer disabled:opacity-60 ml-auto"
-                      >
-                        {busy ? <Loader2 size={11} className="animate-spin" /> : <Trash2 size={11} />}
-                      </button>
+                      {confirmDeleteId === msg.id ? (
+                        <div className="inline-flex items-center gap-1 ml-auto">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleDelete(msg)}
+                            className="h-7 px-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[10.5px] font-semibold cursor-pointer disabled:opacity-60"
+                          >
+                            Confirmer
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="h-7 px-2 rounded-lg bg-[#F4F8FC] text-[#5B7083] text-[10.5px] font-semibold cursor-pointer"
+                          >
+                            Non
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => setConfirmDeleteId(msg.id)}
+                          aria-label="Supprimer ce message"
+                          className="h-7 w-7 rounded-lg border border-red-200 bg-white hover:bg-red-50 text-red-600 flex items-center justify-center cursor-pointer disabled:opacity-60 ml-auto"
+                        >
+                          {busy ? <Loader2 size={11} className="animate-spin" /> : <Trash2 size={11} />}
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}

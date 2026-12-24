@@ -18,11 +18,19 @@ import {
   computeRemainingDays,
   formatExpiryDateFr,
   formatSubscriptionPriceLabel,
+  isSubscriptionRecordActive,
   summarizeActiveSubscriptions,
   type SubscriptionPlanKey,
 } from '../../utils/subscriptions';
 import { FedapayPaymentRecord } from '../../types/wemantche';
 import { PaymentReceiptModal } from '../modals/PaymentReceiptModal';
+
+function formatSafeDateFr(raw?: string | null): string {
+  if (!raw) return '—';
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('fr-FR');
+}
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B56A4]/40 focus-visible:ring-offset-1';
@@ -75,6 +83,8 @@ export function DashboardCreditsTab() {
   const [verifyingPending, setVerifyingPending] = useState(false);
   const [payments, setPayments] = useState<FedapayPaymentRecord[]>([]);
   const [loadingPayments, setLoadingPayments] = useState(true);
+  const [paymentsError, setPaymentsError] = useState<string | null>(null);
+  const [focusedPlanKey, setFocusedPlanKey] = useState<string | null>(null);
   const [receiptTarget, setReceiptTarget] = useState<FedapayPaymentRecord | null>(null);
 
   const listPaymentsRef = useRef(listFedapayPayments);
@@ -82,11 +92,16 @@ export function DashboardCreditsTab() {
 
   const loadPayments = useCallback(async () => {
     setLoadingPayments(true);
+    setPaymentsError(null);
     try {
       const items = await listPaymentsRef.current();
       setPayments(items);
-    } catch {
-      // Keep UI usable if history endpoint is temporarily unreachable
+    } catch (err: unknown) {
+      setPaymentsError(
+        err instanceof Error
+          ? err.message
+          : 'Impossible de charger l’historique des paiements FedaPay.'
+      );
     } finally {
       setLoadingPayments(false);
     }
@@ -95,6 +110,25 @@ export function DashboardCreditsTab() {
   useEffect(() => {
     void loadPayments();
   }, [loadPayments]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const target = window.sessionStorage.getItem('wemantche_focus_plan');
+      if (target) {
+        setFocusedPlanKey(target);
+        window.sessionStorage.removeItem('wemantche_focus_plan');
+        const el = document.getElementById(`plan-card-${target}`);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        const timer = window.setTimeout(() => setFocusedPlanKey(null), 4000);
+        return () => window.clearTimeout(timer);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [subscriptionPlans.length]);
 
   const { totalAdded, totalSpent } = useMemo(() => {
     let added = 0;
@@ -206,15 +240,15 @@ export function DashboardCreditsTab() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white rounded-xl border border-[#E1EAF8] p-4 flex items-center justify-between gap-3">
           <div className="space-y-0.5 min-w-0">
-            <div className="text-xs font-medium text-[#64748B]">Solde modèles</div>
+            <div className="text-xs font-medium text-[#64748B]">Solde de crédits</div>
             <div className="text-2xl font-bold text-[#050A38] font-mono tabular-nums">
-              {(creditsBalance * 10).toLocaleString('fr-FR')}
+              {creditsBalance.toLocaleString('fr-FR')}
               <span className="text-xs font-sans font-medium text-[#64748B] ml-1.5">
-                FCFA
+                crédits
               </span>
             </div>
-            <div className="text-[11px] text-[#64748B] font-mono tabular-nums">
-              {creditsBalance} cr. disponibles
+            <div className="text-[11px] text-[#64748B]">
+              Utilisables pour débloquer vos modèles
             </div>
           </div>
           <div className="w-10 h-10 rounded-lg bg-[#E7F0FF] text-[#0B56A4] flex items-center justify-center shrink-0">
@@ -223,22 +257,24 @@ export function DashboardCreditsTab() {
         </div>
 
         <div className="bg-white rounded-xl border border-[#E1EAF8] p-4 flex flex-col justify-center space-y-0.5">
-          <div className="text-xs font-medium text-[#64748B]">Total rechargé</div>
+          <div className="text-xs font-medium text-[#64748B]">Total ajouté</div>
           <div className="text-2xl font-bold text-[#0B56A4] font-mono tabular-nums">
-            +{(totalAdded * 10).toLocaleString('fr-FR')} F
+            +{totalAdded.toLocaleString('fr-FR')}
+            <span className="text-xs font-sans font-medium text-[#64748B] ml-1.5">cr.</span>
           </div>
           <div className="text-[11px] text-[#64748B]">
-            Paiements validés via FedaPay
+            Crédits ajoutés sur votre compte
           </div>
         </div>
 
         <div className="bg-white rounded-xl border border-[#E1EAF8] p-4 flex flex-col justify-center space-y-0.5">
-          <div className="text-xs font-medium text-[#64748B]">Total dépensé</div>
+          <div className="text-xs font-medium text-[#64748B]">Total utilisé</div>
           <div className="text-2xl font-bold text-[#050A38] font-mono tabular-nums">
-            -{(totalSpent * 10).toLocaleString('fr-FR')} F
+            -{totalSpent.toLocaleString('fr-FR')}
+            <span className="text-xs font-sans font-medium text-[#64748B] ml-1.5">cr.</span>
           </div>
           <div className="text-[11px] text-[#64748B]">
-            Achats de modèles à l&apos;unité
+            Modèles et actions débitées
           </div>
         </div>
       </div>
@@ -281,7 +317,7 @@ export function DashboardCreditsTab() {
               <span>Pass &amp; Formules (paiement unique)</span>
             </h2>
             <p className="text-xs text-[#64748B]">
-              Aucun prélèvement automatique. Activez un Pass pour débloquer 5 ou 13 modèles de CV, l&apos;export PDF, l&apos;IA et votre CV en ligne.
+              Aucun prélèvement automatique. Activez un Pass pour débloquer 5 ou 13 modèles de CV, l’export PDF, l’IA et votre CV en ligne.
             </p>
           </div>
           {user?.role === 'administrateur' && (
@@ -298,24 +334,30 @@ export function DashboardCreditsTab() {
               const isAiPlan = plan.includesAi && !plan.includesOnlineCv;
               const isOnlinePlan = plan.includesOnlineCv && !plan.includesAi;
               const isBundle = plan.includesAi && plan.includesOnlineCv;
-              const isActive = isBundle
-                ? subscriptionEntitlements.hasAi && subscriptionEntitlements.hasOnlineCv
-                : isAiPlan
-                  ? subscriptionEntitlements.hasAi
-                  : subscriptionEntitlements.hasOnlineCv;
-              const expiry = isAiPlan
-                ? subscriptionEntitlements.aiExpiresAt
-                : isOnlinePlan
-                  ? subscriptionEntitlements.onlineCvExpiresAt
-                  : subscriptionEntitlements.aiExpiresAt || subscriptionEntitlements.onlineCvExpiresAt;
+              const exactActiveRecords = userSubscriptions.filter(
+                (s) => s.planKey === plan.planKey && isSubscriptionRecordActive(s)
+              );
+              const latestExactExpiry = exactActiveRecords.reduce<string | null>((best, rec) => {
+                if (!rec.expiresAt) return best;
+                if (!best) return rec.expiresAt;
+                return new Date(rec.expiresAt).getTime() > new Date(best).getTime()
+                  ? rec.expiresAt
+                  : best;
+              }, null);
+              const isActive = exactActiveRecords.length > 0;
+              const expiry = latestExactExpiry;
               const remainingDays = computeRemainingDays(expiry);
               const isBusy = loadingPlanKey === plan.planKey;
               const isFree = plan.priceXof <= 0;
+              const isFocused = focusedPlanKey === plan.planKey;
 
               return (
                 <div
                   key={plan.planKey}
-                  className={`rounded-xl border p-4 flex flex-col justify-between gap-4 ${
+                  id={`plan-card-${plan.planKey}`}
+                  className={`rounded-xl border p-4 flex flex-col justify-between gap-4 transition-shadow ${
+                    isFocused ? 'ring-2 ring-[#0B56A4] ring-offset-2' : ''
+                  } ${
                     isBundle
                       ? 'bg-gradient-to-b from-[#0B56A4] to-[#082A73] border-[#082A73] text-white'
                       : isActive
@@ -376,7 +418,7 @@ export function DashboardCreditsTab() {
                           isBundle ? 'text-white/90' : 'text-[#0B56A4]'
                         }`}
                       >
-                        Valide jusqu&apos;au {formatExpiryDateFr(expiry)} ({remainingDays} j restant{remainingDays > 1 ? 's' : ''})
+                        Valide jusqu’au {formatExpiryDateFr(expiry)} ({remainingDays} j restant{remainingDays > 1 ? 's' : ''})
                       </div>
                     )}
                   </div>
@@ -433,7 +475,7 @@ export function DashboardCreditsTab() {
                     : 'bg-[#F1F5F9] text-[#64748B]'
                 }`}
               >
-                {hasActiveAiSubscription ? 'Actif' : 'Abonnement requis'}
+                {hasActiveAiSubscription ? 'Actif' : 'Pass requis'}
               </span>
             </div>
             <ul className="divide-y divide-[#F1F5F9] text-xs">
@@ -446,8 +488,12 @@ export function DashboardCreditsTab() {
                     <div className="font-medium text-[#050A38] truncate">{item.label}</div>
                     <div className="text-[11px] text-[#64748B]">{item.studio}</div>
                   </div>
-                  <span className="font-semibold text-[#0B56A4] whitespace-nowrap shrink-0">
-                    Inclus
+                  <span
+                    className={`font-semibold whitespace-nowrap shrink-0 ${
+                      hasActiveAiSubscription ? 'text-[#0B56A4]' : 'text-[#64748B]'
+                    }`}
+                  >
+                    {hasActiveAiSubscription ? 'Inclus' : 'Avec Pass'}
                   </span>
                 </li>
               ))}
@@ -538,7 +584,7 @@ export function DashboardCreditsTab() {
                           {tx.label}
                         </td>
                         <td className="py-3 px-3 text-xs font-mono tabular-nums text-[#64748B] whitespace-nowrap">
-                          {new Date(tx.createdAt).toLocaleDateString('fr-FR')}
+                          {formatSafeDateFr(tx.createdAt)}
                         </td>
                         <td
                           className={`py-3 pl-3 text-right font-mono text-xs font-semibold tabular-nums whitespace-nowrap ${
@@ -565,7 +611,7 @@ export function DashboardCreditsTab() {
                         {tx.label}
                       </div>
                       <div className="text-[11px] font-mono tabular-nums text-[#64748B]">
-                        {new Date(tx.createdAt).toLocaleDateString('fr-FR')}
+                        {formatSafeDateFr(tx.createdAt)}
                       </div>
                     </div>
                     <span
@@ -616,6 +662,20 @@ export function DashboardCreditsTab() {
           <div className="py-8 flex items-center justify-center">
             <Loader2 size={20} className="text-[#0B56A4] animate-spin" />
           </div>
+        ) : paymentsError ? (
+          <div
+            role="alert"
+            className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2"
+          >
+            <span>{paymentsError}</span>
+            <button
+              type="button"
+              onClick={() => void loadPayments()}
+              className="font-semibold underline cursor-pointer"
+            >
+              Réessayer
+            </button>
+          </div>
         ) : payments.length === 0 ? (
           <div className="p-6 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-center text-xs text-[#64748B]">
             Aucun paiement FedaPay enregistré pour le moment.
@@ -626,7 +686,7 @@ export function DashboardCreditsTab() {
               <thead>
                 <tr className="border-b border-[#E2E8F0] text-[11px] font-semibold text-[#64748B]">
                   <th scope="col" className="py-2.5 pr-3">Transaction</th>
-                  <th scope="col" className="py-2.5 px-3">Pack</th>
+                  <th scope="col" className="py-2.5 px-3">Offre / Crédits</th>
                   <th scope="col" className="py-2.5 px-3">Mode</th>
                   <th scope="col" className="py-2.5 px-3">Statut</th>
                   <th scope="col" className="py-2.5 px-3">Date</th>
@@ -640,14 +700,21 @@ export function DashboardCreditsTab() {
                   const isPaid = ['approved', 'transferred', 'completed'].includes(
                     (p.status || '').toLowerCase()
                   );
+                  const matchedPlan = subscriptionPlans.find(
+                    (pl) => pl.planKey === p.packId || `sub_${pl.planKey}` === p.packId
+                  );
                   return (
                     <tr key={p.id} className="hover:bg-[#F8FAFC] transition-colors">
                       <td className="py-3 pr-3 font-mono text-[#050A38] whitespace-nowrap">
                         #{p.fedapayTxId}
                       </td>
                       <td className="py-3 px-3 text-[#050A38] whitespace-nowrap">
-                        <span className="font-semibold font-mono tabular-nums">
-                          {p.credits} cr.
+                        <span className="font-semibold tabular-nums">
+                          {matchedPlan
+                            ? matchedPlan.name
+                            : p.credits > 0
+                              ? `${p.credits.toLocaleString('fr-FR')} cr.`
+                              : p.packId || '—'}
                         </span>
                       </td>
                       <td className="py-3 px-3 text-[#64748B] whitespace-nowrap">
@@ -659,10 +726,10 @@ export function DashboardCreditsTab() {
                         </span>
                       </td>
                       <td className="py-3 px-3 font-mono tabular-nums text-[#64748B] whitespace-nowrap">
-                        {new Date(p.paidAt || p.createdAt).toLocaleDateString('fr-FR')}
+                        {formatSafeDateFr(p.paidAt || p.createdAt)}
                       </td>
                       <td className="py-3 px-3 text-right font-mono font-semibold tabular-nums text-[#050A38] whitespace-nowrap">
-                        {p.amountXof.toLocaleString('fr-FR')} {p.currency || 'XOF'}
+                        {p.amountXof.toLocaleString('fr-FR')} FCFA
                       </td>
                       <td className="py-3 pl-3 text-right whitespace-nowrap">
                         {isPaid ? (

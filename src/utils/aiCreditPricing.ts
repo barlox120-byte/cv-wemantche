@@ -139,3 +139,37 @@ export function formatAiActionDelta(priceCredits: number): string {
   if (safe === 0) return 'gratuit';
   return `-${safe} cr.`;
 }
+
+export function validateAiCostInput(params: {
+  unit: 'credits' | 'xof';
+  rawValue: string;
+}): { ok: true; priceCredits: number } | { ok: false; error: string } {
+  const trimmed = String(params.rawValue ?? '').trim().replace(',', '.');
+  if (!trimmed) {
+    return { ok: false, error: 'Saisissez un montant valide.' };
+  }
+  const num = Number(trimmed);
+  if (!Number.isFinite(num) || num < 0) {
+    return { ok: false, error: 'Le coût doit être supérieur ou égal à 0.' };
+  }
+  if (params.unit === 'xof') {
+    if (num > 0 && num % CREDIT_VALUE_XOF !== 0) {
+      return {
+        ok: false,
+        error: `Saisissez un multiple de ${CREDIT_VALUE_XOF} FCFA.`,
+      };
+    }
+    const credits = Math.floor(num / CREDIT_VALUE_XOF);
+    if (credits > MAX_ADMIN_CREDIT_ADJUSTMENT) {
+      return { ok: false, error: 'Montant trop élevé.' };
+    }
+    return { ok: true, priceCredits: credits };
+  }
+  if (!Number.isInteger(num)) {
+    return { ok: false, error: 'Saisissez un nombre entier de crédits.' };
+  }
+  if (num > MAX_ADMIN_CREDIT_ADJUSTMENT) {
+    return { ok: false, error: 'Nombre de crédits trop élevé.' };
+  }
+  return { ok: true, priceCredits: num };
+}

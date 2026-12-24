@@ -82,12 +82,18 @@ export function AssignPlanModal({ targetUser, onClose, onSuccess }: AssignPlanMo
       .then((list) => {
         if (Array.isArray(list) && list.length > 0) {
           setPlans(list);
+          const matched = list.find((p) => p.planKey === selectedPlanKey) || list[0];
+          if (matched) {
+            setSelectedPlanKey(matched.planKey);
+            setDurationDays(String(matched.durationDays));
+          }
         }
       })
       .catch(() => {
         // fallback to DEFAULT_SUBSCRIPTION_PLANS
       });
     void loadUserSubs();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listAdminSubscriptionPlans, loadUserSubs]);
 
   const handleSelectPlan = (plan: SubscriptionPlan) => {
@@ -148,7 +154,7 @@ export function AssignPlanModal({ targetUser, onClose, onSuccess }: AssignPlanMo
       aria-modal="true"
       aria-label={`Assigner un plan à ${targetUser.fullName}`}
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-[#020617]/55 backdrop-blur-[2px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-[60] bg-[#020617]/55 backdrop-blur-[2px] flex items-center justify-center p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -246,8 +252,12 @@ export function AssignPlanModal({ targetUser, onClose, onSuccess }: AssignPlanMo
                 {plans.map((plan) => {
                   const selected = selectedPlanKey === plan.planKey;
                   const perks = [
-                    plan.includesAi ? 'Tous modèles + PDF + IA' : null,
-                    plan.includesOnlineCv ? 'CV en ligne + MCP' : null,
+                    plan.includesAi
+                      ? plan.planKey === 'pro_bundle_monthly'
+                        ? '13 modèles + IA'
+                        : '5 modèles + IA'
+                      : null,
+                    plan.includesOnlineCv ? 'CV en ligne + Portfolio' : null,
                   ]
                     .filter(Boolean)
                     .join(' · ');
@@ -277,7 +287,7 @@ export function AssignPlanModal({ targetUser, onClose, onSuccess }: AssignPlanMo
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         <span className="font-mono text-[11px] font-semibold text-[#0F172A] tabular-nums">
-                          {plan.priceXof.toLocaleString('fr-FR')} F · {plan.durationDays}j
+                          {plan.priceXof.toLocaleString('fr-FR')} FCFA · {plan.durationDays}j
                         </span>
                         <span
                           className={`w-5 h-5 rounded-full border flex items-center justify-center ${

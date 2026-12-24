@@ -360,12 +360,21 @@ export function splitSummaryParagraphs(raw: string): string[] {
       continue;
     }
     // Keep very short sentences attached to their neighbor to avoid orphan fragments
+    const grouped: string[] = [];
     for (const sentence of sentences) {
-      if (result.length > 0 && sentence.length < 34) {
-        result[result.length - 1] = `${result[result.length - 1]} ${sentence}`;
+      if (grouped.length > 0 && sentence.length < 34) {
+        grouped[grouped.length - 1] = `${grouped[grouped.length - 1]} ${sentence}`;
       } else {
-        result.push(sentence);
+        grouped.push(sentence);
       }
+    }
+    if (grouped.length > 2) {
+      const targetGroups = 2;
+      const mid = Math.ceil(grouped.length / targetGroups);
+      result.push(grouped.slice(0, mid).join(' '));
+      result.push(grouped.slice(mid).join(' '));
+    } else {
+      result.push(...grouped);
     }
   }
   return result.length > 0 ? result : [clean];

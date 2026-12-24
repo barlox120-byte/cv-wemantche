@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { Check, Crown, Globe, LayoutGrid, Sparkles, X } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
 import { CV_TEMPLATES } from '../../data/cvTemplates';
@@ -28,6 +28,15 @@ export function PurchaseGateModal() {
     return prices.length > 0 ? Math.min(...prices) : 1000;
   }, [templatePrices]);
 
+  useEffect(() => {
+    if (!purchaseGateTarget) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closePurchaseGate();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [purchaseGateTarget, closePurchaseGate]);
+
   if (!purchaseGateTarget) return null;
 
   const config = buildPurchaseGateConfig(
@@ -43,7 +52,7 @@ export function PurchaseGateModal() {
     minUnitPriceXof
   );
 
-  const handleOfferAction = (action: 'templates' | 'credits') => {
+  const handleOfferAction = (action: 'templates' | 'credits', offerId?: string) => {
     closePurchaseGate();
     if (action === 'templates') {
       setRoute('templates');
@@ -51,6 +60,13 @@ export function PurchaseGateModal() {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
       return;
+    }
+    if (typeof window !== 'undefined' && offerId && offerId !== 'unit') {
+      try {
+        window.sessionStorage.setItem('wemantche_focus_plan', offerId);
+      } catch {
+        // Ignore storage errors
+      }
     }
     openDashboardTab('credits');
   };
@@ -141,7 +157,7 @@ export function PurchaseGateModal() {
 
                   <button
                     type="button"
-                    onClick={() => handleOfferAction(offer.action)}
+                    onClick={() => handleOfferAction(offer.action, offer.id)}
                     className="w-full h-10 rounded-xl bg-white hover:bg-[#F4F8FF] text-[#0B56A4] text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
                   >
                     <OfferIcon size={14} />
@@ -186,7 +202,7 @@ export function PurchaseGateModal() {
 
                 <button
                   type="button"
-                  onClick={() => handleOfferAction(offer.action)}
+                  onClick={() => handleOfferAction(offer.action, offer.id)}
                   className="w-full h-10 rounded-xl bg-white hover:bg-[#EFF6FF] border border-[#0B56A4]/35 text-[#0B56A4] text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
                 >
                   <OfferIcon size={14} />

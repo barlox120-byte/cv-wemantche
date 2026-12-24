@@ -63,7 +63,7 @@ const SECTION_META: Record<AdminSection, { label: string; subtitle: string }> = 
   },
   subscriptions: {
     label: 'Abonnements',
-    subtitle: 'Gérez les tarifs mensuels (IA & CV en ligne) et les abonnements actifs des utilisateurs.',
+    subtitle: 'Gérez les Pass 30j / 90j (IA & CV en ligne) et les abonnements actifs des utilisateurs.',
   },
   pricing: {
     label: 'Tarifs CV',
@@ -71,7 +71,7 @@ const SECTION_META: Record<AdminSection, { label: string; subtitle: string }> = 
   },
   'ai-pricing': {
     label: 'Crédits IA',
-    subtitle: 'Barème de référence des fonctionnalités IA (incluses dans l’abonnement IA mensuel).',
+    subtitle: 'Barème de référence des fonctionnalités IA (incluses dans les Pass Sprint 30j & Pass Recherche 90j).',
   },
   'online-cvs': {
     label: 'CV en ligne',
@@ -544,7 +544,7 @@ export function AdminDashboardTab() {
                           {stats.totalUsers}
                         </div>
                         <div className="text-xs text-[#64748B] tabular-nums">
-                          {stats.adminUsers} admin · {stats.suspendedUsers} suspendu(s)
+                          {stats.adminUsers} {stats.adminUsers > 1 ? 'admins' : 'admin'} · {stats.suspendedUsers} {stats.suspendedUsers > 1 ? 'suspendus' : 'suspendu'}
                         </div>
                       </button>
 
@@ -559,7 +559,7 @@ export function AdminDashboardTab() {
                         </div>
                         <div className="font-mono text-3xl font-bold tabular-nums text-[#0F172A] leading-none">
                           {stats.totalRevenueXof.toLocaleString('fr-FR')}
-                          <span className="text-sm font-medium text-[#64748B] ml-1.5">XOF</span>
+                          <span className="text-sm font-medium text-[#64748B] ml-1.5">FCFA</span>
                         </div>
                         <div className="text-xs text-[#64748B] tabular-nums">
                           {stats.totalPaymentsApproved} validés · {stats.totalPaymentsPending} en attente
@@ -589,7 +589,7 @@ export function AdminDashboardTab() {
                         className={`bg-white border border-[#E2E8F0] hover:border-[#1D4ED8]/50 rounded-xl p-5 text-left transition-colors cursor-pointer flex flex-col justify-between gap-3 ${FOCUS_RING}`}
                       >
                         <div className="flex items-center justify-between text-xs font-medium text-[#64748B]">
-                          <span>Messages & IA</span>
+                          <span>Messages recruteurs</span>
                           <Mail size={14} className="text-[#94A3B8]" />
                         </div>
                         <div className="font-mono text-3xl font-bold tabular-nums text-[#0F172A] leading-none">
@@ -636,22 +636,27 @@ export function AdminDashboardTab() {
                           <div className="relative grid grid-cols-7 gap-3 items-end h-[148px]">
                             {overview.activityByDay.map((d) => {
                               const usersPct =
-                                d.users === 0 ? 3 : Math.max(8, Math.round((d.users / maxSeriesVal) * 100));
+                                d.users === 0 ? 0 : Math.max(6, Math.round((d.users / maxSeriesVal) * 100));
                               const cvsPct =
-                                d.cvs === 0 ? 3 : Math.max(8, Math.round((d.cvs / maxSeriesVal) * 100));
+                                d.cvs === 0 ? 0 : Math.max(6, Math.round((d.cvs / maxSeriesVal) * 100));
+                              const dateLabel = new Date(`${d.date}T00:00:00Z`).toLocaleDateString('fr-FR', {
+                                day: '2-digit',
+                                month: 'short',
+                                timeZone: 'UTC',
+                              });
                               return (
                                 <div
                                   key={d.date}
-                                  title={`${d.date} : ${d.users} inscrit(s) · ${d.cvs} CV`}
+                                  title={`${dateLabel} : ${d.users} ${d.users > 1 ? 'inscrits' : 'inscrit'} · ${d.cvs} CV`}
                                   className="h-full flex items-end justify-center gap-1.5 border-b border-[#E2E8F0]"
                                 >
                                   <div
                                     className="w-3 sm:w-4 bg-[#0F172A] rounded-t-xs transition-all"
-                                    style={{ height: `${usersPct}%`, opacity: d.users === 0 ? 0.16 : 1 }}
+                                    style={{ height: `${usersPct}%` }}
                                   />
                                   <div
                                     className="w-3 sm:w-4 bg-[#1D4ED8] rounded-t-xs transition-all"
-                                    style={{ height: `${cvsPct}%`, opacity: d.cvs === 0 ? 0.16 : 1 }}
+                                    style={{ height: `${cvsPct}%` }}
                                   />
                                 </div>
                               );
@@ -659,14 +664,21 @@ export function AdminDashboardTab() {
                           </div>
 
                           <div className="grid grid-cols-7 gap-3 pt-2 text-center">
-                            {overview.activityByDay.map((d) => (
-                              <span
-                                key={d.date}
-                                className="font-mono text-[11px] text-[#64748B] tabular-nums"
-                              >
-                                {d.date.slice(5)}
-                              </span>
-                            ))}
+                            {overview.activityByDay.map((d) => {
+                              const dateLabel = new Date(`${d.date}T00:00:00Z`).toLocaleDateString('fr-FR', {
+                                day: '2-digit',
+                                month: 'short',
+                                timeZone: 'UTC',
+                              });
+                              return (
+                                <span
+                                  key={d.date}
+                                  className="font-mono text-[11px] text-[#64748B] tabular-nums"
+                                >
+                                  {dateLabel}
+                                </span>
+                              );
+                            })}
                           </div>
                         </div>
                       </section>

@@ -121,9 +121,12 @@ export function GrantCreditsModal({ targetUser, onClose, onSuccess }: GrantCredi
         customLabel: label,
       });
       const res = await adjustAdminUserCredits(selectedUser.id, computation.delta, auditLabel);
-      const actionText = mode === 'add' ? 'ajoutés à' : 'retirés de';
+      const actionText = mode === 'add'
+        ? computation.credits > 1 ? 'ajoutés à' : 'ajouté à'
+        : computation.credits > 1 ? 'retirés de' : 'retiré de';
+      const creditUnit = computation.credits > 1 ? 'crédits' : 'crédit';
       notify(
-        `${computation.credits.toLocaleString('fr-FR')} crédit(s) (${computation.amountXof.toLocaleString('fr-FR')} FCFA) ${actionText} ${selectedUser.fullName}. Nouveau solde : ${res.balanceAfter}.`,
+        `${computation.credits.toLocaleString('fr-FR')} ${creditUnit} (${computation.amountXof.toLocaleString('fr-FR')} FCFA) ${actionText} ${selectedUser.fullName}. Nouveau solde : ${res.balanceAfter}.`,
         'success'
       );
       onSuccess({ user: res.user, balanceAfter: res.balanceAfter });
@@ -143,7 +146,7 @@ export function GrantCreditsModal({ targetUser, onClose, onSuccess }: GrantCredi
       role="dialog"
       aria-modal="true"
       aria-label="Créditer ou débiter un compte utilisateur"
-      className="fixed inset-0 z-50 bg-[#020617]/60 flex items-center justify-center p-4"
+      className="fixed inset-0 z-[60] bg-[#020617]/60 flex items-center justify-center p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

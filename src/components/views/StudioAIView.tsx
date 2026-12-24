@@ -802,10 +802,10 @@ export function StudioAIView() {
                     className="font-display text-base font-bold text-[#050A38] flex items-center gap-2"
                   >
                     <KeyRound size={16} className="text-[#0B56A4]" />
-                    <span>Votre clé API Groq</span>
+                    <span>Clé API Groq personnelle (optionnel)</span>
                   </h3>
                   <p className="text-xs text-[#64748B] leading-relaxed">
-                    Utilisée pour les actions d’assistance IA (<span className="font-mono text-[#334155]">qwen/qwen3.8-27b</span>). Elle reste stockée uniquement dans votre navigateur.
+                    Si vous souhaitez utiliser votre propre clé pour l’assistance IA, elle reste stockée uniquement dans votre navigateur.
                   </p>
                 </div>
                 <button
@@ -824,7 +824,7 @@ export function StudioAIView() {
                     type={showGroqKey ? 'text' : 'password'}
                     value={groqKeyDraft}
                     onChange={(e) => setGroqKeyDraft(e.target.value)}
-                    placeholder="gsk_..."
+                    placeholder="gsk_…"
                     autoComplete="off"
                     spellCheck={false}
                     aria-label="Clé API Groq"

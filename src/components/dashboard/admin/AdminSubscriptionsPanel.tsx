@@ -62,6 +62,7 @@ export function AdminSubscriptionsPanel() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'expired' | 'revoked'>('all');
   const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null);
 
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [grantUserId, setGrantUserId] = useState('');
@@ -126,9 +127,12 @@ export function AdminSubscriptionsPanel() {
   }, []);
 
   useEffect(() => {
-    void loadSubs();
+    const timer = window.setTimeout(() => {
+      void loadSubs();
+    }, 180);
+    return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusFilter]);
+  }, [statusFilter, searchQuery]);
 
   const handleSavePlan = async (planKey: SubscriptionPlanKey) => {
     const draft = drafts[planKey];
@@ -199,6 +203,7 @@ export function AdminSubscriptionsPanel() {
     setRevokingId(id);
     try {
       await revokeAdminSubscription(id);
+      setConfirmRevokeId(null);
       notify('Abonnement révoqué.', 'info');
       await loadSubs();
     } catch (err) {
@@ -235,7 +240,7 @@ export function AdminSubscriptionsPanel() {
         </div>
 
         {loadingPlans && plans.length === 0 ? (
-          <div className="p-8 text-center text-xs text-[#64748B]">Chargement des formules...</div>
+          <div className="p-8 text-center text-xs text-[#64748B]">Chargement des formules…</div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-[#E2E8F0]">
             {plans.map((plan) => {
@@ -304,9 +309,9 @@ export function AdminSubscriptionsPanel() {
                         </label>
                         <input
                           type="number"
-                          min={0}
+                          min={1}
                           max={10000000}
-                          step={50}
+                          step={1}
                           value={draft.priceXof}
                           onChange={(e) =>
                             setDrafts((prev) => ({
@@ -380,7 +385,7 @@ export function AdminSubscriptionsPanel() {
             <span>Accorder ou prolonger un abonnement</span>
           </h2>
           <p className="text-xs text-[#64748B]">
-            Activez manuellement une formule mensuelle pour un utilisateur (prolongation automatique si déjà actif).
+            Activez manuellement un Pass pour un utilisateur (prolongation automatique si déjà actif).
           </p>
         </div>
 
@@ -392,7 +397,7 @@ export function AdminSubscriptionsPanel() {
               onChange={(e) => setGrantUserId(e.target.value)}
               className={`w-full h-9 px-3 rounded-lg border border-[#E2E8F0] bg-white text-xs text-[#0F172A] ${FOCUS_RING}`}
             >
-              <option value="">Sélectionner un compte...</option>
+              <option value="">Sélectionner un compte…</option>
               {users.map((u) => (
                 <option key={u.id} value={u.id}>
                   {u.fullName} ({u.email})
@@ -452,7 +457,7 @@ export function AdminSubscriptionsPanel() {
               <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
               <input
                 type="text"
-                placeholder="Nom, e-mail, formule..."
+                placeholder="Nom, e-mail, formule…"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={(e) => {
@@ -485,7 +490,7 @@ export function AdminSubscriptionsPanel() {
         </div>
 
         {loadingSubs ? (
-          <div className="p-8 text-center text-xs text-[#64748B]">Chargement des abonnements...</div>
+          <div className="p-8 text-center text-xs text-[#64748B]">Chargement des abonnements…</div>
         ) : subs.length === 0 ? (
           <div className="p-8 text-center text-xs text-[#64748B] flex flex-col items-center gap-2">
             <AlertCircle size={18} className="text-[#94A3B8]" />
@@ -541,19 +546,36 @@ export function AdminSubscriptionsPanel() {
                       </td>
                       <td className="py-3 px-4 text-right">
                         {active ? (
-                          <button
-                            type="button"
-                            disabled={revokingId === sub.id}
-                            onClick={() => void handleRevoke(sub.id)}
-                            className={`h-7 px-2.5 rounded-lg border border-red-200 hover:bg-red-50 text-red-700 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60 ${FOCUS_RING}`}
-                          >
-                            {revokingId === sub.id ? (
-                              <Loader2 size={11} className="animate-spin" />
-                            ) : (
+                          confirmRevokeId === sub.id ? (
+                            <div className="inline-flex items-center justify-end gap-1">
+                              <button
+                                type="button"
+                                disabled={revokingId === sub.id}
+                                onClick={() => void handleRevoke(sub.id)}
+                                className={`h-7 px-2.5 rounded-lg bg-[#B91C1C] hover:bg-[#991B1B] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60 ${FOCUS_RING}`}
+                              >
+                                {revokingId === sub.id && <Loader2 size={11} className="animate-spin" />}
+                                <span>Confirmer</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmRevokeId(null)}
+                                className={`h-7 px-2 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[#334155] text-[11px] font-medium cursor-pointer ${FOCUS_RING}`}
+                              >
+                                Annuler
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={revokingId === sub.id}
+                              onClick={() => setConfirmRevokeId(sub.id)}
+                              className={`h-7 px-2.5 rounded-lg border border-red-200 hover:bg-red-50 text-red-700 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60 ${FOCUS_RING}`}
+                            >
                               <Ban size={11} />
-                            )}
-                            <span>Révoquer</span>
-                          </button>
+                              <span>Révoquer</span>
+                            </button>
+                          )
                         ) : (
                           <span className="text-[#94A3B8]">—</span>
                         )}

@@ -16,7 +16,7 @@ import {
   OnlineCVRecord,
   PortfolioRevisionDetailRecord,
 } from '../../types/wemantche';
-import { resolvePortfolioTheme } from '../../data/portfolioTemplates';
+import { PORTFOLIO_TEMPLATES, resolvePortfolioTheme } from '../../data/portfolioTemplates';
 import { PortfolioRenderer } from '../portfolio/PortfolioRenderer';
 import { CVRenderer } from '../renderers/CVRenderer';
 
@@ -73,6 +73,15 @@ export function OnlineCvHistoryPanel({
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!previewRev) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPreviewRev(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [previewRev]);
 
   const handleRestore = async (rev: PortfolioRevisionDetailRecord) => {
     setRestoringId(rev.id);
@@ -141,7 +150,9 @@ export function OnlineCvHistoryPanel({
       ) : (
         <ul className="space-y-2">
           {revisions.map((rev) => {
-            const theme = resolvePortfolioTheme(rev.previousSnapshot);
+            const themeId = resolvePortfolioTheme(rev.previousSnapshot);
+            const themeLabel =
+              PORTFOLIO_TEMPLATES.find((t) => t.id === themeId)?.name || themeId;
             const busy = restoringId === rev.id;
             return (
               <li
@@ -164,14 +175,16 @@ export function OnlineCvHistoryPanel({
                         {rev.isMcp ? <Bot size={10} /> : <User size={10} />}
                         {rev.isMcp ? 'MCP' : 'Tableau de bord'}
                       </span>
-                      <span>· {theme}</span>
+                      <span>· {themeLabel}</span>
                       <span>
-                        · {new Date(rev.createdAt).toLocaleString('fr-FR', {
-                          day: '2-digit',
-                          month: 'short',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
+                        · {Number.isNaN(new Date(rev.createdAt).getTime())
+                          ? '—'
+                          : new Date(rev.createdAt).toLocaleString('fr-FR', {
+                              day: '2-digit',
+                              month: 'short',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
                       </span>
                     </div>
                   </div>
@@ -209,12 +222,16 @@ export function OnlineCvHistoryPanel({
       {/* Visual Snapshot Preview Modal */}
       {previewRev && (
         <div
+          onClick={() => setPreviewRev(null)}
           className="fixed inset-0 z-50 bg-[#0B1F33]/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6"
           role="dialog"
           aria-modal="true"
           aria-label="Aperçu d’une ancienne version"
         >
-          <div className="w-full max-w-6xl h-[90vh] bg-white rounded-2xl shadow-2xl border border-[#DCE7F0] flex flex-col overflow-hidden">
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-6xl h-[90vh] bg-white rounded-2xl shadow-2xl border border-[#DCE7F0] flex flex-col overflow-hidden"
+          >
             <div className="px-4 py-3 border-b border-[#DCE7F0] bg-[#F8FAFC] flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-xs font-bold text-[#0B1F33] truncate">

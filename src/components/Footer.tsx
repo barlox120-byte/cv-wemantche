@@ -7,7 +7,6 @@ import {
   Mail,
   MessageCircle,
   PenTool,
-  Receipt,
 } from 'lucide-react';
 import { useWemantche } from '../context/WemantcheContext';
 
@@ -291,13 +290,13 @@ export function Footer() {
               <span>CV ATS</span>
             </div>
 
-            {/* Right floating pale-blue "Devis FCFA" pill */}
+            {/* Right floating pale-blue "Portfolio web" pill */}
             <div
               aria-hidden="true"
               className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#DBEAFE] text-[#082A73] border-2 border-white shadow-[0_12px_28px_rgba(3,13,43,0.32)] absolute right-[6%] bottom-[14%] -rotate-[6deg] z-20 text-[12px] md:text-[13px] font-extrabold"
             >
-              <Receipt size={13} strokeWidth={2.4} />
-              <span>Devis FCFA</span>
+              <Globe size={13} strokeWidth={2.4} />
+              <span>Portfolio web</span>
             </div>
           </div>
         </div>

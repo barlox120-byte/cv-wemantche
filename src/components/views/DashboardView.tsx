@@ -39,6 +39,7 @@ import { DashboardOnlineCVTab } from '../dashboard/DashboardOnlineCVTab';
 import { DashboardCreditsTab } from '../dashboard/DashboardCreditsTab';
 import { DashboardSettingsTab } from '../dashboard/DashboardSettingsTab';
 import { SilentErrorBoundary, lazyWithRetry } from '../SilentErrorBoundary';
+import { CV_TEMPLATES } from '../../data/cvTemplates';
 import { LETTER_LAYOUT_CONFIGS } from '../../data/letterheads';
 import { summarizeActiveSubscriptions } from '../../utils/subscriptions';
 import { PurchaseGateTarget, canAccessGateTarget } from '../../utils/accessGates';
@@ -336,7 +337,7 @@ export function DashboardView() {
     },
     {
       id: 'templates',
-      label: 'Modèles A4 (20)',
+      label: `Modèles A4 (${CV_TEMPLATES.length})`,
       icon: LayoutTemplate,
       isActive: false,
       onSelect: () => {
@@ -386,7 +387,7 @@ export function DashboardView() {
     const map: Record<Exclude<DashboardTab, 'studio'>, { title: string; subtitle: string }> = {
       overview: {
         title: 'Tableau de bord',
-        subtitle: 'Pilotez vos CV A4, lettres de motivation, candidatures et crédits IA.',
+        subtitle: 'Pilotez vos CV A4, lettres de motivation, candidatures et crédits.',
       },
       'ai-studio': {
         title: 'Studio AI',
@@ -413,13 +414,13 @@ export function DashboardView() {
         subtitle: 'Suivez chaque offre envoyée, associez un CV et préparez vos entretiens.',
       },
       credits: {
-        title: 'Pass & Crédits IA',
+        title: 'Pass & Crédits',
         subtitle:
-          'Suivez vos abonnements actifs, rechargez par FedaPay et consultez votre historique (1 crédit = 10 FCFA).',
+          'Activez vos Pass, suivez vos crédits modèles et consultez vos paiements FedaPay.',
       },
       settings: {
         title: 'Paramètres',
-        subtitle: 'Profil, clé IA personnelle, sauvegarde JSON et intégration ChatGPT.',
+        subtitle: 'Profil, visibilité annuaire, sauvegarde et intégration ChatGPT.',
       },
       admin: {
         title: 'Administration',
@@ -852,9 +853,9 @@ export function DashboardView() {
                   setSearchQuery(e.target.value);
                   setSearchOpen(true);
                 }}
-                placeholder="Rechercher un CV, une lettre…"
+                placeholder="Rechercher un CV, une lettre, une candidature…"
                 aria-label="Rechercher un CV, une lettre ou une candidature"
-                className={`w-full h-10 pl-10 pr-14 text-[13px] bg-[#F4F8FF] border border-[#E1EAF8] rounded-xl text-[#050A38] placeholder:text-[#64748B] focus:bg-white focus:border-[#0B56A4]/50 ${FOCUS_RING}`}
+                className={`w-full h-10 pl-10 pr-16 text-[13px] bg-[#F4F8FF] border border-[#E1EAF8] rounded-xl text-[#050A38] placeholder:text-[#64748B] focus:bg-white focus:border-[#0B56A4]/50 ${FOCUS_RING}`}
               />
               {searchQuery ? (
                 <button
@@ -867,7 +868,9 @@ export function DashboardView() {
                 </button>
               ) : (
                 <kbd className="hidden sm:inline-flex items-center absolute right-2.5 top-1/2 -translate-y-1/2 px-2 py-0.5 text-[10px] font-mono text-[#64748B] bg-white border border-[#E1EAF8] rounded-md pointer-events-none">
-                  ⌘K
+                  {typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/i.test(navigator.platform)
+                    ? '⌘K'
+                    : 'Ctrl K'}
                 </kbd>
               )}
 
@@ -1053,25 +1056,27 @@ export function DashboardView() {
                 <p className="text-[13.5px] text-[#64748B]">{activeMeta.subtitle}</p>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={openImportModal}
-                  className={`h-10 px-4 rounded-xl border border-[#E1EAF8] bg-white hover:bg-[#E7F0FF] text-[#050A38] text-[13px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
-                >
-                  <FileUp size={14} className="text-[#0B56A4]" />
-                  <span>Importer un CV</span>
-                </button>
+              {(dashboardTab === 'overview' || dashboardTab === 'documents' || dashboardTab === 'ats') && (
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={openImportModal}
+                    className={`h-10 px-4 rounded-xl border border-[#E1EAF8] bg-white hover:bg-[#E7F0FF] text-[#050A38] text-[13px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+                  >
+                    <FileUp size={14} className="text-[#0B56A4]" />
+                    <span>Importer un CV</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => createNewCv(activeCv.templateId)}
-                  className={`h-10 px-4 rounded-xl bg-[#050A38] hover:bg-[#0B56A4] text-white text-[13px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
-                >
-                  <Plus size={15} />
-                  <span>Nouveau CV</span>
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => createNewCv(activeCv.templateId)}
+                    className={`h-10 px-4 rounded-xl bg-[#050A38] hover:bg-[#0B56A4] text-white text-[13px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+                  >
+                    <Plus size={15} />
+                    <span>Nouveau CV</span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
@@ -1147,44 +1152,18 @@ export function DashboardView() {
                   </SilentErrorBoundary>
                 ))}
               {dashboardTab === 'letter' &&
-                (!hasAnyPaidAccess ? (
-                  <div className="min-h-[55vh] flex items-center justify-center p-6">
-                    <div className="w-full max-w-lg rounded-2xl border border-[#E1EAF8] bg-[#F8FAFF] p-8 text-center space-y-5">
-                      <div className="w-12 h-12 rounded-2xl bg-[#E7F0FF] text-[#0B56A4] flex items-center justify-center mx-auto">
-                        <Lock size={22} />
-                      </div>
-                      <div className="space-y-1.5">
-                        <h2 className="text-xl font-bold text-[#050A38]">
-                          Activez un accès pour créer votre lettre
-                        </h2>
-                        <p className="text-xs sm:text-[13px] text-[#64748B] leading-relaxed">
-                          Achetez un modèle de CV (100 crédits, avec 1 modèle de lettre au choix
-                          inclus) ou activez un Pass 30j / 90j pour débloquer les 12 en-têtes.
-                        </p>
-                      </div>
-                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRoute('templates');
-                            window.scrollTo({ top: 0, behavior: 'smooth' });
-                          }}
-                          className={`h-10 px-4 rounded-xl bg-white hover:bg-[#EFF6FF] border border-[#0B56A4]/35 text-[#0B56A4] text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
-                        >
-                          <LayoutGrid size={14} />
-                          <span>Choisir un modèle (100 crédits)</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDashboardTab('credits')}
-                          className={`h-10 px-4 rounded-xl bg-[#0B56A4] hover:bg-[#082A73] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${FOCUS_RING}`}
-                        >
-                          <Crown size={14} />
-                          <span>Voir les Pass (30j / 90j)</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
+                (!canLetterStudio ? (
+                  <LockedTabFallback
+                    target="letter"
+                    title="Pass requis pour le Studio Lettre"
+                    description={`Achetez un modèle de CV (100 crédits, avec 1 en-tête inclus) ou activez un Pass 30j / 90j pour débloquer les ${LETTER_LAYOUT_CONFIGS.length} en-têtes.`}
+                    onOpenGate={openPurchaseGate}
+                    onGoCredits={() => setDashboardTab('credits')}
+                    onGoTemplates={() => {
+                      setRoute('templates');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                  />
                 ) : (
                   <SilentErrorBoundary>
                     <Suspense
