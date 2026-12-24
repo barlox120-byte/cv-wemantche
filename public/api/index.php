@@ -13,6 +13,7 @@ require_once __DIR__ . '/_online_cv.php';
 require_once __DIR__ . '/_uploads.php';
 require_once __DIR__ . '/_mcp.php';
 require_once __DIR__ . '/_mcp_oauth.php';
+require_once __DIR__ . '/_studio_agent.php';
 require_once __DIR__ . '/_admin.php';
 
 applyCorsHeaders();
@@ -155,6 +156,27 @@ try {
     }
     if ($method === 'POST' && $route === 'ai/fill-cv-json') {
         handleAiFillCvJson();
+    }
+    if ($method === 'GET' && $route === 'ai/tools') {
+        handleAiToolsList();
+    }
+    if ($method === 'POST' && $route === 'ai/tools/execute') {
+        handleAiToolsExecute();
+    }
+    if ($method === 'POST' && $route === 'ai/studio-agent') {
+        handleAiStudioAgent();
+    }
+    if ($method === 'GET' && $route === 'ai/resources') {
+        handleAiResourcesList();
+    }
+    if ($method === 'POST' && $route === 'ai/resources/read') {
+        handleAiResourcesRead();
+    }
+    if ($method === 'GET' && $route === 'ai/prompts') {
+        handleAiPromptsList();
+    }
+    if ($method === 'POST' && $route === 'ai/prompts/get') {
+        handleAiPromptsGet();
     }
 
     // -------------------------------------------------------------------------

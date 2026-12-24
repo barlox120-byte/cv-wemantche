@@ -22,12 +22,26 @@ import {
   Plus,
   RotateCcw,
   SlidersHorizontal,
+  Sparkles,
+  Wrench,
   X,
   Zap,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import {
+  StudioAgentPanel,
+  type AgentMessage,
+} from '../studio/StudioAgentPanel';
+import {
+  StudioToolsDrawer,
+  type StudioDrawerTab,
+  type StudioPromptItem,
+  type StudioResourceItem,
+  type StudioToolCatalogItem,
+  type StudioToolCategory,
+} from '../studio/StudioToolsDrawer';
 import { useWemantche } from '../../context/WemantcheContext';
-import { CVDocument, ImportedStructuredCvPayload } from '../../types/wemantche';
+import { CVDocument, ImportedStructuredCvPayload, OnlineCVRecord } from '../../types/wemantche';
 import { CV_TEMPLATES, DEFAULT_CV_TEMPLATE } from '../../data/cvTemplates';
 import { CVRenderer } from '../renderers/CVRenderer';
 import {
@@ -142,10 +156,17 @@ function IridescentOrb({ active = false }: { active?: boolean }) {
 export function StudioAIView() {
   const {
     user,
+    sessionToken,
+    refreshWorkspace,
+    cvList,
+    coverLetters,
+    listOnlineCvs,
     activeCv,
+    activeLetter,
     updateCvById,
     importStructuredCv,
     selectCv,
+    selectLetter,
     ensureCredits,
     spendCredits,
     getAiActionCost,
@@ -159,13 +180,29 @@ export function StudioAIView() {
   const toolsRef = useRef<HTMLDivElement | null>(null);
   const templateMenuRef = useRef<HTMLDivElement | null>(null);
 
+  const [workspaceMode, setWorkspaceMode] = useState<'agent' | 'cv'>('agent');
+  const [agentMessages, setAgentMessages] = useState<AgentMessage[]>([]);
+  const [agentPrompt, setAgentPrompt] = useState('');
+  const [toolsDrawerOpen, setToolsDrawerOpen] = useState(false);
+  const [toolsDrawerTab, setToolsDrawerTab] = useState<StudioDrawerTab>('tools');
+  const [toolsLoading, setToolsLoading] = useState(false);
+  const [toolsCount, setToolsCount] = useState<number>(87);
+  const [toolCategories, setToolCategories] = useState<StudioToolCategory[]>([]);
+  const [toolCatalog, setToolCatalog] = useState<StudioToolCatalogItem[]>([]);
+  const [resourceCatalog, setResourceCatalog] = useState<StudioResourceItem[]>([]);
+  const [promptCatalog, setPromptCatalog] = useState<StudioPromptItem[]>([]);
+  const [onlineCvs, setOnlineCvs] = useState<OnlineCVRecord[]>([]);
+  const [agentCvId, setAgentCvId] = useState<string>(activeCv?.id || '');
+  const [agentLetterId, setAgentLetterId] = useState<string>(activeLetter?.id || '');
+  const [agentPortfolioId, setAgentPortfolioId] = useState<string>('');
+
   const [mode, setMode] = useState<StudioAIMode>('create');
   const [prompt, setPrompt] = useState('');
   const [jobDescription, setJobDescription] = useState('');
   const [showJobOffer, setShowJobOffer] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>(
-    activeCv.templateId || DEFAULT_CV_TEMPLATE.id
+    activeCv?.templateId || DEFAULT_CV_TEMPLATE.id
   );
   const [isDragging, setIsDragging] = useState(false);
 
@@ -226,6 +263,79 @@ export function StudioAIView() {
     document.addEventListener('mousedown', onOutside);
     return () => document.removeEventListener('mousedown', onOutside);
   }, []);
+
+  const availableCvOptions = useMemo(
+    () => cvList.map((c) => ({ id: c.id, label: c.docTitle || c.personal.fullName || c.id })),
+    [cvList]
+  );
+  const availableLetterOptions = useMemo(
+    () => coverLetters.map((l) => ({ id: l.id, label: l.docTitle || l.recipient.company || l.id })),
+    [coverLetters]
+  );
+  const availablePortfolioOptions = useMemo(
+    () => onlineCvs.map((p) => ({ id: p.id, label: p.title || p.slug || p.id })),
+    [onlineCvs]
+  );
+
+  const refreshOnlineCvsList = async () => {
+    try {
+      const list = await listOnlineCvs();
+      setOnlineCvs(list);
+      setAgentPortfolioId((prev) =>
+        prev && list.some((p) => p.id === prev) ? prev : list[0]?.id || ''
+      );
+    } catch {
+      // ignore transient error
+    }
+  };
+
+  useEffect(() => {
+    if (!sessionToken) return;
+    let cancelled = false;
+    setToolsLoading(true);
+    void (async () => {
+      try {
+        const res = await fetch(apiUrl('/api/ai/tools'), {
+          headers: { Authorization: `Bearer ${sessionToken}` },
+        });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as {
+          toolsCount?: number;
+          categories?: StudioToolCategory[];
+          tools?: StudioToolCatalogItem[];
+          resources?: StudioResourceItem[];
+          prompts?: StudioPromptItem[];
+        };
+        if (cancelled) return;
+        if (typeof data.toolsCount === 'number' && data.toolsCount > 0) {
+          setToolsCount(data.toolsCount);
+        }
+        if (Array.isArray(data.categories)) setToolCategories(data.categories);
+        if (Array.isArray(data.tools)) setToolCatalog(data.tools);
+        if (Array.isArray(data.resources)) setResourceCatalog(data.resources);
+        if (Array.isArray(data.prompts)) setPromptCatalog(data.prompts);
+      } catch {
+        // ignore transient network error
+      } finally {
+        if (!cancelled) setToolsLoading(false);
+      }
+    })();
+    void refreshOnlineCvsList();
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionToken]);
+
+  const handlePreviewCvById = (cvId: string) => {
+    const found = cvList.find((c) => c.id === cvId);
+    if (found) {
+      setResultCv(found);
+      setResultSummary('Aperçu A4 synchronisé depuis Studio AI.');
+      setResultChanges([]);
+      return;
+    }
+    selectCv(cvId);
+  };
 
   const resetProgress = () => {
     setStep1Status('idle');
@@ -587,8 +697,107 @@ export function StudioAIView() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className="min-h-[calc(100vh-56px)] flex flex-col items-center justify-center px-4 sm:px-6 lg:px-10 py-10 sm:py-14"
+            className="min-h-[calc(100vh-56px)] flex flex-col items-center justify-center px-4 sm:px-6 lg:px-10 py-8 sm:py-12"
           >
+            {/* Unified Top Mode & Utility Strip */}
+            <div className="no-print w-full max-w-[820px] flex flex-wrap items-center justify-between gap-2 mb-6">
+              <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-white/[0.05] border border-white/[0.1]">
+                <button
+                  type="button"
+                  onClick={() => setWorkspaceMode('agent')}
+                  className={`h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    workspaceMode === 'agent'
+                      ? 'bg-[#199BE2] text-white shadow-sm'
+                      : 'text-white/65 hover:text-white'
+                  }`}
+                >
+                  <Sparkles size={13} />
+                  <span>Assistant Complet ({toolsCount})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWorkspaceMode('cv')}
+                  className={`h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    workspaceMode === 'cv'
+                      ? 'bg-[#199BE2] text-white shadow-sm'
+                      : 'text-white/65 hover:text-white'
+                  }`}
+                >
+                  <FileUp size={13} />
+                  <span>Créer / Importer CV</span>
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setToolsDrawerOpen(true)}
+                  className={`h-8 px-2.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-[11px] font-medium text-white/85 inline-flex items-center gap-1.5 cursor-pointer ${FOCUS_RING}`}
+                >
+                  <Wrench size={12} className="text-[#38BDF8]" />
+                  <span>Catalogue ({toolsCount})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGroqKeyDraft(getUserGroqApiKey());
+                    setApiKeyModalOpen(true);
+                  }}
+                  className={`h-8 px-2.5 rounded-lg text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer ${FOCUS_RING} ${
+                    hasSavedKey
+                      ? 'bg-emerald-500/12 border border-emerald-400/25 text-emerald-300'
+                      : 'bg-amber-500/12 border border-amber-400/25 text-amber-300'
+                  }`}
+                >
+                  <KeyRound size={12} />
+                  <span>{hasSavedKey ? 'Clé Groq active' : 'Clé Groq'}</span>
+                </button>
+              </div>
+            </div>
+
+            {workspaceMode === 'agent' ? (
+              <div className="w-full flex flex-col items-center">
+                {agentMessages.length === 0 && (
+                  <div className="mb-6">
+                    <IridescentOrb active={false} />
+                  </div>
+                )}
+                <StudioAgentPanel
+                  firstName={firstName}
+                  toolsCount={toolsCount}
+                  resourcesCount={resourceCatalog.length || 7}
+                  promptsCount={promptCatalog.length || 4}
+                  sessionToken={sessionToken}
+                  availableCvs={availableCvOptions}
+                  availableLetters={availableLetterOptions}
+                  availablePortfolios={availablePortfolioOptions}
+                  selectedCvId={agentCvId}
+                  onSelectCvId={setAgentCvId}
+                  selectedLetterId={agentLetterId}
+                  onSelectLetterId={setAgentLetterId}
+                  selectedPortfolioId={agentPortfolioId}
+                  onSelectPortfolioId={setAgentPortfolioId}
+                  prompt={agentPrompt}
+                  onPromptChange={setAgentPrompt}
+                  messages={agentMessages}
+                  onMessagesChange={setAgentMessages}
+                  onOpenToolsDrawer={(tab = 'tools') => {
+                    setToolsDrawerTab(tab);
+                    setToolsDrawerOpen(true);
+                  }}
+                  onSwitchToCvImporter={() => setWorkspaceMode('cv')}
+                  onRefreshWorkspace={async () => {
+                    await refreshWorkspace();
+                    await refreshOnlineCvsList();
+                  }}
+                  onOpenCv={(cvId) => selectCv(cvId)}
+                  onPreviewCv={handlePreviewCvById}
+                  onOpenLetter={(letterId) => selectLetter(letterId)}
+                  onOpenDashboardTab={(tab) => openDashboardTab(tab)}
+                  notify={notify}
+                />
+              </div>
+            ) : (
             <div className="w-full max-w-[740px] flex flex-col items-center">
               {/* Iridescent Orb */}
               <div className="mb-7 sm:mb-8">
@@ -985,6 +1194,7 @@ export function StudioAIView() {
                 </button>
               </div>
             </div>
+            )}
           </motion.div>
         ) : (
           /* Result Split Workspace: Dark AI Controls + Live Crisp A4 Preview */
@@ -1425,6 +1635,39 @@ export function StudioAIView() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      <StudioToolsDrawer
+        open={toolsDrawerOpen}
+        initialTab={toolsDrawerTab}
+        onClose={() => setToolsDrawerOpen(false)}
+        sessionToken={sessionToken}
+        toolsCount={toolsCount}
+        categories={toolCategories}
+        tools={toolCatalog}
+        resources={resourceCatalog}
+        prompts={promptCatalog}
+        availableCvs={availableCvOptions}
+        availablePortfolios={availablePortfolioOptions}
+        loading={toolsLoading}
+        onAskAiWithTool={(tool) => {
+          setWorkspaceMode('agent');
+          setResultCv(null);
+          setAgentPrompt(`Utilise l’outil « ${tool.name} » (${tool.description.slice(0, 90)}) : `);
+        }}
+        onAskAiWithPrompt={(text) => {
+          setWorkspaceMode('agent');
+          setResultCv(null);
+          setAgentPrompt(text);
+          notify('Prompt guidé chargé dans Studio AI — envoyez-le pour l’exécuter.', 'info');
+        }}
+        onToolExecuted={(payload) => {
+          if (payload.isMutation) {
+            void refreshWorkspace();
+            void refreshOnlineCvsList();
+          }
+          notify(payload.summary, 'success');
+        }}
+      />
     </div>
   );
 }

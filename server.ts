@@ -70,10 +70,22 @@ import {
 import { ALLOWED_ONLINE_CV_EVENT_TYPES } from './src/utils/portfolioNavbar.ts';
 import type { OnlineCvEventType } from './src/types/wemantche.ts';
 import {
+  createDbToolStore,
   createMcpAdminRouter,
   createMcpEndpointRouter,
 } from './src/server/mcpRouter.ts';
 import { createMcpOAuthRouter } from './src/server/mcpOAuthRouter.ts';
+import { McpToolError } from './src/server/mcpPortfolioService.ts';
+import {
+  executeStudioAgentTool,
+  getStudioAgentPrompt,
+  listStudioAgentPrompts,
+  listStudioAgentResources,
+  listStudioAgentTools,
+  readStudioAgentResource,
+  resolvePublicBaseUrlFromReq,
+  runStudioAgentTurn,
+} from './src/server/studioAgent.ts';
 import {
   PortfolioImageUploadError,
   savePortfolioImageFromDataUrlOrBase64,
@@ -957,6 +969,131 @@ Renvoie strictement ce schéma JSON :
       error:
         error?.message ||
         'Erreur lors de la génération du JSON structuré par l’IA.',
+    });
+  }
+});
+
+// Unified Studio AI Tool Registry, Direct Execution & Agentic Loop (all 87 MCP tools, 7 resources, 4 prompts)
+app.get('/api/ai/tools', requireSession, (_req: AuthenticatedRequest, res) => {
+  return res.json(listStudioAgentTools());
+});
+
+app.get('/api/ai/resources', requireSession, (_req: AuthenticatedRequest, res) => {
+  const resources = listStudioAgentResources();
+  return res.json({ resourcesCount: resources.length, resources });
+});
+
+app.post('/api/ai/resources/read', requireSession, async (req: AuthenticatedRequest, res) => {
+  try {
+    const userId = req.session!.uid;
+    const uri = typeof req.body?.uri === 'string' ? req.body.uri.trim() : '';
+    if (!uri) {
+      return res.status(400).json({ error: 'URI de ressource requis (ex. wemantche://cvs).' });
+    }
+    const store = createDbToolStore(userId, `studio-ai:${userId}`, resolvePublicBaseUrlFromReq(req));
+    const content = await readStudioAgentResource(uri, store);
+    if (!content) {
+      return res.status(404).json({ error: `Ressource introuvable : ${uri}` });
+    }
+    return res.json({ ok: true, content });
+  } catch (error: any) {
+    console.error('Studio AI resource read error:', error);
+    return res.status(500).json({
+      error: error?.message || 'Impossible de lire cette ressource MCP.',
+    });
+  }
+});
+
+app.get('/api/ai/prompts', requireSession, (_req: AuthenticatedRequest, res) => {
+  const prompts = listStudioAgentPrompts();
+  return res.json({ promptsCount: prompts.length, prompts });
+});
+
+app.post('/api/ai/prompts/get', requireSession, (req: AuthenticatedRequest, res) => {
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  const args =
+    req.body?.arguments && typeof req.body.arguments === 'object' && !Array.isArray(req.body.arguments)
+      ? (req.body.arguments as Record<string, unknown>)
+      : {};
+  if (!name) {
+    return res.status(400).json({ error: 'Nom du prompt requis.' });
+  }
+  const prompt = getStudioAgentPrompt(name, args);
+  if (!prompt) {
+    return res.status(404).json({ error: `Prompt introuvable : ${name}` });
+  }
+  return res.json({ ok: true, name, ...prompt });
+});
+
+app.post('/api/ai/tools/execute', requireSession, async (req: AuthenticatedRequest, res) => {
+  try {
+    const userId = req.session!.uid;
+    const toolName = typeof req.body?.tool === 'string' ? req.body.tool.trim() : '';
+    const args =
+      req.body?.args && typeof req.body.args === 'object' && !Array.isArray(req.body.args)
+        ? (req.body.args as Record<string, unknown>)
+        : {};
+    if (!toolName) {
+      return res.status(400).json({ error: 'Nom d’outil requis.' });
+    }
+    const store = createDbToolStore(userId, `studio-ai:${userId}`, resolvePublicBaseUrlFromReq(req));
+    const outcome = await executeStudioAgentTool({ userId, toolName, args, store });
+    return res.json(outcome);
+  } catch (error: any) {
+    console.error('Studio AI tool execution error:', error);
+    const status =
+      error instanceof McpToolError
+        ? error.code === -32004
+          ? 404
+          : error.code === -32003
+            ? 403
+            : error.code === -32601
+              ? 404
+              : 400
+        : 500;
+    return res.status(status).json({
+      error: error?.message || 'Erreur lors de l’exécution de l’outil Wemantche.',
+    });
+  }
+});
+
+app.post('/api/ai/studio-agent', requireSession, async (req: AuthenticatedRequest, res) => {
+  try {
+    const userId = req.session!.uid;
+    const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+    const history = Array.isArray(req.body?.history) ? req.body.history : [];
+    const context =
+      req.body?.context && typeof req.body.context === 'object' ? req.body.context : undefined;
+    if (!message) {
+      return res.status(400).json({ error: 'Message requis pour lancer Studio AI.' });
+    }
+    const store = createDbToolStore(userId, `studio-ai:${userId}`, resolvePublicBaseUrlFromReq(req));
+    const outcome = await runStudioAgentTurn({
+      userId,
+      message,
+      history,
+      context,
+      store,
+      callGroqJson: (groqParams) =>
+        callGroqJson({
+          req,
+          systemInstruction: groqParams.systemInstruction,
+          prompt: groqParams.prompt,
+          temperature: groqParams.temperature,
+          maxTokens: groqParams.maxTokens,
+        }),
+    });
+    return res.json(outcome);
+  } catch (error: any) {
+    console.error('Studio AI agent error:', error);
+    const status =
+      error instanceof AiConfigError
+        ? error.statusCode
+        : error instanceof McpToolError
+          ? 400
+          : 500;
+    return res.status(status).json({
+      error: error?.message || 'Erreur du Studio AI lors de l’exécution des outils.',
     });
   }
 });
