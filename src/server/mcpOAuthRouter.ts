@@ -1,7 +1,8 @@
 import crypto from 'crypto';
 import express, { type Request, type Response } from 'express';
 import { eq, and, isNull } from 'drizzle-orm';
-import { getDb } from '../db/index.ts';
+import { getDb, getPool } from '../db/index.ts';
+import { getUserActiveEntitlementsDb } from '../db/adminQueries.ts';
 import { mcpApiTokens } from '../db/schema.ts';
 import {
   consumeOAuthJtiDb,
@@ -721,6 +722,25 @@ export function createMcpOAuthRouter() {
         return;
       }
       oauthFailedLoginBuckets.delete(loginFailKey);
+
+      const isAdmin = user.role === 'administrateur';
+      if (!isAdmin) {
+        const pool = getPool();
+        const entitlements = pool ? await getUserActiveEntitlementsDb(pool, user.id) : null;
+        if (!entitlements?.hasOnlineCv) {
+          res
+            .status(402)
+            .type('html')
+            .send(
+              renderConsentHtml(
+                ctx,
+                csrfCookie,
+                'Le connecteur MCP est inclus dans Portfolio 30j (1 000 FCFA) et Pass Recherche 90j (6 000 FCFA). Activez une offre dans votre espace Crédits avant de connecter cet assistant.'
+              )
+            );
+          return;
+        }
+      }
 
       const createFn = () =>
         createMcpTokenDb(db, {

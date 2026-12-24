@@ -34,8 +34,8 @@ const COMPARISON_ROWS = [
   },
   {
     label: 'Prix',
-    pdf: 'Gratuit (export PDF A4 inclus)',
-    online: 'Gratuit',
+    pdf: '1 000 FCFA à vie (modèle + lettre) ou inclus dans les Pass 30j / 90j',
+    online: '1 000 FCFA / 30j ou inclus dans le Pass Recherche 90j',
   },
 ];
 

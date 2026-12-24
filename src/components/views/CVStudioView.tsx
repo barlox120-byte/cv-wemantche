@@ -32,6 +32,7 @@ import {
 } from '../studio/StudioWorkbenchTabs';
 import { StudioAIJsonPanel } from '../studio/StudioAIJsonPanel';
 import { apiUrl, parseApiJson, withUserGroqHeaders } from '../../utils/api';
+import { exportCvDocx } from '../../utils/docxExport';
 
 type ActivePanelTab = WorkbenchTab | 'ia' | 'interview';
 
@@ -226,6 +227,26 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
     URL.revokeObjectURL(url);
     notify('Sauvegarde JSON téléchargée.', 'success');
     setActionsOpen(false);
+  };
+
+  const handleExportDocx = async () => {
+    if (!canExportCurrentCv) {
+      notify(
+        'Débloquez ce modèle (1 000 FCFA) ou activez un Pass (30j / 90j) pour exporter votre CV en Word (.docx).',
+        'info'
+      );
+      openDashboardTab('credits');
+      setActionsOpen(false);
+      return;
+    }
+    try {
+      await exportCvDocx(activeCv);
+      notify('CV exporté au format Word (.docx).', 'success');
+    } catch {
+      notify('Impossible de générer le fichier Word (.docx).', 'error');
+    } finally {
+      setActionsOpen(false);
+    }
   };
 
   const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -435,6 +456,14 @@ export function CVStudioView({ embedded = false }: { embedded?: boolean }) {
                     >
                       <Upload size={13} className="text-[#5B7083]" />
                       <span>Importer un JSON</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleExportDocx()}
+                      className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[#0B1F33] hover:bg-[#F4F8FC] flex items-center gap-2 cursor-pointer"
+                    >
+                      <Download size={13} className="text-[#0B56A4]" />
+                      <span>Exporter en Word (.docx)</span>
                     </button>
                     <button
                       type="button"

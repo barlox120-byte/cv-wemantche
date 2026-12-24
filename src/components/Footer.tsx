@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   ArrowUpRight,
   Check,
@@ -12,9 +12,7 @@ import {
 import { useWemantche } from '../context/WemantcheContext';
 
 export function Footer() {
-  const { route, setRoute, openStudioTab, openDashboardTab, notify } =
-    useWemantche();
-  const [lang, setLang] = useState<'FR' | 'EN'>('FR');
+  const { route, setRoute, openStudioTab, openDashboardTab } = useWemantche();
 
   const scrollToFaq = () => {
     if (route !== 'home') {
@@ -31,15 +29,9 @@ export function Footer() {
       ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const toggleLang = () => {
-    const next = lang === 'FR' ? 'EN' : 'FR';
-    setLang(next);
-    notify(
-      next === 'FR'
-        ? 'Langue affichée : Français.'
-        : 'Interface affichée en français — support bilingue FR/EN disponible sur WhatsApp.',
-      'info'
-    );
+  const openLegal = () => {
+    setRoute('legal');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   return (
@@ -143,7 +135,7 @@ export function Footer() {
                 onClick={() => openDashboardTab('credits')}
                 className="text-[13px] font-semibold text-white/90 hover:text-white underline underline-offset-4 decoration-white/60 hover:decoration-white transition-colors cursor-pointer"
               >
-                Prix fixes &amp; achat de crédits
+                Tarifs fixes &amp; Pass (dès 1 000 FCFA)
               </button>
             </div>
           </div>
@@ -197,7 +189,7 @@ export function Footer() {
               *+229 01 49 48 98 71 · Réponse sous 24h, 7j/7.
             </p>
 
-            {/* Social icon squares + FR / EN pill */}
+            {/* Working contact icons + bilingual WhatsApp support */}
             <div className="pt-1 flex flex-wrap items-center gap-2">
               <a
                 href="https://wa.me/2290149489871"
@@ -207,15 +199,6 @@ export function Footer() {
                 className="w-9 h-9 rounded-xl bg-white text-[#0B56A4] hover:bg-[#E7F0FF] flex items-center justify-center transition-transform hover:-translate-y-0.5"
               >
                 <MessageCircle size={16} strokeWidth={2.2} />
-              </a>
-              <a
-                href="https://facebook.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Facebook"
-                className="w-9 h-9 rounded-xl bg-white text-[#0B56A4] hover:bg-[#E7F0FF] flex items-center justify-center font-display font-extrabold text-[15px] transition-transform hover:-translate-y-0.5"
-              >
-                f
               </a>
               <a
                 href="mailto:contact@wemantche.com"
@@ -233,13 +216,14 @@ export function Footer() {
               >
                 <Globe size={16} strokeWidth={2.2} />
               </a>
-              <button
-                type="button"
-                onClick={toggleLang}
-                className="h-9 px-3.5 rounded-xl border border-white/40 hover:border-white bg-white/5 hover:bg-white/15 text-white text-[11px] font-bold tracking-wide transition-colors cursor-pointer whitespace-nowrap"
+              <a
+                href="https://wa.me/2290149489871?text=Hello%20Wemantche%2C%20I%20would%20like%20assistance."
+                target="_blank"
+                rel="noopener noreferrer"
+                className="h-9 px-3.5 rounded-xl border border-white/40 hover:border-white bg-white/5 hover:bg-white/15 text-white text-[11px] font-bold tracking-wide transition-colors inline-flex items-center whitespace-nowrap"
               >
-                {lang === 'FR' ? 'FR / EN' : 'EN / FR'}
-              </button>
+                Support FR / EN
+              </a>
             </div>
           </div>
         </div>
@@ -310,13 +294,22 @@ export function Footer() {
 
         {/* BOTTOM CORNERS BAR */}
         <div className="relative z-20 px-4 sm:px-7 pb-5 flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-3">
-          <button
-            type="button"
-            onClick={scrollToFaq}
-            className="px-4 py-1.5 rounded-full bg-white/15 hover:bg-white/24 border border-white/15 text-white text-[11px] font-semibold transition-colors cursor-pointer text-center max-w-full sm:whitespace-nowrap"
-          >
-            FAQ · Charte qualité WEMANTCHE
-          </button>
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+            <button
+              type="button"
+              onClick={scrollToFaq}
+              className="px-4 py-1.5 rounded-full bg-white/15 hover:bg-white/24 border border-white/15 text-white text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+            >
+              FAQ
+            </button>
+            <button
+              type="button"
+              onClick={openLegal}
+              className="px-4 py-1.5 rounded-full bg-white/15 hover:bg-white/24 border border-white/15 text-white text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Mentions légales · CGV · Confidentialité
+            </button>
+          </div>
 
           <div className="px-4 py-1.5 rounded-full bg-[#050A38] text-white text-[11px] font-semibold text-center max-w-full sm:whitespace-nowrap">
             © {new Date().getFullYear()} Agence WEMANTCHE. Tous droits réservés.

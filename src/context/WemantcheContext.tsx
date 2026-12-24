@@ -49,6 +49,14 @@ import {
   type AiActionPriceMetaMap,
 } from '../utils/aiCreditPricing';
 import {
+  NAV_STORAGE_KEY,
+  RESTORABLE_ROUTES,
+  formatNavHash,
+  loadPersistedNav,
+  parseNavHash,
+  savePersistedNav,
+} from '../utils/navPersistence';
+import {
   DEFAULT_SUBSCRIPTION_PLANS,
   computeSubscriptionEntitlements,
   mergeSubscriptionPlans,
@@ -346,7 +354,6 @@ interface WemantcheContextValue {
 
 const STORAGE_KEY = 'wmcv.v3.cv_only_state';
 const SESSION_STORAGE_KEY = 'wmcv.v3.auth_session';
-const RESTORABLE_ROUTES = new Set<AppRoute>(['home', 'templates', 'workspace', 'studio']);
 
 interface PersistedSession {
   token: string;
@@ -400,18 +407,64 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
   }
   const initialSession = initialSessionRef.current;
 
-  const [route, setRouteState] = useState<AppRoute>(
-    initialSession?.lastRoute && RESTORABLE_ROUTES.has(initialSession.lastRoute)
-      ? initialSession.lastRoute
-      : 'home'
-  );
+  const initialNavRef = useRef<{
+    route: AppRoute;
+    dashboardTab: DashboardTab;
+    studioSubTab: StudioSubTab;
+  } | null>(null);
+  if (initialNavRef.current === null) {
+    const hashNav =
+      typeof window !== 'undefined' ? parseNavHash(window.location.hash) : null;
+    const storedNav = loadPersistedNav();
+    const isAdminInitial = initialSession?.user?.role === 'administrateur';
+
+    let resolvedRoute: AppRoute =
+      hashNav?.route ??
+      storedNav?.route ??
+      (initialSession?.lastRoute && RESTORABLE_ROUTES.has(initialSession.lastRoute)
+        ? initialSession.lastRoute
+        : 'home');
+
+    if (
+      !initialSession?.user &&
+      (resolvedRoute === 'workspace' || resolvedRoute === 'studio')
+    ) {
+      resolvedRoute = 'login';
+    }
+
+    let resolvedDashboardTab: DashboardTab =
+      hashNav?.dashboardTab ??
+      storedNav?.dashboardTab ??
+      (isAdminInitial ? 'admin' : 'overview');
+
+    if (resolvedRoute === 'studio') {
+      resolvedRoute = 'workspace';
+      resolvedDashboardTab = 'studio';
+    }
+
+    if (resolvedDashboardTab === 'admin' && !isAdminInitial) {
+      resolvedDashboardTab = 'overview';
+    }
+
+    const resolvedStudioSubTab: StudioSubTab =
+      hashNav?.studioSubTab ?? storedNav?.studioSubTab ?? 'editor';
+
+    initialNavRef.current = {
+      route: resolvedRoute,
+      dashboardTab: resolvedDashboardTab,
+      studioSubTab: resolvedStudioSubTab,
+    };
+  }
+  const initialNav = initialNavRef.current;
+
+  const [route, setRouteState] = useState<AppRoute>(initialNav.route);
   const adminInitialTabAppliedRef = useRef<boolean>(
     initialSession?.user?.role === 'administrateur'
   );
-  const [dashboardTab, setDashboardTab] = useState<DashboardTab>(() =>
-    initialSession?.user?.role === 'administrateur' ? 'admin' : 'overview'
-  );
-  const [studioSubTab, setStudioSubTab] = useState<StudioSubTab>('editor');
+  const [dashboardTab, setDashboardTab] = useState<DashboardTab>(initialNav.dashboardTab);
+  const [studioSubTab, setStudioSubTab] = useState<StudioSubTab>(initialNav.studioSubTab);
+  const navSyncInitializedRef = useRef(false);
+  const syncingFromHistoryRef = useRef(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
 
@@ -533,6 +586,86 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     const lastRoute = RESTORABLE_ROUTES.has(route) ? route : 'workspace';
     savePersistedSession({ token: sessionToken, user, lastRoute });
   }, [sessionToken, user, route]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const isPublicCvUrl = Boolean(
+      (new URLSearchParams(window.location.search).get('cv') || '').trim()
+    );
+    if (isPublicCvUrl) return;
+
+    const currentLegalTab =
+      parseNavHash(window.location.hash)?.legalTab ?? loadPersistedNav()?.legalTab;
+    const effectiveRoute: AppRoute =
+      !user && (route === 'workspace' || route === 'studio') ? 'login' : route;
+
+    savePersistedNav({
+      route: effectiveRoute,
+      dashboardTab,
+      studioSubTab,
+      ...(currentLegalTab ? { legalTab: currentLegalTab } : {}),
+    });
+
+    const nextHash = formatNavHash({
+      route: effectiveRoute,
+      dashboardTab,
+      studioSubTab,
+      legalTab: currentLegalTab,
+    });
+
+    if (syncingFromHistoryRef.current) {
+      syncingFromHistoryRef.current = false;
+      return;
+    }
+
+    const currentHash = window.location.hash || '';
+    // Keep non-route in-page anchors (e.g. "#accueil", "#pf-hero") untouched when on home
+    if (effectiveRoute === 'home' && currentHash && !currentHash.startsWith('#/')) {
+      navSyncInitializedRef.current = true;
+      return;
+    }
+
+    if (currentHash !== nextHash) {
+      const nextUrl = `${window.location.pathname}${window.location.search}${nextHash}`;
+      if (!navSyncInitializedRef.current) {
+        window.history.replaceState(null, '', nextUrl);
+      } else {
+        window.history.pushState(null, '', nextUrl);
+      }
+    }
+    navSyncInitializedRef.current = true;
+  }, [route, dashboardTab, studioSubTab, user]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleHistoryChange = () => {
+      const parsed = parseNavHash(window.location.hash);
+      if (!parsed?.route) return;
+
+      syncingFromHistoryRef.current = true;
+      let nextRoute = parsed.route;
+      if (!userRef.current && (nextRoute === 'workspace' || nextRoute === 'studio')) {
+        nextRoute = 'login';
+      }
+      if (parsed.dashboardTab) {
+        const nextTab =
+          parsed.dashboardTab === 'admin' && userRef.current?.role !== 'administrateur'
+            ? 'overview'
+            : parsed.dashboardTab;
+        setDashboardTab(nextTab);
+      }
+      if (parsed.studioSubTab) {
+        setStudioSubTab(parsed.studioSubTab);
+      }
+      setRouteState(nextRoute);
+    };
+    window.addEventListener('hashchange', handleHistoryChange);
+    window.addEventListener('popstate', handleHistoryChange);
+    return () => {
+      window.removeEventListener('hashchange', handleHistoryChange);
+      window.removeEventListener('popstate', handleHistoryChange);
+    };
+  }, []);
 
   useEffect(() => {
     const handleStorage = (event: StorageEvent) => {
@@ -698,11 +831,19 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         if (Array.isArray(data.transactions)) setTransactions(data.transactions);
         if (Array.isArray(data.cvList) && data.cvList.length > 0) {
           setCvList(data.cvList);
-          setActiveCvId(data.activeCvId || data.cvList[0].id);
+          setActiveCvId((prev) =>
+            data.cvList!.some((c) => c.id === prev)
+              ? prev
+              : data.activeCvId || data.cvList![0].id
+          );
         }
         if (Array.isArray(data.coverLetters) && data.coverLetters.length > 0) {
           setCoverLetters(data.coverLetters);
-          setActiveLetterId(data.coverLetters[0].id);
+          setActiveLetterId((prev) =>
+            data.coverLetters!.some((l) => l.id === prev)
+              ? prev
+              : data.coverLetters![0].id
+          );
         }
         if (Array.isArray(data.applications)) setApplications(data.applications);
         if (Array.isArray(data.favoriteTemplateIds) && data.favoriteTemplateIds.length > 0) {
@@ -2493,6 +2634,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
 
   const clearAllData = () => {
     localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(NAV_STORAGE_KEY);
     savePersistedSession(null);
     setSessionToken(null);
     userRef.current = null;

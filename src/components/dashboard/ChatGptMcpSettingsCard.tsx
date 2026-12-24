@@ -7,6 +7,7 @@ import {
   KeyRound,
   Link2,
   Loader2,
+  Lock,
   Plus,
   RotateCcw,
   ShieldCheck,
@@ -34,6 +35,8 @@ function formatShortDate(iso?: string | null): string {
 export function ChatGptMcpSettingsCard() {
   const {
     user,
+    hasActiveOnlineCvSubscription,
+    openDashboardTab,
     getMcpInfo,
     listMcpTokens,
     createMcpToken,
@@ -238,6 +241,29 @@ export function ChatGptMcpSettingsCard() {
         </div>
       ) : (
         <div className="space-y-5">
+          {!hasActiveOnlineCvSubscription && (
+            <div className="p-4 rounded-xl bg-[#FFF7ED] border border-[#FED7AA] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <Lock size={16} className="text-[#C2410C] shrink-0 mt-0.5" />
+                <div className="space-y-0.5 min-w-0">
+                  <div className="text-xs font-bold text-[#9A3412]">
+                    Inclus dans Portfolio 30j (1 000 FCFA) et Pass Recherche 90j (6 000 FCFA)
+                  </div>
+                  <p className="text-[11px] text-[#9A3412]/90">
+                    Activez une offre pour créer des clés d’accès et piloter votre CV en ligne depuis ChatGPT, Claude ou Gemini via MCP.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => openDashboardTab('credits')}
+                className={`h-9 px-4 bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
+              >
+                Activer une offre
+              </button>
+            </div>
+          )}
+
           {/* Fast OAuth Connect Bar */}
           <div className="p-4 rounded-xl bg-[#E7F0FF]/70 border border-[#0B56A4]/20 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -461,7 +487,7 @@ export function ChatGptMcpSettingsCard() {
             <div className="md:col-span-2">
               <button
                 type="submit"
-                disabled={creating || !dbConfigured || sessionMissing}
+                disabled={creating || !dbConfigured || sessionMissing || !hasActiveOnlineCvSubscription}
                 className={`w-full h-10 px-4 bg-[#0B56A4] hover:bg-[#082A73] disabled:opacity-50 text-white text-xs font-semibold rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
               >
                 {creating ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}

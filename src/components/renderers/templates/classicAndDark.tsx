@@ -2753,19 +2753,48 @@ export function renderClassicAndDarkTemplate(
         >
           {isFirstPage && (
             <>
-              <div className="flex flex-col items-center px-4 pb-2.5">
-                <div
-                  className={`${compact ? 'w-20 h-20' : 'w-24 h-24'} rounded-full rounded-br-none rotate-45 p-1.5 flex items-center justify-center shadow-md mb-2.5`}
-                  style={{ backgroundColor: accent }}
-                >
-                  <div className="w-full h-full rounded-full overflow-hidden -rotate-45 bg-[#163459]">
-                    {renderAvatarImage('w-full h-full text-xl', '#163459', '#FFFFFF')}
-                  </div>
-                </div>
-                <h1 className="text-[14px] font-extrabold uppercase tracking-wide text-center text-white leading-tight">
+              <div className="flex flex-col items-center px-4 pb-3">
+                {(() => {
+                  const pinW = compact ? 84 : 100;
+                  const pinH = compact ? 101 : 120;
+                  const avatarSize = compact ? 70 : 84;
+                  const avatarTop = compact ? 7 : 8;
+                  return (
+                    <div
+                      className="relative shrink-0 flex justify-center"
+                      style={{
+                        width: `${pinW}px`,
+                        height: `${pinH}px`,
+                        marginBottom: compact ? '10px' : '12px',
+                      }}
+                    >
+                      <svg
+                        viewBox="0 0 100 120"
+                        className="absolute inset-0 w-full h-full drop-shadow-md"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M 50 118 L 16.06 83.94 A 48 48 0 1 1 83.94 83.94 Z"
+                          fill={accent}
+                        />
+                      </svg>
+                      <div
+                        className="relative rounded-full overflow-hidden bg-[#163459] shrink-0"
+                        style={{
+                          width: `${avatarSize}px`,
+                          height: `${avatarSize}px`,
+                          marginTop: `${avatarTop}px`,
+                        }}
+                      >
+                        {renderAvatarImage('w-full h-full text-xl', '#163459', '#FFFFFF')}
+                      </div>
+                    </div>
+                  );
+                })()}
+                <h1 className="w-full text-[13.5px] font-extrabold uppercase tracking-wide text-center text-white leading-[1.22] break-words [overflow-wrap:anywhere]">
                   {doc.personal.fullName || 'Nom Prénom'}
                 </h1>
-                <p className="text-[8.5px] uppercase tracking-[0.14em] text-white/80 text-center mt-1">
+                <p className="w-full text-[8.5px] uppercase tracking-[0.14em] text-white/80 text-center leading-snug mt-1.5 break-words">
                   {doc.personal.title}
                 </p>
               </div>

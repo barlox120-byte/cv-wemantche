@@ -103,6 +103,47 @@
     transform: scale(1.603436) !important;
     transform-origin: top left !important;
   }
+  .receipt-print-root {
+    position: fixed !important;
+    inset: 0 !important;
+    background: #FFFFFF !important;
+    padding: 12mm !important;
+    display: block !important;
+    z-index: 9999 !important;
+  }
+  .receipt-print-sheet {
+    max-width: none !important;
+    width: 100% !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+  .dossier-print-root {
+    position: static !important;
+    inset: auto !important;
+    background: #FFFFFF !important;
+    padding: 0 !important;
+    display: block !important;
+  }
+  .dossier-print-root > div {
+    max-width: none !important;
+    width: 210mm !important;
+    background: #FFFFFF !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+  }
+  .dossier-print-root .overflow-y-auto {
+    overflow: visible !important;
+    padding: 0 !important;
+    display: block !important;
+  }
+  body:has(.dossier-print-root) .cv-pages-stack {
+    page-break-after: auto !important;
+  }
+  body:has(.dossier-print-root) main > div > section:not(:has(.dossier-print-root)),
+  body:has(.dossier-print-root) aside {
+    display: none !important;
+  }
 }
 
 .a4-canonical-viewport {

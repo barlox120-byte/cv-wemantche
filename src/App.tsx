@@ -32,6 +32,11 @@ const PublicCVView = lazyWithRetry(() =>
     default: m.PublicCVView,
   }))
 );
+const LegalView = lazyWithRetry(() =>
+  import('./components/views/LegalView').then((m) => ({
+    default: m.LegalView,
+  }))
+);
 
 function RouteFallback() {
   return (
@@ -89,6 +94,7 @@ function AppShell() {
                 <DashboardView />
               )}
               {effectiveRoute === 'login' && <LoginView />}
+              {effectiveRoute === 'legal' && <LegalView />}
             </Suspense>
           </motion.div>
         </AnimatePresence>

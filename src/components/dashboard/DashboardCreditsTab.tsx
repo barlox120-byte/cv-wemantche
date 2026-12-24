@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   Coins,
   CreditCard,
+  FileText,
   Globe,
   Layers,
   Loader2,
@@ -21,6 +22,7 @@ import {
   type SubscriptionPlanKey,
 } from '../../utils/subscriptions';
 import { FedapayPaymentRecord } from '../../types/wemantche';
+import { PaymentReceiptModal } from '../modals/PaymentReceiptModal';
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B56A4]/40 focus-visible:ring-offset-1';
@@ -69,6 +71,7 @@ export function DashboardCreditsTab() {
   const [verifyingPending, setVerifyingPending] = useState(false);
   const [payments, setPayments] = useState<FedapayPaymentRecord[]>([]);
   const [loadingPayments, setLoadingPayments] = useState(true);
+  const [receiptTarget, setReceiptTarget] = useState<FedapayPaymentRecord | null>(null);
 
   const listPaymentsRef = useRef(listFedapayPayments);
   listPaymentsRef.current = listFedapayPayments;
@@ -631,12 +634,16 @@ export function DashboardCreditsTab() {
                   <th scope="col" className="py-2.5 px-3">Mode</th>
                   <th scope="col" className="py-2.5 px-3">Statut</th>
                   <th scope="col" className="py-2.5 px-3">Date</th>
-                  <th scope="col" className="py-2.5 pl-3 text-right">Montant</th>
+                  <th scope="col" className="py-2.5 px-3 text-right">Montant</th>
+                  <th scope="col" className="py-2.5 pl-3 text-right">Reçu</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F1F5F9] text-xs">
                 {payments.map((p) => {
                   const badge = getPaymentStatusBadge(p.status);
+                  const isPaid = ['approved', 'transferred', 'completed'].includes(
+                    (p.status || '').toLowerCase()
+                  );
                   return (
                     <tr key={p.id} className="hover:bg-[#F8FAFC] transition-colors">
                       <td className="py-3 pr-3 font-mono text-[#050A38] whitespace-nowrap">
@@ -658,8 +665,22 @@ export function DashboardCreditsTab() {
                       <td className="py-3 px-3 font-mono tabular-nums text-[#64748B] whitespace-nowrap">
                         {new Date(p.paidAt || p.createdAt).toLocaleDateString('fr-FR')}
                       </td>
-                      <td className="py-3 pl-3 text-right font-mono font-semibold tabular-nums text-[#050A38] whitespace-nowrap">
+                      <td className="py-3 px-3 text-right font-mono font-semibold tabular-nums text-[#050A38] whitespace-nowrap">
                         {p.amountXof.toLocaleString('fr-FR')} {p.currency || 'XOF'}
+                      </td>
+                      <td className="py-3 pl-3 text-right whitespace-nowrap">
+                        {isPaid ? (
+                          <button
+                            type="button"
+                            onClick={() => setReceiptTarget(p)}
+                            className="h-7 px-2.5 rounded-lg border border-[#DCE9FD] bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#0B56A4] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                          >
+                            <FileText size={12} />
+                            <span>Reçu</span>
+                          </button>
+                        ) : (
+                          <span className="text-[#94A3B8]">—</span>
+                        )}
                       </td>
                     </tr>
                   );
@@ -669,6 +690,14 @@ export function DashboardCreditsTab() {
           </div>
         )}
       </section>
+
+      {receiptTarget && (
+        <PaymentReceiptModal
+          payment={receiptTarget}
+          user={user}
+          onClose={() => setReceiptTarget(null)}
+        />
+      )}
     </div>
   );
 }

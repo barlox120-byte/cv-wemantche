@@ -145,6 +145,7 @@ export function PricingSection() {
           'IA illimitée (ATS, lettres & entretien)',
           'CV en ligne public hébergé 24/7',
           'Lien personnalisé, contact recruteur & stats',
+          'Connecteur MCP inclus (ChatGPT, Claude, Gemini)',
         ],
         ctaLabel: 'Choisir ce Pass',
         tier: 'highlighted',
@@ -446,8 +447,8 @@ export function PricingSection() {
               </div>
               <p className="text-[13px] text-[#475569] leading-snug">
                 Besoin uniquement d’un lien web ? Hébergez votre CV en ligne public 24/7
-                avec adresse personnalisée, formulaire de contact recruteur et statistiques
-                de vues.
+                avec adresse personnalisée, formulaire de contact recruteur, statistiques
+                de vues et connecteur MCP (ChatGPT, Claude, Gemini).
               </p>
             </div>
           </div>

@@ -3,7 +3,8 @@ export type AppRoute =
   | 'templates'
   | 'studio'
   | 'workspace'
-  | 'login';
+  | 'login'
+  | 'legal';
 
 export type DashboardTab =
   | 'overview'

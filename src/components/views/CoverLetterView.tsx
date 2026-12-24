@@ -47,6 +47,8 @@ import { paginateCoverLetter } from '../../utils/coverLetterPagination';
 import { apiUrl, parseApiJson, withUserGroqHeaders } from '../../utils/api';
 import { CoverLetterRenderer } from '../renderers/CoverLetterRenderer';
 import { LetterheadThumbnail } from '../renderers/LetterheadChrome';
+import { DossierPreviewModal } from '../modals/DossierPreviewModal';
+import { exportCoverLetterDocx } from '../../utils/docxExport';
 
 type LetterWorkbenchTab =
   | 'expediteur'
@@ -128,6 +130,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
   const [actionsOpen, setActionsOpen] = useState(false);
   const [copiedText, setCopiedText] = useState(false);
   const [layoutGroupFilter, setLayoutGroupFilter] = useState<'all' | LetterLayoutGroup>('all');
+  const [dossierOpen, setDossierOpen] = useState(false);
 
   // Preview auto-zoom state (mirrors CVStudioView)
   const [manualZoom, setManualZoom] = useState<number | null>(null);
@@ -389,7 +392,7 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
       </div>
 
       {/* EDGE-TO-EDGE SPLIT WORKBENCH (LEFT PANEL + RIGHT LIVE A4 DESK) */}
-      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[372px_1fr] xl:grid-cols-[396px_1fr] overflow-hidden">
+      <div className={`flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[372px_1fr] xl:grid-cols-[396px_1fr] overflow-hidden ${dossierOpen ? 'print:hidden' : ''}`}>
         {/* ──── LEFT PANEL : EDITOR ──── */}
         <aside
           aria-label="Panneau d'édition du Studio Lettre"
@@ -575,6 +578,41 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
                         <Copy size={13} className="text-[#0B56A4]" />
                       )}
                       <span>{copiedText ? 'Texte copié' : 'Copier le texte brut'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDossierOpen(true);
+                        setActionsOpen(false);
+                      }}
+                      className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[#050A38] hover:bg-[#F4F8FF] flex items-center gap-2 cursor-pointer"
+                    >
+                      <Eye size={13} className="text-[#0B56A4]" />
+                      <span>Dossier complet (CV + Lettre)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setActionsOpen(false);
+                        if (!canExportTemplate(linkedCv.templateId)) {
+                          notify(
+                            'Débloquez le modèle associé (1 000 FCFA) ou activez un Pass (30j / 90j) pour exporter en Word (.docx).',
+                            'info'
+                          );
+                          openDashboardTab('credits');
+                          return;
+                        }
+                        try {
+                          await exportCoverLetterDocx(activeLetter);
+                          notify('Lettre exportée au format Word (.docx).', 'success');
+                        } catch {
+                          notify('Impossible de générer le fichier Word (.docx).', 'error');
+                        }
+                      }}
+                      className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[#050A38] hover:bg-[#F4F8FF] flex items-center gap-2 cursor-pointer"
+                    >
+                      <Download size={13} className="text-[#0B56A4]" />
+                      <span>Exporter en Word (.docx)</span>
                     </button>
                     <button
                       type="button"
@@ -1741,6 +1779,22 @@ export function CoverLetterView({ embedded = false }: { embedded?: boolean }) {
           </div>
         </section>
       </div>
+
+      {dossierOpen && (
+        <DossierPreviewModal
+          cv={linkedCv}
+          letter={activeLetter}
+          canExport={canExportTemplate(linkedCv.templateId)}
+          onRequireUpgrade={() => {
+            notify(
+              'Débloquez le modèle associé (1 000 FCFA) ou activez un Pass (30j / 90j) pour exporter le dossier complet en PDF.',
+              'info'
+            );
+            openDashboardTab('credits');
+          }}
+          onClose={() => setDossierOpen(false)}
+        />
+      )}
     </div>
   );
 }

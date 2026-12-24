@@ -66,7 +66,7 @@ export const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     planKey: 'online_cv_monthly',
     name: 'Portfolio 30j',
     description:
-      'Publication et mise à jour de votre CV en ligne public (lien personnalisé, formulaire recruteur et statistiques) pendant 30 jours. Paiement unique.',
+      'Publication et mise à jour de votre CV en ligne public (lien personnalisé, formulaire recruteur, statistiques) + connecteur MCP (ChatGPT, Claude, Gemini) pendant 30 jours. Paiement unique.',
     priceXof: 1000,
     durationDays: 30,
     includesAi: false,
@@ -78,7 +78,7 @@ export const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     planKey: 'pro_bundle_monthly',
     name: 'Pass Recherche 90j',
     description:
-      'Tout inclus pendant 90 jours : tous les modèles, export PDF illimité, IA illimitée et CV en ligne public hébergé. Paiement unique, sans engagement.',
+      'Tout inclus pendant 90 jours : tous les modèles, export PDF illimité, IA illimitée, CV en ligne public hébergé et connecteur MCP (ChatGPT, Claude, Gemini). Paiement unique, sans engagement.',
     priceXof: 6000,
     durationDays: 90,
     includesAi: true,

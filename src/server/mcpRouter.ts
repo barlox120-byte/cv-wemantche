@@ -3,6 +3,7 @@ import express, { type Request, type Response } from 'express';
 import { getDb, getPool, type WemantcheDatabase } from '../db/index.ts';
 import {
   getPublicTemplatePricesDb,
+  getUserActiveEntitlementsDb,
   listUserUnlockedTemplatesDb,
 } from '../db/adminQueries.ts';
 import {
@@ -43,6 +44,19 @@ import {
   PortfolioImageUploadError,
   savePortfolioImageFromInput,
 } from './portfolioImageStorage.ts';
+
+const MCP_SUBSCRIPTION_REQUIRED_MESSAGE =
+  'Le connecteur MCP (ChatGPT, Claude, Gemini) est inclus dans Portfolio 30j (1 000 FCFA) et Pass Recherche 90j (6 000 FCFA). Activez une offre dans votre espace Crédits pour continuer.';
+
+async function hasUserMcpAccessDb(userId: string): Promise<boolean> {
+  const pool = getPool();
+  if (!pool) return false;
+  const roleRes = await pool.query(`SELECT role FROM users WHERE id = $1 LIMIT 1`, [userId]);
+  if (!roleRes.rows[0]) return false;
+  if (roleRes.rows[0].role === 'administrateur') return true;
+  const entitlements = await getUserActiveEntitlementsDb(pool, userId);
+  return entitlements.hasOnlineCv;
+}
 
 async function runWithMcpSchemaRetry<T>(
   db: WemantcheDatabase,
@@ -470,6 +484,16 @@ export function createMcpEndpointRouter(allowedOrigins: Set<string>) {
           return;
         }
         try {
+          const allowed = await hasUserMcpAccessDb(auth.userId);
+          if (!allowed) {
+            res.status(402).json(
+              jsonRpcResult(rpcId, {
+                content: [{ type: 'text', text: MCP_SUBSCRIPTION_REQUIRED_MESSAGE }],
+                isError: true,
+              })
+            );
+            return;
+          }
           const store = createDbToolStore(auth.userId, auth.tokenId, publicBase);
           const resultPayload = await executeMcpTool(
             toolName,
@@ -543,6 +567,14 @@ export function createMcpAdminRouter() {
       return;
     }
     try {
+      const allowed = await hasUserMcpAccessDb(req.session!.uid);
+      if (!allowed) {
+        res.status(402).json({
+          error: MCP_SUBSCRIPTION_REQUIRED_MESSAGE,
+          code: 'mcp_subscription_required',
+        });
+        return;
+      }
       const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
       if (!name || name.length > 80) {
         res.status(400).json({ error: 'Donnez un nom court à cette clé (1 à 80 caractères).' });

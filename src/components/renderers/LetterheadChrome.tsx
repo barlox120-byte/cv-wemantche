@@ -45,10 +45,10 @@ export function getReadableOn(bgHex: string, darkFallback = '#0B1F33'): string {
 }
 
 export function getAccentTextOnSurface(accentHex: string, surfaceHex = '#FFFFFF'): string {
-  if (contrastRatio(accentHex, surfaceHex) >= 3.6) return accentHex;
+  if (contrastRatio(accentHex, surfaceHex) >= 3.8) return accentHex;
   return relativeLuminance(surfaceHex) > 0.45
-    ? mixHex(accentHex, '#0B1F33', 0.5)
-    : mixHex(accentHex, '#FFFFFF', 0.45);
+    ? mixHex(accentHex, '#0B1F33', 0.56)
+    : mixHex(accentHex, '#FFFFFF', 0.48);
 }
 
 export function getAccentTextOnWhite(accentHex: string): string {
@@ -63,7 +63,8 @@ export function splitTwoToneName(fullName?: string): { first: string; rest: stri
 }
 
 /**
- * Clean handwritten cursive signature (or crisp printed signature) with no logos.
+ * Clean stationery signature block (cursive signature + bold colored name + tracked title).
+ * Zero logos, zero stamps, zero emblems.
  */
 export function LetterSignatureBlock({
   name,
@@ -72,7 +73,7 @@ export function LetterSignatureBlock({
   cursive,
   align = 'left',
   showRule = false,
-  uppercaseName = false,
+  uppercaseName = true,
   textColor = '#0B1F33',
 }: {
   name: string;
@@ -91,12 +92,12 @@ export function LetterSignatureBlock({
     <div className={`flex flex-col ${alignClass}`}>
       {cursive && (
         <div
-          className="leading-none select-none pb-0.5"
+          className="leading-none select-none pb-1"
           style={{
             fontFamily: 'var(--font-signature), "Dancing Script", "Playfair Display", cursive',
             fontSize: '23px',
             fontWeight: 600,
-            color: accent,
+            color: textColor,
           }}
         >
           {displayName}
@@ -105,19 +106,21 @@ export function LetterSignatureBlock({
 
       {showRule && (
         <div
-          className={`h-[1.2px] w-[112px] mb-1 ${align === 'right' ? 'ml-auto' : ''}`}
-          style={{ backgroundColor: mixHex(accent, '#CBD5E1', 0.55) }}
+          className={`h-[1.2px] w-[112px] mb-1.5 ${align === 'right' ? 'ml-auto' : ''}`}
+          style={{ backgroundColor: mixHex(accent, '#CBD5E1', 0.45) }}
         />
       )}
 
       <span
-        className={`text-[9.2px] font-bold leading-tight ${uppercaseName ? 'uppercase tracking-wide' : ''}`}
-        style={{ color: textColor }}
+        className={`text-[9.2px] font-extrabold leading-tight ${uppercaseName ? 'uppercase tracking-[0.06em]' : ''}`}
+        style={{ color: accent }}
       >
         {displayName}
       </span>
       {role && (
-        <span className="text-[7.5px] leading-tight mt-0.5 opacity-75" style={{ color: textColor }}>
+        <span
+          className="text-[7px] uppercase tracking-[0.16em] leading-tight mt-0.5 text-[#64748B]"
+        >
           {role}
         </span>
       )}
@@ -126,7 +129,8 @@ export function LetterSignatureBlock({
 }
 
 /**
- * Faithful miniature vector thumbnail matching each of the 20 CV-aligned cover letter designs.
+ * Faithful miniature thumbnail of each of the 20 authentic A4 stationery letterheads.
+ * Pure geometry + typography skeletons (no logos, no emblems, no watermarks).
  */
 export function LetterheadThumbnail({
   style,
@@ -138,230 +142,197 @@ export function LetterheadThumbnail({
   const cfg = getLetterLayoutConfig(style);
   const accent = accentOverride || cfg.defaultPrimary;
   const secondary = cfg.defaultSecondary;
-  const highlight = cfg.defaultHighlight || '#F1F5F9';
+  const stepDark = mixHex(accent, secondary, 0.55);
+  const stepDeep = mixHex(accent, '#090D16', 0.42);
+  const stepMid = accent;
+  const stepLight = mixHex(accent, '#FFFFFF', 0.35);
 
-  const SkeletonLines = ({
-    className = '',
-    barColor = '#CBD5E1',
-  }: {
-    className?: string;
-    barColor?: string;
-  }) => (
-    <div className={`flex flex-col gap-[2.5px] ${className}`}>
-      <div className="w-[48%] h-[2.5px] rounded-full" style={{ backgroundColor: accent, opacity: 0.9 }} />
+  const BodySkeleton = ({ top = '31%', widthClass = 'inset-x-[11%]' }: { top?: string; widthClass?: string }) => (
+    <div className={`absolute ${widthClass} flex flex-col gap-[3px]`} style={{ top }}>
+      <div className="flex items-start justify-between gap-2 pb-[3px]">
+        <div className="flex flex-col gap-[2px] w-[42%]">
+          <div className="w-[75%] h-[2.4px] rounded-full" style={{ backgroundColor: '#1E293B' }} />
+          <div className="w-[52%] h-[1.4px] rounded-full bg-[#94A3B8]" />
+          <div className="w-[86%] h-[1.4px] rounded-full bg-[#CBD5E1]" />
+        </div>
+        <div className="w-[26%] h-[2px] rounded-full mt-[1px]" style={{ backgroundColor: getAccentTextOnWhite(accent) }} />
+      </div>
+
+      <div className="w-full h-[1.7px] rounded-full bg-[#CBD5E1]" />
+      <div className="w-[95%] h-[1.7px] rounded-full bg-[#CBD5E1]" />
+      <div className="w-[88%] h-[1.7px] rounded-full bg-[#CBD5E1]" />
       <div className="h-[2px]" />
-      <div className="w-full h-[1.8px] rounded-full" style={{ backgroundColor: barColor }} />
-      <div className="w-[92%] h-[1.8px] rounded-full" style={{ backgroundColor: barColor }} />
-      <div className="w-[86%] h-[1.8px] rounded-full" style={{ backgroundColor: barColor }} />
+      <div className="w-full h-[1.7px] rounded-full bg-[#CBD5E1]" />
+      <div className="w-[92%] h-[1.7px] rounded-full bg-[#CBD5E1]" />
+      <div className="w-[76%] h-[1.7px] rounded-full bg-[#CBD5E1]" />
       <div className="h-[2px]" />
-      <div className="w-full h-[1.8px] rounded-full" style={{ backgroundColor: barColor }} />
-      <div className="w-[74%] h-[1.8px] rounded-full" style={{ backgroundColor: barColor }} />
+      <div className="w-[96%] h-[1.7px] rounded-full bg-[#CBD5E1]" />
+      <div className="w-[72%] h-[1.7px] rounded-full bg-[#CBD5E1]" />
+
+      {/* Signature stub */}
+      <div className="mt-[4px] flex flex-col gap-[1.8px]">
+        <div className="w-[34%] h-[3px] rounded-full opacity-55" style={{ backgroundColor: '#334155' }} />
+        <div className="w-[28%] h-[2px] rounded-full" style={{ backgroundColor: getAccentTextOnWhite(accent) }} />
+      </div>
     </div>
   );
 
-  // Sidebar layouts matching the 7 sidebar CV templates
-  if (cfg.archetype === 'sidebar') {
-    const isCobalt = style === 'cobalt-studio';
-    const sideBg = isCobalt ? accent : secondary;
+  // FAMILY 1: STEPPED (Reference 1)
+  if (cfg.archetype === 'stepped') {
     return (
       <div
         className="relative w-full aspect-[210/297] rounded-[4px] overflow-hidden border border-[#DCE7F0] shadow-xs"
         style={{ backgroundColor: cfg.pageBg }}
       >
-        <div
-          className={`absolute inset-y-0 left-0 w-[33%] ${
-            style === 'mathew-gold' ? 'rounded-tr-[14px]' : ''
-          } ${style === 'jonathan-navy' ? 'rounded-br-[14px]' : ''}`}
-          style={{
-            backgroundColor: sideBg,
-            backgroundImage:
-              style === 'sarah-bordeaux'
-                ? 'repeating-linear-gradient(-45deg, rgba(255,255,255,0.06) 0, rgba(255,255,255,0.06) 2px, transparent 2px, transparent 6px)'
-                : undefined,
-          }}
-        >
-          <div className="mt-2.5 mx-1.5 w-[55%] h-[2.5px] rounded-full" style={{ backgroundColor: style === 'cobalt-studio' || style === 'jonathan-navy' ? '#FFFFFF' : accent }} />
-          <div className="mt-3 mx-1.5 flex flex-col gap-[2px] opacity-45">
-            <div className="w-[75%] h-[1.5px] rounded-full bg-current" style={{ color: getReadableOn(sideBg) }} />
-            <div className="w-[62%] h-[1.5px] rounded-full bg-current" style={{ color: getReadableOn(sideBg) }} />
-          </div>
+        {/* Top stepped bar on left + text name on right */}
+        <div className="absolute top-[11%] left-0 w-[33%] h-[4.5%] flex">
+          <span className="flex-[3]" style={{ backgroundColor: stepDeep }} />
+          <span className="flex-[1.5]" style={{ backgroundColor: stepDark }} />
+          <span className="flex-1" style={{ backgroundColor: stepMid }} />
+          <span className="flex-[0.7]" style={{ backgroundColor: stepLight }} />
+        </div>
+        <div className="absolute top-[10.5%] left-[38%] right-[10%] flex flex-col gap-[2px]">
+          <div className="w-[72%] h-[3.2px] rounded-full" style={{ backgroundColor: secondary }} />
+          <div className="w-[46%] h-[1.6px] rounded-full bg-[#94A3B8]" />
         </div>
 
-        {/* Special CV accents */}
-        {style === 'jonathan-navy' && (
-          <div className="absolute top-0 right-0 w-[44%] h-[12%] rounded-bl-[22px]" style={{ backgroundColor: accent }} />
-        )}
-        {style === 'crimson-tabs' && (
-          <div className="absolute left-[31%] top-[22%] flex flex-col gap-[4px]">
-            <div className="w-[4px] h-[10px] rounded-r-[2px]" style={{ backgroundColor: accent }} />
-            <div className="w-[4px] h-[10px] rounded-r-[2px]" style={{ backgroundColor: accent }} />
-          </div>
-        )}
-        {style === 'mathew-gold' && (
-          <div className="absolute left-[33%] top-[10%] right-[12%] h-[2px]" style={{ backgroundColor: accent }} />
-        )}
-        {style === 'ethan-atelier' && (
-          <div className="absolute left-[38%] top-[12%] right-[12%] h-[1px]" style={{ backgroundColor: accent }} />
-        )}
-        {style === 'sarah-bordeaux' && (
-          <div className="absolute inset-[5%] border pointer-events-none" style={{ borderColor: `${accent}66` }} />
-        )}
-        {style === 'saleh-slate' && (
-          <div className="absolute top-0 inset-x-0 h-[14%]" style={{ backgroundColor: '#454545' }} />
-        )}
+        <BodySkeleton top="25%" />
 
-        <SkeletonLines
-          className={`absolute left-[40%] right-[9%] ${style === 'saleh-slate' ? 'top-[22%]' : 'top-[19%]'}`}
-          barColor={isCobalt ? '#D4D4A6' : '#CBD5E1'}
-        />
+        {/* Bottom 3-col contact dots */}
+        <div className="absolute bottom-[10.5%] inset-x-[11%] flex items-center justify-between gap-1">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="flex items-center gap-[2px] w-[30%]">
+              <span className="w-[4px] h-[4px] rounded-full shrink-0" style={{ backgroundColor: getAccentTextOnWhite(accent) }} />
+              <div className="flex-1 h-[1.5px] rounded-full bg-[#CBD5E1]" />
+            </div>
+          ))}
+        </div>
+
+        {/* Bottom full-width stepped bar */}
+        <div className="absolute bottom-[4%] left-[11%] right-0 h-[4.2%] flex">
+          <span className="flex-[0.7]" style={{ backgroundColor: stepLight }} />
+          <span className="flex-1" style={{ backgroundColor: stepMid }} />
+          <span className="flex-[1.5]" style={{ backgroundColor: stepDark }} />
+          <span className="flex-[3.5]" style={{ backgroundColor: stepDeep }} />
+        </div>
       </div>
     );
   }
 
-  // Top-band layouts: jon-waves, hanif-amber, anderson-terracotta
-  if (cfg.archetype === 'top-band') {
+  // FAMILY 2: DIAGONAL (Reference 2)
+  if (cfg.archetype === 'diagonal') {
     return (
       <div
         className="relative w-full aspect-[210/297] rounded-[4px] overflow-hidden border border-[#DCE7F0] shadow-xs"
         style={{ backgroundColor: cfg.pageBg }}
       >
-        {style === 'jon-waves' && (
-          <svg viewBox="0 0 100 141" className="absolute inset-0 w-full h-full" preserveAspectRatio="none">
-            <rect x="0" y="0" width="100" height="22" fill={secondary} />
-            <polygon points="56,0 100,0 100,32" fill={accent} />
-            <polygon points="0,122 52,141 0,141" fill={accent} opacity="0.92" />
-            <polygon points="34,141 100,129 100,141" fill={highlight} />
-          </svg>
-        )}
-        {style === 'hanif-amber' && (
-          <>
-            <div className="h-[18%] w-full" style={{ backgroundColor: secondary }} />
-            <div className="h-[3px] w-full" style={{ backgroundColor: accent }} />
-            <div className="absolute left-[11%] top-[28%] bottom-[12%] w-[1.5px]" style={{ backgroundColor: accent }} />
-            <div className="absolute left-[9.2%] top-[30%] w-[5px] h-[5px] rounded-full" style={{ backgroundColor: accent }} />
-            <div className="absolute left-[9.2%] top-[48%] w-[5px] h-[5px] rounded-full" style={{ backgroundColor: accent }} />
-          </>
-        )}
-        {style === 'anderson-terracotta' && (
-          <>
-            <div className="h-[14%] w-full" style={{ backgroundColor: accent }} />
-            <div className="h-[5%] w-full" style={{ backgroundColor: secondary }} />
-            <div className="absolute left-[10%] top-[25%] bottom-[12%] w-[2px]" style={{ backgroundColor: accent, opacity: 0.45 }} />
-          </>
-        )}
-        <SkeletonLines
-          className={`absolute right-[10%] top-[30%] ${
-            style === 'hanif-amber' || style === 'anderson-terracotta' ? 'left-[18%]' : 'left-[12%]'
-          }`}
-        />
+        {/* Top-right diagonal shards */}
+        <svg viewBox="0 0 100 141" className="absolute inset-0 w-full h-full pointer-events-none" preserveAspectRatio="none">
+          <polygon points="62,0 100,0 100,26 84,11" fill={stepDeep} />
+          <polygon points="75,0 100,0 100,40" fill={accent} />
+          <line x1="70" y1="0" x2="100" y2="30" stroke="#FFFFFF" strokeWidth="1.2" />
+          <polygon points="70,18 90,18 100,28 100,32 80,26" fill={secondary} opacity="0.22" />
+          {/* Bottom-left diagonal shards */}
+          <polygon points="0,115 16,141 0,141" fill={accent} />
+          <polygon points="0,126 24,141 0,141" fill={stepDeep} opacity="0.9" />
+          <line x1="0" y1="120" x2="20" y2="141" stroke="#FFFFFF" strokeWidth="1.1" />
+        </svg>
+
+        {/* Top-left pure typographic header */}
+        <div className="absolute top-[11%] left-[10%] w-[52%] flex flex-col gap-[2px]">
+          <div className="w-[78%] h-[3.6px] rounded-full" style={{ backgroundColor: secondary }} />
+          <div className="w-[50%] h-[1.6px] rounded-full" style={{ backgroundColor: getAccentTextOnWhite(accent) }} />
+        </div>
+
+        <BodySkeleton top="26%" widthClass="left-[10%] right-[11%]" />
+
+        {/* Bottom-right stacked contact tabs */}
+        <div className="absolute bottom-[7%] right-0 flex flex-col gap-[2.5px] items-end">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="flex items-center gap-[2px]">
+              <div className="w-[22px] h-[1.5px] rounded-full bg-[#CBD5E1]" />
+              <div className="w-[9px] h-[5px] rounded-l-[1.5px]" style={{ backgroundColor: stepDeep }} />
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
 
-  // Framed / Bento / Creative layouts
-  if (cfg.archetype === 'framed') {
+  // FAMILY 3: PARALLEL (Reference 3)
+  if (cfg.archetype === 'parallel') {
+    const ruleColor = getAccentTextOnSurface(accent, cfg.pageBg);
     return (
       <div
         className="relative w-full aspect-[210/297] rounded-[4px] overflow-hidden border border-[#DCE7F0] shadow-xs"
-        style={{
-          backgroundColor: cfg.pageBg,
-          backgroundImage:
-            style === 'helene-grid'
-              ? 'linear-gradient(to right, rgba(148,163,184,0.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,163,184,0.22) 1px, transparent 1px)'
-              : undefined,
-          backgroundSize: style === 'helene-grid' ? '8px 8px' : undefined,
-        }}
+        style={{ backgroundColor: cfg.pageBg }}
       >
-        {style === 'sam-monochrome' && (
-          <>
-            <div className="h-[18%] w-full" style={{ backgroundColor: secondary }} />
-            <div className="absolute bottom-0 inset-x-0 h-[16%] rounded-t-[26px]" style={{ backgroundColor: accent }} />
-          </>
-        )}
-        {style === 'helene-grid' && (
-          <>
-            <div className="mx-[10%] mt-[10%] h-[11%] rounded-[2px] -rotate-1 border border-[#1E293B]" style={{ backgroundColor: accent }} />
-            <div className="mx-[9%] mt-[6%] h-[62%] rounded-[4px] bg-white border border-[#1E293B]/60" />
-          </>
-        )}
-        {style === 'lime-bento' && (
-          <>
-            <div className="mx-[8%] mt-[8%] h-[14%] rounded-[5px]" style={{ backgroundColor: highlight }}>
-              <div className="w-[8px] h-[8px] rounded-[2px] ml-auto mr-1.5 translate-y-1.5" style={{ backgroundColor: accent }} />
-            </div>
-            <div className="mx-[8%] mt-[6%] h-[60%] rounded-[5px] bg-white border border-[#E5E7EB]" />
-          </>
-        )}
-        {style === 'confetti-bento' && (
-          <>
-            <div className="mx-[8%] mt-[8%] h-[14%] rounded-[5px] bg-white border border-[#E2E8F0] shadow-2xs" style={{ borderTop: `2px solid ${accent}` }} />
-            <div className="mx-[8%] mt-[5%] h-[58%] rounded-[5px] bg-white border border-[#E2E8F0]" />
-            <div className="mx-[18%] mt-[4%] h-[5%] rounded-full" style={{ backgroundColor: highlight, border: `1px solid ${accent}44` }} />
-          </>
-        )}
-        {style === 'periwinkle-dark' && (
-          <>
-            <div className="absolute top-0 right-0 w-[56%] h-[24%] rounded-bl-[24px]" style={{ backgroundColor: accent }} />
-            <div className="absolute inset-x-[9%] top-[16%] bottom-[10%] rounded-[6px] bg-white" />
-          </>
-        )}
-        {style === 'amber-cream' && (
-          <>
-            <div className="mx-[8%] mt-[8%] h-[15%] rounded-[6px]" style={{ backgroundColor: highlight, border: `1px solid ${accent}40` }} />
-            <div className="absolute left-[11%] top-[28%] bottom-[12%] border-l border-dashed" style={{ borderColor: accent }} />
-          </>
-        )}
-        {style === 'henson-sable' && (
-          <>
-            <div className="mx-[8%] mt-[8%] h-[16%] relative" style={{ backgroundColor: secondary }}>
-              <div className="absolute top-1 left-1 w-2 h-2 border-t-2 border-l-2" style={{ borderColor: accent }} />
-              <div className="absolute bottom-1 right-1 w-2 h-2 border-b-2 border-r-2" style={{ borderColor: accent }} />
-            </div>
-            <div className="absolute inset-x-[12%] bottom-[8%] h-[2px]" style={{ backgroundColor: accent }} />
-          </>
-        )}
-        {style === 'baxter-cyan' && (
-          <svg viewBox="0 0 100 141" className="absolute inset-0 w-full h-full" preserveAspectRatio="none">
-            <rect x="0" y="0" width="100" height="8" fill={accent} />
-            <polygon points="0,0 44,0 24,20 0,20" fill={secondary} />
-            <rect x="0" y="0" width="6" height="141" fill={accent} />
-            <rect x="0" y="133" width="100" height="8" fill={secondary} />
-          </svg>
-        )}
+        {/* Top-left typographic wordmark */}
+        <div className="absolute top-[9%] left-[9%] w-[36%] flex flex-col gap-[2px]">
+          <div className="w-[90%] h-[4px] rounded-[1px]" style={{ backgroundColor: ruleColor }} />
+          <div className="w-[62%] h-[1.5px] rounded-full bg-[#94A3B8]" />
+        </div>
 
-        <SkeletonLines
-          className={`absolute ${
-            style === 'baxter-cyan'
-              ? 'left-[16%] right-[10%] top-[26%]'
-              : style === 'helene-grid'
-                ? 'left-[16%] right-[16%] top-[34%]'
-                : style === 'periwinkle-dark'
-                  ? 'left-[16%] right-[16%] top-[26%]'
-                  : 'left-[15%] right-[15%] top-[30%]'
-          }`}
-        />
+        {/* 4 crisp parallel rules extending to the right edge */}
+        <div className="absolute top-[9.5%] left-[48%] right-0 flex flex-col gap-[2.2px]">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="w-full h-[1.4px]" style={{ backgroundColor: ruleColor }} />
+          ))}
+        </div>
+
+        <BodySkeleton top="24%" widthClass="inset-x-[10%]" />
+
+        {/* Bottom hairline divider + 2-column contact footer */}
+        <div className="absolute bottom-[13%] inset-x-0 h-[1px]" style={{ backgroundColor: ruleColor }} />
+        <div className="absolute bottom-[5.5%] inset-x-[10%] flex items-center justify-between gap-2">
+          <div className="flex flex-col gap-[2px] w-[45%]">
+            <div className="w-[90%] h-[1.6px] rounded-full bg-[#CBD5E1]" />
+            <div className="w-[74%] h-[1.6px] rounded-full bg-[#CBD5E1]" />
+          </div>
+          <div className="flex flex-col gap-[2px] w-[45%]">
+            <div className="w-[82%] h-[1.6px] rounded-full bg-[#CBD5E1]" />
+            <div className="w-[65%] h-[1.6px] rounded-full bg-[#CBD5E1]" />
+          </div>
+        </div>
       </div>
     );
   }
 
-  // Minimal ATS layouts: executive-bandeau, morgan-royal
+  // FAMILY 4: FRAMED (Executive / ATS classic corporate stationery)
+  const barColor = contrastRatio(accent, '#FFFFFF') >= 2.2 ? accent : secondary;
   return (
     <div
       className="relative w-full aspect-[210/297] rounded-[4px] overflow-hidden border border-[#DCE7F0] shadow-xs"
       style={{ backgroundColor: cfg.pageBg }}
     >
-      {style === 'executive-bandeau' ? (
-        <>
-          <div className="mx-[10%] mt-[10%] h-[13%] rounded-[2px]" style={{ backgroundColor: secondary, borderBottom: `2px solid ${accent}` }} />
-          <div className="mx-[10%] mt-[5%] h-[5%] rounded-[1px]" style={{ backgroundColor: secondary }} />
-        </>
-      ) : (
-        <>
-          <div className="h-[16%] w-full" style={{ backgroundColor: accent }} />
-          <div className="mx-[10%] mt-[6%] h-[6%] rounded-[2px]" style={{ backgroundColor: highlight }} />
-        </>
+      <div className="h-[3.5%] w-full" style={{ backgroundColor: barColor }} />
+      {style === 'helene-grid' && (
+        <div className="h-[1.8%] w-full" style={{ backgroundColor: accent }} />
       )}
-      <SkeletonLines className="absolute inset-x-[12%] top-[34%]" />
+
+      {/* Clean typographic header + contact line */}
+      <div className="px-[10%] pt-[7%] pb-[5%] flex items-end justify-between border-b border-[#E2E8F0]">
+        <div className="flex flex-col gap-[2px] w-[55%]">
+          <div className="w-[82%] h-[3.8px] rounded-[1px]" style={{ backgroundColor: barColor }} />
+          <div className="w-[54%] h-[1.5px] rounded-full bg-[#94A3B8]" />
+        </div>
+        <div className="flex flex-col items-end gap-[1.8px] w-[35%]">
+          <div className="w-full h-[1.4px] rounded-full bg-[#CBD5E1]" />
+          <div className="w-[80%] h-[1.4px] rounded-full bg-[#CBD5E1]" />
+        </div>
+      </div>
+
+      <BodySkeleton top="27%" widthClass="inset-x-[10%]" />
+
+      {/* Bottom double rule footer */}
+      <div className="absolute bottom-[5.5%] inset-x-[10%] flex flex-col gap-[2px]">
+        <div className="h-[1.5px] w-full" style={{ backgroundColor: barColor }} />
+        <div className="flex items-center justify-between pt-[1.5px]">
+          <div className="w-[28%] h-[1.4px] rounded-full bg-[#CBD5E1]" />
+          <div className="w-[28%] h-[1.4px] rounded-full bg-[#CBD5E1]" />
+          <div className="w-[24%] h-[1.4px] rounded-full bg-[#CBD5E1]" />
+        </div>
+      </div>
     </div>
   );
 }

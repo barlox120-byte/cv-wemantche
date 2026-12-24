@@ -113,7 +113,7 @@ const TESTIMONIAL_PAGES = [
       name: 'Nadine Hounnou',
       role: 'Architecte UX · Porto-Novo',
       quote:
-        'Les 20 modèles gratuits couvrent aussi bien les profils créatifs que les candidatures très corporate compatibles ATS.',
+        'Les 20 modèles de CV et leurs lettres assorties couvrent aussi bien les profils créatifs que les candidatures très corporate compatibles ATS.',
       avatar: AVATAR_3,
       stars: 5,
     },
@@ -285,7 +285,7 @@ export function HomeView() {
                 className="w-1.5 h-1.5 rounded-full bg-[#0B56A4]"
               />
               <span className="text-[11.5px] font-semibold text-[#0B56A4] tracking-[-0.01em]">
-                20 modèles A4 gratuits · Analyseur ATS IA
+                20 CV A4 &amp; 20 lettres assorties · Analyseur ATS IA
               </span>
             </div>
 
@@ -311,7 +311,7 @@ export function HomeView() {
                 </span>
                 <span className="text-left leading-tight">
                   <span className="block text-[9.5px] text-white/65 font-medium tracking-[0.01em]">
-                    Gratuit · Format A4
+                    Aperçu libre · Dès 1 000 FCFA
                   </span>
                   <span className="block text-[13.5px] font-bold">
                     Créer mon CV
@@ -420,7 +420,7 @@ export function HomeView() {
                 </div>
                 <div className="space-y-0.5">
                   <p className="text-[11px] font-bold text-[#050A38] leading-tight">
-                    20+ Modèles A4 Gratuits
+                    20 CV A4 &amp; Lettres Assorties
                   </p>
                   <p className="text-[10px] text-[#64748B] leading-tight">
                     Compatibles ATS &amp; PDF net
@@ -958,7 +958,7 @@ export function HomeView() {
             className="max-w-xl mx-auto text-center space-y-2.5"
           >
             <h2 className="font-display text-[1.75rem] sm:text-[2.45rem] font-extrabold tracking-[-0.03em] text-[#050A38] text-balance">
-              20 Modèles A4 Fidèles et Gratuits
+              20 Modèles A4 &amp; Lettres Assorties
             </h2>
             <p className="text-[14px] text-[#64748B]">
               Cliquez sur un modèle pour l&apos;ouvrir instantanément dans le Studio CV.
