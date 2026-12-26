@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Briefcase,
-  Copy,
   Download,
   Eye,
   FileEdit,
@@ -11,7 +10,6 @@ import {
   Layers,
   Loader2,
   Lock,
-  Mail,
   MessageSquare,
   Minus,
   MoreHorizontal,
@@ -478,28 +476,6 @@ export function CVStudioView({
                       className="w-full h-7 px-2 text-xs text-[#0B1F33] bg-[#F4F8FC] border border-[#DCE7F0] rounded-md focus:outline-none focus:border-[#0057B8]"
                     />
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      duplicateCv(activeCv.id);
-                      setActionsOpen(false);
-                    }}
-                    className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[#0B1F33] hover:bg-[#F4F8FC] flex items-center gap-2 cursor-pointer"
-                  >
-                    <Copy size={13} className="text-[#5B7083]" />
-                    <span>Dupliquer ce CV</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      openCoverLetterForCv(activeCv.id);
-                      setActionsOpen(false);
-                    }}
-                    className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[#0B1F33] hover:bg-[#F4F8FC] flex items-center gap-2 cursor-pointer"
-                  >
-                    <Mail size={13} className="text-[#0057B8]" />
-                    <span>Lettre assortie à ce CV</span>
-                  </button>
                   <button
                     type="button"
                     onClick={() => {
