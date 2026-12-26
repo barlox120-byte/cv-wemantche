@@ -1,8 +1,9 @@
 import React from 'react';
-import { ArrowRight } from 'lucide-react';
-import { findPrimaryScrollTarget } from '../../utils/portfolioUnified';
+import { ArrowRight, Mail } from 'lucide-react';
+import { findPrimaryScrollTarget, getUnifiedProjects } from '../../utils/portfolioUnified';
 import { HeroPhotoUploadOverlay } from './HeroPhotoUploadOverlay';
 import {
+  CountUpMetric,
   DecryptedText,
   MagneticButton,
   PortfolioDotMask,
@@ -34,10 +35,11 @@ export function DevMinimalPortfolio({
   const containerClass = getContainerClass('dev-minimal');
   const primaryTargetId = findPrimaryScrollTarget(orderedSections, ['projects', 'services', 'about']);
 
-  const stackRibbon =
-    hero.tickerItems.length > 0
-      ? hero.tickerItems
-      : doc.skills.slice(0, 10).map((s) => s.name).filter(Boolean);
+  const projectCount = getUnifiedProjects(data, doc).length;
+  const skillCount = (doc.skills || []).length;
+  const topSkills = (doc.skills || []).slice(0, 6).map((s) => s.name).filter(Boolean);
+  const stackRibbon = hero.tickerItems.length > 0 ? hero.tickerItems : topSkills;
+  const heroStats = (data.stats || []).slice(0, 4);
 
   return (
     <div
@@ -55,7 +57,7 @@ export function DevMinimalPortfolio({
         onScrollTo={scrollToPortfolioId}
       />
 
-      {/* Swiss Engineering Minimalist Hero */}
+      {/* High-Authority Engineering Portfolio Hero (inspired by Simon Avosse & Elton Hounnou) */}
       <section
         id="pf-hero"
         className="relative overflow-hidden"
@@ -63,117 +65,211 @@ export function DevMinimalPortfolio({
       >
         <PortfolioDotMask mode="dots" opacity={0.14} />
 
-        <div
-          className={`${containerClass} relative z-10 grid grid-cols-1 md:grid-cols-12 gap-8 lg:gap-12 items-center`}
-        >
-          <div className="md:col-span-8 space-y-6 order-2 md:order-1">
-            {(hero.badgeLabel || hero.availabilityText) && (
+        <div className={`${containerClass} relative z-10 space-y-12`}>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+            <div className="lg:col-span-7 space-y-6">
               <div
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono tracking-wide"
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono"
                 style={{ color: 'var(--pf-muted)' }}
               >
-                {hero.badgeLabel && <DecryptedText text={hero.badgeLabel} />}
-                {hero.badgeLabel && hero.availabilityText && <span aria-hidden="true">·</span>}
-                {hero.availabilityText && (
-                  <span style={{ color: 'var(--pf-accent)' }}>{hero.availabilityText}</span>
+                <span className="font-semibold" style={{ color: 'var(--pf-text)' }}>
+                  Hello, je suis {hero.firstName}
+                </span>
+                {hero.badgeLabel && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <DecryptedText text={hero.badgeLabel} style={{ color: 'var(--pf-accent)' }} />
+                  </>
                 )}
               </div>
-            )}
 
-            <SplitBlurText
-              as="h1"
-              immediate
-              text={hero.headline}
-              className="text-3xl sm:text-5xl font-bold tracking-[-0.03em] leading-[1.07]"
-              style={{
-                fontFamily: 'var(--pf-font-display)',
-                color: 'var(--pf-text)',
-                textWrap: 'balance',
-              }}
-            />
-
-            {hero.subheadline && (
-              <p
-                className="text-base sm:text-[17px] leading-relaxed max-w-xl"
-                style={{ color: 'var(--pf-muted)' }}
-              >
-                {hero.subheadline}
-              </p>
-            )}
-
-            {hero.quoteText && (
-              <p
-                className="text-sm leading-relaxed max-w-xl italic"
-                style={{ color: 'var(--pf-muted)' }}
-              >
-                « {hero.quoteText} »
-              </p>
-            )}
-
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <MagneticButton
-                type="button"
-                onClick={() => scrollToPortfolioId(primaryTargetId)}
-                className="h-11 px-6 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer hover:opacity-90 whitespace-nowrap"
+              <SplitBlurText
+                as="h1"
+                immediate
+                text={hero.headline}
+                className="text-4xl sm:text-5xl lg:text-[54px] font-bold tracking-[-0.03em] leading-[1.06]"
                 style={{
-                  backgroundColor: 'var(--pf-accent)',
-                  color: 'var(--pf-accent-fg)',
-                  borderRadius: 'var(--pf-radius-sm)',
-                }}
-              >
-                <span>{hero.ctaPrimaryLabel}</span>
-                <ArrowRight size={14} />
-              </MagneticButton>
-              <button
-                type="button"
-                onClick={() => scrollToPortfolioId('pf-contact')}
-                className="h-11 px-5 text-xs sm:text-sm font-semibold cursor-pointer transition-opacity hover:opacity-80 whitespace-nowrap"
-                style={{
-                  border: '1px solid var(--pf-border)',
+                  fontFamily: 'var(--pf-font-display)',
                   color: 'var(--pf-text)',
-                  borderRadius: 'var(--pf-radius-sm)',
+                  textWrap: 'balance',
                 }}
-              >
-                {hero.ctaSecondaryLabel}
-              </button>
+              />
+
+              {hero.subheadline && (
+                <p
+                  className="text-base sm:text-[17px] leading-relaxed max-w-xl"
+                  style={{ color: 'var(--pf-muted)' }}
+                >
+                  {hero.subheadline}
+                </p>
+              )}
+
+              {topSkills.length > 0 && (
+                <div
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs font-mono pt-1"
+                  style={{ color: 'var(--pf-text)' }}
+                >
+                  {topSkills.map((sk, idx) => (
+                    <span key={sk} className="inline-flex items-center gap-3">
+                      <span>{sk}</span>
+                      {idx < topSkills.length - 1 && (
+                        <span style={{ color: 'var(--pf-accent)' }} aria-hidden="true">
+                          /
+                        </span>
+                      )}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+                <MagneticButton
+                  type="button"
+                  onClick={() => scrollToPortfolioId(primaryTargetId)}
+                  className="h-11 px-6 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer hover:opacity-90 whitespace-nowrap"
+                  style={{
+                    backgroundColor: 'var(--pf-accent)',
+                    color: 'var(--pf-accent-fg)',
+                    borderRadius: 'var(--pf-radius-sm)',
+                  }}
+                >
+                  <span>{hero.ctaPrimaryLabel}</span>
+                  <ArrowRight size={14} />
+                </MagneticButton>
+                <button
+                  type="button"
+                  onClick={() => scrollToPortfolioId('pf-contact')}
+                  className="h-11 px-5 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition-opacity hover:opacity-80 whitespace-nowrap"
+                  style={{
+                    border: '1px solid var(--pf-border)',
+                    backgroundColor: 'var(--pf-surface)',
+                    color: 'var(--pf-text)',
+                    borderRadius: 'var(--pf-radius-sm)',
+                  }}
+                >
+                  <Mail size={14} />
+                  <span>{hero.ctaSecondaryLabel}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Structured Developer Identity Dossier Card */}
+            <div className="lg:col-span-5">
+              <TiltedCard maxTiltDeg={3.5}>
+                <div
+                  className="overflow-hidden"
+                  style={{
+                    backgroundColor: 'var(--pf-surface)',
+                    border: '1px solid var(--pf-border)',
+                    borderRadius: 'var(--pf-radius)',
+                  }}
+                >
+                  <div
+                    className="aspect-[16/11] w-full overflow-hidden relative flex items-center justify-center"
+                    style={{
+                      backgroundColor: 'var(--pf-bg)',
+                      borderBottom: '1px solid var(--pf-border)',
+                    }}
+                  >
+                    {hero.heroImg ? (
+                      <img
+                        src={hero.heroImg}
+                        alt={hero.fullName}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover object-top"
+                      />
+                    ) : (
+                      <div className="flex flex-col items-center gap-2 p-6 text-center">
+                        <span
+                          className="text-5xl font-bold tracking-tight"
+                          style={{
+                            fontFamily: 'var(--pf-font-display)',
+                            color: 'var(--pf-accent)',
+                          }}
+                        >
+                          {hero.initials}
+                        </span>
+                        <span className="text-xs font-mono" style={{ color: 'var(--pf-muted)' }}>
+                          {hero.fullName}
+                        </span>
+                      </div>
+                    )}
+                    <HeroPhotoUploadOverlay
+                      editMode={editMode}
+                      hasPhoto={Boolean(hero.heroImg)}
+                      uploading={heroUploading}
+                      compact
+                      onUploadHeroFile={onUploadHeroFile}
+                    />
+                  </div>
+
+                  {/* Razor-clean engineering metadata ledger */}
+                  <dl
+                    className="divide-y text-xs font-mono"
+                    style={{ borderColor: 'var(--pf-border)' }}
+                  >
+                    <div className="px-5 py-3 flex items-center justify-between gap-4">
+                      <dt style={{ color: 'var(--pf-muted)' }}>Profil</dt>
+                      <dd className="font-semibold truncate text-right" style={{ color: 'var(--pf-text)' }}>
+                        {hero.fullName}
+                      </dd>
+                    </div>
+                    {contact.location && (
+                      <div className="px-5 py-3 flex items-center justify-between gap-4" style={{ borderColor: 'var(--pf-border)' }}>
+                        <dt style={{ color: 'var(--pf-muted)' }}>Localisation</dt>
+                        <dd className="truncate text-right" style={{ color: 'var(--pf-text)' }}>
+                          {contact.location}
+                        </dd>
+                      </div>
+                    )}
+                    {hero.availabilityText && (
+                      <div className="px-5 py-3 flex items-center justify-between gap-4" style={{ borderColor: 'var(--pf-border)' }}>
+                        <dt style={{ color: 'var(--pf-muted)' }}>Disponibilité</dt>
+                        <dd className="truncate text-right font-semibold" style={{ color: 'var(--pf-accent)' }}>
+                          {hero.availabilityText}
+                        </dd>
+                      </div>
+                    )}
+                    <div className="px-5 py-3 grid grid-cols-2 gap-4" style={{ borderColor: 'var(--pf-border)' }}>
+                      <div>
+                        <div className="text-[11px]" style={{ color: 'var(--pf-muted)' }}>Projets</div>
+                        <div className="text-sm font-bold tabular-nums" style={{ color: 'var(--pf-text)' }}>
+                          <CountUpMetric value={String(projectCount)} />
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-[11px]" style={{ color: 'var(--pf-muted)' }}>Compétences</div>
+                        <div className="text-sm font-bold tabular-nums" style={{ color: 'var(--pf-text)' }}>
+                          <CountUpMetric value={String(skillCount)} />
+                        </div>
+                      </div>
+                    </div>
+                  </dl>
+                </div>
+              </TiltedCard>
             </div>
           </div>
 
-          <div className="md:col-span-4 flex md:justify-end order-1 md:order-2">
-            <TiltedCard maxTiltDeg={5}>
-              <div
-                className="w-40 h-40 sm:w-48 sm:h-48 overflow-hidden flex items-center justify-center shrink-0 relative"
-                style={{
-                  borderRadius: 'var(--pf-radius)',
-                  backgroundColor: 'var(--pf-surface)',
-                  border: '1px solid var(--pf-border)',
-                }}
-              >
-                {hero.heroImg ? (
-                  <img
-                    src={hero.heroImg}
-                    alt={hero.fullName}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover object-top"
-                  />
-                ) : (
-                  <span
-                    className="text-4xl font-bold"
-                    style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-accent)' }}
+          {heroStats.length > 0 && (
+            <div
+              className="pt-8 grid grid-cols-2 lg:grid-cols-4 gap-6"
+              style={{ borderTop: '1px solid var(--pf-border)' }}
+            >
+              {heroStats.map((st, idx) => (
+                <div key={st.id || idx} className="space-y-1">
+                  <div
+                    className="text-2xl sm:text-3xl font-bold tracking-tight"
+                    style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
                   >
-                    {hero.initials}
-                  </span>
-                )}
-                <HeroPhotoUploadOverlay
-                  editMode={editMode}
-                  hasPhoto={Boolean(hero.heroImg)}
-                  uploading={heroUploading}
-                  compact
-                  onUploadHeroFile={onUploadHeroFile}
-                />
-              </div>
-            </TiltedCard>
-          </div>
+                    <CountUpMetric value={st.value} />
+                  </div>
+                  <div className="text-xs font-mono" style={{ color: 'var(--pf-muted)' }}>
+                    {st.label}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
@@ -181,7 +277,7 @@ export function DevMinimalPortfolio({
         <div
           style={{
             borderTop: '1px solid var(--pf-border)',
-            backgroundColor: 'color-mix(in srgb, var(--pf-surface) 65%, transparent)',
+            backgroundColor: 'var(--pf-surface)',
           }}
         >
           <PortfolioMarqueeRibbon

@@ -1466,6 +1466,95 @@ function CoreSectionBlock({
                 );
               })}
             </div>
+          ) : variant === 'designer-amber' ? (
+            <div className="space-y-14 sm:space-y-16">
+              {filteredProjects.map((proj, idx) => {
+                const imgUrl = proj.imageUrl;
+                const category = proj.category || proj.role || 'Projet';
+                const flip = idx % 2 === 1;
+                return (
+                  <article
+                    key={proj.id || idx}
+                    onClick={() =>
+                      onOpenLightbox({
+                        title: proj.title,
+                        category,
+                        description: proj.description,
+                        role: proj.role,
+                        period: proj.period,
+                        tags: proj.tags,
+                        linkUrl: proj.linkUrl || '',
+                        imageUrl: imgUrl,
+                      })
+                    }
+                    className={`group grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-12 items-center pt-10 first:pt-0 cursor-pointer ${frame.cardHover}`}
+                    style={{ borderTop: idx > 0 ? '1px solid var(--pf-border)' : undefined }}
+                  >
+                    <div
+                      className={`lg:col-span-7 overflow-hidden ${flip ? 'lg:order-2' : 'lg:order-1'}`}
+                      style={{
+                        borderRadius: frame.cardRadius,
+                        border: '1px solid var(--pf-border)',
+                        backgroundColor: 'var(--pf-surface)',
+                      }}
+                    >
+                      {imgUrl ? (
+                        <div className="aspect-[16/10] w-full overflow-hidden">
+                          <img
+                            src={imgUrl}
+                            alt={proj.title}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
+                          />
+                        </div>
+                      ) : (
+                        <ProjectCoverFallback title={proj.title} category={category} index={idx} />
+                      )}
+                    </div>
+
+                    <div className={`lg:col-span-5 space-y-4 ${flip ? 'lg:order-1' : 'lg:order-2'}`}>
+                      <div className="flex items-center gap-3 text-xs font-mono tabular-nums" style={{ color: 'var(--pf-muted)' }}>
+                        <span style={{ color: 'var(--pf-accent)' }}>{String(idx + 1).padStart(2, '0')}</span>
+                        <span>{category}</span>
+                        {proj.period && <span>· {proj.period}</span>}
+                      </div>
+                      <h3
+                        className="text-2xl sm:text-3xl font-bold leading-tight tracking-tight"
+                        style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
+                      >
+                        {proj.title}
+                      </h3>
+                      {proj.description && (
+                        <p className="text-sm sm:text-[15px] leading-relaxed" style={{ color: 'var(--pf-muted)' }}>
+                          {proj.description}
+                        </p>
+                      )}
+                      {proj.tags.length > 0 && (
+                        <p className="text-xs font-mono" style={{ color: 'var(--pf-muted)' }}>
+                          {proj.tags.slice(0, 4).join(' · ')}
+                        </p>
+                      )}
+                      <div className="pt-2">
+                        <span
+                          className="inline-flex items-center gap-1.5 text-sm font-semibold pb-1 transition-opacity group-hover:opacity-80"
+                          style={{
+                            color: 'var(--pf-text)',
+                            borderBottom: '1px solid var(--pf-accent)',
+                          }}
+                        >
+                          <span>Découvrir l’étude de cas</span>
+                          <ArrowUpRight
+                            size={15}
+                            className="transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                            style={{ color: 'var(--pf-accent)' }}
+                          />
+                        </span>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
           ) : (
             <div className={`grid ${gridColsClass} gap-5`}>
               {filteredProjects.map((proj, idx) => {
@@ -1482,7 +1571,7 @@ function CoreSectionBlock({
                       isFeaturedBento ? 'md:col-span-2' : ''
                     } ${frame.cardHover}`}
                     style={{
-                      backgroundColor: variant === 'dev-minimal' ? 'transparent' : 'var(--pf-surface)',
+                      backgroundColor: 'var(--pf-surface)',
                       border: '1px solid var(--pf-border)',
                       borderRadius: frame.cardRadius,
                     }}
@@ -1499,6 +1588,23 @@ function CoreSectionBlock({
                       })
                     }
                   >
+                    {variant === 'dev-minimal' && (
+                      <div
+                        className="px-4 py-2.5 flex items-center justify-between gap-2 text-[11px] font-mono"
+                        style={{
+                          borderBottom: '1px solid var(--pf-border)',
+                          backgroundColor: 'var(--pf-bg)',
+                          color: 'var(--pf-muted)',
+                        }}
+                      >
+                        <span className="truncate">
+                          <span style={{ color: 'var(--pf-accent)' }}>{String(idx + 1).padStart(2, '0')}</span>
+                          {' · '}
+                          {category}
+                        </span>
+                        {proj.period && <span className="tabular-nums shrink-0">{proj.period}</span>}
+                      </div>
+                    )}
                     {imgUrl ? (
                       <div
                         className={`${isFeaturedBento ? 'aspect-[16/9]' : 'aspect-[16/10]'} overflow-hidden w-full`}
@@ -2147,15 +2253,27 @@ export function UnifiedPortfolioContactFooter({
       <div className={`${containerClass} space-y-10`}>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <div className={hero.ctaImg && variant === 'agency-yellow' ? 'lg:col-span-7 space-y-5' : 'lg:col-span-8 space-y-5'}>
+            <div
+              className="text-[11px] font-mono font-semibold uppercase tracking-[0.16em]"
+              style={{ color: 'var(--pf-accent)' }}
+            >
+              Contact & collaboration
+            </div>
             <h2
-              className={variant === 'dev-minimal' ? 'text-2xl sm:text-3xl font-bold tracking-tight' : 'text-3xl sm:text-4xl font-bold tracking-tight leading-tight'}
+              className={
+                variant === 'dev-minimal'
+                  ? 'text-3xl sm:text-4xl font-bold tracking-tight leading-tight'
+                  : 'text-3xl sm:text-5xl font-bold tracking-tight leading-[1.06]'
+              }
               style={{
                 fontFamily: 'var(--pf-font-display)',
                 color: 'var(--pf-text)',
                 textWrap: 'balance',
               }}
             >
-              {hero.quoteText || 'Travaillons ensemble.'}
+              {hero.quoteText && hero.quoteText.length <= 72
+                ? hero.quoteText
+                : 'Un projet en tête ? Parlons-en.'}
             </h2>
 
             <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm" style={{ color: 'var(--pf-muted)' }}>

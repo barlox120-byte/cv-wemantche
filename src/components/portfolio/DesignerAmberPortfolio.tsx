@@ -1,11 +1,10 @@
 import React from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowDownRight } from 'lucide-react';
 import { findPrimaryScrollTarget } from '../../utils/portfolioUnified';
 import { HeroPhotoUploadOverlay } from './HeroPhotoUploadOverlay';
 import {
   MagneticButton,
   PortfolioMarqueeRibbon,
-  ShinyText,
   SplitBlurText,
   TiltedCard,
 } from './reactBits';
@@ -18,6 +17,22 @@ import {
   UnifiedPortfolioSections,
   UnifiedPortfolioTemplateProps,
 } from './sharedPortfolio';
+
+/** Render serif headline with refined italic emphasis on final word */
+function renderEditorialSerifHeadline(headline: string) {
+  const words = (headline || '').trim().split(/\s+/).filter(Boolean);
+  if (words.length <= 2) return headline;
+  const lead = words.slice(0, -1).join(' ');
+  const last = words[words.length - 1];
+  return (
+    <>
+      {lead}{' '}
+      <em className="italic font-normal" style={{ color: 'var(--pf-accent)' }}>
+        {last}
+      </em>
+    </>
+  );
+}
 
 export function DesignerAmberPortfolio({
   doc,
@@ -32,6 +47,7 @@ export function DesignerAmberPortfolio({
   const { hero, contact, orderedSections } = buildPortfolioShellData(doc, data, showContact);
   const containerClass = getContainerClass('designer-amber');
   const primaryTargetId = findPrimaryScrollTarget(orderedSections, ['projects', 'services', 'about']);
+  const year = new Date().getFullYear();
 
   const ribbonItems =
     hero.tickerItems.length > 0
@@ -54,158 +70,138 @@ export function DesignerAmberPortfolio({
         onScrollTo={scrollToPortfolioId}
       />
 
-      {/* Editorial Monograph Hero */}
-      <section
-        id="pf-hero"
-        className={containerClass}
-        style={{ paddingBlock: 'clamp(3.25rem, 6vw, 6rem)' }}
-      >
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-stretch">
-          <div className="lg:col-span-7 flex flex-col justify-between gap-9">
-            <div className="space-y-5">
-              <div
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium tracking-wide"
-                style={{ color: 'var(--pf-muted)' }}
-              >
-                {hero.badgeLabel && <span>{hero.badgeLabel}</span>}
-                {hero.badgeLabel && hero.availabilityText && <span aria-hidden="true">·</span>}
-                {hero.availabilityText && (
-                  <ShinyText style={{ color: 'var(--pf-accent)' }}>
-                    {hero.availabilityText}
-                  </ShinyText>
-                )}
-              </div>
+      {/* Editorial Monograph Cover Hero (inspired by Cyprien Mevi) */}
+      <section id="pf-hero" className={containerClass} style={{ paddingTop: '2.5rem', paddingBottom: 'clamp(3rem, 6vw, 5.5rem)' }}>
+        {/* Razor-sharp magazine masthead index line */}
+        <div
+          className="pb-4 mb-10 sm:mb-14 flex flex-wrap items-center justify-between gap-3 text-[11px] font-mono uppercase tracking-[0.16em]"
+          style={{ borderBottom: '1px solid var(--pf-border)', color: 'var(--pf-muted)' }}
+        >
+          <span className="font-semibold" style={{ color: 'var(--pf-text)' }}>
+            {hero.fullName}
+          </span>
+          <span className="hidden sm:inline">{hero.badgeLabel || 'Portfolio sélectionné'}</span>
+          <span className="tabular-nums">
+            {[contact.location, hero.availabilityText || String(year)].filter(Boolean).join(' · ')}
+          </span>
+        </div>
 
-              <SplitBlurText
-                as="h1"
-                immediate
-                text={hero.headline}
-                className="text-4xl sm:text-5xl lg:text-[60px] font-bold tracking-[-0.025em] leading-[1.06]"
-                style={{
-                  fontFamily: 'var(--pf-font-display)',
-                  color: 'var(--pf-text)',
-                  textWrap: 'balance',
-                }}
-              />
+        {/* Monumental Centered Editorial Display Typography */}
+        <div className="max-w-4xl mx-auto text-center space-y-6 sm:space-y-8">
+          <h1
+            className="text-4xl sm:text-6xl lg:text-[74px] font-bold tracking-[-0.03em] leading-[1.03]"
+            style={{
+              fontFamily: 'var(--pf-font-display)',
+              color: 'var(--pf-text)',
+              textWrap: 'balance',
+            }}
+          >
+            {renderEditorialSerifHeadline(hero.headline)}
+          </h1>
 
-              {hero.subheadline && (
-                <p
-                  className="text-base sm:text-lg leading-relaxed max-w-xl"
-                  style={{ color: 'var(--pf-muted)' }}
-                >
-                  {hero.subheadline}
-                </p>
-              )}
-            </div>
+          {hero.subheadline && (
+            <p
+              className="text-base sm:text-lg leading-relaxed max-w-2xl mx-auto"
+              style={{ color: 'var(--pf-muted)' }}
+            >
+              {hero.subheadline}
+            </p>
+          )}
 
-            <div className="space-y-6 pt-2">
-              {hero.quoteText && (
-                <blockquote
-                  className="text-base sm:text-lg italic max-w-lg leading-relaxed"
-                  style={{ color: 'var(--pf-text)', fontFamily: 'var(--pf-font-display)' }}
-                >
-                  « {hero.quoteText} »
-                </blockquote>
-              )}
-
-              <div className="flex flex-wrap items-center gap-3">
-                <MagneticButton
-                  type="button"
-                  onClick={() => scrollToPortfolioId(primaryTargetId)}
-                  className="h-12 px-7 text-sm font-semibold inline-flex items-center gap-2 cursor-pointer hover:opacity-90 whitespace-nowrap"
-                  style={{
-                    backgroundColor: 'var(--pf-accent)',
-                    color: 'var(--pf-accent-fg)',
-                    borderRadius: 'var(--pf-radius-sm)',
-                  }}
-                >
-                  <span>{hero.ctaPrimaryLabel}</span>
-                  <ArrowRight size={15} />
-                </MagneticButton>
-                <button
-                  type="button"
-                  onClick={() => scrollToPortfolioId('pf-contact')}
-                  className="h-12 px-6 text-sm font-semibold cursor-pointer transition-opacity hover:opacity-80 whitespace-nowrap"
-                  style={{
-                    border: '1px solid var(--pf-border)',
-                    color: 'var(--pf-text)',
-                    borderRadius: 'var(--pf-radius-sm)',
-                  }}
-                >
-                  {hero.ctaSecondaryLabel}
-                </button>
-              </div>
-
-              {(hero.signatureName || contact.location) && (
-                <div
-                  className="flex flex-wrap items-center gap-x-5 gap-y-1 pt-2 text-xs"
-                  style={{ color: 'var(--pf-muted)' }}
-                >
-                  {hero.signatureName && (
-                    <span
-                      className="text-xl italic font-semibold"
-                      style={{
-                        fontFamily: 'var(--pf-font-display)',
-                        color: 'var(--pf-accent)',
-                      }}
-                    >
-                      {hero.signatureName}
-                    </span>
-                  )}
-                  {contact.location && <span className="font-mono">{contact.location}</span>}
-                </div>
-              )}
-            </div>
+          <div className="flex flex-wrap items-center justify-center gap-4 pt-1">
+            <MagneticButton
+              type="button"
+              onClick={() => scrollToPortfolioId(primaryTargetId)}
+              className="h-12 px-7 text-sm font-semibold rounded-full inline-flex items-center gap-2 cursor-pointer hover:opacity-90 whitespace-nowrap"
+              style={{
+                backgroundColor: 'var(--pf-accent)',
+                color: 'var(--pf-accent-fg)',
+              }}
+            >
+              <span>{hero.ctaPrimaryLabel}</span>
+              <ArrowDownRight size={15} />
+            </MagneticButton>
+            <button
+              type="button"
+              onClick={() => scrollToPortfolioId('pf-contact')}
+              className="h-12 px-6 text-sm font-semibold rounded-full cursor-pointer transition-opacity hover:opacity-80 whitespace-nowrap"
+              style={{
+                border: '1px solid var(--pf-border)',
+                color: 'var(--pf-text)',
+              }}
+            >
+              {hero.ctaSecondaryLabel}
+            </button>
           </div>
+        </div>
 
-          <div className="lg:col-span-5 flex flex-col">
-            <TiltedCard className="w-full h-full flex-1 flex flex-col" maxTiltDeg={3.5}>
-              <figure
-                className="w-full h-full min-h-[380px] overflow-hidden relative flex flex-col"
+        {/* Panoramic Monograph Portrait Plate */}
+        <div className="mt-12 sm:mt-16 max-w-5xl mx-auto">
+          <TiltedCard maxTiltDeg={2.5}>
+            <figure className="space-y-3">
+              <div
+                className="w-full aspect-[16/9] sm:aspect-[21/9] min-h-[280px] sm:min-h-[380px] overflow-hidden relative flex items-center justify-center"
                 style={{
                   borderRadius: 'var(--pf-radius)',
                   backgroundColor: 'var(--pf-surface)',
                   border: '1px solid var(--pf-border)',
                 }}
               >
-                <div className="relative flex-1 min-h-[320px] flex items-center justify-center overflow-hidden">
-                  {hero.heroImg ? (
-                    <img
-                      src={hero.heroImg}
-                      alt={hero.fullName}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover object-top"
-                    />
-                  ) : (
-                    <span
-                      className="text-7xl italic font-bold"
-                      style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-accent)' }}
-                    >
-                      {hero.initials}
-                    </span>
-                  )}
-                  <HeroPhotoUploadOverlay
-                    editMode={editMode}
-                    hasPhoto={Boolean(hero.heroImg)}
-                    uploading={heroUploading}
-                    onUploadHeroFile={onUploadHeroFile}
+                {hero.heroImg ? (
+                  <img
+                    src={hero.heroImg}
+                    alt={hero.fullName}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover object-top"
                   />
-                </div>
-                <figcaption
-                  className="px-5 py-3 flex items-center justify-between gap-2 text-xs font-mono"
-                  style={{
-                    borderTop: '1px solid var(--pf-border)',
-                    color: 'var(--pf-muted)',
-                  }}
-                >
-                  <span className="truncate" style={{ color: 'var(--pf-text)' }}>
-                    {hero.fullName}
+                ) : (
+                  <div className="flex flex-col items-center gap-3 p-8 text-center">
+                    <SplitBlurText
+                      as="span"
+                      immediate
+                      text={hero.initials}
+                      className="text-7xl sm:text-8xl italic font-bold"
+                      style={{
+                        fontFamily: 'var(--pf-font-display)',
+                        color: 'var(--pf-accent)',
+                      }}
+                    />
+                    {hero.quoteText && (
+                      <p
+                        className="text-sm sm:text-base italic max-w-md"
+                        style={{ color: 'var(--pf-muted)', fontFamily: 'var(--pf-font-display)' }}
+                      >
+                        « {hero.quoteText} »
+                      </p>
+                    )}
+                  </div>
+                )}
+                <HeroPhotoUploadOverlay
+                  editMode={editMode}
+                  hasPhoto={Boolean(hero.heroImg)}
+                  uploading={heroUploading}
+                  onUploadHeroFile={onUploadHeroFile}
+                />
+              </div>
+              <figcaption
+                className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono"
+                style={{ color: 'var(--pf-muted)' }}
+              >
+                <span>
+                  Fig. 01 — {hero.fullName}
+                  {hero.badgeLabel ? `, ${hero.badgeLabel}` : ''}
+                </span>
+                {hero.signatureName && (
+                  <span
+                    className="text-base italic font-semibold normal-case tracking-normal"
+                    style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-accent)' }}
+                  >
+                    {hero.signatureName}
                   </span>
-                  <span className="tabular-nums shrink-0">{new Date().getFullYear()}</span>
-                </figcaption>
-              </figure>
-            </TiltedCard>
-          </div>
+                )}
+              </figcaption>
+            </figure>
+          </TiltedCard>
         </div>
       </section>
 
@@ -216,7 +212,12 @@ export function DesignerAmberPortfolio({
             backgroundColor: 'var(--pf-surface)',
           }}
         >
-          <PortfolioMarqueeRibbon items={ribbonItems} separator="◆" durationSec={34} />
+          <PortfolioMarqueeRibbon
+            items={ribbonItems}
+            separator="◆"
+            durationSec={36}
+            itemClassName="text-xs sm:text-sm font-mono uppercase tracking-[0.14em]"
+          />
         </div>
       )}
 
