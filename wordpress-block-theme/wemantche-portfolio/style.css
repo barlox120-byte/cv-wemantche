@@ -1,0 +1,64 @@
+/*
+Theme Name: Wemantche Portfolio FSE
+Theme URI: https://github.com/barlox120-byte/cv-wemantche
+Author: Wemantche
+Description: Thème de blocs WordPress (Full Site Editing) léger et rapide pour portfolios et CV en ligne. Six motifs verrouillés (templateLock: contentOnly) permettent de modifier uniquement les textes et les images sans casser la mise en page, sans plugin payant.
+Requires at least: 6.6
+Tested up to: 6.8
+Requires PHP: 7.4
+Version: 1.0.0
+License: GPLv2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+Text Domain: wemantche-portfolio
+Tags: full-site-editing, block-patterns, portfolio, one-column, custom-colors, custom-typography
+*/
+
+/* Styles complémentaires minimes pour la stabilité du verrouillage et le responsive */
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+.wemantche-locked-section img {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: cover;
+}
+
+.wemantche-skill-list {
+  list-style: none;
+  padding-left: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.wemantche-skill-list li {
+  border: 1px solid var(--wp--preset--color--border);
+  background: var(--wp--preset--color--surface);
+  color: var(--wp--preset--color--ink);
+  padding: 0.45rem 0.9rem;
+  border-radius: 6px;
+  font-size: var(--wp--preset--font-size--sm);
+  font-weight: 500;
+}
+
+.wemantche-timeline-item {
+  border-top: 1px solid var(--wp--preset--color--border);
+  padding-top: 1.5rem;
+  padding-bottom: 1.5rem;
+}
+
+.wemantche-project-card {
+  border: 1px solid var(--wp--preset--color--border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--wp--preset--color--surface);
+}

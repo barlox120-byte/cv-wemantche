@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
+  Blocks,
   Check,
   Copy,
   Download,
@@ -63,6 +64,7 @@ import { PortfolioNavbarEditor } from './PortfolioNavbarEditor';
 import { OnlineCvAnalyticsPanel } from './OnlineCvAnalyticsPanel';
 import { OnlineCvMessagesPanel } from './OnlineCvMessagesPanel';
 import { OnlineCvHistoryPanel } from './OnlineCvHistoryPanel';
+import { GutenbergBlockEditorPanel } from './GutenbergBlockEditorPanel';
 import { PortfolioRenderer } from '../portfolio/PortfolioRenderer';
 import { ClassicA4ProjectsShowcase } from '../portfolio/sharedPortfolio';
 import { CVRenderer } from '../renderers/CVRenderer';
@@ -75,6 +77,7 @@ type OnlineStudioTab =
   | 'menu'
   | 'contenu'
   | 'design'
+  | 'blocs'
   | 'lien'
   | 'stats'
   | 'messages'
@@ -94,6 +97,7 @@ const STUDIO_TABS: {
   { id: 'menu', label: 'Menu', icon: Menu },
   { id: 'contenu', label: 'Contenu', icon: Layers },
   { id: 'design', label: 'Design', icon: SlidersHorizontal },
+  { id: 'blocs', label: 'Blocs WP', icon: Blocks },
   { id: 'lien', label: 'Lien', icon: Link2 },
   { id: 'stats', label: 'Stats', icon: BarChart3 },
   { id: 'messages', label: 'Messages', icon: Inbox },
@@ -871,11 +875,11 @@ export function DashboardOnlineCVTab() {
             </div>
           </div>
 
-          {/* 3. Balanced 5-Column Icon+Label Tab Grid + Full-Width Status Bar */}
+          {/* 3. Balanced 6-Column Icon+Label Tab Grid + Full-Width Status Bar */}
           <div
             role="tablist"
             aria-label="Sections de l'éditeur CV en ligne"
-            className="shrink-0 grid grid-cols-5 bg-[#F4F8FC] border-b border-[#DCE7F0]"
+            className="shrink-0 grid grid-cols-6 bg-[#F4F8FC] border-b border-[#DCE7F0]"
           >
             {STUDIO_TABS.map((t) => {
               const Icon = t.icon;
@@ -888,6 +892,8 @@ export function DashboardOnlineCVTab() {
                   aria-selected={isActive}
                   onClick={() => handleSelectStudioTab(t.id)}
                   className={`relative py-2 px-1 flex flex-col items-center justify-center gap-1 text-[10.5px] font-semibold border-b-2 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING} ${
+                    t.id === 'blocs' ? 'col-span-2' : ''
+                  } ${
                     isActive
                       ? 'text-[#0057B8] border-[#0057B8] bg-[#EAF2F8]/80'
                       : 'text-[#5B7083] border-transparent hover:text-[#0B1F33] hover:bg-white/60'
@@ -927,7 +933,7 @@ export function DashboardOnlineCVTab() {
                   setStudioTab('lien');
                 }
               }}
-              className="col-span-5 py-2 px-3 border-t border-[#DCE7F0] bg-[#EAF2F8] hover:bg-[#DCE7F0]/80 text-[#0057B8] flex items-center justify-between gap-2 text-[11px] font-bold cursor-pointer transition-colors"
+              className="col-span-6 py-2 px-3 border-t border-[#DCE7F0] bg-[#EAF2F8] hover:bg-[#DCE7F0]/80 text-[#0057B8] flex items-center justify-between gap-2 text-[11px] font-bold cursor-pointer transition-colors"
             >
               <span className="inline-flex items-center gap-1.5 truncate">
                 {existingForSelected?.isPublic && hasActiveOnlineCvSubscription ? (
@@ -1108,6 +1114,29 @@ export function DashboardOnlineCVTab() {
                   >
                     Choisir un modèle
                   </button>
+                </div>
+              )
+            )}
+
+            {/* TAB: Éditeur de blocs Gutenberg (verrouillé contentOnly) */}
+            {studioTab === 'blocs' && (
+              selectedCv && portfolioData ? (
+                <GutenbergBlockEditorPanel
+                  cv={selectedCv}
+                  themeId={selectedTheme}
+                  data={portfolioData}
+                  onPortfolioChange={handlePortfolioDataChange}
+                  onCvChange={(updater) => updateCvById(selectedCv.id, updater)}
+                  onUploadImage={uploadPortfolioImage}
+                  onNotify={notify}
+                />
+              ) : (
+                <div className="p-5 rounded-xl bg-[#F4F8FC] border border-[#DCE7F0] text-center space-y-2">
+                  <Blocks size={22} className="mx-auto text-[#0057B8]" />
+                  <div className="text-xs font-bold text-[#0B1F33]">Sélectionnez d’abord un CV</div>
+                  <p className="text-[11px] text-[#5B7083] leading-relaxed">
+                    Choisissez ou créez un CV pour éditer ses 6 motifs de blocs Gutenberg verrouillés.
+                  </p>
                 </div>
               )
             )}
