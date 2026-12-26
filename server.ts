@@ -9,6 +9,8 @@ import { GoogleGenAI } from '@google/genai';
 import multer from 'multer';
 import mammoth from 'mammoth';
 import { getDb, getPool, isDatabaseConfigured } from './src/db/index.ts';
+import { extractCvWithoutAi } from './src/utils/cvSqlExtractor.ts';
+import { extractTextFromPdfBuffer } from './src/server/pdfTextExtractor.ts';
 import {
   ConflictError,
   InsufficientCreditsError,
@@ -923,6 +925,153 @@ app.post('/api/ai/cv-import/extract', (req, res) => {
         error:
           error?.message ||
           "Erreur lors de l'extraction OCR du document.",
+      });
+    }
+  });
+});
+
+// Extraction SQL & structurée 100% SANS IA (aucun appel LLM, aucune exécution SQL dynamique)
+app.post('/api/cv-import/sql-extract', (req, res) => {
+  const isMultipart = String(req.headers['content-type'] || '')
+    .toLowerCase()
+    .includes('multipart/form-data');
+
+  const handleExtraction = async (input: {
+    rawText: string;
+    fileName: string;
+    sourceFormat: string;
+  }) => {
+    const trimmed = input.rawText.trim();
+    if (!trimmed || trimmed.length < 10) {
+      return res.status(400).json({
+        error:
+          'Aucun contenu exploitable trouvé. Fournissez un fichier lisible (.sql, .json, .txt, .docx, .pdf texte) ou collez votre CV/SQL.',
+      });
+    }
+
+    const extracted = extractCvWithoutAi(trimmed, input.fileName);
+    const { structuredCv, filledSections } = sanitizeStructuredCvPayload(
+      extracted.structuredCv,
+      input.fileName
+        ? `CV — ${path.basename(input.fileName, path.extname(input.fileName))}`
+        : 'CV importé (SQL sans IA)'
+    );
+
+    const lineCount = trimmed
+      .split(/\r?\n/)
+      .filter((l) => l.trim().length > 0).length;
+
+    return res.json({
+      extractedText: trimmed.slice(0, 100_000),
+      fileName: input.fileName || 'saisie-directe',
+      sourceFormat: input.sourceFormat,
+      charCount: trimmed.length,
+      lineCount,
+      extractionMode: extracted.mode,
+      detectedTables: extracted.detectedTables,
+      sqlPreview: extracted.sqlPreview,
+      warnings: extracted.warnings,
+      structuredCv,
+      filledSections,
+      aiUsed: false,
+    });
+  };
+
+  if (!isMultipart) {
+    const rawText = typeof req.body?.rawText === 'string' ? req.body.rawText : '';
+    const fileName = typeof req.body?.fileName === 'string' ? req.body.fileName.trim() : '';
+    const lowerName = fileName.toLowerCase();
+    const sourceFormat = lowerName.endsWith('.sql')
+      ? 'SQL (.sql · Sans IA)'
+      : lowerName.endsWith('.json')
+        ? 'JSON (.json · Sans IA)'
+        : 'Texte / SQL collé (Sans IA)';
+    void handleExtraction({ rawText, fileName, sourceFormat }).catch((err: any) => {
+      console.error('SQL extract JSON error:', err);
+      return res.status(500).json({
+        error: 'Erreur lors de l’extraction SQL sans IA.',
+      });
+    });
+    return;
+  }
+
+  cvUpload.single('file')(req, res, async (uploadErr: any) => {
+    if (uploadErr) {
+      if (uploadErr.code === 'LIMIT_FILE_SIZE') {
+        return res.status(413).json({
+          error: 'Le fichier dépasse la taille maximale autorisée de 10 Mo.',
+        });
+      }
+      return res.status(400).json({
+        error: uploadErr.message || 'Erreur lors de la réception du fichier.',
+      });
+    }
+
+    try {
+      const file = req.file;
+      if (!file) {
+        return res.status(400).json({ error: 'Aucun fichier reçu.' });
+      }
+
+      const originalName = path.basename(file.originalname || 'cv-importe');
+      const ext = path.extname(originalName).toLowerCase();
+      const mime = (file.mimetype || '').toLowerCase();
+
+      if (ext === '.doc') {
+        return res.status(422).json({
+          error:
+            'Le format Word ancien (.doc) n’est pas lisible directement. Enregistrez-le en .docx, .pdf texte, .txt ou .sql.',
+        });
+      }
+
+      const isSql = ext === '.sql' || mime === 'application/sql' || mime === 'text/x-sql';
+      const isJson = ext === '.json' || mime === 'application/json';
+      const isTxt = ext === '.txt' || mime === 'text/plain';
+      const isDocx =
+        ext === '.docx' ||
+        mime ===
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+      const isPdf = ext === '.pdf' || mime === 'application/pdf';
+
+      if (!isSql && !isJson && !isTxt && !isDocx && !isPdf) {
+        return res.status(415).json({
+          error:
+            'Format non pris en charge sans IA. Importez un fichier .sql, .json, .txt, .docx ou .pdf texte.',
+        });
+      }
+
+      let rawText = '';
+      let sourceFormat = 'Document (Sans IA)';
+
+      if (isSql) {
+        rawText = file.buffer.toString('utf8');
+        sourceFormat = 'SQL (.sql · Sans IA)';
+      } else if (isJson) {
+        rawText = file.buffer.toString('utf8');
+        sourceFormat = 'JSON (.json · Sans IA)';
+      } else if (isTxt) {
+        rawText = file.buffer.toString('utf8');
+        sourceFormat = 'Texte (.txt · Sans IA)';
+      } else if (isDocx) {
+        const rawResult = await mammoth.extractRawText({ buffer: file.buffer });
+        rawText = rawResult.value || '';
+        sourceFormat = 'Word (.docx · Sans IA)';
+      } else if (isPdf) {
+        rawText = extractTextFromPdfBuffer(file.buffer);
+        sourceFormat = 'PDF texte (Sans IA)';
+        if (rawText.trim().length < 20) {
+          return res.status(422).json({
+            error:
+              'Ce PDF semble scanné (image sans texte intégrable) ou protégé. Utilisez un fichier .docx / .sql / .txt ou passez sur l’onglet « Import IA (OCR) ».',
+          });
+        }
+      }
+
+      await handleExtraction({ rawText, fileName: originalName, sourceFormat });
+    } catch (error: any) {
+      console.error('SQL extract upload error:', error);
+      return res.status(500).json({
+        error: 'Erreur lors de la lecture du fichier sans IA.',
       });
     }
   });
