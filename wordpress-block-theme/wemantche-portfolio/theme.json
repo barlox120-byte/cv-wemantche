@@ -1,0 +1,168 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/theme.json",
+  "version": 3,
+  "settings": {
+    "appearanceTools": false,
+    "useRootPaddingAwareAlignments": true,
+    "layout": {
+      "contentSize": "760px",
+      "wideSize": "1160px"
+    },
+    "color": {
+      "custom": false,
+      "customDuotone": false,
+      "customGradient": false,
+      "defaultPalette": false,
+      "defaultGradients": false,
+      "palette": [
+        { "slug": "canvas", "name": "Fond", "color": "#F4F8FC" },
+        { "slug": "surface", "name": "Surface", "color": "#FFFFFF" },
+        { "slug": "ink", "name": "Texte principal", "color": "#0B1F33" },
+        { "slug": "muted", "name": "Texte secondaire", "color": "#5B7083" },
+        { "slug": "accent", "name": "Accent principal", "color": "#0057B8" },
+        { "slug": "accent-dark", "name": "Accent profond", "color": "#063B73" },
+        { "slug": "border", "name": "Bordure", "color": "#DCE7F0" }
+      ]
+    },
+    "typography": {
+      "customFontSize": false,
+      "dropCap": false,
+      "fontStyle": false,
+      "fontWeight": false,
+      "letterSpacing": false,
+      "textDecoration": false,
+      "textTransform": false,
+      "fluid": true,
+      "fontFamilies": [
+        {
+          "slug": "display",
+          "name": "Titres",
+          "fontFamily": "\"Space Grotesk\", \"DM Sans\", system-ui, -apple-system, sans-serif"
+        },
+        {
+          "slug": "body",
+          "name": "Corps",
+          "fontFamily": "\"Plus Jakarta Sans\", system-ui, -apple-system, sans-serif"
+        },
+        {
+          "slug": "mono",
+          "name": "Monospace",
+          "fontFamily": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, monospace"
+        }
+      ],
+      "fontSizes": [
+        { "slug": "xs", "name": "XS", "size": "0.75rem" },
+        { "slug": "sm", "name": "SM", "size": "0.875rem" },
+        { "slug": "base", "name": "Base", "size": "1rem" },
+        { "slug": "lg", "name": "LG", "size": "1.25rem", "fluid": { "min": "1.125rem", "max": "1.375rem" } },
+        { "slug": "xl", "name": "XL", "size": "2rem", "fluid": { "min": "1.5rem", "max": "2.25rem" } },
+        { "slug": "2xl", "name": "2XL", "size": "3rem", "fluid": { "min": "2rem", "max": "3.5rem" } }
+      ]
+    },
+    "spacing": {
+      "customSpacingSize": false,
+      "defaultSpacingSizes": false,
+      "units": ["px", "rem"],
+      "spacingSizes": [
+        { "slug": "1", "name": "4px", "size": "0.25rem" },
+        { "slug": "2", "name": "8px", "size": "0.5rem" },
+        { "slug": "3", "name": "16px", "size": "1rem" },
+        { "slug": "4", "name": "24px", "size": "1.5rem" },
+        { "slug": "5", "name": "40px", "size": "2.5rem" },
+        { "slug": "6", "name": "64px", "size": "4rem" },
+        { "slug": "7", "name": "96px", "size": "6rem" }
+      ]
+    },
+    "border": {
+      "color": false,
+      "radius": false,
+      "style": false,
+      "width": false
+    },
+    "blocks": {
+      "core/group": {
+        "layout": {
+          "allowEditing": false
+        }
+      },
+      "core/columns": {
+        "layout": {
+          "allowEditing": false
+        }
+      },
+      "core/image": {
+        "lightbox": {
+          "allowEditing": false
+        }
+      }
+    }
+  },
+  "styles": {
+    "color": {
+      "background": "var(--wp--preset--color--canvas)",
+      "text": "var(--wp--preset--color--ink)"
+    },
+    "typography": {
+      "fontFamily": "var(--wp--preset--font-family--body)",
+      "fontSize": "var(--wp--preset--font-size--base)",
+      "lineHeight": "1.65"
+    },
+    "spacing": {
+      "blockGap": "var(--wp--preset--spacing--4)"
+    },
+    "elements": {
+      "heading": {
+        "typography": {
+          "fontFamily": "var(--wp--preset--font-family--display)",
+          "lineHeight": "1.12",
+          "fontWeight": "700"
+        },
+        "color": {
+          "text": "var(--wp--preset--color--ink)"
+        }
+      },
+      "link": {
+        "color": {
+          "text": "var(--wp--preset--color--accent)"
+        },
+        ":hover": {
+          "color": {
+            "text": "var(--wp--preset--color--accent-dark)"
+          }
+        }
+      },
+      "button": {
+        "color": {
+          "background": "var(--wp--preset--color--accent)",
+          "text": "var(--wp--preset--color--surface)"
+        },
+        "border": {
+          "radius": "8px"
+        },
+        "spacing": {
+          "padding": {
+            "top": "0.75rem",
+            "bottom": "0.75rem",
+            "left": "1.4rem",
+            "right": "1.4rem"
+          }
+        },
+        "typography": {
+          "fontWeight": "600",
+          "fontSize": "var(--wp--preset--font-size--sm)"
+        }
+      }
+    }
+  },
+  "templateParts": [
+    { "name": "header", "title": "En-tête", "area": "header" },
+    { "name": "footer", "title": "Pied de page", "area": "footer" }
+  ],
+  "customTemplates": [
+    {
+      "name": "front-page",
+      "title": "Portfolio / CV complet",
+      "postTypes": ["page"]
+    }
+  ]
+}

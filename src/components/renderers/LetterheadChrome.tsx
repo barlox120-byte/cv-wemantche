@@ -1,0 +1,771 @@
+import React from 'react';
+import { Globe, Mail, MapPin, Phone } from 'lucide-react';
+import { CoverLetterDocument, CoverLetterStyle } from '../../types/wemantche';
+import { getLetterLayoutConfig } from '../../data/letterheads';
+
+export function parseHexRgb(hex: string): [number, number, number] | null {
+  const clean = hex.trim().replace(/^#/, '');
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+  ];
+}
+
+export function relativeLuminance(hex: string): number {
+  const rgb = parseHexRgb(hex);
+  if (!rgb) return 0.5;
+  const [r, g, b] = rgb.map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+export function contrastRatio(hexA: string, hexB: string): number {
+  const l1 = relativeLuminance(hexA);
+  const l2 = relativeLuminance(hexB);
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+export function mixHex(hexA: string, hexB: string, ratioB: number): string {
+  const a = parseHexRgb(hexA) || [0, 87, 184];
+  const b = parseHexRgb(hexB) || [255, 255, 255];
+  const r = Math.round(a[0] * (1 - ratioB) + b[0] * ratioB);
+  const g = Math.round(a[1] * (1 - ratioB) + b[1] * ratioB);
+  const bl = Math.round(a[2] * (1 - ratioB) + b[2] * ratioB);
+  const toHex = (n: number) => Math.max(0, Math.min(255, n)).toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(bl)}`;
+}
+
+export function getReadableOn(bgHex: string, darkFallback = '#0B1F33'): string {
+  return contrastRatio('#FFFFFF', bgHex) >= 3.6 ? '#FFFFFF' : darkFallback;
+}
+
+export function getAccentTextOnWhite(accentHex: string): string {
+  return contrastRatio(accentHex, '#FFFFFF') >= 3.6 ? accentHex : mixHex(accentHex, '#0B1F33', 0.45);
+}
+
+export function getInitials(fullName?: string): string {
+  const parts = (fullName || 'WM')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return 'WM';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+export function splitTwoToneName(fullName?: string): { first: string; rest: string } {
+  const clean = (fullName || 'Prénom Nom').trim();
+  const parts = clean.split(/\s+/);
+  if (parts.length <= 1) return { first: clean, rest: '' };
+  return { first: parts[0], rest: parts.slice(1).join(' ') };
+}
+
+/**
+ * Full-bleed decorative SVG background frame for every page of the 8 corporate letterheads.
+ * Drawn in exact canonical A4 coordinate space (495 × 700).
+ */
+export function LetterheadBackgroundSvg({
+  style,
+  primary,
+  secondary,
+  highlight,
+}: {
+  style: CoverLetterStyle;
+  primary: string;
+  secondary: string;
+  highlight?: string;
+}) {
+  const rawUid = React.useId().replace(/[^a-zA-Z0-9_-]/g, '');
+
+  if (style === 'crimson-chevron') {
+    return (
+      <svg
+        viewBox="0 0 495 700"
+        className="absolute inset-0 w-full h-full pointer-events-none"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        {/* Top crimson bar beveled at left */}
+        <polygon points="48,0 495,0 495,18 32,18" fill={primary} />
+        {/* Top-left navy corner wedge + parallel thin diagonal stripe */}
+        <polygon points="0,0 32,0 0,32" fill={secondary} />
+        <polygon points="36,0 43,0 0,43 0,36" fill={secondary} />
+        {/* Bottom-left navy wedge + parallel diagonal stripe */}
+        <polygon points="0,670 30,670 0,700" fill={secondary} />
+        <polygon points="34,670 41,670 11,700 4,700" fill={secondary} />
+        {/* Bottom crimson bar beveled at left */}
+        <polygon points="46,670 495,670 495,700 18,700" fill={primary} />
+        {/* Subtle crisp inner edge accent */}
+        <rect x="0" y="670" width="495" height="2" fill="#FFFFFF" opacity="0.16" />
+      </svg>
+    );
+  }
+
+  if (style === 'charcoal-crimson') {
+    return (
+      <svg
+        viewBox="0 0 495 700"
+        className="absolute inset-0 w-full h-full pointer-events-none"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        {/* Dark charcoal top bar sweeping down right margin with smooth inner curve */}
+        <path
+          d="M0,0 L495,0 L495,296 C479,290 473,278 473,258 L473,54 C473,31 458,20 436,20 L0,20 Z"
+          fill={secondary}
+        />
+        {/* Crimson lower-left vertical tab flowing seamlessly into full-width bottom bar */}
+        <path
+          d="M0,388 C16,393 22,406 22,424 L22,644 C22,668 38,680 62,680 L495,680 L495,700 L0,700 Z"
+          fill={primary}
+        />
+      </svg>
+    );
+  }
+
+  if (style === 'azure-frame') {
+    const shade = mixHex(primary, '#003F6B', 0.16);
+    return (
+      <svg
+        viewBox="0 0 495 700"
+        className="absolute inset-0 w-full h-full pointer-events-none"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        {/* Top azure frame with rounded corner side tabs */}
+        <path
+          d="M0,0 L495,0 L495,126 C480,122 475,112 475,98 L475,44 C475,26 462,18 444,18 L51,18 C33,18 20,26 20,44 L20,98 C20,112 15,122 0,126 Z"
+          fill={primary}
+        />
+        <rect x="0" y="0" width="495" height="4" fill={shade} opacity="0.28" />
+        {/* Bottom azure frame with rounded corner side tabs */}
+        <path
+          d="M0,566 C15,570 20,580 20,594 L20,656 C20,674 33,682 51,682 L444,682 C462,682 475,674 475,656 L475,594 C475,580 480,570 495,566 L495,700 L0,700 Z"
+          fill={primary}
+        />
+        <rect x="0" y="696" width="495" height="4" fill={shade} opacity="0.28" />
+      </svg>
+    );
+  }
+
+  if (style === 'apex-sunset') {
+    const warmStart = highlight ? mixHex(highlight, '#F05B28', 0.35) : mixHex(primary, '#F97316', 0.6);
+    const midStop = mixHex(warmStart, primary, 0.5);
+    const pillGradId = `wm-apex-pill-${rawUid}`;
+    return (
+      <svg
+        viewBox="0 0 495 700"
+        className="absolute inset-0 w-full h-full pointer-events-none"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id={pillGradId} x1="184" y1="654" x2="462" y2="654" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor={warmStart} />
+            <stop offset="52%" stopColor={midStop} />
+            <stop offset="100%" stopColor={primary} />
+          </linearGradient>
+        </defs>
+        {/* Top-right vertical thin amber bar */}
+        <rect x="444" y="0" width="2.2" height="72" fill={warmStart} />
+        {/* Deep navy rounded pill anchored left */}
+        <path
+          d="M0,630 L204,630 C219,630 230,641 230,655 C230,669 219,680 204,680 L0,680 Z"
+          fill={secondary}
+        />
+        {/* Coral-to-magenta overlapping rounded capsule right */}
+        <rect
+          x="182"
+          y="640"
+          width="280"
+          height="30"
+          rx="15"
+          fill={`url(#${pillGradId})`}
+        />
+        {/* White pin medallion inside left end of coral capsule */}
+        <circle cx="197" cy="655" r="14" fill="#FFFFFF" />
+      </svg>
+    );
+  }
+
+  if (style === 'lime-diagonal') {
+    const hatchLinesTop: React.ReactNode[] = [];
+    for (let i = 0; i < 8; i++) {
+      const x = 148 + i * 9;
+      hatchLinesTop.push(
+        <polygon
+          key={`t-${i}`}
+          points={`${x},16 ${x + 4},16 ${x + 17},34 ${x + 13},34`}
+          fill={i < 4 ? '#CBD5E1' : primary}
+        />
+      );
+    }
+    const hatchLinesBottom: React.ReactNode[] = [];
+    for (let i = 0; i < 8; i++) {
+      const x = 186 + i * 10;
+      hatchLinesBottom.push(
+        <polygon
+          key={`b-${i}`}
+          points={`${x},682 ${x + 4.5},682 ${x + 16},664 ${x + 11.5},664`}
+          fill={i < 5 ? primary : '#94A3B8'}
+        />
+      );
+    }
+
+    return (
+      <svg
+        viewBox="0 0 495 700"
+        className="absolute inset-0 w-full h-full pointer-events-none"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        {/* Dark charcoal top bar */}
+        <polygon points="0,0 416,0 428,16 0,16" fill={secondary} />
+        {/* Top diagonal hatch stripes */}
+        {hatchLinesTop}
+        {/* Lime right ribbon intersecting charcoal trapezoid */}
+        <polygon points="222,16 495,16 495,34 235,34" fill={primary} />
+        {/* Bold charcoal angled trapezoid on upper right */}
+        <polygon points="266,0 388,0 415,50 296,50" fill={secondary} />
+        {/* Secondary lime overlay strip crossing the trapezoid */}
+        <polygon points="342,16 495,16 495,34 352,34" fill={primary} />
+        {/* Bottom lime solid angled bar */}
+        <polygon points="0,664 196,664 182,682 0,682" fill={primary} />
+        {/* Bottom diagonal hatch stripes */}
+        {hatchLinesBottom}
+      </svg>
+    );
+  }
+
+  if (style === 'forest-capsule') {
+    return (
+      <svg
+        viewBox="0 0 495 700"
+        className="absolute inset-0 w-full h-full pointer-events-none"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        {/* Leaf-green horizontal right strip behind capsule */}
+        <rect x="190" y="34" width="305" height="30" fill={primary} />
+        {/* Left diagonal notch connecting top-left corner */}
+        <polygon points="0,12 18,22 0,34" fill={secondary} />
+        <polygon points="0,78 16,66 0,58" fill={secondary} />
+        {/* Protruding dark forest-green rounded capsule */}
+        <path
+          d="M0,20 L166,20 C186,20 202,35 202,52 C202,69 186,84 166,84 L0,84 Z"
+          fill={secondary}
+        />
+        {/* Crisp white seam on far left for depth */}
+        <polygon points="0,20 0,84 4,84 4,20" fill={primary} opacity="0.22" />
+        {/* Bottom split bar: leaf-green left, dark forest angled right */}
+        <polygon points="0,670 342,670 330,684 0,684" fill={primary} />
+        <polygon points="349,670 495,670 495,684 337,684" fill={secondary} />
+      </svg>
+    );
+  }
+
+  if (style === 'emerald-origami') {
+    const lightGreen = mixHex(primary, '#FFFFFF', 0.42);
+    const softGrey = highlight || '#E2E8F0';
+    const dotsId = `wm-em-dots-${rawUid}`;
+    const dotGradId = `wm-em-grad-${rawUid}`;
+    const maskId = `wm-em-mask-${rawUid}`;
+    return (
+      <svg
+        viewBox="0 0 495 700"
+        className="absolute inset-0 w-full h-full pointer-events-none"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        <defs>
+          <pattern id={dotsId} x="0" y="0" width="12" height="12" patternUnits="userSpaceOnUse">
+            <circle cx="3" cy="3" r="1.45" fill="#CBD5E1" opacity="0.55" />
+          </pattern>
+          <radialGradient id={dotGradId} cx="0.72" cy="0.16" r="0.35">
+            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.95" />
+            <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+          </radialGradient>
+          <mask id={maskId}>
+            <rect x="190" y="0" width="305" height="250" fill={`url(#${dotGradId})`} />
+          </mask>
+        </defs>
+        {/* Subtle halftone dot texture fading behind top-right */}
+        <rect
+          x="190"
+          y="0"
+          width="305"
+          height="250"
+          fill={`url(#${dotsId})`}
+          mask={`url(#${maskId})`}
+        />
+        {/* Top-right layered polygonal origami ribbons */}
+        <polygon points="205,0 286,0 250,14 218,14" fill={lightGreen} opacity="0.5" />
+        <polygon points="365,0 495,0 495,112 448,68" fill={softGrey} />
+        <polygon points="256,0 380,0 456,82 292,38" fill={lightGreen} />
+        <polygon points="376,0 495,0 495,62 465,86 432,68" fill={primary} />
+        <polygon points="384,0 390,0 468,84 462,88" fill="#FFFFFF" />
+
+        {/* Bottom-left inverted layered polygonal origami ribbons */}
+        <polygon points="0,606 54,654 0,700" fill={softGrey} />
+        <polygon points="244,700 495,646 495,700" fill={softGrey} opacity="0.88" />
+        <polygon points="48,636 226,700 116,700 22,652" fill={lightGreen} />
+        <polygon points="0,644 34,636 112,700 0,700" fill={primary} />
+        <polygon points="30,634 37,634 118,700 110,700" fill="#FFFFFF" />
+        <polygon points="222,690 264,690 278,700 212,700" fill={lightGreen} opacity="0.5" />
+      </svg>
+    );
+  }
+
+  // cyan-ribbon
+  const cyanDark = mixHex(primary, secondary, 0.35);
+  return (
+    <svg
+      viewBox="0 0 495 700"
+      className="absolute inset-0 w-full h-full pointer-events-none"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      {/* Slim navy full-width top bar */}
+      <rect x="0" y="20" width="495" height="11" fill={secondary} />
+      <rect x="0" y="34" width="495" height="2" fill={secondary} opacity="0.7" />
+      {/* Top-left folded 3D cyan + navy Z-ribbon */}
+      <polygon points="0,24 58,24 44,44 0,44" fill={cyanDark} opacity="0.18" />
+      <polygon points="0,34 38,34 62,56 26,56" fill={secondary} />
+      <polygon points="0,26 42,26 56,42 14,42" fill={primary} />
+      {/* Diagonal ascending navy ribbon */}
+      <polygon points="44,56 76,12 96,12 64,56" fill={secondary} />
+      {/* White crisp fold slit */}
+      <polygon points="62,56 94,12 100,12 68,56" fill="#FFFFFF" />
+      {/* Diagonal ascending cyan ribbon folding behind top bar */}
+      <polygon points="68,56 98,12 122,12 90,56" fill={primary} />
+      <polygon points="98,12 122,12 142,20 112,20" fill={mixHex(primary, '#FFFFFF', 0.22)} />
+      {/* Left cyan return bar */}
+      <rect x="0" y="28" width="26" height="8" fill={primary} />
+
+      {/* Bottom full-width navy footer bar */}
+      <rect x="0" y="636" width="495" height="40" fill={secondary} />
+      {/* Bottom-right folded 3D cyan + navy Z-ribbon */}
+      <polygon points="326,636 356,614 398,614 368,636" fill={mixHex(primary, '#FFFFFF', 0.16)} />
+      <polygon points="434,676 495,676 495,654 444,654" fill={primary} />
+      <polygon points="402,692 468,692 495,670 434,670" fill={secondary} />
+      {/* White separator behind crossing ribbons */}
+      <polygon points="354,614 398,614 444,696 400,696" fill="#FFFFFF" />
+      {/* Bright cyan diagonal front ribbon */}
+      <polygon points="356,614 388,614 432,696 400,696" fill={primary} />
+      {/* Dark navy diagonal parallel ribbon */}
+      <polygon points="396,614 426,614 470,696 438,696" fill={secondary} />
+      {/* Sharp inner shadow strip */}
+      <polygon points="438,696 470,696 495,674 468,674" fill={mixHex(secondary, '#000000', 0.2)} />
+    </svg>
+  );
+}
+
+/**
+ * Clean closing identity block with generous blank vertical space reserved
+ * for a manual handwritten signature after printing (no auto-generated script signature).
+ */
+export function LetterSignatureBlock({
+  name,
+  role,
+  accent,
+  align = 'left',
+  showRule = false,
+  fromPrefix,
+  uppercaseName = false,
+  hideBlock = false,
+}: {
+  name: string;
+  role?: string;
+  accent: string;
+  cursive?: boolean;
+  align?: 'left' | 'center' | 'right';
+  showRule?: boolean;
+  showSignatureLabel?: boolean;
+  fromPrefix?: string;
+  uppercaseName?: boolean;
+  hideBlock?: boolean;
+}) {
+  if (hideBlock) return null;
+
+  const displayName = (name || '').trim();
+  const alignClass =
+    align === 'right'
+      ? 'text-right items-end'
+      : align === 'center'
+        ? 'text-center items-center'
+        : 'text-left items-start';
+
+  return (
+    <div className={`flex flex-col ${alignClass}`}>
+      {fromPrefix && (
+        <span className="text-[8.5px] italic text-[#475569] leading-none mb-0.5">
+          {fromPrefix}
+        </span>
+      )}
+
+      {/* Generous clean blank space reserved for manual handwritten signature */}
+      <div className="h-[34px] w-[112px]" aria-hidden="true" />
+
+      {showRule && (
+        <div
+          className={`h-[1px] w-[112px] bg-[#CBD5E1] mb-1.5 ${
+            align === 'right' ? 'ml-auto' : align === 'center' ? 'mx-auto' : ''
+          }`}
+        />
+      )}
+
+      {displayName && (
+        <span
+          className={`text-[9.2px] font-bold leading-tight text-[#0B1F33] ${
+            uppercaseName ? 'uppercase tracking-wide' : ''
+          }`}
+          style={uppercaseName ? { color: accent } : undefined}
+        >
+          {displayName}
+        </span>
+      )}
+      {role && (
+        <span className="text-[7.5px] text-[#64748B] leading-tight mt-0.5">
+          {role}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Contact items helper for consistent icon + text strips in letterhead footers.
+ */
+export function LetterheadContactsRow({
+  sender,
+  style,
+  primary,
+  secondary,
+}: {
+  sender: CoverLetterDocument['sender'];
+  style: CoverLetterStyle;
+  primary: string;
+  secondary: string;
+}) {
+  const phone = sender.phone?.trim() || '—';
+  const email = sender.email?.trim() || sender.linkedin?.trim() || '—';
+  const location = sender.location?.trim() || '—';
+  const web = sender.linkedin?.trim();
+
+  if (style === 'charcoal-crimson' || style === 'azure-frame') {
+    const midBg = style === 'azure-frame' ? '#262629' : secondary;
+    return (
+      <div className="w-full px-10 flex items-center justify-center gap-6 text-[7.3px] text-[#334155]">
+        <div className="flex items-center gap-2 min-w-0">
+          <span
+            className="w-[18px] h-[18px] rounded-[3px] shrink-0 flex items-center justify-center text-white"
+            style={{ backgroundColor: primary }}
+          >
+            <Phone size={9.5} strokeWidth={2.4} />
+          </span>
+          <span className="truncate font-medium">{phone}</span>
+        </div>
+
+        <div className="flex items-center gap-2 min-w-0">
+          <span
+            className="w-[18px] h-[18px] rounded-[3px] shrink-0 flex items-center justify-center text-white"
+            style={{ backgroundColor: midBg }}
+          >
+            <Mail size={9.5} strokeWidth={2.4} />
+          </span>
+          <div className="min-w-0 leading-tight">
+            <div className="truncate font-medium">{email}</div>
+            {web && web !== email && (
+              <div className="truncate text-[6.8px] text-[#64748B]">{web}</div>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 min-w-0">
+          <span
+            className="w-[18px] h-[18px] rounded-[3px] shrink-0 flex items-center justify-center text-white"
+            style={{ backgroundColor: primary }}
+          >
+            <MapPin size={9.5} strokeWidth={2.4} />
+          </span>
+          <span className="truncate font-medium">{location}</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (style === 'apex-sunset') {
+    const iconColor = mixHex(primary, '#FFB03A', 0.45);
+    return (
+      <div className="relative w-full h-[50px] flex items-center text-[7px]">
+        {/* Left navy block contacts */}
+        <div className="w-[178px] pl-6 pr-2 space-y-[3px] text-white leading-tight z-10">
+          <div className="flex items-center gap-1.5 truncate">
+            <Phone size={7.5} style={{ color: iconColor }} className="shrink-0" />
+            <span className="truncate">{phone}</span>
+          </div>
+          <div className="flex items-center gap-1.5 truncate">
+            <Mail size={7.5} style={{ color: iconColor }} className="shrink-0" />
+            <span className="truncate">{email}</span>
+          </div>
+          {web && (
+            <div className="flex items-center gap-1.5 truncate">
+              <Globe size={7.5} style={{ color: iconColor }} className="shrink-0" />
+              <span className="truncate">{web}</span>
+            </div>
+          )}
+        </div>
+        {/* Pin badge seated inside white circle at x=197 */}
+        <div
+          className="absolute left-[183px] top-[11px] w-[28px] h-[28px] flex items-center justify-center z-10"
+          style={{ color: iconColor }}
+        >
+          <MapPin size={13} strokeWidth={2.4} />
+        </div>
+        {/* Right coral capsule address text */}
+        <div className="pl-[42px] pr-10 text-white text-[7.3px] font-medium truncate z-10 max-w-[268px]">
+          {location}
+        </div>
+      </div>
+    );
+  }
+
+  if (style === 'cyan-ribbon') {
+    const ringBg = primary;
+    const navyText = getReadableOn(secondary);
+    return (
+      <div
+        className="w-full h-[40px] pl-6 pr-[145px] flex items-center justify-between gap-2 text-[6.8px]"
+        style={{ color: navyText }}
+      >
+        <div className="relative flex flex-col justify-center min-w-0">
+          <span
+            className="absolute -top-[21px] left-1/2 -translate-x-1/2 w-[20px] h-[20px] rounded-full border-[2px] border-white flex items-center justify-center"
+            style={{ backgroundColor: ringBg, color: secondary }}
+          >
+            <Phone size={8.5} strokeWidth={2.4} />
+          </span>
+          <span className="truncate font-medium pt-1">{phone}</span>
+        </div>
+
+        <div className="relative flex flex-col justify-center min-w-0">
+          <span
+            className="absolute -top-[21px] left-1/2 -translate-x-1/2 w-[20px] h-[20px] rounded-full border-[2px] border-white flex items-center justify-center"
+            style={{ backgroundColor: ringBg, color: secondary }}
+          >
+            <Globe size={8.5} strokeWidth={2.4} />
+          </span>
+          <span className="truncate font-medium pt-1">{email}</span>
+        </div>
+
+        <div className="relative flex flex-col justify-center min-w-0 max-w-[115px]">
+          <span
+            className="absolute -top-[21px] left-1/2 -translate-x-1/2 w-[20px] h-[20px] rounded-full border-[2px] border-white flex items-center justify-center"
+            style={{ backgroundColor: ringBg, color: secondary }}
+          >
+            <MapPin size={8.5} strokeWidth={2.4} />
+          </span>
+          <span className="truncate font-medium pt-1">{location}</span>
+        </div>
+      </div>
+    );
+  }
+
+  // crimson-chevron subtle clean footer line
+  return (
+    <div className="w-full px-10 flex items-center justify-between text-[7.2px] text-[#475569] gap-4">
+      <span className="truncate">{[phone, email].filter((v) => v !== '—').join('  ·  ')}</span>
+      <span className="truncate">{location !== '—' ? location : ''}</span>
+    </div>
+  );
+}
+
+/**
+ * Right-aligned stacked contact block paired opposite the signature for
+ * lime-diagonal, forest-capsule, and emerald-origami letterheads.
+ */
+export function LetterheadSideContacts({
+  sender,
+  style,
+  primary,
+}: {
+  sender: CoverLetterDocument['sender'];
+  style: CoverLetterStyle;
+  primary: string;
+}) {
+  const items: { icon: React.ComponentType<{ size?: number; strokeWidth?: number }>; text: string }[] = [];
+  if (sender.phone?.trim()) items.push({ icon: Phone, text: sender.phone.trim() });
+  if (style !== 'forest-capsule' && (sender.email?.trim() || sender.linkedin?.trim())) {
+    items.push({ icon: style === 'emerald-origami' ? Globe : Mail, text: (sender.email || sender.linkedin || '').trim() });
+  }
+  if (sender.location?.trim()) items.push({ icon: MapPin, text: sender.location.trim() });
+
+  if (items.length === 0) return null;
+
+  return (
+    <div className="flex flex-col items-end gap-1.5 text-[7.3px] text-[#334155]">
+      {items.map((item, idx) => {
+        const Icon = item.icon;
+        const badgeClass =
+          style === 'lime-diagonal'
+            ? 'w-[17px] h-[17px] rounded-[3px] text-white'
+            : style === 'forest-capsule'
+              ? 'w-[17px] h-[17px] rounded-full border bg-white'
+              : 'w-[17px] h-[17px] rounded-full text-white';
+        const badgeStyle: React.CSSProperties =
+          style === 'forest-capsule'
+            ? { borderColor: primary, color: primary }
+            : { backgroundColor: primary };
+
+        return (
+          <div key={idx} className="flex items-center gap-2 max-w-[205px]">
+            <span className="truncate text-right font-medium">{item.text}</span>
+            <span
+              className={`${badgeClass} shrink-0 flex items-center justify-center`}
+              style={badgeStyle}
+            >
+              <Icon size={8.5} strokeWidth={2.3} />
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * Miniature faithful vector thumbnail card for the CoverLetterView template picker.
+ */
+export function LetterheadThumbnail({
+  style,
+  accentOverride,
+}: {
+  style: CoverLetterStyle;
+  accentOverride?: string;
+}) {
+  const cfg = getLetterLayoutConfig(style);
+  const primary = accentOverride || cfg.defaultPrimary;
+  const secondary = cfg.defaultSecondary;
+
+  if (cfg.group === 'letterhead') {
+    return (
+      <div className="relative w-full aspect-[210/297] bg-white rounded-[4px] overflow-hidden border border-[#DCE7F0] shadow-xs">
+        <LetterheadBackgroundSvg
+          style={style}
+          primary={primary}
+          secondary={secondary}
+          highlight={cfg.defaultHighlight}
+        />
+        {/* Tiny skeleton lines simulating unified French formal letter format */}
+        <div
+          className={`absolute inset-x-0 flex flex-col gap-[3px] px-[14%] ${
+            style === 'forest-capsule' || style === 'cyan-ribbon'
+              ? 'top-[22%]'
+              : style === 'charcoal-crimson' || style === 'azure-frame'
+                ? 'top-[19%]'
+                : 'top-[21%]'
+          }`}
+        >
+          {/* Sender left + Date right */}
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex flex-col gap-[2px] w-[42%]">
+              <div className="w-full h-[3px] rounded-full" style={{ backgroundColor: primary, opacity: 0.85 }} />
+              <div className="w-[70%] h-[2px] rounded-full bg-slate-300" />
+            </div>
+            <div className="w-[26%] h-[2px] rounded-full bg-slate-300 mt-[1px]" />
+          </div>
+          {/* Recipient block indented right */}
+          <div className="ml-auto w-[44%] flex flex-col gap-[2px] mt-[3px]">
+            <div className="w-[82%] h-[2.5px] rounded-full bg-slate-400/80" />
+            <div className="w-[95%] h-[2px] rounded-full bg-slate-200" />
+            <div className="w-[65%] h-[2px] rounded-full bg-slate-200" />
+          </div>
+          {/* Object left */}
+          <div className="w-[52%] h-[2.5px] rounded-full mt-[4px]" style={{ backgroundColor: primary, opacity: 0.7 }} />
+          {/* Body */}
+          <div className="flex flex-col gap-[2.5px] mt-[4px]">
+            <div className="w-full h-[2px] rounded-full bg-slate-200" />
+            <div className="w-[94%] h-[2px] rounded-full bg-slate-200" />
+            <div className="w-[88%] h-[2px] rounded-full bg-slate-200" />
+            <div className="h-[2px]" />
+            <div className="w-full h-[2px] rounded-full bg-slate-200" />
+            <div className="w-[82%] h-[2px] rounded-full bg-slate-200" />
+          </div>
+          {/* Signature right */}
+          <div className="ml-auto w-[36%] flex flex-col items-center gap-[1.5px] mt-[5px]">
+            <div className="w-full h-[2.5px] rounded-full" style={{ backgroundColor: primary, opacity: 0.55 }} />
+            <div className="w-[68%] h-[1.5px] rounded-full bg-slate-300" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Classic / CV-matched miniature thumbnails
+  return (
+    <div className="relative w-full aspect-[210/297] bg-white rounded-[4px] overflow-hidden border border-[#DCE7F0] shadow-xs">
+      {style === 'assorti-cv' && (
+        <>
+          <div className="h-[18%] w-full" style={{ backgroundColor: secondary }} />
+          <div className="h-[2px] w-full" style={{ backgroundColor: primary }} />
+        </>
+      )}
+      {style === 'editorial-bicolonne' && (
+        <div className="absolute inset-y-0 left-0 w-[30%]" style={{ backgroundColor: secondary }}>
+          <div className="mt-3 mx-1.5 w-[50%] h-[2.5px] rounded-full" style={{ backgroundColor: primary }} />
+        </div>
+      )}
+      {style === 'executif-epure' && (
+        <div className="mx-[10%] mt-[14%] pb-[4%] border-b-2" style={{ borderColor: primary }} />
+      )}
+      {style === 'classique-francais' && (
+        <div className="mx-[12%] mt-[12%] flex justify-between items-start">
+          <div className="w-[34%] flex flex-col gap-[2px]">
+            <div className="w-full h-[3.5px] rounded-full bg-slate-500" />
+            <div className="w-[75%] h-[2px] rounded-full bg-slate-300" />
+          </div>
+          <div className="w-[26%] h-[2px] rounded-full bg-slate-300" />
+        </div>
+      )}
+      <div
+        className={`absolute flex flex-col gap-[3px] ${
+          style === 'editorial-bicolonne' ? 'left-[37%] right-[10%] top-[12%]' : 'inset-x-[12%] top-[24%]'
+        }`}
+      >
+        {style !== 'classique-francais' && (
+          <div className="flex justify-end">
+            <div className="w-[28%] h-[2px] rounded-full bg-slate-300" />
+          </div>
+        )}
+        {/* Recipient right-indented */}
+        <div className="ml-auto w-[46%] flex flex-col gap-[2px] mt-[3px]">
+          <div className="w-[85%] h-[2.5px] rounded-full bg-slate-400" />
+          <div className="w-full h-[2px] rounded-full bg-slate-200" />
+          <div className="w-[70%] h-[2px] rounded-full bg-slate-200" />
+        </div>
+        {/* Object left */}
+        <div className="w-[50%] h-[2.5px] rounded-full bg-slate-500/80 mt-[4px]" />
+        {/* Body */}
+        <div className="flex flex-col gap-[2.5px] mt-[3px]">
+          <div className="w-full h-[2px] rounded-full bg-slate-200" />
+          <div className="w-[95%] h-[2px] rounded-full bg-slate-200" />
+          <div className="w-[88%] h-[2px] rounded-full bg-slate-200" />
+          <div className="h-[2px]" />
+          <div className="w-full h-[2px] rounded-full bg-slate-200" />
+          <div className="w-[82%] h-[2px] rounded-full bg-slate-200" />
+        </div>
+        {/* Signature right */}
+        <div className="ml-auto w-[36%] flex flex-col items-center gap-[1.5px] mt-[5px]">
+          <div className="w-full h-[2.5px] rounded-full bg-slate-400" />
+          <div className="w-[70%] h-[1.5px] rounded-full bg-slate-300" />
+        </div>
+      </div>
+    </div>
+  );
+}
