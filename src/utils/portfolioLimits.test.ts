@@ -51,9 +51,9 @@ function makeCv(): CVDocument {
   };
 }
 
-test('all portfolio capacity limits are at least 100 and long text supports 20 000 chars', () => {
-  assert.ok(MAX_PORTFOLIO_IMAGES >= 100);
-  assert.ok(MAX_PORTFOLIO_PROJECTS >= 100);
+test('portfolio limits enforce 6 projects and 8 images max while keeping 100+ capacity elsewhere and 20 000-char text', () => {
+  assert.equal(MAX_PORTFOLIO_IMAGES, 8);
+  assert.equal(MAX_PORTFOLIO_PROJECTS, 6);
   assert.ok(MAX_PORTFOLIO_STATS >= 100);
   assert.ok(MAX_PORTFOLIO_SERVICES >= 100);
   assert.ok(MAX_PORTFOLIO_EXPERTS >= 100);
@@ -61,7 +61,7 @@ test('all portfolio capacity limits are at least 100 and long text supports 20 0
   assert.ok(MAX_PORTFOLIO_SECTIONS >= 100);
   assert.ok(MAX_SECTION_BLOCKS >= 100);
   assert.ok(MAX_SECTION_ITEMS >= 100);
-  assert.ok(MAX_GALLERY_BLOCK_IMAGES >= 100);
+  assert.equal(MAX_GALLERY_BLOCK_IMAGES, 8);
   assert.ok(MAX_PORTFOLIO_TEXT_LENGTH >= 20000);
 });
 
@@ -188,12 +188,12 @@ test('105+ images, projects, stats, services, experts, testimonials survive norm
   const docWithData: CVDocument = { ...cv, portfolioData: raw };
   const normalized = normalizePortfolioData(docWithData, 'agency-yellow');
 
-  assert.equal(normalized.galleryImages.length, count);
+  assert.equal(normalized.galleryImages.length, MAX_PORTFOLIO_IMAGES);
   assert.equal(normalized.stats.length, count);
   assert.equal(normalized.services.length, count);
   assert.equal(normalized.experts.length, count);
   assert.equal(normalized.testimonials.length, count);
-  assert.equal(getUnifiedProjects(normalized, docWithData).length, count);
+  assert.equal(getUnifiedProjects(normalized, docWithData).length, MAX_PORTFOLIO_PROJECTS);
 
   const synced = syncLegacyFromSections(normalized, sections);
   assert.equal(synced.stats.length, count);
@@ -202,13 +202,13 @@ test('105+ images, projects, stats, services, experts, testimonials survive norm
   assert.equal(synced.testimonials.length, count);
 });
 
-test('parseImportedPortfolioJson preserves 105 gallery images and long 15 000-char text', () => {
+test('parseImportedPortfolioJson caps gallery images at 8 and preserves long 15 000-char text', () => {
   const cv = makeCv();
   const longText = 'A'.repeat(15000);
   const payload = JSON.stringify({
     headline: 'Mon portfolio complet',
     subheadline: longText,
-    galleryImages: Array.from({ length: 105 }, (_, i) => ({
+    galleryImages: Array.from({ length: 12 }, (_, i) => ({
       id: `imp-${i}`,
       label: `Image ${i}`,
       url: `https://example.com/${i}.png`,
@@ -230,7 +230,7 @@ test('parseImportedPortfolioJson preserves 105 gallery images and long 15 000-ch
   const parsed = parseImportedPortfolioJson(payload, cv);
   assert.equal(parsed.ok, true);
   if (!parsed.ok) return;
-  assert.equal(parsed.data.galleryImages.length, 105);
+  assert.equal(parsed.data.galleryImages.length, 8);
   assert.equal(String(parsed.data.sections?.[0].data?.body || '').length, 15000);
 });
 
