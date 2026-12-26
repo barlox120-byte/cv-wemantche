@@ -448,9 +448,11 @@ function handleUpsertOnlineCv(): never
             $existingStmt = $pdo->prepare('SELECT * FROM online_cvs WHERE CAST(cv_id AS TEXT) = :cv_id LIMIT 1');
             $existingStmt->execute([':cv_id' => $cvId]);
             $existingRow = $existingStmt->fetch();
-            if ($existingRow && function_exists('ensureMcpTablesPhp')) {
+            if ($existingRow) {
                 try {
-                    ensureMcpTablesPhp($pdo);
+                    if (!onlineCvRelationExistsPhp($pdo, 'portfolio_revisions') && function_exists('ensureMcpTablesPhp')) {
+                        ensureMcpTablesPhp($pdo);
+                    }
                     $revId = function_exists('generateUuidV4Php') ? generateUuidV4Php() : '';
                     if ($revId !== '') {
                         $prevMeta = json_encode([
@@ -1097,7 +1099,7 @@ function handleListOnlineCvRevisions(string $onlineCvId): never
     $pdo = requireDatabase();
     $userId = (string) ($session['uid'] ?? '');
     try {
-        if (function_exists('ensureMcpTablesPhp')) {
+        if (!onlineCvRelationExistsPhp($pdo, 'portfolio_revisions') && function_exists('ensureMcpTablesPhp')) {
             ensureMcpTablesPhp($pdo);
         }
         $stmt = $pdo->prepare(

@@ -1359,8 +1359,11 @@ export async function upsertOnlineCvDb(
   await ensureTalentDirectoryColumnsDb(db);
   let canRecordRevision = false;
   try {
-    await ensureMcpTablesDb(db);
     canRecordRevision = await relationExistsDb(db, 'portfolio_revisions');
+    if (!canRecordRevision) {
+      await ensureMcpTablesDb(db);
+      canRecordRevision = await relationExistsDb(db, 'portfolio_revisions');
+    }
   } catch (revPrepErr) {
     console.warn(
       'Dashboard revision table check skipped:',
