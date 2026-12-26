@@ -21,8 +21,6 @@ import {
   SlidersHorizontal,
   Sparkles,
   Star,
-  Trash2,
-  Upload,
   User,
 } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
@@ -38,7 +36,6 @@ import { StudioAIJsonPanel } from '../studio/StudioAIJsonPanel';
 import { UnlockTemplateModal } from '../modals/UnlockTemplateModal';
 import { CreateCvTemplateModal } from '../modals/CreateCvTemplateModal';
 import { apiUrl, parseApiJson, withUserGroqHeaders } from '../../utils/api';
-import { exportCvDocx } from '../../utils/docxExport';
 import { exportContainersToPdf, sanitizePdfFilename } from '../../utils/pdfExport';
 import {
   MAX_DISTINCT_TEMPLATES,
@@ -202,7 +199,6 @@ export function CVStudioView({
 
   const previewScrollRef = useRef<HTMLDivElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
-  const jsonInputRef = useRef<HTMLInputElement | null>(null);
 
   const effectiveZoom = manualZoom ?? autoZoom;
 
@@ -306,95 +302,6 @@ export function CVStudioView({
     }
   };
 
-  const handleExportJson = () => {
-    const blob = new Blob([JSON.stringify(activeCv, null, 2)], {
-      type: 'application/json',
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${(activeCv.personal.fullName || 'cv-wemantche')
-      .toLowerCase()
-      .replace(/\s+/g, '-')}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    notify('Sauvegarde JSON téléchargée.', 'success');
-    setActionsOpen(false);
-  };
-
-  const handleExportDocx = async () => {
-    if (!canExportCurrentCv) {
-      setUnlockModalTemplate(currentTemplate);
-      setActionsOpen(false);
-      return;
-    }
-    try {
-      await exportCvDocx(activeCv);
-      notify('CV exporté au format Word (.docx).', 'success');
-    } catch {
-      notify('Impossible de générer le fichier Word (.docx).', 'error');
-    } finally {
-      setActionsOpen(false);
-    }
-  };
-
-  const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const parsed = JSON.parse(String(reader.result));
-        if (parsed && parsed.personal) {
-          setActiveCv((prev) => ({
-            ...prev,
-            ...parsed,
-            id: prev.id,
-          }));
-          notify('CV importé dans l’éditeur.', 'success');
-        } else {
-          notify('Format JSON non reconnu.', 'error');
-        }
-      } catch {
-        notify('Impossible de lire le fichier JSON.', 'error');
-      }
-    };
-    reader.readAsText(file);
-    e.target.value = '';
-    setActionsOpen(false);
-  };
-
-  const handleClearAll = () => {
-    if (!window.confirm('Voulez-vous vraiment effacer tout le contenu de ce CV ?')) return;
-    setActiveCv((prev) => ({
-      ...prev,
-      personal: {
-        fullName: '',
-        title: '',
-        email: '',
-        phone: '',
-        location: '',
-        linkedin: '',
-        website: '',
-        summary: '',
-      },
-      experiences: [],
-      education: [],
-      skills: [],
-      languages: [],
-      certifications: [],
-      projects: [],
-      internships: [],
-      volunteering: [],
-      publications: [],
-      achievements: [],
-      interests: [],
-      referencesText: '',
-    }));
-    notify('CV réinitialisé (tout effacé).', 'success');
-    setActionsOpen(false);
-  };
-
   const previewSheetWidth = Math.round(A4_BASE_PX * (effectiveZoom / 100));
 
   return (
@@ -405,15 +312,6 @@ export function CVStudioView({
           : 'h-[calc(100vh-64px)] border-t border-[#DCE7F0]'
       }`}
     >
-      {/* Hidden JSON file input */}
-      <input
-        ref={jsonInputRef}
-        type="file"
-        accept=".json"
-        onChange={handleImportJson}
-        className="hidden"
-      />
-
       {/* Mobile View Switcher (mirrors cv.wema-ai.site) */}
       <div className="no-print lg:hidden flex items-center gap-1.5 px-3 py-2 bg-white border-b border-[#DCE7F0] shrink-0">
         <button
@@ -613,40 +511,6 @@ export function CVStudioView({
                     <FileUp size={13} className="text-[#0057B8]" />
                     <span>Importer PDF / Word</span>
                   </button>
-                  <div className="border-t border-[#E6EEF5] pt-1 mt-1 space-y-1">
-                    <button
-                      type="button"
-                      onClick={() => jsonInputRef.current?.click()}
-                      className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[#0B1F33] hover:bg-[#F4F8FC] flex items-center gap-2 cursor-pointer"
-                    >
-                      <Upload size={13} className="text-[#5B7083]" />
-                      <span>Importer un JSON</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleExportDocx()}
-                      className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[#0B1F33] hover:bg-[#F4F8FC] flex items-center gap-2 cursor-pointer"
-                    >
-                      <Download size={13} className="text-[#0B56A4]" />
-                      <span>Exporter en Word (.docx)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleExportJson}
-                      className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-[#0B1F33] hover:bg-[#F4F8FC] flex items-center gap-2 cursor-pointer"
-                    >
-                      <Download size={13} className="text-[#5B7083]" />
-                      <span>Exporter en JSON</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleClearAll}
-                      className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-red-600 hover:bg-red-50 flex items-center gap-2 cursor-pointer"
-                    >
-                      <Trash2 size={13} className="text-red-500" />
-                      <span>Effacer tout</span>
-                    </button>
-                  </div>
                 </div>
               )}
             </div>
