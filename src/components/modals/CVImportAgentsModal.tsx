@@ -21,7 +21,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useWemantche } from '../../context/WemantcheContext';
 import { ImportedStructuredCvPayload } from '../../types/wemantche';
 import { apiUrl, parseApiJson, withUserGroqHeaders } from '../../utils/api';
-import { generateCvInsertSql } from '../../utils/cvSqlExtractor';
+import { extractCvWithoutAi, generateCvInsertSql } from '../../utils/cvSqlExtractor';
 
 type ImportMode = 'sql-no-ai' | 'ai-agents';
 type SqlInputMode = 'file' | 'paste';
@@ -253,6 +253,63 @@ export function CVImportAgentsModal() {
           }),
           signal: controller.signal,
         });
+      }
+
+      const runLocalFallback = async (): Promise<SqlExtractResponse | null> => {
+        let rawText = '';
+        let fileName = 'saisie-directe';
+        let sourceFormat = 'Texte / SQL local (Sans IA)';
+
+        if (sqlInputMode === 'paste') {
+          rawText = pastedText;
+          fileName = pastedText.trim().startsWith('{') ? 'cv-colle.json' : 'cv-colle.sql';
+          sourceFormat = fileName.endsWith('.json')
+            ? 'JSON collé (Sans IA)'
+            : 'Texte / SQL collé (Sans IA)';
+        } else if (selectedFile) {
+          const lower = selectedFile.name.toLowerCase();
+          if (!lower.endsWith('.sql') && !lower.endsWith('.json') && !lower.endsWith('.txt')) {
+            return null;
+          }
+          rawText = await selectedFile.text();
+          fileName = selectedFile.name;
+          sourceFormat = lower.endsWith('.sql')
+            ? 'SQL (.sql · Sans IA)'
+            : lower.endsWith('.json')
+              ? 'JSON (.json · Sans IA)'
+              : 'Texte (.txt · Sans IA)';
+        }
+
+        const trimmed = rawText.trim();
+        if (trimmed.length < 10) return null;
+        const extracted = extractCvWithoutAi(trimmed, fileName);
+        return {
+          extractedText: trimmed.slice(0, 100_000),
+          fileName,
+          sourceFormat,
+          charCount: trimmed.length,
+          lineCount: trimmed.split(/\r?\n/).filter((l) => l.trim().length > 0).length,
+          extractionMode: extracted.mode,
+          detectedTables: extracted.detectedTables,
+          sqlPreview: extracted.sqlPreview,
+          warnings: extracted.warnings,
+          structuredCv: extracted.structuredCv,
+          filledSections: extracted.filledSections,
+          aiUsed: false,
+        };
+      };
+
+      if (res.status === 404) {
+        const localData = await runLocalFallback();
+        if (localData) {
+          setSqlResult(localData);
+          setSqlDraft(localData.structuredCv);
+          setSqlLoading(false);
+          return;
+        }
+        throw new Error(
+          'Endpoint serveur /api/cv-import/sql-extract introuvable (404). Déployez le dossier /public/api/ mis à jour ou importez un fichier .sql / .json / .txt (ou collez le texte).'
+        );
       }
 
       const data = await parseApiJson<SqlExtractResponse>(

@@ -15,6 +15,7 @@ require_once __DIR__ . '/_mcp.php';
 require_once __DIR__ . '/_mcp_oauth.php';
 require_once __DIR__ . '/_studio_agent.php';
 require_once __DIR__ . '/_admin.php';
+require_once __DIR__ . '/_cv_sql_extract.php';
 
 applyCorsHeaders();
 
@@ -153,6 +154,9 @@ try {
     }
     if ($method === 'POST' && $route === 'ai/cv-import/fill') {
         handleAiCvImportFill();
+    }
+    if ($method === 'POST' && $route === 'cv-import/sql-extract') {
+        handleCvSqlExtract();
     }
     if ($method === 'POST' && $route === 'ai/fill-cv-json') {
         handleAiFillCvJson();
