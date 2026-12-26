@@ -15,6 +15,8 @@ export type DashboardTab =
   | 'ats'
   | 'documents'
   | 'online-cv'
+  | 'online-cv-stats'
+  | 'online-cv-messages'
   | 'applications'
   | 'credits'
   | 'settings'

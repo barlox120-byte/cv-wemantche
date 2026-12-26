@@ -1,6 +1,7 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  BarChart3,
   Briefcase,
   Coins,
   Crown,
@@ -10,6 +11,7 @@ import {
   FolderOpen,
   Globe,
   Home,
+  Inbox,
   LayoutDashboard,
   LayoutGrid,
   LayoutTemplate,
@@ -36,6 +38,8 @@ import { DashboardOverviewTab } from '../dashboard/DashboardOverviewTab';
 import { DashboardDocumentsTab } from '../dashboard/DashboardDocumentsTab';
 import { DashboardApplicationsTab } from '../dashboard/DashboardApplicationsTab';
 import { DashboardOnlineCVTab } from '../dashboard/DashboardOnlineCVTab';
+import { DashboardOnlineCvStatsTab } from '../dashboard/DashboardOnlineCvStatsTab';
+import { DashboardOnlineCvMessagesTab } from '../dashboard/DashboardOnlineCvMessagesTab';
 import { DashboardCreditsTab } from '../dashboard/DashboardCreditsTab';
 import { DashboardSettingsTab } from '../dashboard/DashboardSettingsTab';
 import { SilentErrorBoundary, lazyWithRetry } from '../SilentErrorBoundary';
@@ -243,6 +247,38 @@ export function DashboardView() {
         closeMobile();
       },
     },
+    {
+      id: 'online-cv-stats',
+      label: 'Statistiques CV',
+      icon: BarChart3,
+      locked: !canOnlineCv,
+      isActive: dashboardTab === 'online-cv-stats',
+      onSelect: () => {
+        if (!canOnlineCv) {
+          openPurchaseGate('online-cv');
+          closeMobile();
+          return;
+        }
+        setDashboardTab('online-cv-stats');
+        closeMobile();
+      },
+    },
+    {
+      id: 'online-cv-messages',
+      label: 'Messages reçus',
+      icon: Inbox,
+      locked: !canOnlineCv,
+      isActive: dashboardTab === 'online-cv-messages',
+      onSelect: () => {
+        if (!canOnlineCv) {
+          openPurchaseGate('online-cv');
+          closeMobile();
+          return;
+        }
+        setDashboardTab('online-cv-messages');
+        closeMobile();
+      },
+    },
   ];
 
   const studioItems: SidebarNavItem[] = [
@@ -432,6 +468,14 @@ export function DashboardView() {
       'online-cv': {
         title: 'CV en ligne',
         subtitle: 'Publiez un lien personnalisé partageable et suivez les visites.',
+      },
+      'online-cv-stats': {
+        title: 'Statistiques CV',
+        subtitle: 'Analysez les vues, clics, sources et appareils de vos visiteurs en temps réel.',
+      },
+      'online-cv-messages': {
+        title: 'Messages reçus',
+        subtitle: 'Consultez et répondez aux messages envoyés par les recruteurs sur vos CV en ligne.',
       },
       applications: {
         title: 'Candidatures',
@@ -1103,6 +1147,30 @@ export function DashboardView() {
                   />
                 ) : (
                   <DashboardOnlineCVTab />
+                ))}
+              {dashboardTab === 'online-cv-stats' &&
+                (!canOnlineCv ? (
+                  <LockedTabFallback
+                    target="online-cv"
+                    title="Pass requis pour les Statistiques"
+                    description="Activez Portfolio 30j ou Pass Recherche 90j pour accéder aux statistiques détaillées de vos CV en ligne."
+                    onOpenGate={openPurchaseGate}
+                    onGoCredits={() => setDashboardTab('credits')}
+                  />
+                ) : (
+                  <DashboardOnlineCvStatsTab />
+                ))}
+              {dashboardTab === 'online-cv-messages' &&
+                (!canOnlineCv ? (
+                  <LockedTabFallback
+                    target="online-cv"
+                    title="Pass requis pour les Messages"
+                    description="Activez Portfolio 30j ou Pass Recherche 90j pour consulter et répondre aux messages reçus sur vos CV en ligne."
+                    onOpenGate={openPurchaseGate}
+                    onGoCredits={() => setDashboardTab('credits')}
+                  />
+                ) : (
+                  <DashboardOnlineCvMessagesTab />
                 ))}
               {dashboardTab === 'applications' && (
                 <DashboardApplicationsTab

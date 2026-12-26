@@ -92,8 +92,6 @@ import { PortfolioThemePanel } from './PortfolioThemePanel';
 import { PortfolioFaviconPicker } from './PortfolioFaviconPicker';
 import { PortfolioFreeBlocksEditor } from './PortfolioFreeBlocksEditor';
 import { PortfolioBlockStyleEditor } from './PortfolioBlockStyleEditor';
-import { OnlineCvAnalyticsPanel } from './OnlineCvAnalyticsPanel';
-import { OnlineCvMessagesPanel } from './OnlineCvMessagesPanel';
 import { OnlineCvHistoryPanel } from './OnlineCvHistoryPanel';
 import {
   computeOnlineCvReadiness,
@@ -118,7 +116,7 @@ const CORE_CONTENT_TABS: { id: PortfolioEditorTab; label: string }[] = [
 ];
 
 type SpecialBlockId = '__header__' | '__hero__' | '__contact__';
-type ActivityDrawerId = 'stats' | 'messages' | 'historique' | null;
+type ActivityDrawerId = 'historique' | null;
 
 export interface GutenbergBlockEditorPanelProps {
   cvList: CVDocument[];
@@ -896,40 +894,6 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
             })}
           </div>
 
-          {/* Stats / Messages / Historique integrated drawers (desktop & tablet) */}
-          <button
-            type="button"
-            title="Statistiques"
-            aria-label="Statistiques"
-            onClick={() => setActivityDrawer((p) => (p === 'stats' ? null : 'stats'))}
-            className={`hidden md:inline-flex h-8 w-8 rounded-[2px] items-center justify-center cursor-pointer transition-colors ${
-              activityDrawer === 'stats'
-                ? 'bg-[#1e1e1e] text-white'
-                : 'text-[#1e1e1e] hover:bg-[#f0f0f0]'
-            }`}
-          >
-            <BarChart3 size={15} />
-          </button>
-
-          <button
-            type="button"
-            title="Messages reçus"
-            aria-label="Messages reçus"
-            onClick={() => setActivityDrawer((p) => (p === 'messages' ? null : 'messages'))}
-            className={`relative hidden md:inline-flex h-8 w-8 rounded-[2px] items-center justify-center cursor-pointer transition-colors ${
-              activityDrawer === 'messages'
-                ? 'bg-[#1e1e1e] text-white'
-                : 'text-[#1e1e1e] hover:bg-[#f0f0f0]'
-            }`}
-          >
-            <Inbox size={15} />
-            {unreadMessagesCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-rose-600 text-white text-[9px] font-bold flex items-center justify-center">
-                {unreadMessagesCount > 99 ? '99+' : unreadMessagesCount}
-              </span>
-            )}
-          </button>
-
           <button
             type="button"
             title="Historique & restauration"
@@ -1045,35 +1009,6 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
           </select>
 
           <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              aria-label="Statistiques"
-              onClick={() => setActivityDrawer((p) => (p === 'stats' ? null : 'stats'))}
-              className={`h-7 w-7 rounded-[2px] border inline-flex items-center justify-center cursor-pointer ${
-                activityDrawer === 'stats'
-                  ? 'border-[#1e1e1e] bg-[#1e1e1e] text-white'
-                  : 'border-[#e0e0e0] bg-white text-[#1e1e1e]'
-              }`}
-            >
-              <BarChart3 size={13} />
-            </button>
-            <button
-              type="button"
-              aria-label="Messages reçus"
-              onClick={() => setActivityDrawer((p) => (p === 'messages' ? null : 'messages'))}
-              className={`relative h-7 w-7 rounded-[2px] border inline-flex items-center justify-center cursor-pointer ${
-                activityDrawer === 'messages'
-                  ? 'border-[#1e1e1e] bg-[#1e1e1e] text-white'
-                  : 'border-[#e0e0e0] bg-white text-[#1e1e1e]'
-              }`}
-            >
-              <Inbox size={13} />
-              {unreadMessagesCount > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-rose-600 text-white text-[8px] font-bold flex items-center justify-center">
-                  {unreadMessagesCount > 99 ? '99+' : unreadMessagesCount}
-                </span>
-              )}
-            </button>
             <button
               type="button"
               aria-label="Historique"
@@ -1606,31 +1541,17 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
             )}
           </div>
 
-          {/* Slide-Over Activity Drawer: Stats / Messages / Historique */}
+          {/* Slide-Over Activity Drawer: Historique */}
           {activityDrawer && (
             <div
               role="dialog"
-              aria-label={
-                activityDrawer === 'stats'
-                  ? 'Statistiques'
-                  : activityDrawer === 'messages'
-                    ? 'Messages reçus'
-                    : 'Historique'
-              }
+              aria-label="Historique"
               className="absolute inset-y-0 right-0 z-30 w-full max-w-[420px] bg-white border-l border-[#e0e0e0] shadow-xl flex flex-col"
             >
               <div className="h-11 shrink-0 px-3.5 border-b border-[#e0e0e0] flex items-center justify-between bg-[#f6f7f7]">
                 <div className="flex items-center gap-2 text-[12.5px] font-semibold text-[#1e1e1e]">
-                  {activityDrawer === 'stats' && <BarChart3 size={14} className="text-[#3858e9]" />}
-                  {activityDrawer === 'messages' && <Inbox size={14} className="text-[#3858e9]" />}
-                  {activityDrawer === 'historique' && <History size={14} className="text-[#3858e9]" />}
-                  <span>
-                    {activityDrawer === 'stats'
-                      ? 'Statistiques du CV en ligne'
-                      : activityDrawer === 'messages'
-                        ? 'Messages reçus'
-                        : 'Historique & restauration'}
-                  </span>
+                  <History size={14} className="text-[#3858e9]" />
+                  <span>Historique &amp; restauration</span>
                 </div>
                 <button
                   type="button"
@@ -1648,7 +1569,7 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
                       Publiez d’abord ce CV en ligne
                     </p>
                     <p className="text-[11px] text-[#50575e] leading-relaxed">
-                      Les statistiques, messages recruteurs et révisions s’activent dès la première publication.
+                      Les révisions s’activent dès la première publication.
                     </p>
                     <button
                       type="button"
@@ -1663,20 +1584,6 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
                       Configurer le lien
                     </button>
                   </div>
-                ) : activityDrawer === 'stats' ? (
-                  <OnlineCvAnalyticsPanel
-                    onlineCvId={existingForSelected.id}
-                    fetchAnalytics={fetchAnalytics}
-                  />
-                ) : activityDrawer === 'messages' ? (
-                  <OnlineCvMessagesPanel
-                    onlineCvId={existingForSelected.id}
-                    fetchMessages={fetchMessages}
-                    onToggleRead={onToggleMessageRead}
-                    onDelete={onDeleteMessage}
-                    onUnreadCountChange={onUnreadCountChange}
-                    onNotify={onNotify}
-                  />
                 ) : (
                   <OnlineCvHistoryPanel
                     onlineCvId={existingForSelected.id}
