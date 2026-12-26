@@ -373,7 +373,7 @@ export function PortfolioContentEditor({
           if (uploaded.storage === 'inline') {
             inlineFallbackCount += 1;
           }
-          const cleanLabel = file.name.replace(/\.[^.]+$/, '').slice(0, 40) || `Image ${imageCount + i + 1}`;
+          const cleanLabel = file.name.replace(/\.[^.]+$/, '').slice(0, 500) || `Image ${imageCount + i + 1}`;
           added.push({
             id: makePortfolioId('img'),
             label: cleanLabel,
@@ -751,7 +751,7 @@ export function PortfolioContentEditor({
               {uploading
                 ? 'Compression et import en cours…'
                 : remainingSlots <= 0
-                  ? 'Quota maximum de 8 images atteint'
+                  ? `Quota maximum de ${MAX_PORTFOLIO_IMAGES} images atteint`
                   : `Importer des images (${remainingSlots} emplacement${remainingSlots > 1 ? 's' : ''} libre${remainingSlots > 1 ? 's' : ''})`}
             </span>
             <span className="text-[11px] text-[#64748B]">

@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useContext } from 'react';
 import { ArrowRight, ArrowUpRight, MapPin } from 'lucide-react';
 import { findPrimaryScrollTarget } from '../../utils/portfolioUnified';
 import { HeroPhotoUploadOverlay } from './HeroPhotoUploadOverlay';
+import { InlineEditableText } from './InlineEditableText';
 import {
   CountUpMetric,
   MagneticButton,
@@ -13,6 +14,7 @@ import {
 import {
   buildPortfolioShellData,
   getContainerClass,
+  PortfolioRuntimeContext,
   scrollToPortfolioId,
   UnifiedPortfolioContactFooter,
   UnifiedPortfolioHeader,
@@ -46,6 +48,8 @@ export function AgencyYellowPortfolio({
   heroUploading,
 }: UnifiedPortfolioTemplateProps) {
   const { hero, contact, orderedSections } = buildPortfolioShellData(doc, data, showContact);
+  const { blockEditor } = useContext(PortfolioRuntimeContext);
+  const inlineHero = editMode ? blockEditor?.onUpdateHeroField : undefined;
   const containerClass = getContainerClass('agency-yellow');
   const primaryTargetId = findPrimaryScrollTarget(orderedSections, ['projects', 'services', 'about']);
 
@@ -103,31 +107,62 @@ export function AgencyYellowPortfolio({
                 </div>
               )}
 
-              <h1
-                className="text-4xl sm:text-5xl lg:text-[68px] font-extrabold tracking-[-0.035em] leading-[1.02]"
-                style={{
-                  fontFamily: 'var(--pf-font-display)',
-                  color: 'var(--pf-text)',
-                  textWrap: 'balance',
-                }}
-              >
-                {renderAccentedHeadline(hero.headline)}
-              </h1>
-
-              {hero.subheadline && (
-                <p
-                  className="text-base sm:text-lg leading-relaxed max-w-xl"
-                  style={{ color: 'var(--pf-muted)' }}
+              {inlineHero ? (
+                <InlineEditableText
+                  as="h1"
+                  editable
+                  value={hero.headline}
+                  placeholder="Votre titre principal…"
+                  ariaLabel="Modifier le titre du héro"
+                  onCommit={(val) => inlineHero('headline', val)}
+                  className="text-[2.15rem] sm:text-5xl lg:text-[68px] font-extrabold tracking-[-0.035em] leading-[1.04] sm:leading-[1.02] break-words"
+                  style={{
+                    fontFamily: 'var(--pf-font-display)',
+                    color: 'var(--pf-text)',
+                    textWrap: 'balance',
+                  }}
+                />
+              ) : (
+                <h1
+                  className="text-[2.15rem] sm:text-5xl lg:text-[68px] font-extrabold tracking-[-0.035em] leading-[1.04] sm:leading-[1.02] break-words"
+                  style={{
+                    fontFamily: 'var(--pf-font-display)',
+                    color: 'var(--pf-text)',
+                    textWrap: 'balance',
+                  }}
                 >
-                  {hero.subheadline}
-                </p>
+                  {renderAccentedHeadline(hero.headline)}
+                </h1>
               )}
 
-              <div className="flex flex-wrap items-center gap-3.5 pt-2">
+              {(hero.subheadline || inlineHero) && (
+                inlineHero ? (
+                  <InlineEditableText
+                    as="p"
+                    editable
+                    multiline
+                    value={hero.subheadline}
+                    placeholder="Cliquez pour écrire votre accroche…"
+                    ariaLabel="Modifier le sous-titre du héro"
+                    onCommit={(val) => inlineHero('subheadline', val)}
+                    className="text-base sm:text-lg leading-relaxed max-w-xl"
+                    style={{ color: 'var(--pf-muted)' }}
+                  />
+                ) : (
+                  <p
+                    className="text-base sm:text-lg leading-relaxed max-w-xl"
+                    style={{ color: 'var(--pf-muted)' }}
+                  >
+                    {hero.subheadline}
+                  </p>
+                )
+              )}
+
+              <div className="flex flex-wrap items-center gap-3 sm:gap-3.5 pt-2">
                 <MagneticButton
                   type="button"
                   onClick={() => scrollToPortfolioId(primaryTargetId)}
-                  className="h-12 px-7 text-sm font-bold inline-flex items-center gap-2.5 cursor-pointer hover:opacity-90 whitespace-nowrap"
+                  className="h-12 w-full sm:w-auto justify-center px-6 sm:px-7 text-sm font-bold inline-flex items-center gap-2.5 cursor-pointer hover:opacity-90 sm:whitespace-nowrap"
                   style={{
                     backgroundColor: 'var(--pf-accent)',
                     color: 'var(--pf-accent-fg)',
@@ -140,7 +175,7 @@ export function AgencyYellowPortfolio({
                 <button
                   type="button"
                   onClick={() => scrollToPortfolioId('pf-contact')}
-                  className="h-12 px-6 text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition-opacity hover:opacity-80 whitespace-nowrap"
+                  className="h-12 w-full sm:w-auto justify-center px-5 sm:px-6 text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition-opacity hover:opacity-80 sm:whitespace-nowrap"
                   style={{
                     color: 'var(--pf-text)',
                     borderBottom: '1px solid var(--pf-border)',

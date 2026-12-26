@@ -208,7 +208,7 @@ test('dedupeOnlineCvsByCvId enforces strict 1 CV = 1 online CV keeping the newes
   assert.equal(mapped.get('cv-2')?.slug, 'cv-2-slug');
 });
 
-test('getUnifiedProjects caps Online CV projects at 6 and preserves direct imageUrl and metadata', () => {
+test('getUnifiedProjects supports 120 Online CV projects and preserves direct imageUrl and metadata', () => {
   const data = buildDefaultPortfolioDataFromCv(SAMPLE_CV, 'agency-yellow');
   const eightItems = Array.from({ length: 8 }, (_, idx) => ({
     id: `custom-${idx + 1}`,
@@ -241,14 +241,14 @@ test('getUnifiedProjects caps Online CV projects at 6 and preserves direct image
   const normalized = normalizePortfolioData(docWithProjects, 'designer-amber');
   const resolved = getUnifiedProjects(normalized, docWithProjects);
 
-  assert.equal(MAX_PORTFOLIO_PROJECTS, 6);
-  assert.equal(resolved.length, 6);
+  assert.equal(MAX_PORTFOLIO_PROJECTS, 120);
+  assert.equal(resolved.length, 8);
   assert.equal(resolved[0].title, 'Titre Enrichi');
   assert.equal(resolved[0].category, 'SaaS');
   assert.equal(resolved[0].imageUrl, 'https://example.com/cover-1.webp');
   assert.equal(resolved[0].linkUrl, 'https://demo.example.com');
   assert.deepEqual(resolved[0].tags, ['Node', 'PostgreSQL']);
-  assert.equal(resolved[5].id, 'custom-6');
+  assert.equal(resolved[7].id, 'custom-8');
 });
 
 test('getUnifiedProjects respects empty managed project list without resurrecting CV source projects', () => {

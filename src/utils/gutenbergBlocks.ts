@@ -30,6 +30,7 @@ export interface GutenbergBlockNode {
     | 'core/list'
     | 'core/list-item'
     | 'core/image'
+    | 'core/gallery'
     | 'core/buttons'
     | 'core/button';
   attributes: Record<string, unknown> & {
@@ -827,6 +828,9 @@ export function serializeBlockToGutenbergHtml(node: GutenbergBlockNode): string 
       const alt = escapeGutenbergHtml(node.alt || '');
       return `<!-- wp:image${attrsJson} -->\n<figure class="wp-block-image size-large"><img src="${src}" alt="${alt}"/></figure>\n<!-- /wp:image -->`;
     }
+    case 'core/gallery': {
+      return `<!-- wp:gallery${attrsJson} -->\n<figure class="wp-block-gallery has-nested-images columns-default is-cropped">\n${children}\n</figure>\n<!-- /wp:gallery -->`;
+    }
     case 'core/buttons': {
       return `<!-- wp:buttons${attrsJson} -->\n<div class="wp-block-buttons">\n${children}\n</div>\n<!-- /wp:buttons -->`;
     }
@@ -876,7 +880,89 @@ export function serializeSectionToGutenbergHtml(
   cv: CVDocument,
   data: PortfolioData
 ): string {
-  return serializeBlockToGutenbergHtml(buildGutenbergNodeForSection(section, cv, data));
+  const baseNode = buildGutenbergNodeForSection(section, cv, data);
+  const rawBlocks = Array.isArray(section.data?.blocks)
+    ? (section.data.blocks as Array<import('../types/wemantche').PortfolioSectionBlock>)
+    : [];
+  if (rawBlocks.length > 0) {
+    const extraNodes: GutenbergBlockNode[] = [];
+    rawBlocks.forEach((blk, idx) => {
+      const cid = `${section.id}-blk-${idx}`;
+      if (blk.kind === 'heading' && blk.title) {
+        extraNodes.push({
+          clientId: cid,
+          name: 'core/heading',
+          level: 3,
+          content: blk.title,
+          attributes: {},
+        });
+      } else if ((blk.kind === 'text' || blk.kind === 'callout') && blk.body) {
+        extraNodes.push({
+          clientId: cid,
+          name: 'core/paragraph',
+          content: blk.body,
+          attributes: {},
+        });
+      } else if (blk.kind === 'quote' && blk.body) {
+        extraNodes.push({
+          clientId: cid,
+          name: 'core/quote',
+          content: blk.body,
+          attributes: {},
+        });
+      } else if ((blk.kind === 'checklist' || blk.kind === 'badges') && Array.isArray(blk.values)) {
+        extraNodes.push({
+          clientId: cid,
+          name: 'core/list',
+          attributes: {},
+          innerBlocks: blk.values.filter(Boolean).map((v, vi) => ({
+            clientId: `${cid}-li-${vi}`,
+            name: 'core/list-item',
+            content: v,
+            attributes: {},
+          })),
+        });
+      } else if (blk.kind === 'image' && blk.imageUrl) {
+        extraNodes.push({
+          clientId: cid,
+          name: 'core/image',
+          url: blk.imageUrl,
+          alt: blk.imageAlt || blk.title || '',
+          attributes: {},
+        });
+      } else if (blk.kind === 'gallery' && Array.isArray(blk.images) && blk.images.length > 0) {
+        extraNodes.push({
+          clientId: cid,
+          name: 'core/gallery',
+          attributes: { columns: blk.columns || 3 },
+          innerBlocks: blk.images.filter((im) => im.url).map((im, gi) => ({
+            clientId: `${cid}-img-${gi}`,
+            name: 'core/image',
+            url: im.url,
+            alt: im.alt || im.caption || '',
+            attributes: {},
+          })),
+        });
+      } else if (blk.kind === 'buttons' && Array.isArray(blk.buttons) && blk.buttons.length > 0) {
+        extraNodes.push({
+          clientId: cid,
+          name: 'core/buttons',
+          attributes: {},
+          innerBlocks: blk.buttons.map((btn, bi) => ({
+            clientId: `${cid}-btn-${bi}`,
+            name: 'core/button',
+            content: btn.label,
+            url: btn.url,
+            attributes: {},
+          })),
+        });
+      }
+    });
+    if (extraNodes.length > 0) {
+      baseNode.innerBlocks = [...(baseNode.innerBlocks || []), ...extraNodes];
+    }
+  }
+  return serializeBlockToGutenbergHtml(baseNode);
 }
 
 export function serializePatternToGutenbergHtml(

@@ -236,6 +236,9 @@ export interface PortfolioSectionVisualStyle {
   divider?: 'none' | 'line' | 'gradient-line' | 'double';
   badgeText?: string;
   eyebrow?: string;
+  fontScale?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+  headingScale?: 'sm' | 'md' | 'lg' | 'xl';
+  bodySizePx?: number;
 }
 
 export interface PortfolioGlobalMotion {
@@ -260,11 +263,19 @@ export type PortfolioSectionBlockKind =
   | 'steps'
   | 'accordion'
   | 'image'
+  | 'gallery'
   | 'buttons'
   | 'progress'
   | 'video'
   | 'divider'
   | 'spacer';
+
+export interface PortfolioGalleryBlockImage {
+  id?: string;
+  url: string;
+  alt?: string;
+  caption?: string;
+}
 
 export interface PortfolioSectionBlock {
   id?: string;
@@ -276,6 +287,8 @@ export interface PortfolioSectionBlock {
   accent?: boolean;
   imageUrl?: string;
   imageAlt?: string;
+  images?: PortfolioGalleryBlockImage[];
+  columns?: 1 | 2 | 3 | 4;
   videoUrl?: string;
   items?: Array<Record<string, unknown>>;
   values?: string[];

@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useContext } from 'react';
 import { ArrowDownRight } from 'lucide-react';
 import { findPrimaryScrollTarget } from '../../utils/portfolioUnified';
 import { HeroPhotoUploadOverlay } from './HeroPhotoUploadOverlay';
+import { InlineEditableText } from './InlineEditableText';
 import {
   MagneticButton,
   PortfolioMarqueeRibbon,
@@ -11,6 +12,7 @@ import {
 import {
   buildPortfolioShellData,
   getContainerClass,
+  PortfolioRuntimeContext,
   scrollToPortfolioId,
   UnifiedPortfolioContactFooter,
   UnifiedPortfolioHeader,
@@ -45,6 +47,8 @@ export function DesignerAmberPortfolio({
   heroUploading,
 }: UnifiedPortfolioTemplateProps) {
   const { hero, contact, orderedSections } = buildPortfolioShellData(doc, data, showContact);
+  const { blockEditor } = useContext(PortfolioRuntimeContext);
+  const inlineHero = editMode ? blockEditor?.onUpdateHeroField : undefined;
   const containerClass = getContainerClass('designer-amber');
   const primaryTargetId = findPrimaryScrollTarget(orderedSections, ['projects', 'services', 'about']);
   const year = new Date().getFullYear();
@@ -88,31 +92,62 @@ export function DesignerAmberPortfolio({
 
         {/* Monumental Centered Editorial Display Typography */}
         <div className="max-w-4xl mx-auto text-center space-y-6 sm:space-y-8">
-          <h1
-            className="text-4xl sm:text-6xl lg:text-[74px] font-bold tracking-[-0.03em] leading-[1.03]"
-            style={{
-              fontFamily: 'var(--pf-font-display)',
-              color: 'var(--pf-text)',
-              textWrap: 'balance',
-            }}
-          >
-            {renderEditorialSerifHeadline(hero.headline)}
-          </h1>
-
-          {hero.subheadline && (
-            <p
-              className="text-base sm:text-lg leading-relaxed max-w-2xl mx-auto"
-              style={{ color: 'var(--pf-muted)' }}
+          {inlineHero ? (
+            <InlineEditableText
+              as="h1"
+              editable
+              value={hero.headline}
+              placeholder="Votre titre principal…"
+              ariaLabel="Modifier le titre du héro"
+              onCommit={(val) => inlineHero('headline', val)}
+              className="text-[2.15rem] sm:text-6xl lg:text-[74px] font-bold tracking-[-0.03em] leading-[1.05] sm:leading-[1.03] break-words"
+              style={{
+                fontFamily: 'var(--pf-font-display)',
+                color: 'var(--pf-text)',
+                textWrap: 'balance',
+              }}
+            />
+          ) : (
+            <h1
+              className="text-[2.15rem] sm:text-6xl lg:text-[74px] font-bold tracking-[-0.03em] leading-[1.05] sm:leading-[1.03] break-words"
+              style={{
+                fontFamily: 'var(--pf-font-display)',
+                color: 'var(--pf-text)',
+                textWrap: 'balance',
+              }}
             >
-              {hero.subheadline}
-            </p>
+              {renderEditorialSerifHeadline(hero.headline)}
+            </h1>
           )}
 
-          <div className="flex flex-wrap items-center justify-center gap-4 pt-1">
+          {(hero.subheadline || inlineHero) && (
+            inlineHero ? (
+              <InlineEditableText
+                as="p"
+                editable
+                multiline
+                value={hero.subheadline}
+                placeholder="Cliquez pour écrire votre accroche…"
+                ariaLabel="Modifier le sous-titre du héro"
+                onCommit={(val) => inlineHero('subheadline', val)}
+                className="text-base sm:text-lg leading-relaxed max-w-2xl mx-auto"
+                style={{ color: 'var(--pf-muted)' }}
+              />
+            ) : (
+              <p
+                className="text-base sm:text-lg leading-relaxed max-w-2xl mx-auto"
+                style={{ color: 'var(--pf-muted)' }}
+              >
+                {hero.subheadline}
+              </p>
+            )
+          )}
+
+          <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-4 pt-1">
             <MagneticButton
               type="button"
               onClick={() => scrollToPortfolioId(primaryTargetId)}
-              className="h-12 px-7 text-sm font-semibold rounded-full inline-flex items-center gap-2 cursor-pointer hover:opacity-90 whitespace-nowrap"
+              className="h-12 w-full sm:w-auto justify-center px-6 sm:px-7 text-sm font-semibold rounded-full inline-flex items-center gap-2 cursor-pointer hover:opacity-90 sm:whitespace-nowrap"
               style={{
                 backgroundColor: 'var(--pf-accent)',
                 color: 'var(--pf-accent-fg)',
@@ -124,7 +159,7 @@ export function DesignerAmberPortfolio({
             <button
               type="button"
               onClick={() => scrollToPortfolioId('pf-contact')}
-              className="h-12 px-6 text-sm font-semibold rounded-full cursor-pointer transition-opacity hover:opacity-80 whitespace-nowrap"
+              className="h-12 w-full sm:w-auto justify-center px-5 sm:px-6 text-sm font-semibold rounded-full cursor-pointer transition-opacity hover:opacity-80 sm:whitespace-nowrap"
               style={{
                 border: '1px solid var(--pf-border)',
                 color: 'var(--pf-text)',

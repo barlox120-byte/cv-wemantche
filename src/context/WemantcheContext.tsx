@@ -46,6 +46,12 @@ import {
   parseApiJson,
 } from '../utils/api';
 import {
+  OFFLINE_MESSAGE,
+  isBrowserOffline,
+  isNetworkOfflineError,
+  reportNetworkStatus,
+} from '../utils/networkStatus';
+import {
   getEffectiveTemplatePriceCredits,
 } from '../utils/templatePricing';
 import {
@@ -639,12 +645,26 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
 
   const dbFetch = async (url: string, init: RequestInit = {}) => {
     if (!sessionToken) return null;
+    if (isBrowserOffline()) {
+      reportNetworkStatus(true);
+      throw new Error(OFFLINE_MESSAGE);
+    }
     const headers = new Headers(init.headers);
     headers.set('Authorization', `Bearer ${sessionToken}`);
     if (typeof init.body === 'string' && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json');
     }
-    return fetch(apiUrl(url), { ...init, headers });
+    try {
+      const response = await fetch(apiUrl(url), { ...init, headers });
+      reportNetworkStatus(false);
+      return response;
+    } catch (err) {
+      if (isNetworkOfflineError(err)) {
+        reportNetworkStatus(true);
+        throw new Error(OFFLINE_MESSAGE);
+      }
+      throw err;
+    }
   };
 
   useEffect(() => {

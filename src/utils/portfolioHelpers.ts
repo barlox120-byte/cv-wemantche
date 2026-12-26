@@ -22,9 +22,22 @@ import {
 import { normalizeFaviconConfig } from '../data/portfolioFavicons';
 import { normalizeNavbarConfig } from './portfolioNavbar';
 
-export const MAX_PORTFOLIO_IMAGES = 8;
-export const MAX_PORTFOLIO_PROJECTS = 6;
-export const MAX_PORTFOLIO_IMAGE_BYTES = 2 * 1024 * 1024;
+import {
+  MAX_PORTFOLIO_EXPERTS,
+  MAX_PORTFOLIO_IMAGE_BYTES,
+  MAX_PORTFOLIO_IMAGES,
+  MAX_PORTFOLIO_LABEL_LENGTH,
+  MAX_PORTFOLIO_PROJECTS,
+  MAX_PORTFOLIO_SERVICES,
+  MAX_PORTFOLIO_STATS,
+  MAX_PORTFOLIO_TESTIMONIALS,
+} from './portfolioLimits';
+
+export {
+  MAX_PORTFOLIO_IMAGES,
+  MAX_PORTFOLIO_PROJECTS,
+  MAX_PORTFOLIO_IMAGE_BYTES,
+};
 
 export const PORTFOLIO_IMAGE_SLOT_LABELS: Record<PortfolioImageSlot, string> = {
   unassigned: 'Non assignée (galerie libre)',
@@ -387,15 +400,17 @@ export function normalizePortfolioData(
         : defaults.valuesTicker,
     stats:
       Array.isArray(existing.stats) && existing.stats.length > 0
-        ? existing.stats.slice(0, 6)
+        ? existing.stats.slice(0, MAX_PORTFOLIO_STATS)
         : defaults.stats,
     services:
       Array.isArray(existing.services) && existing.services.length > 0
-        ? existing.services.slice(0, 8)
+        ? existing.services.slice(0, MAX_PORTFOLIO_SERVICES)
         : defaults.services,
-    experts: Array.isArray(existing.experts) ? existing.experts.slice(0, 8) : defaults.experts,
+    experts: Array.isArray(existing.experts)
+      ? existing.experts.slice(0, MAX_PORTFOLIO_EXPERTS)
+      : defaults.experts,
     testimonials: Array.isArray(existing.testimonials)
-      ? existing.testimonials.slice(0, 8)
+      ? existing.testimonials.slice(0, MAX_PORTFOLIO_TESTIMONIALS)
       : defaults.testimonials,
     projectMeta: mergedProjectMeta,
     galleryImages,
@@ -481,7 +496,9 @@ export function upsertHeroGalleryImage(
   uploaded: { url: string; storage: 'upload' | 'inline' },
   label?: string
 ): { ok: true; next: PortfolioGalleryImage[]; added: PortfolioGalleryImage } | { ok: false; error: string } {
-  const cleanLabel = (label || 'Portrait Héro').replace(/\.[^.]+$/, '').slice(0, 40) || 'Portrait Héro';
+  const cleanLabel =
+    (label || 'Portrait Héro').replace(/\.[^.]+$/, '').slice(0, MAX_PORTFOLIO_LABEL_LENGTH) ||
+    'Portrait Héro';
   const existingHeroIdx = galleryImages.findIndex((img) => img.slot === 'hero');
 
   if (galleryImages.length >= MAX_PORTFOLIO_IMAGES) {

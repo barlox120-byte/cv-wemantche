@@ -22,11 +22,14 @@ import {
   SpotlightCard,
 } from './reactBits';
 
+import { InlineEditableText } from './InlineEditableText';
+
 interface DynamicSectionsBlockProps {
   sections: PortfolioSection[];
   data: PortfolioData;
   editMode?: boolean;
   onSelectSection?: (sectionId: string) => void;
+  onUpdateSectionField?: (sectionId: string, field: 'title' | 'subtitle' | 'body', value: string) => void;
   containerClassName?: string;
 }
 
@@ -169,6 +172,26 @@ export function resolveSectionFrame(
   const textOverride = safeHex(vs.textColor);
   if (accentOverride) customVars['--pf-accent'] = accentOverride;
   if (textOverride) customVars['--pf-text'] = textOverride;
+  if (typeof vs.bodySizePx === 'number' && vs.bodySizePx >= 11 && vs.bodySizePx <= 32) {
+    customVars['fontSize'] = `${vs.bodySizePx}px`;
+  } else if (vs.fontScale) {
+    const scaleMap: Record<string, string> = {
+      sm: '13px',
+      md: '15px',
+      lg: '17px',
+      xl: '19px',
+      '2xl': '22px',
+    };
+    if (scaleMap[vs.fontScale]) customVars['fontSize'] = scaleMap[vs.fontScale];
+  }
+  const headingScaleClass =
+    vs.headingScale === 'sm'
+      ? 'text-xl sm:text-2xl'
+      : vs.headingScale === 'lg'
+        ? 'text-3xl sm:text-4xl'
+        : vs.headingScale === 'xl'
+          ? 'text-3xl sm:text-5xl'
+          : 'text-2xl sm:text-3xl';
 
   let sectionBg: string | undefined = bgOverride ?? defaultBg;
   let sectionBgImage: string | undefined;
@@ -233,6 +256,7 @@ export function resolveSectionFrame(
   return {
     anim,
     vs,
+    headingScaleClass,
     entrance,
     hover,
     ambient,
@@ -477,7 +501,7 @@ function FaqAccordion({ items }: { items: PortfolioFaqItem[] }) {
   );
 }
 
-function CustomBlocksRenderer({
+export function CustomBlocksRenderer({
   blocks,
   cardHover,
   cardRadius,
@@ -791,6 +815,55 @@ function CustomBlocksRenderer({
               </div>
             );
           }
+          case 'gallery': {
+            const imgs = (blk.images || [])
+              .map((im) => ({ ...im, safeUrl: safeMediaSrc(im.url) }))
+              .filter((im) => Boolean(im.safeUrl));
+            if (imgs.length === 0) return null;
+            const galCols = gridColsClass(blk.columns || 3);
+            return (
+              <div key={blk.id || bi} className="space-y-3">
+                {blk.title && (
+                  <h3
+                    className="text-lg font-bold tracking-tight"
+                    style={{ color: 'var(--pf-text)', fontFamily: 'var(--pf-font-display)' }}
+                  >
+                    {blk.title}
+                  </h3>
+                )}
+                <div className={`grid ${galCols} gap-3.5 sm:gap-4`}>
+                  {imgs.map((img, gi) => (
+                    <figure
+                      key={img.id || gi}
+                      className={`overflow-hidden ${cardHover}`}
+                      style={{
+                        borderRadius: cardRadius,
+                        border: '1px solid var(--pf-border)',
+                        backgroundColor: 'var(--pf-surface)',
+                      }}
+                    >
+                      <div className="aspect-[4/3] overflow-hidden">
+                        <img
+                          src={img.safeUrl}
+                          alt={img.alt || img.caption || `Image ${gi + 1}`}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                      {img.caption && (
+                        <figcaption
+                          className="px-3 py-2 text-xs leading-snug"
+                          style={{ color: 'var(--pf-muted)' }}
+                        >
+                          {img.caption}
+                        </figcaption>
+                      )}
+                    </figure>
+                  ))}
+                </div>
+              </div>
+            );
+          }
           case 'video': {
             const embed = toSafeVideoEmbedUrl(blk.videoUrl);
             if (!embed) return null;
@@ -862,12 +935,14 @@ export function AnimatedPortfolioSection({
   data,
   editMode,
   onSelectSection,
+  onUpdateSectionField,
   containerClassName,
 }: {
   section: PortfolioSection;
   data: PortfolioData;
   editMode?: boolean;
   onSelectSection?: (sectionId: string) => void;
+  onUpdateSectionField?: (sectionId: string, field: 'title' | 'subtitle' | 'body', value: string) => void;
   containerClassName: string;
 }) {
   const anim = section.animation || {};
@@ -897,6 +972,22 @@ export function AnimatedPortfolioSection({
   const textOverride = safeHex(vs.textColor);
   if (accentOverride) customVars['--pf-accent'] = accentOverride;
   if (textOverride) customVars['--pf-text'] = textOverride;
+  const bodySizeOverride =
+    typeof vs.bodySizePx === 'number' && vs.bodySizePx >= 11 && vs.bodySizePx <= 32
+      ? `${vs.bodySizePx}px`
+      : vs.fontScale
+        ? ({ sm: '13px', md: '15px', lg: '17px', xl: '19px', '2xl': '22px' } as Record<string, string>)[
+            vs.fontScale
+          ]
+        : undefined;
+  const headingScaleClass =
+    vs.headingScale === 'sm'
+      ? 'text-xl sm:text-2xl'
+      : vs.headingScale === 'lg'
+        ? 'text-3xl sm:text-4xl'
+        : vs.headingScale === 'xl'
+          ? 'text-3xl sm:text-5xl'
+          : 'text-2xl sm:text-3xl';
 
   let sectionBg: string | undefined = bgOverride;
   let sectionBgImage: string | undefined;
@@ -972,6 +1063,7 @@ export function AnimatedPortfolioSection({
         backgroundColor: sectionBg,
         backgroundImage: sectionBgImage,
         color: textOverride || undefined,
+        fontSize: bodySizeOverride,
         backdropFilter: vs.background === 'glass' ? 'blur(14px)' : undefined,
       }}
     >
@@ -1013,20 +1105,51 @@ export function AnimatedPortfolioSection({
                 )}
               </div>
             )}
-            <SplitBlurText
-              as="h2"
-              text={section.title}
-              className="text-2xl sm:text-3xl font-bold tracking-tight leading-tight"
-              style={{
-                color: 'var(--pf-text)',
-                fontFamily: 'var(--pf-font-display)',
-                textWrap: 'balance',
-              }}
-            />
-            {section.subtitle && (
-              <p className="text-sm sm:text-[15px] leading-relaxed" style={{ color: 'var(--pf-muted)' }}>
-                {section.subtitle}
-              </p>
+            {editMode && onUpdateSectionField ? (
+              <InlineEditableText
+                as="h2"
+                editable
+                value={section.title}
+                placeholder="Titre de la section…"
+                ariaLabel={`Titre de la section ${section.title}`}
+                onCommit={(val) => onUpdateSectionField(section.id, 'title', val)}
+                className={`${headingScaleClass} font-bold tracking-tight leading-tight`}
+                style={{
+                  color: 'var(--pf-text)',
+                  fontFamily: 'var(--pf-font-display)',
+                  textWrap: 'balance',
+                }}
+              />
+            ) : (
+              <SplitBlurText
+                as="h2"
+                text={section.title}
+                className={`${headingScaleClass} font-bold tracking-tight leading-tight`}
+                style={{
+                  color: 'var(--pf-text)',
+                  fontFamily: 'var(--pf-font-display)',
+                  textWrap: 'balance',
+                }}
+              />
+            )}
+            {(section.subtitle || (editMode && onUpdateSectionField)) && (
+              editMode && onUpdateSectionField ? (
+                <InlineEditableText
+                  as="p"
+                  editable
+                  multiline
+                  value={section.subtitle || ''}
+                  placeholder="Sous-titre (optionnel)…"
+                  ariaLabel={`Sous-titre de la section ${section.title}`}
+                  onCommit={(val) => onUpdateSectionField(section.id, 'subtitle', val)}
+                  className="text-[0.95em] leading-relaxed"
+                  style={{ color: 'var(--pf-muted)' }}
+                />
+              ) : (
+                <p className="text-[0.95em] leading-relaxed" style={{ color: 'var(--pf-muted)' }}>
+                  {section.subtitle}
+                </p>
+              )
             )}
           </div>
           <SectionEditButton
@@ -1377,18 +1500,18 @@ export function AnimatedPortfolioSection({
 
         {/* Metrics */}
         {section.type === 'metrics' && (
-          <div className={`grid ${vs.columns ? colsCls : 'grid-cols-2 lg:grid-cols-3'} gap-5`}>
+          <div className={`grid ${vs.columns ? colsCls : 'grid-cols-1 min-[380px]:grid-cols-2 lg:grid-cols-3'} gap-4 sm:gap-5`}>
             {items.map((mt, idx) => (
               <SpotlightCard
                 key={String(mt.id || idx)}
-                className={`p-6 space-y-1.5 ${cardHover}`}
+                className={`p-4 sm:p-6 space-y-1.5 ${cardHover}`}
                 style={{
                   backgroundColor: 'var(--pf-surface)',
                   border: '1px solid var(--pf-border)',
                   borderRadius: cardRadius,
                 }}
               >
-                <div className="text-3xl sm:text-4xl font-extrabold font-mono" style={{ color: 'var(--pf-accent)' }}>
+                <div className="text-2xl sm:text-4xl font-extrabold font-mono break-words" style={{ color: 'var(--pf-accent)' }}>
                   <CountUpMetric value={String(mt.value || '')} />
                 </div>
                 <div className="text-sm font-bold" style={{ color: 'var(--pf-text)' }}>

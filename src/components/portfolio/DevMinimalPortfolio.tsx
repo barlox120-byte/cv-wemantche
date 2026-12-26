@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useContext } from 'react';
 import { ArrowRight, Mail } from 'lucide-react';
 import { findPrimaryScrollTarget, getUnifiedProjects } from '../../utils/portfolioUnified';
 import { HeroPhotoUploadOverlay } from './HeroPhotoUploadOverlay';
+import { InlineEditableText } from './InlineEditableText';
 import {
   CountUpMetric,
   DecryptedText,
@@ -14,6 +15,7 @@ import {
 import {
   buildPortfolioShellData,
   getContainerClass,
+  PortfolioRuntimeContext,
   scrollToPortfolioId,
   UnifiedPortfolioContactFooter,
   UnifiedPortfolioHeader,
@@ -32,6 +34,8 @@ export function DevMinimalPortfolio({
   heroUploading,
 }: UnifiedPortfolioTemplateProps) {
   const { hero, contact, orderedSections } = buildPortfolioShellData(doc, data, showContact);
+  const { blockEditor } = useContext(PortfolioRuntimeContext);
+  const inlineHero = editMode ? blockEditor?.onUpdateHeroField : undefined;
   const containerClass = getContainerClass('dev-minimal');
   const primaryTargetId = findPrimaryScrollTarget(orderedSections, ['projects', 'services', 'about']);
 
@@ -83,25 +87,56 @@ export function DevMinimalPortfolio({
                 )}
               </div>
 
-              <SplitBlurText
-                as="h1"
-                immediate
-                text={hero.headline}
-                className="text-4xl sm:text-5xl lg:text-[54px] font-bold tracking-[-0.03em] leading-[1.06]"
-                style={{
-                  fontFamily: 'var(--pf-font-display)',
-                  color: 'var(--pf-text)',
-                  textWrap: 'balance',
-                }}
-              />
+              {inlineHero ? (
+                <InlineEditableText
+                  as="h1"
+                  editable
+                  value={hero.headline}
+                  placeholder="Votre titre principal…"
+                  ariaLabel="Modifier le titre du héro"
+                  onCommit={(val) => inlineHero('headline', val)}
+                  className="text-[2rem] sm:text-5xl lg:text-[54px] font-bold tracking-[-0.03em] leading-[1.08] sm:leading-[1.06] break-words"
+                  style={{
+                    fontFamily: 'var(--pf-font-display)',
+                    color: 'var(--pf-text)',
+                    textWrap: 'balance',
+                  }}
+                />
+              ) : (
+                <SplitBlurText
+                  as="h1"
+                  immediate
+                  text={hero.headline}
+                  className="text-[2rem] sm:text-5xl lg:text-[54px] font-bold tracking-[-0.03em] leading-[1.08] sm:leading-[1.06] break-words"
+                  style={{
+                    fontFamily: 'var(--pf-font-display)',
+                    color: 'var(--pf-text)',
+                    textWrap: 'balance',
+                  }}
+                />
+              )}
 
-              {hero.subheadline && (
-                <p
-                  className="text-base sm:text-[17px] leading-relaxed max-w-xl"
-                  style={{ color: 'var(--pf-muted)' }}
-                >
-                  {hero.subheadline}
-                </p>
+              {(hero.subheadline || inlineHero) && (
+                inlineHero ? (
+                  <InlineEditableText
+                    as="p"
+                    editable
+                    multiline
+                    value={hero.subheadline}
+                    placeholder="Cliquez pour écrire votre accroche…"
+                    ariaLabel="Modifier le sous-titre du héro"
+                    onCommit={(val) => inlineHero('subheadline', val)}
+                    className="text-base sm:text-[17px] leading-relaxed max-w-xl"
+                    style={{ color: 'var(--pf-muted)' }}
+                  />
+                ) : (
+                  <p
+                    className="text-base sm:text-[17px] leading-relaxed max-w-xl"
+                    style={{ color: 'var(--pf-muted)' }}
+                  >
+                    {hero.subheadline}
+                  </p>
+                )
               )}
 
               {topSkills.length > 0 && (
@@ -126,7 +161,7 @@ export function DevMinimalPortfolio({
                 <MagneticButton
                   type="button"
                   onClick={() => scrollToPortfolioId(primaryTargetId)}
-                  className="h-11 px-6 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer hover:opacity-90 whitespace-nowrap"
+                  className="h-11 w-full sm:w-auto justify-center px-5 sm:px-6 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer hover:opacity-90 sm:whitespace-nowrap"
                   style={{
                     backgroundColor: 'var(--pf-accent)',
                     color: 'var(--pf-accent-fg)',
@@ -139,7 +174,7 @@ export function DevMinimalPortfolio({
                 <button
                   type="button"
                   onClick={() => scrollToPortfolioId('pf-contact')}
-                  className="h-11 px-5 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition-opacity hover:opacity-80 whitespace-nowrap"
+                  className="h-11 w-full sm:w-auto justify-center px-5 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition-opacity hover:opacity-80 sm:whitespace-nowrap"
                   style={{
                     border: '1px solid var(--pf-border)',
                     backgroundColor: 'var(--pf-surface)',

@@ -48,6 +48,7 @@ import {
   PortfolioData,
   PortfolioRevisionDetailRecord,
   PortfolioSection,
+  PortfolioSectionBlock,
   PortfolioSectionType,
   PortfolioThemeId,
 } from '../../types/wemantche';
@@ -82,6 +83,8 @@ import { PortfolioSectionsManager } from './PortfolioSectionsManager';
 import { PortfolioContentEditor, PortfolioEditorTab } from './PortfolioContentEditor';
 import { PortfolioThemePanel } from './PortfolioThemePanel';
 import { PortfolioFaviconPicker } from './PortfolioFaviconPicker';
+import { PortfolioFreeBlocksEditor } from './PortfolioFreeBlocksEditor';
+import { PortfolioBlockStyleEditor } from './PortfolioBlockStyleEditor';
 import { OnlineCvAnalyticsPanel } from './OnlineCvAnalyticsPanel';
 import { OnlineCvMessagesPanel } from './OnlineCvMessagesPanel';
 import { OnlineCvHistoryPanel } from './OnlineCvHistoryPanel';
@@ -238,13 +241,17 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
   } = props;
 
   const [selectedBlockId, setSelectedBlockId] = useState<string>('__hero__');
-  const [leftOpen, setLeftOpen] = useState(true);
+  const [leftOpen, setLeftOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1280 : true
+  );
   const [leftTab, setLeftTab] = useState<'list' | 'inserter'>('list');
-  const [rightOpen, setRightOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
   const [rightTab, setRightTab] = useState<'block' | 'page'>('block');
   const [pageSubTab, setPageSubTab] = useState<'modele' | 'design' | 'lien'>('modele');
   const [coreContentTab, setCoreContentTab] = useState<PortfolioEditorTab>('projects');
-  const [blockEditMode, setBlockEditMode] = useState<'section' | 'content'>('section');
+  const [blockEditMode, setBlockEditMode] = useState<'section' | 'content' | 'blocks' | 'style'>('section');
   const [activityDrawer, setActivityDrawer] = useState<ActivityDrawerId>(null);
   const [viewport, setViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -351,6 +358,9 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
     setRightTab('block');
     setBlockEditMode('section');
     setRightOpen(true);
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setLeftOpen(false);
+    }
     scrollCanvasToBlock(blockId);
   };
 
@@ -367,6 +377,9 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
     setRightTab('block');
     setBlockEditMode('section');
     setRightOpen(true);
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setLeftOpen(false);
+    }
     onNotify(`Section « ${PORTFOLIO_SECTION_CATALOG[type].label} » ajoutée.`, 'success');
     window.setTimeout(() => scrollCanvasToBlock(added.id), 120);
   };
@@ -450,6 +463,39 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
     return sec?.title || sec?.type || 'Bloc';
   };
 
+  const handleUpdateHeroField = (
+    field:
+      | 'headline'
+      | 'subheadline'
+      | 'quoteText'
+      | 'ctaPrimaryLabel'
+      | 'ctaSecondaryLabel'
+      | 'badgeLabel',
+    value: string
+  ) => {
+    if (!data) return;
+    onPortfolioChange({ ...data, [field]: value });
+  };
+
+  const handleUpdateSectionField = (
+    sectionId: string,
+    field: 'title' | 'subtitle' | 'body',
+    value: string
+  ) => {
+    if (!data) return;
+    const target = sections.find((s) => s.id === sectionId);
+    if (!target) return;
+    if (field === 'body') {
+      commitSections(
+        updateSectionInList(sections, sectionId, {
+          data: { ...(target.data || {}), body: value },
+        })
+      );
+    } else {
+      commitSections(updateSectionInList(sections, sectionId, { [field]: value }));
+    }
+  };
+
   const blockEditorBridge = useMemo(
     () => ({
       selectedBlockId,
@@ -457,6 +503,8 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
       onMoveSection: handleMoveSection,
       onToggleSection: handleToggleSection,
       onCopySectionHtml: handleCopySectionHtml,
+      onUpdateHeroField: handleUpdateHeroField,
+      onUpdateSectionField: handleUpdateSectionField,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [selectedBlockId, sections, data, selectedCv]
@@ -464,7 +512,7 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
 
   return (
     <div
-      className="h-[calc(100vh-56px)] flex flex-col w-full overflow-hidden bg-[#f0f0f0] text-[#1e1e1e]"
+      className="h-[calc(100dvh-56px)] min-h-[520px] flex flex-col w-full max-w-full overflow-hidden bg-[#f0f0f0] text-[#1e1e1e]"
       style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' }}
     >
       <input
@@ -480,9 +528,10 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
       />
 
       {/* ════════ WORDPRESS GUTENBERG TOP TOOLBAR ════════ */}
-      <header className="h-[52px] shrink-0 bg-white border-b border-[#e0e0e0] px-2 sm:px-3 flex items-center justify-between gap-2 z-30">
+      <header className="shrink-0 bg-white border-b border-[#e0e0e0] z-30">
+        <div className="h-[52px] px-2 sm:px-3 flex items-center justify-between gap-1.5 sm:gap-2">
         {/* Left: WP Inserter + Undo/Redo + List View + CV Selector */}
-        <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
+        <div className="flex items-center gap-1 sm:gap-1.5 min-w-0 flex-1 md:flex-initial">
           <button
             type="button"
             title="Ajouter une section (23 types) ou changer de modèle"
@@ -556,7 +605,7 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
               aria-label="Choisir le CV en ligne"
               value={selectedCvId}
               onChange={(e) => onSelectCvId(e.target.value)}
-              className="h-8 max-w-[140px] sm:max-w-[190px] rounded-[2px] border border-[#dcdcde] bg-[#f6f7f7] px-2 text-[12px] font-medium text-[#1e1e1e] focus:outline-none focus:border-[#3858e9] truncate"
+              className="h-8 w-full min-w-0 max-w-[165px] sm:max-w-[190px] rounded-[2px] border border-[#dcdcde] bg-[#f6f7f7] px-2 text-[12px] font-medium text-[#1e1e1e] focus:outline-none focus:border-[#3858e9] truncate"
             >
               {cvList.map((doc) => {
                 const rec = onlineCvMap.get(doc.id);
@@ -633,13 +682,13 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
             })}
           </div>
 
-          {/* Stats / Messages / Historique integrated drawers */}
+          {/* Stats / Messages / Historique integrated drawers (desktop & tablet) */}
           <button
             type="button"
             title="Statistiques"
             aria-label="Statistiques"
             onClick={() => setActivityDrawer((p) => (p === 'stats' ? null : 'stats'))}
-            className={`h-8 w-8 rounded-[2px] inline-flex items-center justify-center cursor-pointer transition-colors ${
+            className={`hidden md:inline-flex h-8 w-8 rounded-[2px] items-center justify-center cursor-pointer transition-colors ${
               activityDrawer === 'stats'
                 ? 'bg-[#1e1e1e] text-white'
                 : 'text-[#1e1e1e] hover:bg-[#f0f0f0]'
@@ -653,7 +702,7 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
             title="Messages reçus"
             aria-label="Messages reçus"
             onClick={() => setActivityDrawer((p) => (p === 'messages' ? null : 'messages'))}
-            className={`relative h-8 w-8 rounded-[2px] inline-flex items-center justify-center cursor-pointer transition-colors ${
+            className={`relative hidden md:inline-flex h-8 w-8 rounded-[2px] items-center justify-center cursor-pointer transition-colors ${
               activityDrawer === 'messages'
                 ? 'bg-[#1e1e1e] text-white'
                 : 'text-[#1e1e1e] hover:bg-[#f0f0f0]'
@@ -672,7 +721,7 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
             title="Historique & restauration"
             aria-label="Historique"
             onClick={() => setActivityDrawer((p) => (p === 'historique' ? null : 'historique'))}
-            className={`h-8 w-8 rounded-[2px] inline-flex items-center justify-center cursor-pointer transition-colors ${
+            className={`hidden md:inline-flex h-8 w-8 rounded-[2px] items-center justify-center cursor-pointer transition-colors ${
               activityDrawer === 'historique'
                 ? 'bg-[#1e1e1e] text-white'
                 : 'text-[#1e1e1e] hover:bg-[#f0f0f0]'
@@ -696,7 +745,15 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
             title="Inspecteur Bloc / Page"
             aria-label="Inspecteur"
             aria-pressed={rightOpen}
-            onClick={() => setRightOpen((p) => !p)}
+            onClick={() => {
+              setRightOpen((prev) => {
+                const next = !prev;
+                if (next && typeof window !== 'undefined' && window.innerWidth < 1024) {
+                  setLeftOpen(false);
+                }
+                return next;
+              });
+            }}
             className={`h-8 w-8 rounded-[2px] inline-flex items-center justify-center cursor-pointer transition-colors ${
               rightOpen ? 'bg-[#1e1e1e] text-white' : 'text-[#1e1e1e] hover:bg-[#f0f0f0]'
             }`}
@@ -708,7 +765,7 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
             type="button"
             disabled={saving || !canPublish}
             onClick={onPublish}
-            className="h-8 px-3 sm:px-3.5 rounded-[2px] bg-[#3858e9] hover:bg-[#2145e6] disabled:opacity-50 disabled:cursor-not-allowed text-white text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+            className="h-8 px-2.5 sm:px-3.5 rounded-[2px] bg-[#3858e9] hover:bg-[#2145e6] disabled:opacity-50 disabled:cursor-not-allowed text-white text-[11.5px] sm:text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
           >
             {saving ? (
               <Loader2 size={13} className="animate-spin" />
@@ -717,8 +774,108 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
             ) : (
               <Globe size={13} />
             )}
-            <span>{existingForSelected ? 'Mettre à jour' : 'Publier'}</span>
+            <span className="hidden min-[400px]:inline">
+              {existingForSelected ? 'Mettre à jour' : 'Publier'}
+            </span>
           </button>
+        </div>
+        </div>
+
+        {/* Mobile secondary toolbar: zero clipping, all controls 1 tap away */}
+        <div className="md:hidden px-2 py-1.5 border-t border-[#f0f0f0] bg-[#fafafa] flex items-center justify-between gap-1.5 overflow-x-auto">
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              disabled={!canUndo}
+              onClick={onUndo}
+              aria-label="Annuler"
+              className="h-7 w-7 rounded-[2px] border border-[#e0e0e0] bg-white inline-flex items-center justify-center text-[#1e1e1e] disabled:opacity-35 cursor-pointer"
+            >
+              <Undo2 size={13} />
+            </button>
+            <button
+              type="button"
+              disabled={!canRedo}
+              onClick={onRedo}
+              aria-label="Rétablir"
+              className="h-7 w-7 rounded-[2px] border border-[#e0e0e0] bg-white inline-flex items-center justify-center text-[#1e1e1e] disabled:opacity-35 cursor-pointer"
+            >
+              <Redo2 size={13} />
+            </button>
+            <button
+              type="button"
+              onClick={onOpenCreateCv}
+              aria-label="Nouveau CV"
+              className="sm:hidden h-7 w-7 rounded-[2px] border border-[#e0e0e0] bg-white inline-flex items-center justify-center text-[#1e1e1e] cursor-pointer"
+            >
+              <Plus size={13} />
+            </button>
+          </div>
+
+          <select
+            aria-label="Modèle actif"
+            value={themeId}
+            onChange={(e) => onChooseTheme(e.target.value as PortfolioThemeId)}
+            className="h-7 min-w-0 flex-1 max-w-[165px] rounded-[2px] border border-[#dcdcde] bg-white px-1.5 text-[11px] font-medium text-[#1e1e1e] focus:outline-none focus:border-[#3858e9]"
+          >
+            {PORTFOLIO_TEMPLATES.map((tpl) => (
+              <option key={tpl.id} value={tpl.id}>
+                {tpl.name}
+              </option>
+            ))}
+          </select>
+
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              aria-label="Statistiques"
+              onClick={() => setActivityDrawer((p) => (p === 'stats' ? null : 'stats'))}
+              className={`h-7 w-7 rounded-[2px] border inline-flex items-center justify-center cursor-pointer ${
+                activityDrawer === 'stats'
+                  ? 'border-[#1e1e1e] bg-[#1e1e1e] text-white'
+                  : 'border-[#e0e0e0] bg-white text-[#1e1e1e]'
+              }`}
+            >
+              <BarChart3 size={13} />
+            </button>
+            <button
+              type="button"
+              aria-label="Messages reçus"
+              onClick={() => setActivityDrawer((p) => (p === 'messages' ? null : 'messages'))}
+              className={`relative h-7 w-7 rounded-[2px] border inline-flex items-center justify-center cursor-pointer ${
+                activityDrawer === 'messages'
+                  ? 'border-[#1e1e1e] bg-[#1e1e1e] text-white'
+                  : 'border-[#e0e0e0] bg-white text-[#1e1e1e]'
+              }`}
+            >
+              <Inbox size={13} />
+              {unreadMessagesCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-rose-600 text-white text-[8px] font-bold flex items-center justify-center">
+                  {unreadMessagesCount > 99 ? '99+' : unreadMessagesCount}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              aria-label="Historique"
+              onClick={() => setActivityDrawer((p) => (p === 'historique' ? null : 'historique'))}
+              className={`h-7 w-7 rounded-[2px] border inline-flex items-center justify-center cursor-pointer ${
+                activityDrawer === 'historique'
+                  ? 'border-[#1e1e1e] bg-[#1e1e1e] text-white'
+                  : 'border-[#e0e0e0] bg-white text-[#1e1e1e]'
+              }`}
+            >
+              <History size={13} />
+            </button>
+            <button
+              type="button"
+              aria-label="Aperçu plein écran"
+              onClick={onOpenFullscreenPreview}
+              className="sm:hidden h-7 w-7 rounded-[2px] border border-[#e0e0e0] bg-white inline-flex items-center justify-center text-[#1e1e1e] cursor-pointer"
+            >
+              <Maximize2 size={13} />
+            </button>
+          </div>
         </div>
       </header>
 
@@ -756,11 +913,23 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
 
       {/* ════════ 3-PANE WORDPRESS GUTENBERG WORKSPACE ════════ */}
       <div className="flex-1 min-h-0 flex overflow-hidden relative">
+        {/* Mobile/Tablet Backdrop when a drawer overlays the canvas */}
+        {(leftOpen || rightOpen) && (
+          <div
+            aria-hidden="true"
+            onClick={() => {
+              setLeftOpen(false);
+              setRightOpen(false);
+            }}
+            className="absolute inset-0 bg-black/25 z-10 lg:hidden"
+          />
+        )}
+
         {/* ──── LEFT DRAWER : VUE LISTE & INSERTEUR (23 SECTIONS + 5 MODÈLES) ──── */}
         {leftOpen && (
           <aside
             aria-label="Vue liste et inserteur WordPress"
-            className="w-[272px] shrink-0 bg-white border-r border-[#e0e0e0] flex flex-col min-h-0 overflow-hidden absolute md:relative inset-y-0 left-0 z-20 shadow-lg md:shadow-none"
+            className="w-[min(280px,88vw)] sm:w-[272px] shrink-0 bg-white border-r border-[#e0e0e0] flex flex-col min-h-0 overflow-hidden absolute lg:relative inset-y-0 left-0 z-20 shadow-xl lg:shadow-none"
           >
             <div className="h-11 shrink-0 border-b border-[#e0e0e0] flex items-center justify-between pr-1">
               <div className="flex h-full">
@@ -972,7 +1141,12 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
                         <button
                           key={tpl.id}
                           type="button"
-                          onClick={() => onChooseTheme(tpl.id)}
+                          onClick={() => {
+                            onChooseTheme(tpl.id);
+                            if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                              setLeftOpen(false);
+                            }
+                          }}
                           className={`w-full text-left px-2.5 py-2 rounded-[2px] border text-[11.5px] flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                             active
                               ? 'border-[#3858e9] bg-[#f4f6ff] font-semibold text-[#1e1e1e]'
@@ -1084,14 +1258,16 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
           )}
 
           {/* Scrollable Live Model Canvas */}
-          <div className="flex-1 min-h-0 overflow-auto p-3 sm:p-6 flex justify-center items-start">
+          <div className="flex-1 min-h-0 overflow-auto p-2 sm:p-4 lg:p-6 flex justify-center items-start">
             {previewDoc ? (
               <div
-                className={`${previewFrameClass} bg-white shadow-[0_1px_3px_rgba(0,0,0,0.08),0_12px_32px_rgba(0,0,0,0.08)] border border-[#dcdcde] overflow-hidden shrink-0 transition-all`}
+                className={`${previewFrameClass} min-w-0 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.08),0_12px_32px_rgba(0,0,0,0.08)] border border-[#dcdcde] overflow-hidden shrink-0 transition-all`}
               >
                 {themeId === 'classic-a4' ? (
-                  <div className="p-4 overflow-x-auto flex flex-col items-center bg-[#EFF4FA]">
-                    <CVRenderer doc={previewDoc} />
+                  <div className="p-2.5 sm:p-4 flex flex-col items-center bg-[#EFF4FA] gap-4">
+                    <div className="w-full max-w-[210mm] mx-auto">
+                      <CVRenderer doc={previewDoc} />
+                    </div>
                     <ClassicA4ProjectsShowcase
                       doc={previewDoc}
                       showContact={showContact}
@@ -1244,7 +1420,7 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
         {rightOpen && (
           <aside
             aria-label="Inspecteur WordPress"
-            className="w-[320px] shrink-0 bg-white border-l border-[#e0e0e0] flex flex-col min-h-0 overflow-hidden absolute md:relative inset-y-0 right-0 z-20 shadow-lg md:shadow-none"
+            className="w-[min(340px,92vw)] sm:w-[320px] shrink-0 bg-white border-l border-[#e0e0e0] flex flex-col min-h-0 overflow-hidden absolute lg:relative inset-y-0 right-0 z-20 shadow-xl lg:shadow-none"
           >
             <div className="h-11 shrink-0 border-b border-[#e0e0e0] flex items-center justify-between pr-1">
               <div className="flex h-full">
@@ -1297,37 +1473,110 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
                         </span>
                       </div>
 
-                      {/* Sub-switch between Block Structure vs Core Content (Projects/Services/Stats/etc.) */}
-                      <div className="grid grid-cols-2 gap-1 bg-[#e0e0e0]/60 p-0.5 rounded-[2px]">
-                        <button
-                          type="button"
-                          onClick={() => setBlockEditMode('section')}
-                          className={`py-1 text-[11px] font-medium rounded-[1px] cursor-pointer transition-colors ${
-                            blockEditMode === 'section'
-                              ? 'bg-white text-[#1e1e1e] shadow-2xs'
-                              : 'text-[#50575e] hover:text-[#1e1e1e]'
-                          }`}
-                        >
-                          Bloc sélectionné
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setBlockEditMode('content')}
-                          className={`py-1 text-[11px] font-medium rounded-[1px] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
-                            blockEditMode === 'content'
-                              ? 'bg-white text-[#1e1e1e] shadow-2xs'
-                              : 'text-[#50575e] hover:text-[#1e1e1e]'
-                          }`}
-                        >
-                          <Layers size={11} />
-                          <span>Médias &amp; listes</span>
-                        </button>
+                      {/* Sub-switch: Contenu / Médias / Blocs libres / Style */}
+                      <div className="grid grid-cols-4 gap-0.5 bg-[#e0e0e0]/60 p-0.5 rounded-[2px]">
+                        {(
+                          [
+                            { id: 'section', label: 'Contenu' },
+                            { id: 'content', label: 'Médias' },
+                            { id: 'blocks', label: 'Blocs' },
+                            { id: 'style', label: 'Style' },
+                          ] as const
+                        ).map((tab) => (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setBlockEditMode(tab.id)}
+                            className={`py-1 px-1 text-[10.5px] font-medium rounded-[1px] cursor-pointer transition-colors truncate ${
+                              blockEditMode === tab.id
+                                ? 'bg-white text-[#1e1e1e] shadow-2xs'
+                                : 'text-[#50575e] hover:text-[#1e1e1e]'
+                            }`}
+                          >
+                            {tab.label}
+                          </button>
+                        ))}
                       </div>
                     </div>
 
                     {/* Active Block Editor */}
                     <div className="p-3.5">
-                      {blockEditMode === 'content' ? (
+                      {blockEditMode === 'blocks' ? (
+                        selectedSection ? (
+                          <PortfolioFreeBlocksEditor
+                            blocks={
+                              Array.isArray(selectedSection.data?.blocks)
+                                ? (selectedSection.data.blocks as PortfolioSectionBlock[])
+                                : []
+                            }
+                            onChange={(nextBlocks) =>
+                              commitSections(
+                                updateSectionInList(sections, selectedSection.id, {
+                                  data: { ...(selectedSection.data || {}), blocks: nextBlocks },
+                                })
+                              )
+                            }
+                            onUploadImage={onUploadImage}
+                            onNotify={onNotify}
+                          />
+                        ) : (
+                          <div className="p-3 rounded-[2px] bg-[#f6f7f7] border border-[#e0e0e0] space-y-2 text-[11.5px] text-[#50575e]">
+                            <p>
+                              Sélectionnez une section du portfolio pour lui ajouter des textes longs, galeries, FAQ, citations, boutons ou séparateurs.
+                            </p>
+                            {sections.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedBlockId(sections[0].id)}
+                                className="h-7 px-2.5 rounded-[2px] bg-[#3858e9] text-white text-[11px] font-medium cursor-pointer"
+                              >
+                                Ouvrir « {sections[0].title || sections[0].type} »
+                              </button>
+                            )}
+                          </div>
+                        )
+                      ) : blockEditMode === 'style' ? (
+                        selectedSection ? (
+                          <PortfolioBlockStyleEditor
+                            value={selectedSection.visualStyle}
+                            accentFallback={data.style?.accentColor || '#3858e9'}
+                            onChange={(nextVisualStyle) =>
+                              commitSections(
+                                updateSectionInList(sections, selectedSection.id, {
+                                  visualStyle: nextVisualStyle,
+                                })
+                              )
+                            }
+                          />
+                        ) : (
+                          <div className="p-3 rounded-[2px] bg-[#f6f7f7] border border-[#e0e0e0] space-y-2 text-[11.5px] text-[#50575e]">
+                            <p>
+                              Sélectionnez une section pour personnaliser ses tailles, alignement, couleurs, espacements et colonnes. Pour le style global, ouvrez l’onglet Page → Design.
+                            </p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {sections.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedBlockId(sections[0].id)}
+                                  className="h-7 px-2.5 rounded-[2px] bg-[#3858e9] text-white text-[11px] font-medium cursor-pointer"
+                                >
+                                  Styliser « {sections[0].title || sections[0].type} »
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRightTab('page');
+                                  setPageSubTab('design');
+                                }}
+                                className="h-7 px-2.5 rounded-[2px] border border-[#dcdcde] bg-white text-[#1e1e1e] text-[11px] font-medium cursor-pointer"
+                              >
+                                Design global
+                              </button>
+                            </div>
+                          </div>
+                        )
+                      ) : blockEditMode === 'content' ? (
                         <div className="space-y-3">
                           <div className="flex flex-wrap gap-1">
                             {CORE_CONTENT_TABS.map((t) => (

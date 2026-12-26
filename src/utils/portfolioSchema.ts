@@ -21,6 +21,13 @@ import {
   PortfolioStyleConfig,
   PortfolioThemeId,
 } from '../types/wemantche';
+import {
+  MAX_PORTFOLIO_EXPERTS,
+  MAX_PORTFOLIO_IMAGES,
+  MAX_PORTFOLIO_SERVICES,
+  MAX_PORTFOLIO_STATS,
+  MAX_PORTFOLIO_TESTIMONIALS,
+} from './portfolioLimits';
 
 export const PORTFOLIO_SCHEMA_VERSION = 2;
 
@@ -467,6 +474,7 @@ export const PORTFOLIO_BLOCK_KINDS: PortfolioSectionBlockKind[] = [
   'steps',
   'accordion',
   'image',
+  'gallery',
   'buttons',
   'progress',
   'video',
@@ -1176,19 +1184,19 @@ export function syncLegacyFromSections(
   const next: PortfolioData = { ...data, sections: reindexSections(sections) };
   const statsSec = sections.find((s) => s.type === 'stats');
   if (statsSec && Array.isArray(statsSec.data.items)) {
-    next.stats = (statsSec.data.items as PortfolioData['stats']).slice(0, 6);
+    next.stats = (statsSec.data.items as PortfolioData['stats']).slice(0, MAX_PORTFOLIO_STATS);
   }
   const servicesSec = sections.find((s) => s.type === 'services');
   if (servicesSec && Array.isArray(servicesSec.data.items)) {
-    next.services = (servicesSec.data.items as PortfolioData['services']).slice(0, 8);
+    next.services = (servicesSec.data.items as PortfolioData['services']).slice(0, MAX_PORTFOLIO_SERVICES);
   }
   const teamSec = sections.find((s) => s.type === 'team');
   if (teamSec && Array.isArray(teamSec.data.items)) {
-    next.experts = (teamSec.data.items as PortfolioData['experts']).slice(0, 8);
+    next.experts = (teamSec.data.items as PortfolioData['experts']).slice(0, MAX_PORTFOLIO_EXPERTS);
   }
   const tstSec = sections.find((s) => s.type === 'testimonials');
   if (tstSec && Array.isArray(tstSec.data.items)) {
-    next.testimonials = (tstSec.data.items as PortfolioData['testimonials']).slice(0, 8);
+    next.testimonials = (tstSec.data.items as PortfolioData['testimonials']).slice(0, MAX_PORTFOLIO_TESTIMONIALS);
   }
   return next;
 }
@@ -1267,7 +1275,9 @@ export function parseImportedPortfolioJson(
         themeId,
         style: normalizeStyleConfig(themeId, merged.style),
         sections: normalizedSections,
-        galleryImages: Array.isArray(merged.galleryImages) ? merged.galleryImages.slice(0, 8) : [],
+        galleryImages: Array.isArray(merged.galleryImages)
+          ? merged.galleryImages.slice(0, MAX_PORTFOLIO_IMAGES)
+          : [],
         valuesTicker: Array.isArray(merged.valuesTicker) ? merged.valuesTicker : [],
         stats: Array.isArray(merged.stats) ? merged.stats : [],
         services: Array.isArray(merged.services) ? merged.services : [],

@@ -185,7 +185,7 @@ export function PublicCVView({ slug }: PublicCVViewProps) {
 
   return (
     <div
-      className="min-h-screen flex flex-col"
+      className="min-h-screen w-full overflow-x-clip flex flex-col"
       style={
         isPortfolioView
           ? { backgroundColor: tokens.bg, color: tokens.text }
@@ -204,9 +204,9 @@ export function PublicCVView({ slug }: PublicCVViewProps) {
             onTrackEvent={trackEvent}
           />
         ) : (
-          <div className="py-6 sm:py-10 px-2 sm:px-6 overflow-x-auto flex flex-col items-center gap-6">
-            <div className="mx-auto w-fit">
-              <div className="shadow-xl shadow-[#0B1F33]/8 rounded-sm bg-white">
+          <div className="py-4 sm:py-10 px-2.5 sm:px-6 flex flex-col items-center gap-4 sm:gap-6">
+            <div className="w-full max-w-[210mm] mx-auto">
+              <div className="shadow-xl shadow-[#0B1F33]/8 rounded-sm bg-white overflow-hidden">
                 <CVRenderer doc={payload.snapshot} />
               </div>
             </div>
@@ -218,7 +218,7 @@ export function PublicCVView({ slug }: PublicCVViewProps) {
             {payload.showContact && (
               <section
                 id="pf-contact"
-                className="no-print w-full max-w-[210mm] mx-auto bg-white rounded-xl border border-[#DCE7F0] p-5 sm:p-7 space-y-4 shadow-md shadow-[#0B1F33]/5"
+                className="no-print w-full max-w-[210mm] mx-auto bg-white rounded-xl border border-[#DCE7F0] p-4 sm:p-7 space-y-4 shadow-md shadow-[#0B1F33]/5"
               >
                 <div className="flex items-center gap-2 text-[#0B1F33]">
                   <Mail size={16} className="text-[#0057B8]" />
@@ -257,10 +257,11 @@ export function PublicCVView({ slug }: PublicCVViewProps) {
               setDownloadingPdf(false);
             }
           }}
-          className="no-print fixed bottom-5 right-5 z-40 h-10 px-4 rounded-full bg-[#0057B8] hover:bg-[#063B73] disabled:opacity-65 text-white text-xs font-semibold shadow-lg inline-flex items-center gap-2 cursor-pointer transition-colors"
+          className="no-print fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-40 h-10 px-3 sm:px-4 rounded-full bg-[#0057B8] hover:bg-[#063B73] disabled:opacity-65 text-white text-xs font-semibold shadow-lg inline-flex items-center gap-1.5 sm:gap-2 cursor-pointer transition-colors"
         >
           {downloadingPdf ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-          <span>{downloadingPdf ? 'Génération PDF…' : 'Télécharger PDF'}</span>
+          <span className="sm:hidden">{downloadingPdf ? 'PDF…' : 'PDF'}</span>
+          <span className="hidden sm:inline">{downloadingPdf ? 'Génération PDF…' : 'Télécharger PDF'}</span>
         </button>
       )}
 
@@ -275,7 +276,7 @@ export function PublicCVView({ slug }: PublicCVViewProps) {
       </div>
 
       <footer
-        className={`no-print py-6 text-center text-[11px] border-t ${
+        className={`no-print px-4 py-5 sm:py-6 text-center text-[11px] border-t ${
           isDarkChrome
             ? 'border-white/10 text-slate-400 bg-[#080C14]'
             : 'border-[#DCE7F0] text-[#64748B] bg-white'

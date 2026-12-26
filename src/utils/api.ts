@@ -1,3 +1,10 @@
+import {
+  OFFLINE_MESSAGE,
+  isBrowserOffline,
+  isNetworkOfflineError,
+  reportNetworkStatus,
+} from './networkStatus';
+
 const RAW_API_BASE = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
 const USER_GROQ_KEY_STORAGE = 'wmcv.user_groq_api_key';
 
@@ -55,6 +62,11 @@ export async function fetchWithTimeout(
   init: RequestInit = {},
   options: { timeoutMs?: number; retries?: number; retryDelayMs?: number } = {}
 ): Promise<Response> {
+  if (isBrowserOffline()) {
+    reportNetworkStatus(true);
+    throw new Error(OFFLINE_MESSAGE);
+  }
+
   const timeoutMs = options.timeoutMs ?? 12000;
   const retries = Math.max(0, options.retries ?? 0);
   const retryDelayMs = options.retryDelayMs ?? 700;
@@ -68,8 +80,13 @@ export async function fetchWithTimeout(
         ...init,
         signal: init.signal ?? controller.signal,
       });
+      reportNetworkStatus(false);
       return response;
     } catch (error) {
+      if (isNetworkOfflineError(error)) {
+        reportNetworkStatus(true);
+        throw new Error(OFFLINE_MESSAGE);
+      }
       lastError = error;
       if (attempt < retries) {
         await new Promise((resolve) => window.setTimeout(resolve, retryDelayMs));

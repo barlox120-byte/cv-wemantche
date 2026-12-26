@@ -192,7 +192,7 @@ app.use('/api', (req, res, next) => {
 
 app.use(
   express.json({
-    limit: '4mb',
+    limit: '12mb',
     verify: (req: any, _res, buf) => {
       req.rawBody = buf.toString('utf8');
     },

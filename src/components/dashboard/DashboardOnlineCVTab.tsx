@@ -24,6 +24,10 @@ import { GutenbergBlockEditorPanel } from './GutenbergBlockEditorPanel';
 import { PortfolioRenderer } from '../portfolio/PortfolioRenderer';
 import { ClassicA4ProjectsShowcase } from '../portfolio/sharedPortfolio';
 import { CVRenderer } from '../renderers/CVRenderer';
+import {
+  NETWORK_RETRY_EVENT,
+  formatApiErrorMessage,
+} from '../../utils/networkStatus';
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3858e9]/40';
@@ -131,7 +135,7 @@ export function DashboardOnlineCVTab() {
       setOnlineCvs(dedupeOnlineCvsByCvId(items));
     } catch (err: unknown) {
       notify(
-        err instanceof Error ? err.message : 'Impossible de charger vos CV en ligne.',
+        formatApiErrorMessage(err, 'Impossible de charger vos CV en ligne.'),
         'error'
       );
     }
@@ -139,6 +143,16 @@ export function DashboardOnlineCVTab() {
 
   useEffect(() => {
     void fetchList();
+  }, [fetchList]);
+
+  useEffect(() => {
+    const handleRetry = () => {
+      void fetchList();
+    };
+    window.addEventListener(NETWORK_RETRY_EVENT, handleRetry);
+    return () => {
+      window.removeEventListener(NETWORK_RETRY_EVENT, handleRetry);
+    };
   }, [fetchList]);
 
   useEffect(() => {
@@ -319,7 +333,7 @@ export function DashboardOnlineCVTab() {
         notify('Photo du héro mise à jour.', 'success');
       } catch (err: unknown) {
         notify(
-          err instanceof Error ? err.message : 'Erreur lors de l’import de la photo.',
+          formatApiErrorMessage(err, 'Erreur lors de l’import de la photo.'),
           'error'
         );
       } finally {
@@ -372,9 +386,7 @@ export function DashboardOnlineCVTab() {
       );
     } catch (err: unknown) {
       notify(
-        err instanceof Error
-          ? err.message
-          : 'Erreur lors de la publication du CV en ligne.',
+        formatApiErrorMessage(err, 'Erreur lors de la publication du CV en ligne.'),
         'error'
       );
     } finally {
@@ -410,7 +422,7 @@ export function DashboardOnlineCVTab() {
       notify('CV en ligne retiré.', 'info');
     } catch (err: unknown) {
       notify(
-        err instanceof Error ? err.message : 'Impossible de retirer ce CV en ligne.',
+        formatApiErrorMessage(err, 'Impossible de retirer ce CV en ligne.'),
         'error'
       );
     } finally {
@@ -530,13 +542,13 @@ export function DashboardOnlineCVTab() {
       {/* Fullscreen Preview Modal */}
       {previewOpen && previewDoc && (
         <div
-          className="fixed inset-0 z-50 bg-[#1e1e1e]/75 backdrop-blur-xs flex flex-col p-3 sm:p-6"
+          className="fixed inset-0 z-50 bg-[#1e1e1e]/75 backdrop-blur-xs flex flex-col p-1.5 sm:p-5"
           role="dialog"
           aria-modal="true"
           aria-label="Aperçu du CV en ligne"
         >
-          <div className="bg-white rounded-t-[4px] border border-[#e0e0e0] px-4 sm:px-5 h-12 flex items-center justify-between gap-3 shrink-0">
-            <span className="text-sm font-semibold text-[#1e1e1e] truncate">
+          <div className="bg-white rounded-t-[4px] border border-[#e0e0e0] px-3 sm:px-5 h-12 flex items-center justify-between gap-3 shrink-0">
+            <span className="text-xs sm:text-sm font-semibold text-[#1e1e1e] truncate">
               Aperçu plein écran — {PORTFOLIO_TEMPLATES.find((t) => t.id === selectedTheme)?.name}
             </span>
             <button
@@ -548,11 +560,13 @@ export function DashboardOnlineCVTab() {
               <X size={18} />
             </button>
           </div>
-          <div className="flex-1 overflow-auto bg-[#f0f0f0] rounded-b-[4px] border-x border-b border-[#e0e0e0] flex justify-center p-2 sm:p-5">
-            <div className="w-full max-w-[1180px] bg-white shadow-xl border border-[#dcdcde] overflow-hidden h-fit">
+          <div className="flex-1 min-h-0 overflow-auto bg-[#f0f0f0] rounded-b-[4px] border-x border-b border-[#e0e0e0] flex justify-center p-1.5 sm:p-5">
+            <div className="w-full max-w-[1180px] min-w-0 bg-white shadow-xl border border-[#dcdcde] overflow-hidden h-fit">
               {selectedTheme === 'classic-a4' ? (
-                <div className="p-4 overflow-x-auto flex flex-col items-center bg-[#EFF4FA]">
-                  <CVRenderer doc={previewDoc} />
+                <div className="p-2.5 sm:p-4 flex flex-col items-center bg-[#EFF4FA] gap-4">
+                  <div className="w-full max-w-[210mm] mx-auto">
+                    <CVRenderer doc={previewDoc} />
+                  </div>
                   <ClassicA4ProjectsShowcase
                     doc={previewDoc}
                     showContact={showContact}

@@ -4,6 +4,7 @@ import { WemantcheProvider, useWemantche } from './context/WemantcheContext';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { ToastStack } from './components/ToastStack';
+import { OfflineBanner } from './components/OfflineBanner';
 import { HomeView } from './components/views/HomeView';
 import { PurchaseGateModal } from './components/modals/PurchaseGateModal';
 import { lazyWithRetry } from './components/SilentErrorBoundary';
@@ -122,6 +123,7 @@ function AppShell() {
 export default function App() {
   return (
     <MotionConfig reducedMotion="user">
+      <OfflineBanner />
       <WemantcheProvider>
         <AppShell />
       </WemantcheProvider>

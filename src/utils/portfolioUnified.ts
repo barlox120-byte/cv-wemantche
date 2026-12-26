@@ -22,6 +22,13 @@ import {
   safeImageSrc,
   splitFullName,
 } from './portfolioHelpers';
+import {
+  MAX_PORTFOLIO_EXPERTS,
+  MAX_PORTFOLIO_SERVICES,
+  MAX_PORTFOLIO_STATS,
+  MAX_PORTFOLIO_TESTIMONIALS,
+  MAX_SECTION_ITEMS,
+} from './portfolioLimits';
 import { getDefaultStyleForTheme } from './portfolioSchema';
 
 export const CORE_SECTION_TYPES: ReadonlySet<PortfolioSectionType> = new Set<PortfolioSectionType>([
@@ -340,12 +347,12 @@ export function getCoreSectionData(
   const stats = getSectionItemsArray<PortfolioStatItem>(
     section.type === 'stats' ? section : undefined,
     data.stats || []
-  ).slice(0, 6);
+  ).slice(0, MAX_PORTFOLIO_STATS);
 
   const services = getSectionItemsArray<PortfolioServiceItem>(
     section.type === 'services' ? section : undefined,
     data.services || []
-  ).slice(0, 8);
+  ).slice(0, MAX_PORTFOLIO_SERVICES);
 
   const unifiedProjects = getUnifiedProjects(
     data,
@@ -376,18 +383,18 @@ export function getCoreSectionData(
 
   const experts: UnifiedExpertCard[] =
     rawExperts.length > 0
-      ? rawExperts.slice(0, 8).map((exp, idx) => ({
+      ? rawExperts.slice(0, MAX_PORTFOLIO_EXPERTS).map((exp, idx) => ({
           id: exp.id || `exp-card-${idx}`,
           name: exp.name || '',
           role: exp.role || '',
           bio: exp.bio || '',
           img: getImageById(data, exp.imageId)?.url || null,
         }))
-      : (doc.experiences || []).slice(0, 6).map((exp) => ({
+      : (doc.experiences || []).slice(0, MAX_PORTFOLIO_EXPERTS).map((exp) => ({
           id: exp.id,
           name: exp.company,
           role: exp.role,
-          bio: `${exp.period}${exp.description ? ` — ${exp.description.slice(0, 140)}` : ''}`,
+          bio: `${exp.period}${exp.description ? ` — ${exp.description}` : ''}`,
           img: null,
         }));
 
@@ -398,8 +405,8 @@ export function getCoreSectionData(
 
   const testimonials: PortfolioTestimonialItem[] =
     rawTestimonials.length > 0
-      ? rawTestimonials.slice(0, 8)
-      : (doc.achievements || []).slice(0, 6).map((ach, idx) => ({
+      ? rawTestimonials.slice(0, MAX_PORTFOLIO_TESTIMONIALS)
+      : (doc.achievements || []).slice(0, MAX_PORTFOLIO_TESTIMONIALS).map((ach, idx) => ({
           id: `ach-${idx}`,
           author: `Réalisation ${idx + 1}`,
           role: doc.personal.title || 'Résultat clé',
@@ -411,7 +418,7 @@ export function getCoreSectionData(
   const aboutHighlights =
     rawBullets.length > 0
       ? rawBullets
-      : (doc.skills || []).slice(0, 8).map((s) => s.name).filter(Boolean);
+      : (doc.skills || []).slice(0, MAX_SECTION_ITEMS).map((s) => s.name).filter(Boolean);
 
   return {
     stats,

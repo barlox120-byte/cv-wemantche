@@ -53,12 +53,14 @@ import {
 } from '../../utils/portfolioNavbar';
 import {
   AnimatedPortfolioSection,
+  CustomBlocksRenderer,
   entranceClass,
   getRevealStyle,
   PortfolioAmbientLayer,
   resolveSectionFrame,
   useScrollReveal,
 } from './DynamicSectionsBlock';
+import { InlineEditableText } from './InlineEditableText';
 import { LightboxProjectItem, PortfolioLightbox } from './PortfolioLightbox';
 import { OnlineCvContactForm } from './OnlineCvContactForm';
 import {
@@ -74,6 +76,15 @@ export interface PortfolioBlockEditorBridge {
   onMoveSection?: (sectionId: string, direction: 'up' | 'down') => void;
   onToggleSection?: (sectionId: string) => void;
   onCopySectionHtml?: (sectionId: string) => void;
+  onUpdateHeroField?: (
+    field: 'headline' | 'subheadline' | 'quoteText' | 'ctaPrimaryLabel' | 'ctaSecondaryLabel' | 'badgeLabel',
+    value: string
+  ) => void;
+  onUpdateSectionField?: (
+    sectionId: string,
+    field: 'title' | 'subtitle' | 'body',
+    value: string
+  ) => void;
 }
 
 export interface PortfolioRuntimeContextValue {
@@ -125,9 +136,9 @@ function GutenbergBlockFrame({
           data-wp-toolbar="true"
           role="toolbar"
           aria-label={`Outils du bloc ${label}`}
-          className="sticky top-2 left-2 z-30 w-fit ml-2 mt-2 mb-[-34px] inline-flex items-center bg-white border border-[#1e1e1e] rounded-[2px] shadow-md text-[#1e1e1e] text-[11px] font-medium h-8 divide-x divide-[#e0e0e0]"
+          className="sticky top-2 left-2 z-30 w-fit max-w-[calc(100%-1rem)] overflow-x-auto ml-2 mt-2 mb-[-34px] inline-flex items-center bg-white border border-[#1e1e1e] rounded-[2px] shadow-md text-[#1e1e1e] text-[11px] font-medium h-8 divide-x divide-[#e0e0e0]"
         >
-          <span className="px-2.5 h-full inline-flex items-center gap-1.5 font-semibold whitespace-nowrap max-w-[180px] truncate">
+          <span className="px-2 sm:px-2.5 h-full inline-flex items-center gap-1.5 font-semibold whitespace-nowrap max-w-[115px] sm:max-w-[180px] truncate">
             <span>{label}</span>
           </span>
           {canMove && bridge.onMoveSection && (
@@ -489,15 +500,15 @@ export function UnifiedPortfolioHeader({
 
   if (navConfig.style === 'floating') {
     return (
-      <header className="sticky top-3 z-40 w-full px-3 sm:px-5 pointer-events-none">
+      <header className="sticky top-3 z-40 w-full px-2.5 sm:px-5 pointer-events-none">
         <div
-          className={`max-w-5xl mx-auto ${radiusClass} ${surfaceClass} px-3.5 sm:px-4.5 h-13 flex items-center justify-between gap-3 pointer-events-auto transition-all`}
+          className={`max-w-5xl mx-auto ${radiusClass} ${surfaceClass} px-3 sm:px-4.5 h-12 sm:h-13 flex items-center justify-between gap-2 sm:gap-3 pointer-events-auto transition-all`}
           style={surfaceStyle}
         >
           {navConfig.showBrand !== false ? (
             <a
               href="#pf-hero"
-              className="text-sm sm:text-[15px] font-bold tracking-tight whitespace-nowrap shrink-0 pl-1"
+              className="text-sm sm:text-[15px] font-bold tracking-tight whitespace-nowrap truncate min-w-0 max-w-[44vw] sm:max-w-[220px] md:max-w-none shrink pl-0.5 sm:pl-1"
               style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
             >
               {brandNode}
@@ -630,11 +641,11 @@ export function UnifiedPortfolioHeader({
               : 'transparent',
       }}
     >
-      <div className={`${containerClass} h-16 flex items-center justify-between gap-6`}>
+      <div className={`${containerClass} h-16 flex items-center justify-between gap-3 sm:gap-6`}>
         {navConfig.showBrand !== false ? (
           <a
             href="#pf-hero"
-            className={`${variant === 'dev-minimal' ? 'text-sm sm:text-base' : 'text-base sm:text-lg'} font-bold tracking-tight whitespace-nowrap shrink-0`}
+            className={`${variant === 'dev-minimal' ? 'text-sm sm:text-base' : 'text-base sm:text-lg'} font-bold tracking-tight whitespace-nowrap truncate min-w-0 max-w-[50vw] sm:max-w-[260px] md:max-w-none shrink`}
             style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
           >
             {brandNode}
@@ -837,7 +848,7 @@ export function UnifiedPortfolioFloatingDock({
 
       <nav
         aria-label="Navigation flottante en bas"
-        className={`pointer-events-auto max-w-full ${radiusClass} ${surfaceClass} px-2.5 sm:px-3.5 py-2 flex items-center gap-1.5 sm:gap-2`}
+        className={`pointer-events-auto max-w-[calc(100vw-1.5rem)] ${radiusClass} ${surfaceClass} px-2 sm:px-3.5 py-2 flex items-center gap-1 sm:gap-2 overflow-x-auto`}
         style={surfaceStyle}
       >
         <button
@@ -926,6 +937,8 @@ function SectionHeading({
   subtitle,
   eyebrow,
   alignment,
+  headingScaleClass,
+  sectionId,
   editMode,
   onEdit,
   sectionLabel,
@@ -935,16 +948,22 @@ function SectionHeading({
   subtitle?: string;
   eyebrow?: string;
   alignment?: 'left' | 'center' | 'right';
+  headingScaleClass?: string;
+  sectionId?: string;
   editMode?: boolean;
   onEdit?: () => void;
   sectionLabel: string;
 }) {
+  const runtime = useContext(PortfolioRuntimeContext);
+  const inlineUpdater =
+    editMode && sectionId ? runtime.blockEditor?.onUpdateSectionField : undefined;
   const titleSize =
-    variant === 'dev-minimal'
+    headingScaleClass ||
+    (variant === 'dev-minimal'
       ? 'text-xl sm:text-2xl'
       : variant === 'designer-amber'
         ? 'text-2xl sm:text-4xl'
-        : 'text-2xl sm:text-3xl';
+        : 'text-2xl sm:text-3xl');
   const alignCls =
     alignment === 'center'
       ? 'text-center items-center mx-auto'
@@ -962,20 +981,51 @@ function SectionHeading({
             {eyebrow}
           </span>
         )}
-        <SplitBlurText
-          as="h2"
-          text={title}
-          className={`${titleSize} font-bold tracking-tight leading-tight`}
-          style={{
-            fontFamily: 'var(--pf-font-display)',
-            color: 'var(--pf-text)',
-            textWrap: 'balance',
-          }}
-        />
-        {subtitle && (
-          <p className="text-sm sm:text-[15px] leading-relaxed" style={{ color: 'var(--pf-muted)' }}>
-            {subtitle}
-          </p>
+        {inlineUpdater && sectionId ? (
+          <InlineEditableText
+            as="h2"
+            editable
+            value={title}
+            placeholder="Titre de la section…"
+            ariaLabel={`Modifier le titre ${sectionLabel}`}
+            onCommit={(val) => inlineUpdater(sectionId, 'title', val)}
+            className={`${titleSize} font-bold tracking-tight leading-tight`}
+            style={{
+              fontFamily: 'var(--pf-font-display)',
+              color: 'var(--pf-text)',
+              textWrap: 'balance',
+            }}
+          />
+        ) : (
+          <SplitBlurText
+            as="h2"
+            text={title}
+            className={`${titleSize} font-bold tracking-tight leading-tight`}
+            style={{
+              fontFamily: 'var(--pf-font-display)',
+              color: 'var(--pf-text)',
+              textWrap: 'balance',
+            }}
+          />
+        )}
+        {(subtitle || (inlineUpdater && sectionId)) && (
+          inlineUpdater && sectionId ? (
+            <InlineEditableText
+              as="p"
+              editable
+              multiline
+              value={subtitle || ''}
+              placeholder="Sous-titre (optionnel)…"
+              ariaLabel={`Modifier le sous-titre ${sectionLabel}`}
+              onCommit={(val) => inlineUpdater(sectionId, 'subtitle', val)}
+              className="text-[0.95em] leading-relaxed"
+              style={{ color: 'var(--pf-muted)' }}
+            />
+          ) : (
+            <p className="text-[0.95em] leading-relaxed" style={{ color: 'var(--pf-muted)' }}>
+              {subtitle}
+            </p>
+          )
         )}
       </div>
       <PortfolioEditChip editMode={editMode} onClick={onEdit} label={sectionLabel} />
@@ -1176,6 +1226,8 @@ function CoreSectionBlock({
             subtitle={section.subtitle}
             eyebrow={frame.vs.eyebrow}
             alignment={frame.vs.alignment}
+            headingScaleClass={frame.headingScaleClass}
+            sectionId={section.id}
             editMode={editMode}
             onEdit={onEdit}
             sectionLabel={section.title}
@@ -1275,6 +1327,8 @@ function CoreSectionBlock({
             subtitle={section.subtitle}
             eyebrow={frame.vs.eyebrow}
             alignment={frame.vs.alignment}
+            headingScaleClass={frame.headingScaleClass}
+            sectionId={section.id}
             editMode={editMode}
             onEdit={onEdit}
             sectionLabel={section.title}
@@ -1480,6 +1534,8 @@ function CoreSectionBlock({
               subtitle={section.subtitle}
               eyebrow={frame.vs.eyebrow}
               alignment={frame.vs.alignment}
+              headingScaleClass={frame.headingScaleClass}
+              sectionId={section.id}
               editMode={editMode}
               onEdit={onEdit}
               sectionLabel={section.title}
@@ -1822,6 +1878,8 @@ function CoreSectionBlock({
             subtitle={section.subtitle}
             eyebrow={frame.vs.eyebrow}
             alignment={frame.vs.alignment}
+            headingScaleClass={frame.headingScaleClass}
+            sectionId={section.id}
             editMode={editMode}
             onEdit={onEdit}
             sectionLabel={section.title}
@@ -1927,6 +1985,8 @@ function CoreSectionBlock({
             subtitle={section.subtitle}
             eyebrow={frame.vs.eyebrow}
             alignment={frame.vs.alignment}
+            headingScaleClass={frame.headingScaleClass}
+            sectionId={section.id}
             editMode={editMode}
             onEdit={onEdit}
             sectionLabel={section.title}
@@ -2019,6 +2079,8 @@ function CoreSectionBlock({
             subtitle={section.subtitle}
             eyebrow={frame.vs.eyebrow}
             alignment={frame.vs.alignment}
+            headingScaleClass={frame.headingScaleClass}
+            sectionId={section.id}
             editMode={editMode}
             onEdit={onEdit}
             sectionLabel={section.title}
@@ -2092,6 +2154,8 @@ function CoreSectionBlock({
             subtitle={section.subtitle}
             eyebrow={frame.vs.eyebrow}
             alignment={frame.vs.alignment}
+            headingScaleClass={frame.headingScaleClass}
+            sectionId={section.id}
             editMode={editMode}
             onEdit={onEdit}
             sectionLabel={section.title}
@@ -2181,6 +2245,8 @@ function CoreSectionBlock({
               subtitle={section.subtitle}
               eyebrow={frame.vs.eyebrow}
               alignment={frame.vs.alignment}
+              headingScaleClass={frame.headingScaleClass}
+              sectionId={section.id}
               editMode={editMode}
               onEdit={onEdit}
               sectionLabel={section.title}
@@ -2311,24 +2377,46 @@ export function UnifiedPortfolioSections({
   return (
     <>
       {orderedSections.map((section) => {
+        const customBlocks = Array.isArray(section.data?.blocks)
+          ? (section.data.blocks as import('../../types/wemantche').PortfolioSectionBlock[])
+          : [];
         const inner = isCoreSectionType(section.type) ? (
-          <CoreSectionBlock
-            section={section}
-            variant={variant}
-            doc={doc}
-            data={data}
-            hero={hero}
-            tokens={tokens}
-            editMode={editMode}
-            onSelectSection={onSelectSection}
-            onOpenLightbox={handleOpenLightbox}
-          />
+          <>
+            <CoreSectionBlock
+              section={section}
+              variant={variant}
+              doc={doc}
+              data={data}
+              hero={hero}
+              tokens={tokens}
+              editMode={editMode}
+              onSelectSection={onSelectSection}
+              onOpenLightbox={handleOpenLightbox}
+            />
+            {customBlocks.length > 0 && (
+              <div
+                className={`${containerClass} pb-10 sm:pb-12`}
+                style={{
+                  backgroundColor: section.visualStyle?.backgroundColor || undefined,
+                  color: section.visualStyle?.textColor || undefined,
+                }}
+              >
+                <CustomBlocksRenderer
+                  blocks={customBlocks}
+                  cardHover=""
+                  cardRadius="var(--pf-radius)"
+                  galleryImages={data.galleryImages}
+                />
+              </div>
+            )}
+          </>
         ) : (
           <AnimatedPortfolioSection
             section={section}
             data={data}
             editMode={editMode}
             onSelectSection={onSelectSection}
+            onUpdateSectionField={runtime.blockEditor?.onUpdateSectionField}
             containerClassName={containerClass}
           />
         );
@@ -2548,7 +2636,7 @@ export function ClassicA4ProjectsShowcase({
   return (
     <section
       id="pf-classic-projects"
-      className="no-print w-full max-w-[210mm] mx-auto mt-6 mb-2 bg-white rounded-xl border border-[#DCE7F0] p-5 sm:p-7 space-y-5 shadow-md shadow-[#0B1F33]/5"
+      className="no-print w-full max-w-[210mm] mx-auto mt-4 sm:mt-6 mb-2 bg-white rounded-xl border border-[#DCE7F0] p-4 sm:p-7 space-y-5 shadow-md shadow-[#0B1F33]/5"
     >
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#E7EFF8] pb-3.5">
         <div className="space-y-0.5">
