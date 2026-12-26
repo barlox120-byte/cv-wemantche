@@ -28,13 +28,11 @@ import {
   Mail,
   Maximize2,
   Menu,
-  MessageCircle,
   Monitor,
   Palette,
   PanelRight,
   Plus,
   Redo2,
-  Share2,
   SlidersHorizontal,
   Smartphone,
   Sparkles,
@@ -83,7 +81,6 @@ import {
   compressPortfolioImage,
   upsertHeroGalleryImage,
 } from '../../utils/portfolioHelpers';
-import { formatExpiryDateFr, formatSubscriptionPriceLabel } from '../../utils/subscriptions';
 import { PortfolioRenderer } from '../portfolio/PortfolioRenderer';
 import { ClassicA4ProjectsShowcase } from '../portfolio/sharedPortfolio';
 import { CVRenderer } from '../renderers/CVRenderer';
@@ -99,9 +96,7 @@ import { OnlineCvAnalyticsPanel } from './OnlineCvAnalyticsPanel';
 import { OnlineCvMessagesPanel } from './OnlineCvMessagesPanel';
 import { OnlineCvHistoryPanel } from './OnlineCvHistoryPanel';
 import {
-  buildOnlineCvShareLinks,
   computeOnlineCvReadiness,
-  isShortDisplayUrl,
   resolveBlockEditorTarget,
 } from '../../utils/onlineCvUx';
 import {
@@ -245,13 +240,7 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
     onCopySlug,
     deletingId,
     onDeleteOnlineCv,
-    statusLabel,
     hasActiveSubscription,
-    subscriptionExpiresAt,
-    onlinePlanPriceXof,
-    onlinePlanDurationDays,
-    isAdmin,
-    onGoToCredits,
     onGoToSettings,
     onGoToTalents,
     unreadMessagesCount,
@@ -319,28 +308,6 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
         hasUnsavedChanges,
       }),
     [selectedCv, data, sections, cleanSlug, existingForSelected, hasUnsavedChanges]
-  );
-
-  const shareLinks = useMemo(
-    () =>
-      buildOnlineCvShareLinks(
-        existingForSelected
-          ? `${typeof window !== 'undefined' ? window.location.origin : ''}/?cv=${encodeURIComponent(existingForSelected.slug)}`
-          : liveUrl,
-        selectedCv?.personal.fullName || selectedCv?.docTitle
-      ),
-    [existingForSelected, liveUrl, selectedCv?.personal.fullName, selectedCv?.docTitle]
-  );
-
-  const shortPublishedUrl = useMemo(
-    () =>
-      existingForSelected
-        ? isShortDisplayUrl(
-            `${typeof window !== 'undefined' ? window.location.origin : ''}/?cv=${encodeURIComponent(existingForSelected.slug)}`,
-            existingForSelected.slug
-          )
-        : isShortDisplayUrl(liveUrl, cleanSlug),
-    [existingForSelected, liveUrl, cleanSlug]
   );
 
   const themeJson = useMemo(
@@ -440,30 +407,6 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
       return;
     }
     onPublish();
-  };
-
-  const handleNextReadinessAction = () => {
-    switch (readiness.nextActionTarget) {
-      case 'hero':
-        handleSelectBlock('__hero__');
-        break;
-      case 'sections':
-        setLeftTab('inserter');
-        setLeftOpen(true);
-        break;
-      case 'contact':
-        handleSelectBlock('__contact__');
-        break;
-      case 'lien':
-        openLinkSettings();
-        break;
-      case 'publish':
-        handlePublishClick();
-        break;
-      default:
-        if (existingForSelected) onCopySlug(existingForSelected.slug);
-        break;
-    }
   };
 
   const handleSelectBlock = (blockId: string) => {
@@ -1154,128 +1097,6 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
           </div>
         </div>
       </header>
-
-      {/* Quick Status & 1-Click Share Strip — removes guesswork after publishing */}
-      {selectedCv && (
-        <div
-          className={`shrink-0 px-3 py-1.5 border-b text-[11.5px] flex flex-wrap items-center justify-between gap-2 ${
-            hasUnsavedChanges && existingForSelected
-              ? 'bg-[#fffbeb] border-[#f59e0b]/35 text-[#1e1e1e]'
-              : existingForSelected?.isPublic && hasActiveSubscription
-                ? 'bg-[#f4f8ff] border-[#d8e4fb] text-[#1e1e1e]'
-                : 'bg-[#fafafa] border-[#e0e0e0] text-[#50575e]'
-          }`}
-        >
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
-            {existingForSelected?.isPublic ? (
-              <span className="inline-flex items-center gap-1 font-semibold text-[#050A38] whitespace-nowrap">
-                <CheckCircle2 size={13} className="text-emerald-600 shrink-0" />
-                <span>{statusLabel}</span>
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 font-semibold text-[#50575e] whitespace-nowrap">
-                <Globe size={13} className="text-[#3858e9] shrink-0" />
-                <span>{statusLabel}</span>
-              </span>
-            )}
-
-            <span aria-hidden="true" className="text-[#94a3b8]">·</span>
-
-            {hasUnsavedChanges && existingForSelected ? (
-              <span className="inline-flex items-center gap-1 font-medium text-amber-800 whitespace-nowrap">
-                <AlertCircle size={12} className="shrink-0" />
-                <span>Modifications non publiées</span>
-              </span>
-            ) : existingForSelected ? (
-              <span className="font-mono text-[11px] text-[#3858e9] truncate max-w-[230px] sm:max-w-[300px]">
-                {shortPublishedUrl}
-              </span>
-            ) : (
-              <span className="truncate">
-                Prêt à <strong className="text-[#1e1e1e] tabular-nums">{readiness.percent}%</strong>
-                {' — '}cliquez sur «&nbsp;{readiness.nextActionLabel}&nbsp;» pour avancer
-              </span>
-            )}
-
-            {existingForSelected && existingForSelected.viewsCount > 0 && (
-              <>
-                <span aria-hidden="true" className="text-[#94a3b8] hidden sm:inline">·</span>
-                <span className="text-[#50575e] tabular-nums hidden sm:inline">
-                  {existingForSelected.viewsCount} vue{existingForSelected.viewsCount > 1 ? 's' : ''}
-                </span>
-              </>
-            )}
-
-            {!isAdmin && hasActiveSubscription && subscriptionExpiresAt && (
-              <>
-                <span aria-hidden="true" className="text-[#94a3b8] hidden lg:inline">·</span>
-                <span className="text-[#50575e] hidden lg:inline">
-                  Actif jusqu’au {formatExpiryDateFr(subscriptionExpiresAt)}
-                </span>
-              </>
-            )}
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            {!isAdmin && !hasActiveSubscription ? (
-              <button
-                type="button"
-                onClick={onGoToCredits}
-                className="h-6.5 px-2.5 rounded-[4px] bg-[#3858e9] hover:bg-[#2145e6] text-white text-[11px] font-medium cursor-pointer whitespace-nowrap"
-              >
-                Activer ({formatSubscriptionPriceLabel(onlinePlanPriceXof, onlinePlanDurationDays)})
-              </button>
-            ) : existingForSelected?.isPublic ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onCopySlug(existingForSelected.slug)}
-                  className="h-6.5 px-2.5 rounded-[4px] border border-[#dcdcde] bg-white hover:bg-[#f0f0f0] text-[#1e1e1e] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                >
-                  {copiedSlug === existingForSelected.slug ? (
-                    <Check size={11} className="text-emerald-600" />
-                  ) : (
-                    <Copy size={11} />
-                  )}
-                  <span>{copiedSlug === existingForSelected.slug ? 'Copié' : 'Copier le lien'}</span>
-                </button>
-                <a
-                  href={`/?cv=${encodeURIComponent(existingForSelected.slug)}`}
-                  className="h-6.5 px-2.5 rounded-[4px] border border-[#3858e9]/40 bg-white hover:bg-[#eef2ff] text-[#3858e9] text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap"
-                >
-                  <ExternalLink size={11} />
-                  <span className="hidden sm:inline">Voir</span>
-                </a>
-                <a
-                  href={shareLinks.whatsapp}
-                  title="Partager sur WhatsApp"
-                  className="hidden sm:inline-flex h-6.5 px-2 rounded-[4px] border border-[#dcdcde] bg-white hover:bg-[#f0f0f0] text-[#1e1e1e] text-[11px] font-medium items-center gap-1 whitespace-nowrap"
-                >
-                  <MessageCircle size={11} className="text-emerald-600" />
-                  <span>WhatsApp</span>
-                </a>
-                <button
-                  type="button"
-                  onClick={openLinkSettings}
-                  className="hidden md:inline-flex h-6.5 px-2 rounded-[4px] text-[#50575e] hover:text-[#1e1e1e] hover:bg-black/5 text-[11px] font-medium items-center gap-1 cursor-pointer whitespace-nowrap"
-                >
-                  <Link2 size={11} />
-                  <span>Modifier le lien</span>
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={handleNextReadinessAction}
-                className="h-6.5 px-2.5 rounded-[4px] bg-[#3858e9] hover:bg-[#2145e6] text-white text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-              >
-                <Share2 size={11} />
-                <span>{readiness.nextActionLabel}</span>
-              </button>
-            )}
-          </div>
-        </div>
-      )}
 
       {/* ════════ 3-PANE WORDPRESS GUTENBERG WORKSPACE ════════ */}
       <div className="flex-1 min-h-0 flex overflow-hidden relative">
