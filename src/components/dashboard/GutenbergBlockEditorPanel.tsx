@@ -132,7 +132,7 @@ export interface GutenbergBlockEditorPanelProps {
   onCvChange: (updater: (prev: CVDocument) => CVDocument) => void;
   onUploadImage: (dataUrl: string) => Promise<{ url: string; storage: 'inline' | 'upload' }>;
   onNotify: (msg: string, tone?: 'info' | 'success' | 'error') => void;
-  onPublish: () => void;
+  onPublish: (commitMessage?: string) => void | Promise<boolean>;
   saving: boolean;
   canPublish: boolean;
   hasUnsavedChanges?: boolean;
@@ -896,16 +896,18 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
 
           <button
             type="button"
-            title="Historique & restauration"
-            aria-label="Historique"
+            title="Historique des versions & retour arrière"
+            aria-label="Versions"
+            aria-pressed={activityDrawer === 'historique'}
             onClick={() => setActivityDrawer((p) => (p === 'historique' ? null : 'historique'))}
-            className={`hidden md:inline-flex h-8 w-8 rounded-[2px] items-center justify-center cursor-pointer transition-colors ${
+            className={`hidden md:inline-flex h-8 px-2.5 rounded-[4px] items-center gap-1.5 text-[12px] font-medium cursor-pointer transition-colors whitespace-nowrap ${
               activityDrawer === 'historique'
                 ? 'bg-[#1e1e1e] text-white'
                 : 'text-[#1e1e1e] hover:bg-[#f0f0f0]'
             }`}
           >
-            <History size={15} />
+            <History size={14} />
+            <span>Versions</span>
           </button>
 
           <button
@@ -1551,7 +1553,7 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
               <div className="h-11 shrink-0 px-3.5 border-b border-[#e0e0e0] flex items-center justify-between bg-[#f6f7f7]">
                 <div className="flex items-center gap-2 text-[12.5px] font-semibold text-[#1e1e1e]">
                   <History size={14} className="text-[#3858e9]" />
-                  <span>Historique &amp; restauration</span>
+                  <span>Versions &amp; retour arrière</span>
                 </div>
                 <button
                   type="button"
@@ -1587,11 +1589,18 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
                 ) : (
                   <OnlineCvHistoryPanel
                     onlineCvId={existingForSelected.id}
+                    currentRecord={existingForSelected}
+                    currentSnapshot={previewDoc}
+                    hasUnsavedChanges={hasUnsavedChanges}
+                    savingCheckpoint={saving}
+                    onSaveCheckpoint={async (commitMessage) => {
+                      const res = await onPublish(commitMessage);
+                      return res !== false;
+                    }}
                     fetchRevisions={fetchRevisions}
                     onRollback={onRollbackRevision}
                     onRestored={(result) => {
                       onRevisionRestored(result);
-                      setActivityDrawer(null);
                     }}
                     onNotify={onNotify}
                   />

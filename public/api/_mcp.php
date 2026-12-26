@@ -2080,18 +2080,34 @@ function applyPortfolioMutationPhp(
     }
 }
 
-function rollbackPortfolioRevisionPhp(PDO $pdo, string $userId, string $revisionId, ?string $tokenId = null): ?array
+function rollbackPortfolioRevisionPhp(
+    PDO $pdo,
+    string $userId,
+    string $revisionId,
+    ?string $tokenId = null,
+    ?string $expectedOnlineCvId = null
+): ?array
 {
     if (!isValidUuidPhp($revisionId)) {
+        return null;
+    }
+    if ($expectedOnlineCvId !== null && $expectedOnlineCvId !== '' && !isValidUuidPhp($expectedOnlineCvId)) {
         return null;
     }
 
     $pdo->beginTransaction();
     try {
-        $stmt = $pdo->prepare(
-            'SELECT * FROM portfolio_revisions WHERE id = :rid AND CAST(user_id AS TEXT) = :uid LIMIT 1'
-        );
-        $stmt->execute([':rid' => $revisionId, ':uid' => $userId]);
+        if ($expectedOnlineCvId !== null && $expectedOnlineCvId !== '') {
+            $stmt = $pdo->prepare(
+                'SELECT * FROM portfolio_revisions WHERE id = :rid AND CAST(user_id AS TEXT) = :uid AND CAST(online_cv_id AS TEXT) = :oid LIMIT 1'
+            );
+            $stmt->execute([':rid' => $revisionId, ':uid' => $userId, ':oid' => $expectedOnlineCvId]);
+        } else {
+            $stmt = $pdo->prepare(
+                'SELECT * FROM portfolio_revisions WHERE id = :rid AND CAST(user_id AS TEXT) = :uid LIMIT 1'
+            );
+            $stmt->execute([':rid' => $revisionId, ':uid' => $userId]);
+        }
         $rev = $stmt->fetch();
         if (!is_array($rev)) {
             $pdo->rollBack();

@@ -372,6 +372,9 @@ function handleUpsertOnlineCv(): never
     $targetSectorInput = $hasTargetSector ? sanitizeTalentOptionalTextPhp($body['targetSector'], 80) : null;
     $hasSalaryExpectation = array_key_exists('salaryExpectation', $body);
     $salaryExpectationInput = $hasSalaryExpectation ? sanitizeTalentOptionalTextPhp($body['salaryExpectation'], 80) : null;
+    $commitMessage = is_string($body['commitMessage'] ?? null)
+        ? sanitizeTalentOptionalTextPhp($body['commitMessage'], 160)
+        : null;
     $snapshotOverride = is_array($body['snapshot'] ?? null) ? $body['snapshot'] : null;
 
     if ($cvId === '') {
@@ -431,6 +434,7 @@ function handleUpsertOnlineCv(): never
             $targetSectorInput,
             $hasSalaryExpectation,
             $salaryExpectationInput,
+            $commitMessage,
             $snapshotOverride,
             $cvRow
         ): array {
@@ -467,8 +471,8 @@ function handleUpsertOnlineCv(): never
                             ':id' => $revId,
                             ':oid' => (string) $existingRow['id'],
                             ':uid' => $userId,
-                            ':action' => 'dashboard.update',
-                            ':summary' => "Mise à jour depuis le tableau de bord ({$slug})",
+                            ':action' => $commitMessage !== null ? 'dashboard.commit' : 'dashboard.update',
+                            ':summary' => $commitMessage ?? "Mise à jour depuis le tableau de bord ({$slug})",
                             ':snap' => $prevSnap,
                             ':meta' => $prevMeta,
                         ]);
@@ -1103,7 +1107,7 @@ function handleListOnlineCvRevisions(string $onlineCvId): never
              INNER JOIN online_cvs o ON o.id = r.online_cv_id
              WHERE CAST(r.user_id AS TEXT) = :uid AND CAST(r.online_cv_id AS TEXT) = :oid
              ORDER BY r.created_at DESC
-             LIMIT 30'
+             LIMIT 50'
         );
         $stmt->execute([':uid' => $userId, ':oid' => $onlineCvId]);
         $rows = $stmt->fetchAll();
@@ -1147,8 +1151,8 @@ function handleRollbackOnlineCvRevision(string $onlineCvId, string $revisionId):
         if (!function_exists('rollbackPortfolioRevisionPhp')) {
             sendJson(503, ['error' => 'Restauration indisponible.']);
         }
-        $result = rollbackPortfolioRevisionPhp($pdo, $userId, $revisionId, null);
-        if (!$result || (string) ($result['onlineCv']['id'] ?? '') !== $onlineCvId) {
+        $result = rollbackPortfolioRevisionPhp($pdo, $userId, $revisionId, null, $onlineCvId);
+        if (!$result) {
             sendJson(404, ['error' => 'Version introuvable.']);
         }
         $saved = $result['onlineCv'];
@@ -1157,6 +1161,7 @@ function handleRollbackOnlineCvRevision(string $onlineCvId, string $revisionId):
             'ok' => true,
             'onlineCv' => mapRowToOnlineCv($saved),
             'snapshot' => $snapshot,
+            'newRevisionId' => (string) ($result['newRevisionId'] ?? ''),
             'slugConflict' => (bool) ($result['slugConflict'] ?? false),
             'requestedSlug' => (string) ($result['requestedSlug'] ?? ''),
         ]);

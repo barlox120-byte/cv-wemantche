@@ -37,6 +37,7 @@ import {
   listOnlineCvsDb,
   listPortfolioRevisionsWithSnapshotsDb,
   logAiUsageDb,
+  mapRowToOnlineCv,
   recordCreditMovement,
   recordPublicOnlineCvEventDb,
   registerUserWithWelcomeCredits,
@@ -2848,6 +2849,10 @@ app.put('/api/online-cvs', requireSession, async (req: AuthenticatedRequest, res
       req.body?.salaryExpectation !== undefined
         ? sanitizeOptionalText(req.body.salaryExpectation, 80)
         : undefined;
+    const commitMessage =
+      typeof req.body?.commitMessage === 'string'
+        ? sanitizeOptionalText(req.body.commitMessage, 160)
+        : undefined;
     const snapshot = req.body?.snapshot && typeof req.body.snapshot === 'object' ? req.body.snapshot : null;
 
     if (!cvId || !snapshot) {
@@ -2896,6 +2901,7 @@ app.put('/api/online-cvs', requireSession, async (req: AuthenticatedRequest, res
       experienceYears,
       targetSector,
       salaryExpectation,
+      commitMessage,
       snapshot,
     });
     return res.json({ onlineCv: saved });
@@ -3010,7 +3016,7 @@ app.get('/api/online-cvs/:id/revisions', requireSession, async (req: Authenticat
   const db = getDb();
   if (!db) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
   try {
-    const revisions = await listPortfolioRevisionsWithSnapshotsDb(db, req.session!.uid, req.params.id, 30);
+    const revisions = await listPortfolioRevisionsWithSnapshotsDb(db, req.session!.uid, req.params.id, 50);
     return res.json({ revisions });
   } catch (error) {
     console.error('List online CV revisions error:', error);
@@ -3022,26 +3028,21 @@ app.post('/api/online-cvs/:id/revisions/:revisionId/rollback', requireSession, a
   const db = getDb();
   if (!db) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
   try {
-    const result = await rollbackPortfolioRevisionDb(db, req.session!.uid, req.params.revisionId, null);
-    if (!result || result.onlineCv.id !== req.params.id) {
+    const result = await rollbackPortfolioRevisionDb(
+      db,
+      req.session!.uid,
+      req.params.revisionId,
+      null,
+      req.params.id
+    );
+    if (!result) {
       return res.status(404).json({ error: 'Version introuvable.' });
     }
     return res.json({
       ok: true,
-      onlineCv: {
-        id: result.onlineCv.id,
-        cvId: result.onlineCv.cvId,
-        slug: result.onlineCv.slug,
-        title: result.onlineCv.title,
-        isPublic: result.onlineCv.isPublic,
-        showContact: result.onlineCv.showContact,
-        allowPdfDownload: result.onlineCv.allowPdfDownload,
-        viewsCount: result.onlineCv.viewsCount,
-        lastViewedAt: result.onlineCv.lastViewedAt ? result.onlineCv.lastViewedAt.toISOString() : null,
-        publishedAt: result.onlineCv.publishedAt.toISOString(),
-        updatedAt: result.onlineCv.updatedAt.toISOString(),
-      },
+      onlineCv: mapRowToOnlineCv(result.onlineCv),
       snapshot: result.onlineCv.snapshot,
+      newRevisionId: result.newRevisionId,
       slugConflict: result.slugConflict,
       requestedSlug: result.requestedSlug,
     });

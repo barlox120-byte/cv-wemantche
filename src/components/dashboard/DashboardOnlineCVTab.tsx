@@ -391,17 +391,17 @@ export function DashboardOnlineCVTab() {
     [selectedCv, portfolioData, uploadPortfolioImage, handlePortfolioDataChange, notify]
   );
 
-  const handlePublish = async () => {
+  const handlePublish = async (commitMessage?: string): Promise<boolean> => {
     if (!selectedCv) {
       notify('Créez d’abord un CV avant de le publier en ligne.', 'error');
-      return;
+      return false;
     }
     if (!slugValidation.ok) {
       notify(
         slugValidation.errorMessage || 'Choisissez un lien d’au moins 3 caractères.',
         'error'
       );
-      return;
+      return false;
     }
     if (isPublic && !hasActiveOnlineCvSubscription) {
       notify(
@@ -409,7 +409,7 @@ export function DashboardOnlineCVTab() {
         'error'
       );
       setDashboardTab('credits');
-      return;
+      return false;
     }
     setSaving(true);
     try {
@@ -424,6 +424,7 @@ export function DashboardOnlineCVTab() {
         isPublic,
         showContact,
         allowPdfDownload,
+        ...(commitMessage?.trim() ? { commitMessage: commitMessage.trim() } : {}),
       });
       setOnlineCvs((prev) =>
         dedupeOnlineCvsByCvId([saved, ...prev.filter((item) => item.cvId !== saved.cvId)])
@@ -450,16 +451,20 @@ export function DashboardOnlineCVTab() {
         }),
       }));
       notify(
-        saved.isPublic
-          ? 'Votre CV en ligne est à jour et prêt à partager !'
-          : 'Modifications enregistrées (page gardée privée).',
+        commitMessage?.trim()
+          ? `Version « ${commitMessage.trim()} » enregistrée dans l’historique.`
+          : saved.isPublic
+            ? 'Votre CV en ligne est à jour et prêt à partager !'
+            : 'Modifications enregistrées (page gardée privée).',
         'success'
       );
+      return true;
     } catch (err: unknown) {
       notify(
         formatApiErrorMessage(err, 'Erreur lors de la publication du CV en ligne.'),
         'error'
       );
+      return false;
     } finally {
       setSaving(false);
     }
@@ -542,7 +547,7 @@ export function DashboardOnlineCVTab() {
         }}
         onUploadImage={uploadPortfolioImage}
         onNotify={notify}
-        onPublish={() => void handlePublish()}
+        onPublish={(commitMessage) => handlePublish(commitMessage)}
         saving={saving}
         canPublish={Boolean(selectedCv)}
         hasUnsavedChanges={hasUnsavedChanges}
@@ -601,14 +606,37 @@ export function DashboardOnlineCVTab() {
           setAllowPdfDownload(result.onlineCv.allowPdfDownload);
           const nextTheme = resolvePortfolioTheme(result.snapshot);
           setSelectedTheme(nextTheme);
+          setHistoryPast([]);
+          setHistoryFuture([]);
           if (selectedCv) {
-            updateCvById(selectedCv.id, () => ({
+            const restoredDoc = {
               ...result.snapshot,
               id: selectedCv.id,
               portfolioTheme: nextTheme,
+            };
+            const restoredPortfolio = normalizePortfolioData(restoredDoc, nextTheme);
+            updateCvById(selectedCv.id, () => restoredDoc);
+            setSavedFingerprints((prev) => ({
+              ...prev,
+              [selectedCv.id]: computeOnlineCvFingerprint({
+                cvId: selectedCv.id,
+                themeId: nextTheme,
+                slug: result.onlineCv.slug,
+                isPublic: result.onlineCv.isPublic,
+                showContact: result.onlineCv.showContact,
+                allowPdfDownload: result.onlineCv.allowPdfDownload,
+                headline: restoredPortfolio.headline || '',
+                subheadline: restoredPortfolio.subheadline || '',
+                portfolioData: restoredPortfolio,
+                personalFullName: restoredDoc.personal?.fullName || '',
+                personalTitle: restoredDoc.personal?.title || '',
+                personalSummary: restoredDoc.personal?.summary || '',
+                personalEmail: restoredDoc.personal?.email || '',
+                personalPhone: restoredDoc.personal?.phone || '',
+                personalLocation: restoredDoc.personal?.location || '',
+              }),
             }));
           }
-          notify('Version restaurée avec succès.', 'success');
         }}
       />
 

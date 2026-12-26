@@ -1281,7 +1281,7 @@ export async function ensureTalentDirectoryColumnsDb(db: WemantcheDatabase): Pro
   }
 }
 
-function mapRowToOnlineCv(row: OnlineCvRow): OnlineCVRecord {
+export function mapRowToOnlineCv(row: OnlineCvRow): OnlineCVRecord {
   return {
     id: row.id,
     cvId: row.cvId,
@@ -1352,10 +1352,22 @@ export async function upsertOnlineCvDb(
     experienceYears?: number | null;
     targetSector?: string | null;
     salaryExpectation?: string | null;
+    commitMessage?: string | null;
     snapshot: CVDocument;
   }
 ): Promise<OnlineCVRecord> {
   await ensureTalentDirectoryColumnsDb(db);
+  let canRecordRevision = false;
+  try {
+    await ensureMcpTablesDb(db);
+    canRecordRevision = await relationExistsDb(db, 'portfolio_revisions');
+  } catch (revPrepErr) {
+    console.warn(
+      'Dashboard revision table check skipped:',
+      revPrepErr instanceof Error ? revPrepErr.message : revPrepErr
+    );
+  }
+  const cleanCommitMessage = sanitizeOptionalText(input.commitMessage, 160);
   const now = new Date();
   return db.transaction(async (tx) => {
     const [cvOwner] = await tx
@@ -1382,38 +1394,33 @@ export async function upsertOnlineCvDb(
       .where(eq(onlineCvs.cvId, input.cvId))
       .limit(1);
 
-    if (existingOnline) {
-      try {
-        await tx.insert(portfolioRevisions).values({
-          id: crypto.randomUUID(),
-          onlineCvId: existingOnline.id,
-          userId: input.userId,
-          tokenId: null,
-          action: 'dashboard.update',
-          summary: `Mise à jour depuis le tableau de bord (${input.slug})`,
-          previousSnapshot: existingOnline.snapshot,
-          previousMeta: {
-            slug: existingOnline.slug,
-            title: existingOnline.title,
-            isPublic: existingOnline.isPublic,
-            showContact: existingOnline.showContact,
-            allowPdfDownload: existingOnline.allowPdfDownload,
-          },
-        });
-        await tx.execute(
-          sql`DELETE FROM portfolio_revisions
-              WHERE online_cv_id = ${existingOnline.id}
-                AND id NOT IN (
-                  SELECT id FROM portfolio_revisions
-                  WHERE online_cv_id = ${existingOnline.id}
-                  ORDER BY created_at DESC
-                  LIMIT 50
-                )`
-        );
-      } catch (revErr) {
-        // Ignore if portfolio_revisions table has not been initialized yet
-        console.warn('Dashboard revision record skipped:', revErr instanceof Error ? revErr.message : revErr);
-      }
+    if (existingOnline && canRecordRevision) {
+      await tx.insert(portfolioRevisions).values({
+        id: crypto.randomUUID(),
+        onlineCvId: existingOnline.id,
+        userId: input.userId,
+        tokenId: null,
+        action: cleanCommitMessage ? 'dashboard.commit' : 'dashboard.update',
+        summary: cleanCommitMessage || `Mise à jour depuis le tableau de bord (${input.slug})`,
+        previousSnapshot: existingOnline.snapshot,
+        previousMeta: {
+          slug: existingOnline.slug,
+          title: existingOnline.title,
+          isPublic: existingOnline.isPublic,
+          showContact: existingOnline.showContact,
+          allowPdfDownload: existingOnline.allowPdfDownload,
+        },
+      });
+      await tx.execute(
+        sql`DELETE FROM portfolio_revisions
+            WHERE online_cv_id = ${existingOnline.id}
+              AND id NOT IN (
+                SELECT id FROM portfolio_revisions
+                WHERE online_cv_id = ${existingOnline.id}
+                ORDER BY created_at DESC
+                LIMIT 50
+              )`
+      );
     }
 
     const nextIsOpenToWork =
@@ -2375,7 +2382,8 @@ export async function rollbackPortfolioRevisionDb(
   db: WemantcheDatabase,
   userId: string,
   revisionId: string,
-  tokenId?: string | null
+  tokenId?: string | null,
+  expectedOnlineCvId?: string | null
 ): Promise<{
   onlineCv: OnlineCvRow;
   newRevisionId: string;
@@ -2384,12 +2392,25 @@ export async function rollbackPortfolioRevisionDb(
 } | null> {
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(revisionId);
   if (!isUuid) return null;
+  if (
+    expectedOnlineCvId &&
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(expectedOnlineCvId)
+  ) {
+    return null;
+  }
 
   return db.transaction(async (tx) => {
+    const revConditions = [
+      eq(portfolioRevisions.id, revisionId),
+      eq(portfolioRevisions.userId, userId),
+    ];
+    if (expectedOnlineCvId) {
+      revConditions.push(eq(portfolioRevisions.onlineCvId, expectedOnlineCvId));
+    }
     const [rev] = await tx
       .select()
       .from(portfolioRevisions)
-      .where(and(eq(portfolioRevisions.id, revisionId), eq(portfolioRevisions.userId, userId)))
+      .where(and(...revConditions))
       .limit(1);
 
     if (!rev) return null;

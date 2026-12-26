@@ -189,6 +189,7 @@ interface WemantcheContextValue {
     experienceYears?: number | null;
     targetSector?: string | null;
     salaryExpectation?: string | null;
+    commitMessage?: string | null;
   }) => Promise<OnlineCVRecord>;
   deleteOnlineCv: (onlineCvId: string) => Promise<void>;
   uploadPortfolioImage: (
@@ -2555,6 +2556,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     experienceYears?: number | null;
     targetSector?: string | null;
     salaryExpectation?: string | null;
+    commitMessage?: string | null;
   }): Promise<OnlineCVRecord> => {
     if (!sessionToken) {
       throw new Error('Connectez-vous pour publier un CV en ligne.');
@@ -2589,6 +2591,9 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         ...(params.targetSector !== undefined ? { targetSector: params.targetSector } : {}),
         ...(params.salaryExpectation !== undefined
           ? { salaryExpectation: params.salaryExpectation }
+          : {}),
+        ...(params.commitMessage?.trim()
+          ? { commitMessage: params.commitMessage.trim().slice(0, 160) }
           : {}),
         snapshot: params.cv,
       }),
