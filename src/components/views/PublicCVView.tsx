@@ -85,7 +85,7 @@ export function PublicCVView({ slug }: PublicCVViewProps) {
       } catch (err: unknown) {
         if (!cancelled) {
           const raw = err instanceof Error ? err.message : '';
-          const isInternal = /postgres|database|sql|econn|non configur/i.test(raw);
+          const isInternal = /postgres|database|sql|econn|non configur|serveur api|r[ée]ponse html|vite_api_base_url|server\.ts|http\s*(?:429|502|503|504)/i.test(raw);
           setError(
             raw && !isInternal
               ? raw

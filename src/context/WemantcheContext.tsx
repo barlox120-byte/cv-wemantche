@@ -49,6 +49,7 @@ import {
   OFFLINE_MESSAGE,
   isBrowserOffline,
   isNetworkOfflineError,
+  isTechnicalApiError,
   reportNetworkStatus,
 } from '../utils/networkStatus';
 import {
@@ -974,6 +975,9 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
   }, [sessionToken]);
 
   const notify = (text: string, kind: 'info' | 'success' | 'error' = 'info') => {
+    if (kind === 'error' && isTechnicalApiError(text)) {
+      return;
+    }
     const id = `t_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     setToasts((prev) => [...prev, { id, text, kind }]);
     setTimeout(() => {
@@ -2522,7 +2526,8 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     if (!res) return [];
     const data = await parseApiJson<{ payments: FedapayPaymentRecord[] }>(
       res,
-      'Impossible de charger l’historique des paiements FedaPay.'
+      'Impossible de charger l’historique des paiements FedaPay.',
+      { silentFallback: { payments: [] } }
     );
     return Array.isArray(data.payments) ? data.payments : [];
   };
@@ -2532,7 +2537,8 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     if (!res) return [];
     const data = await parseApiJson<{ onlineCvs: OnlineCVRecord[] }>(
       res,
-      'Impossible de charger vos CV en ligne.'
+      'Impossible de charger vos CV en ligne.',
+      { silentFallback: { onlineCvs: [] } }
     );
     return Array.isArray(data.onlineCvs) ? data.onlineCvs : [];
   };
@@ -2638,9 +2644,10 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
   } | null> => {
     const res = await dbFetch('/api/mcp/info');
     if (!res) return null;
-    return parseApiJson<{ endpointUrl: string; dbConfigured: boolean; toolsCount: number }>(
+    return parseApiJson<{ endpointUrl: string; dbConfigured: boolean; toolsCount: number } | null>(
       res,
-      'Impossible de récupérer les informations de connexion ChatGPT.'
+      'Impossible de récupérer les informations de connexion ChatGPT.',
+      { silentFallback: null }
     );
   };
 
@@ -2649,7 +2656,8 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     if (!res) return [];
     const data = await parseApiJson<{ tokens: McpTokenRecord[] }>(
       res,
-      'Impossible de charger vos clés d’accès ChatGPT.'
+      'Impossible de charger vos clés d’accès ChatGPT.',
+      { silentFallback: { tokens: [] } }
     );
     return Array.isArray(data.tokens) ? data.tokens : [];
   };

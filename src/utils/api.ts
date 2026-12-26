@@ -2,11 +2,23 @@ import {
   OFFLINE_MESSAGE,
   isBrowserOffline,
   isNetworkOfflineError,
+  isTechnicalApiError,
   reportNetworkStatus,
 } from './networkStatus';
 
-const RAW_API_BASE = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+const RAW_API_BASE = (import.meta.env?.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
 const USER_GROQ_KEY_STORAGE = 'wmcv.user_groq_api_key';
+
+export class SilentApiError extends Error {
+  readonly silent = true;
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'SilentApiError';
+    this.status = status;
+  }
+}
 
 export function getUserGroqApiKey(): string {
   if (typeof window === 'undefined') return '';
@@ -68,7 +80,8 @@ export async function fetchWithTimeout(
   }
 
   const timeoutMs = options.timeoutMs ?? 12000;
-  const retries = Math.max(0, options.retries ?? 0);
+  const method = String(init.method || 'GET').toUpperCase();
+  const retries = Math.max(0, options.retries ?? (method === 'GET' ? 1 : 0));
   const retryDelayMs = options.retryDelayMs ?? 700;
 
   let lastError: unknown;
@@ -81,6 +94,16 @@ export async function fetchWithTimeout(
         signal: init.signal ?? controller.signal,
       });
       reportNetworkStatus(false);
+      // Silent retry once on transient HTTP 429 rate-limit for idempotent requests
+      if (response.status === 429 && attempt < retries) {
+        const retryAfterRaw = response.headers.get('retry-after');
+        const retryAfterSec = retryAfterRaw ? Number(retryAfterRaw) : NaN;
+        const delay = Number.isFinite(retryAfterSec) && retryAfterSec > 0
+          ? Math.min(2000, Math.round(retryAfterSec * 1000))
+          : retryDelayMs;
+        await new Promise((resolve) => window.setTimeout(resolve, delay));
+        continue;
+      }
       return response;
     } catch (error) {
       if (isNetworkOfflineError(error)) {
@@ -99,29 +122,47 @@ export async function fetchWithTimeout(
   throw lastError;
 }
 
+export interface ParseApiJsonOptions<T> {
+  /** Si fourni, renvoie cette valeur sans lever d'erreur quand l'API est indisponible / HTML / HTTP 429+. */
+  silentFallback?: T;
+}
+
 export async function parseApiJson<T = Record<string, unknown>>(
   res: Response,
-  fallbackError: string
+  fallbackError: string,
+  options?: ParseApiJsonOptions<T>
 ): Promise<T> {
+  const hasFallback = Boolean(options && 'silentFallback' in options);
   const contentType = res.headers.get('content-type') || '';
+
   if (!contentType.includes('application/json')) {
-    if (
-      res.status === 200 ||
-      res.status === 404 ||
-      res.status === 405 ||
-      res.status === 502 ||
-      contentType.includes('text/html')
-    ) {
-      throw new Error(
-        `Le serveur API (/api) n'est pas actif sur cet hébergement (réponse HTML au lieu de JSON, HTTP ${res.status}). Ce site statique nécessite l'exécution de server.ts (Node.js) ou la configuration de VITE_API_BASE_URL.`
-      );
+    if (hasFallback) {
+      return options!.silentFallback as T;
     }
-    throw new Error(`${fallbackError} (HTTP ${res.status})`);
+    throw new SilentApiError(fallbackError, res.status);
   }
 
-  const data = (await res.json()) as T & { error?: string };
-  if (!res.ok) {
-    throw new Error(data?.error || fallbackError);
+  let data: (T & { error?: string }) | null = null;
+  try {
+    data = (await res.json()) as T & { error?: string };
+  } catch {
+    if (hasFallback) {
+      return options!.silentFallback as T;
+    }
+    throw new SilentApiError(fallbackError, res.status);
   }
-  return data;
+
+  if (!res.ok) {
+    if (hasFallback && (res.status === 429 || res.status >= 502)) {
+      return options!.silentFallback as T;
+    }
+    const rawMsg = typeof data?.error === 'string' ? data.error.trim() : '';
+    const safeMsg = rawMsg && !isTechnicalApiError(rawMsg) ? rawMsg : fallbackError;
+    if (res.status === 429 || res.status >= 502) {
+      throw new SilentApiError(safeMsg, res.status);
+    }
+    throw new Error(safeMsg);
+  }
+
+  return data as T;
 }

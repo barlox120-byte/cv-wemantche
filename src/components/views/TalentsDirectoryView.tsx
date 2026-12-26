@@ -30,6 +30,7 @@ import type {
   TalentWorkMode,
 } from '../../types/wemantche';
 import { apiUrl, parseApiJson } from '../../utils/api';
+import { isTechnicalApiError } from '../../utils/networkStatus';
 import {
   TALENT_AVAILABILITY_OPTIONS,
   TALENT_SECTORS,
@@ -215,7 +216,22 @@ export function TalentsDirectoryView() {
         const res = await fetch(apiUrl(`/api/public/talents?${buildQueryString(offset, PAGE_SIZE)}`));
         const data = await parseApiJson<TalentDirectoryResponse>(
           res,
-          'Impossible de charger l’annuaire des talents.'
+          'Impossible de charger l’annuaire des talents.',
+          {
+            silentFallback: {
+              items: append ? [] : [],
+              total: append ? items.length : 0,
+              limit: PAGE_SIZE,
+              offset,
+              facets: {
+                sectors: [],
+                locations: [],
+                topSkills: [],
+                totalDirectoryProfiles: 0,
+                immediateCount: 0,
+              },
+            },
+          }
         );
         if (seq !== reqSeqRef.current) return;
         setItems((prev) => (append ? [...prev, ...data.items] : data.items));
@@ -224,11 +240,15 @@ export function TalentsDirectoryView() {
         setError(null);
       } catch (err: unknown) {
         if (seq !== reqSeqRef.current) return;
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Erreur lors du chargement des profils.'
-        );
+        if (isTechnicalApiError(err)) {
+          setError(null);
+        } else {
+          setError(
+            err instanceof Error
+              ? err.message
+              : 'Erreur lors du chargement des profils.'
+          );
+        }
       } finally {
         if (seq === reqSeqRef.current) {
           setLoading(false);

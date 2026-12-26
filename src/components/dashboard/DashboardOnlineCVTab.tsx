@@ -128,13 +128,10 @@ export function DashboardOnlineCVTab() {
     try {
       const items = await listOnlineCvsRef.current();
       setOnlineCvs(dedupeOnlineCvsByCvId(items));
-    } catch (err: unknown) {
-      notify(
-        formatApiErrorMessage(err, 'Impossible de charger vos CV en ligne.'),
-        'error'
-      );
+    } catch {
+      // Silencieux : ne jamais bloquer l'éditeur si l'API est temporairement indisponible ou limitée (HTTP 429).
     }
-  }, [notify]);
+  }, []);
 
   useEffect(() => {
     void fetchList();
