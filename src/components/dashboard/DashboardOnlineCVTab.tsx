@@ -660,6 +660,30 @@ export function DashboardOnlineCVTab() {
         ? 'w-[768px] max-w-full'
         : 'w-full max-w-[1160px]';
 
+  if (studioTab === 'blocs' && selectedCv && portfolioData) {
+    return (
+      <div className="h-[calc(100vh-56px)] w-full overflow-hidden bg-[#f0f0f0]">
+        <GutenbergBlockEditorPanel
+          cv={selectedCv}
+          themeId={selectedTheme}
+          data={portfolioData}
+          onPortfolioChange={handlePortfolioDataChange}
+          onCvChange={(updater) => updateCvById(selectedCv.id, updater)}
+          onUploadImage={uploadPortfolioImage}
+          onNotify={notify}
+          onBack={() => setStudioTab('modele')}
+          onSave={() => void handlePublish()}
+          saving={saving}
+          canUndo={historyPast.length > 0}
+          canRedo={historyFuture.length > 0}
+          onUndo={handleUndo}
+          onRedo={handleRedo}
+          fullWidth
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="h-[calc(100vh-56px)] flex flex-col overflow-hidden bg-[#F4F8FC]">
       {/* Mobile View Switcher (mirrors CV Studio) */}
@@ -1120,25 +1144,13 @@ export function DashboardOnlineCVTab() {
 
             {/* TAB: Éditeur de blocs Gutenberg (verrouillé contentOnly) */}
             {studioTab === 'blocs' && (
-              selectedCv && portfolioData ? (
-                <GutenbergBlockEditorPanel
-                  cv={selectedCv}
-                  themeId={selectedTheme}
-                  data={portfolioData}
-                  onPortfolioChange={handlePortfolioDataChange}
-                  onCvChange={(updater) => updateCvById(selectedCv.id, updater)}
-                  onUploadImage={uploadPortfolioImage}
-                  onNotify={notify}
-                />
-              ) : (
-                <div className="p-5 rounded-xl bg-[#F4F8FC] border border-[#DCE7F0] text-center space-y-2">
-                  <Blocks size={22} className="mx-auto text-[#0057B8]" />
-                  <div className="text-xs font-bold text-[#0B1F33]">Sélectionnez d’abord un CV</div>
-                  <p className="text-[11px] text-[#5B7083] leading-relaxed">
-                    Choisissez ou créez un CV pour éditer ses 6 motifs de blocs Gutenberg verrouillés.
-                  </p>
-                </div>
-              )
+              <div className="p-5 rounded-xl bg-[#F4F8FC] border border-[#DCE7F0] text-center space-y-2">
+                <Blocks size={22} className="mx-auto text-[#0057B8]" />
+                <div className="text-xs font-bold text-[#0B1F33]">Sélectionnez d’abord un CV</div>
+                <p className="text-[11px] text-[#5B7083] leading-relaxed">
+                  Choisissez ou créez un CV pour ouvrir l’éditeur visuel WordPress Gutenberg plein écran.
+                </p>
+              </div>
             )}
 
             {/* TAB: Lien & Statut (1 CV = 1 CV en ligne) */}
