@@ -85,16 +85,18 @@ export function PortfolioLightbox({
 
         <div className="p-6 space-y-4 overflow-y-auto">
           <div className="space-y-1.5 pr-8">
-            <div className="flex items-center flex-wrap gap-2">
+            <div className="flex items-center flex-wrap gap-x-2.5 gap-y-1">
               {item.category && (
                 <span
-                  className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full"
-                  style={{
-                    backgroundColor: `${accentColor}22`,
-                    color: isDark ? accentColor : '#0F172A',
-                  }}
+                  className="text-[11px] font-mono font-bold uppercase tracking-[0.14em]"
+                  style={{ color: accentColor }}
                 >
                   {item.category}
+                </span>
+              )}
+              {item.category && item.period && (
+                <span className={`text-xs ${isDark ? 'text-slate-500' : 'text-slate-400'}`} aria-hidden="true">
+                  ·
                 </span>
               )}
               {item.period && (

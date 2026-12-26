@@ -15,6 +15,12 @@ import {
   PortfolioSectionVisualStyle,
 } from '../../types/wemantche';
 import { safeExternalUrl } from '../../utils/portfolioHelpers';
+import {
+  CountUpMetric,
+  PortfolioMarqueeRibbon,
+  SplitBlurText,
+  SpotlightCard,
+} from './reactBits';
 
 interface DynamicSectionsBlockProps {
   sections: PortfolioSection[];
@@ -93,7 +99,7 @@ function easingToCss(easing?: PortfolioEasing): string {
   }
 }
 
-function hoverClass(hover?: PortfolioHoverEffect): string {
+export function hoverClass(hover?: PortfolioHoverEffect): string {
   switch (hover) {
     case 'lift':
       return 'pf-hover-lift';
@@ -112,12 +118,12 @@ function hoverClass(hover?: PortfolioHoverEffect): string {
   }
 }
 
-function entranceClass(entrance?: PortfolioAnimationType): string {
+export function entranceClass(entrance?: PortfolioAnimationType): string {
   if (!entrance || entrance === 'none') return '';
   return `pf-anim-${entrance}`;
 }
 
-function getRevealStyle(
+export function getRevealStyle(
   entrance: PortfolioAnimationType | undefined,
   visible: boolean,
   durationMs: number,
@@ -132,6 +138,118 @@ function getRevealStyle(
     animationDuration: `${durationMs}ms`,
     animationDelay: `${delayMs}ms`,
     animationTimingFunction: easingToCss(easing),
+  };
+}
+
+export function resolveSectionFrame(
+  section: PortfolioSection,
+  data: PortfolioData,
+  fallbackContainer: string,
+  defaultBg?: string,
+  defaultPaddingY?: string
+) {
+  const anim = section.animation || {};
+  const vs = section.visualStyle || {};
+  const globalMotion = data.motion;
+
+  const entrance = anim.entrance ?? globalMotion?.defaultEntrance ?? 'none';
+  const hover = anim.hover ?? globalMotion?.defaultHover ?? 'none';
+  const ambient = anim.ambient ?? 'none';
+  const durationMs = Math.max(150, Math.min(2000, Number(anim.durationMs ?? 600)));
+  const delayMs = Math.max(0, Math.min(1500, Number(anim.delayMs ?? 0)));
+  const once = anim.once ?? true;
+
+  const cardHover = hoverClass(hover);
+  const cardRadius = radiusFromStyle(vs.radius);
+  const colsCls = gridColsClass(vs.columns);
+
+  const customVars: Record<string, string> = {};
+  const accentOverride = safeHex(vs.accentColor);
+  const bgOverride = safeHex(vs.backgroundColor);
+  const textOverride = safeHex(vs.textColor);
+  if (accentOverride) customVars['--pf-accent'] = accentOverride;
+  if (textOverride) customVars['--pf-text'] = textOverride;
+
+  let sectionBg: string | undefined = bgOverride ?? defaultBg;
+  let sectionBgImage: string | undefined;
+  let sectionBgClass = '';
+  if (!bgOverride && vs.background && vs.background !== 'none') {
+    sectionBg = undefined;
+    switch (vs.background) {
+      case 'surface':
+        sectionBg = 'var(--pf-surface)';
+        break;
+      case 'accent-soft':
+        sectionBgImage =
+          'linear-gradient(180deg, color-mix(in srgb, var(--pf-accent) 9%, transparent), transparent)';
+        break;
+      case 'gradient': {
+        const from = safeHex(vs.gradientFrom) || 'var(--pf-surface)';
+        const to =
+          safeHex(vs.gradientTo) || 'color-mix(in srgb, var(--pf-accent) 16%, var(--pf-bg))';
+        const angle = Math.max(0, Math.min(360, Number(vs.gradientAngle ?? 135)));
+        sectionBgImage = `linear-gradient(${angle}deg, ${from}, ${to})`;
+        break;
+      }
+      case 'aurora':
+        sectionBgImage =
+          'radial-gradient(ellipse at 20% 20%, color-mix(in srgb, var(--pf-accent) 18%, transparent), transparent 55%), radial-gradient(ellipse at 80% 80%, color-mix(in srgb, var(--pf-accent) 12%, transparent), transparent 50%)';
+        break;
+      case 'dots':
+        sectionBgClass = 'pf-bg-dots';
+        break;
+      case 'grid':
+        sectionBgClass = 'pf-bg-grid';
+        break;
+      case 'glass':
+        sectionBg = 'color-mix(in srgb, var(--pf-surface) 72%, transparent)';
+        break;
+      case 'dark-contrast':
+        sectionBg = '#0F172A';
+        customVars['--pf-text'] = textOverride || '#F8FAFC';
+        customVars['--pf-muted'] = '#94A3B8';
+        customVars['--pf-surface'] = '#1E293B';
+        customVars['--pf-border'] = '#334155';
+        break;
+      case 'spotlight':
+        sectionBgImage =
+          'radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--pf-accent) 18%, transparent), transparent 65%)';
+        break;
+      default:
+        sectionBg = defaultBg;
+        break;
+    }
+  }
+
+  const py = paddingClass(vs.paddingY) || defaultPaddingY || 'var(--pf-section-py)';
+  const innerWidth = maxWidthClass(vs.maxWidth, fallbackContainer);
+  const dividerStyle =
+    vs.divider === 'none'
+      ? 'none'
+      : vs.divider === 'double'
+        ? '3px double var(--pf-border)'
+        : '1px solid var(--pf-border)';
+
+  return {
+    anim,
+    vs,
+    entrance,
+    hover,
+    ambient,
+    durationMs,
+    delayMs,
+    once,
+    cardHover,
+    cardRadius,
+    colsCls,
+    customVars,
+    sectionBg,
+    sectionBgImage,
+    sectionBgClass,
+    textOverride,
+    py,
+    innerWidth,
+    dividerStyle,
   };
 }
 
@@ -257,7 +375,7 @@ export function PortfolioAmbientLayer({ effect }: { effect?: PortfolioAmbientEff
   return null;
 }
 
-function useScrollReveal(enabled: boolean, once: boolean): [React.RefObject<HTMLElement | null>, boolean] {
+export function useScrollReveal(enabled: boolean, once: boolean): [React.RefObject<HTMLElement | null>, boolean] {
   const ref = useRef<HTMLElement | null>(null);
   const [visible, setVisible] = useState(!enabled);
 
@@ -414,7 +532,8 @@ function CustomBlocksRenderer({
                 className={`p-6 sm:p-8 max-w-3xl relative ${cardHover} ${alignClass}`}
                 style={{
                   backgroundColor: 'var(--pf-surface)',
-                  borderLeft: '3px solid var(--pf-accent)',
+                  border: '1px solid var(--pf-border)',
+                  borderTop: '2px solid var(--pf-accent)',
                   borderRadius: cardRadius,
                 }}
               >
@@ -870,38 +989,40 @@ export function AnimatedPortfolioSection({
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div className={`flex flex-col gap-2 max-w-2xl ${headerAlign} ${vs.alignment === 'center' ? 'mx-auto' : ''}`}>
             {(vs.eyebrow || vs.badgeText) && (
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 {vs.eyebrow && (
                   <span
-                    className="text-[11px] font-mono font-bold uppercase tracking-[0.16em]"
+                    className="text-[11px] font-mono font-semibold uppercase tracking-[0.16em]"
                     style={{ color: 'var(--pf-accent)' }}
                   >
                     {vs.eyebrow}
                   </span>
                 )}
+                {vs.eyebrow && vs.badgeText && (
+                  <span className="text-[11px]" style={{ color: 'var(--pf-muted)' }} aria-hidden="true">
+                    ·
+                  </span>
+                )}
                 {vs.badgeText && (
                   <span
-                    className="px-2.5 py-0.5 text-[11px] font-semibold rounded-full"
-                    style={{
-                      backgroundColor: 'color-mix(in srgb, var(--pf-accent) 16%, transparent)',
-                      color: 'var(--pf-accent)',
-                    }}
+                    className="text-[11px] font-mono font-medium tracking-wide"
+                    style={{ color: 'var(--pf-muted)' }}
                   >
                     {vs.badgeText}
                   </span>
                 )}
               </div>
             )}
-            <h2
+            <SplitBlurText
+              as="h2"
+              text={section.title}
               className="text-2xl sm:text-3xl font-bold tracking-tight leading-tight"
               style={{
                 color: 'var(--pf-text)',
                 fontFamily: 'var(--pf-font-display)',
                 textWrap: 'balance',
               }}
-            >
-              {section.title}
-            </h2>
+            />
             {section.subtitle && (
               <p className="text-sm sm:text-[15px] leading-relaxed" style={{ color: 'var(--pf-muted)' }}>
                 {section.subtitle}
@@ -1205,24 +1326,15 @@ export function AnimatedPortfolioSection({
             ? custom.badges
             : items.map((it) => String(it.title || it.label || it.name || '')).filter(Boolean);
           if (words.length === 0) return null;
-          const loop = [...words, ...words, ...words, ...words];
+          const speedSec = anim.speed === 'fast' ? 16 : anim.speed === 'slow' ? 40 : 26;
           return (
-            <div className="pf-marquee-viewport overflow-hidden py-3" style={{ '--pf-marquee-duration': speedDuration } as React.CSSProperties}>
-              <div className="pf-marquee-track gap-4 items-center">
-                {loop.map((w, i) => (
-                  <span
-                    key={i}
-                    className="px-5 py-2.5 text-sm font-semibold whitespace-nowrap rounded-full border shrink-0"
-                    style={{
-                      backgroundColor: 'var(--pf-surface)',
-                      borderColor: 'var(--pf-border)',
-                      color: 'var(--pf-text)',
-                    }}
-                  >
-                    {w}
-                  </span>
-                ))}
-              </div>
+            <div style={{ borderTop: '1px solid var(--pf-border)', borderBottom: '1px solid var(--pf-border)' }}>
+              <PortfolioMarqueeRibbon
+                items={words}
+                separator="◆"
+                durationSec={speedSec}
+                itemClassName="text-sm sm:text-base font-semibold tracking-tight"
+              />
             </div>
           );
         })()}
@@ -1267,7 +1379,7 @@ export function AnimatedPortfolioSection({
         {section.type === 'metrics' && (
           <div className={`grid ${vs.columns ? colsCls : 'grid-cols-2 lg:grid-cols-3'} gap-5`}>
             {items.map((mt, idx) => (
-              <div
+              <SpotlightCard
                 key={String(mt.id || idx)}
                 className={`p-6 space-y-1.5 ${cardHover}`}
                 style={{
@@ -1276,14 +1388,14 @@ export function AnimatedPortfolioSection({
                   borderRadius: cardRadius,
                 }}
               >
-                <div className="text-3xl sm:text-4xl font-extrabold font-mono tabular-nums" style={{ color: 'var(--pf-accent)' }}>
-                  {String(mt.value || '')}
+                <div className="text-3xl sm:text-4xl font-extrabold font-mono" style={{ color: 'var(--pf-accent)' }}>
+                  <CountUpMetric value={String(mt.value || '')} />
                 </div>
                 <div className="text-sm font-bold" style={{ color: 'var(--pf-text)' }}>
                   {String(mt.label || mt.title || '')}
                 </div>
                 {mt.subtitle ? <div className="text-xs" style={{ color: 'var(--pf-muted)' }}>{String(mt.subtitle)}</div> : null}
-              </div>
+              </SpotlightCard>
             ))}
           </div>
         )}
@@ -1292,7 +1404,8 @@ export function AnimatedPortfolioSection({
         {(section.type === 'highlights' || (section.type === 'custom' && section.layout === 'bento')) && (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {items.map((it, idx) => (
-              <article
+              <SpotlightCard
+                as="article"
                 key={String(it.id || idx)}
                 className={`p-6 space-y-2 ${idx === 0 && items.length >= 3 ? 'md:col-span-2' : ''} ${cardHover}`}
                 style={{
@@ -1306,7 +1419,7 @@ export function AnimatedPortfolioSection({
                   {String(it.title || it.name || '')}
                 </h3>
                 {it.description ? <p className="text-sm leading-relaxed" style={{ color: 'var(--pf-muted)' }}>{String(it.description)}</p> : null}
-              </article>
+              </SpotlightCard>
             ))}
           </div>
         )}
@@ -1419,14 +1532,13 @@ export function AnimatedPortfolioSection({
                     </p>
                   )}
                   {Array.isArray(custom.badges) && custom.badges.length > 0 && (
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-mono" style={{ color: 'var(--pf-text)' }}>
                       {custom.badges.map((b, bi) => (
-                        <span
-                          key={bi}
-                          className="px-3 py-1 text-xs font-semibold rounded-full border"
-                          style={{ backgroundColor: 'var(--pf-surface)', borderColor: 'var(--pf-border)', color: 'var(--pf-text)' }}
-                        >
-                          {b}
+                        <span key={bi} className="inline-flex items-center gap-4">
+                          <span>{b}</span>
+                          {bi < custom.badges!.length - 1 && (
+                            <span style={{ color: 'var(--pf-accent)' }} aria-hidden="true">·</span>
+                          )}
                         </span>
                       ))}
                     </div>

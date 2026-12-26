@@ -172,6 +172,7 @@ export const MCP_SERVER_INSTRUCTIONS = [
   '(a) Appelle obligatoirement `list_mcp_targets` pour obtenir les deux listes : les CV disponibles sans CV en ligne (`availableCvs`) et les CV en ligne déjà existants (`onlineCvs`).',
   '(b) Présente ces deux listes à l’utilisateur et demande-lui de sélectionner explicitement soit le CV avec lequel il veut créer son CV en ligne (règle stricte : 1 CV = 1 CV en ligne, via `create_online_cv_from_cv`), soit le CV en ligne existant qu’il veut modifier.',
   '(c) Ne devine jamais la cible, ne modifie rien et n’entame aucune discussion détaillée sur un CV ou un portfolio tant que l’utilisateur n’a pas fait son choix.',
+  '6. Portfolios professionnels interactifs : les 4 thèmes (`agency-yellow`, `designer-amber`, `dev-minimal`, `uiux-sunny`) appliquent les réglages `apply_section_animation`, `update_section_visual_style`, `update_section_layout` (`grid`, `bento`, `list`, etc.) et `update_portfolio_motion` sur TOUTES les 23 sections (y compris les sections principales : `stats`, `about`, `services`, `projects`, `skills`, `experience`, `education`, `team`, `testimonials`) avec effets visuels fluides (titres animés, compteurs, cartes Spotlight/Tilt, boutons magnétiques, ruban marquee, filtrage projets et couvertures de secours).',
 ].join(' ');
 
 export const MCP_SELECTION_REQUIRED_MESSAGE =

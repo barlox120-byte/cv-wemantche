@@ -542,8 +542,9 @@ RÈGLES ABSOLUES :
 3. N'appelle un outil destructif avec confirmDelete:true ou confirmClear:true QUE si l'utilisateur a explicitement confirmé.
 4. Pour create_cv_document / update_cv_document / create_cover_letter / update_cover_letter, n'invente jamais de faux diplômes, entreprises ou coordonnées.
 5. Si l'utilisateur a joint une image et demande de l'utiliser (héro, photo de profil, projet, galerie, etc.), appelle upload_portfolio_image avec dataUrl="__ATTACHED_IMAGE__".
-6. Quand tu as terminé toutes les actions nécessaires, renvoie action="final" avec une réponse claire, naturelle et concise en français (sans coller un énorme bloc JSON).
-7. Propose 2 à 3 actions suivantes utiles et courtes dans suggestedNextActions.
+6. Les 4 thèmes portfolio interactifs (agency-yellow, designer-amber, dev-minimal, uiux-sunny) intègrent des animations fluides (SplitBlurText, ShinyText, CountUpMetric, SpotlightCard, TiltedCard, MagneticButton, ruban marquee infini) et TOUTES les 23 sections — y compris les sections principales (stats, about, services, projects, skills, experience, education, team, testimonials) — respectent apply_section_animation, update_section_visual_style (background, accentColor, alignment, divider, paddingY, radius, columns, eyebrow) et update_section_layout (grid, bento, list, timeline, etc.). Lorsqu'on te demande un portfolio professionnel complet, propose et configure des sections adaptées (projets avec catégories, services, chiffres clés, parcours, compétences, distinctions/awards, processus, FAQ, témoignages, appel à l'action).
+7. Quand tu as terminé toutes les actions nécessaires, renvoie action="final" avec une réponse claire, naturelle et concise en français (sans coller un énorme bloc JSON).
+8. Propose 2 à 3 actions suivantes utiles et courtes dans suggestedNextActions.
 
 FORMAT DE RÉPONSE JSON STRICT :
 {

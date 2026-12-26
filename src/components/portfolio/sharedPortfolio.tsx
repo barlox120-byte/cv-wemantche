@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -45,9 +46,22 @@ import {
   resolveNavbarLinks,
   sanitizeNavbarHref,
 } from '../../utils/portfolioNavbar';
-import { AnimatedPortfolioSection } from './DynamicSectionsBlock';
+import {
+  AnimatedPortfolioSection,
+  entranceClass,
+  getRevealStyle,
+  PortfolioAmbientLayer,
+  resolveSectionFrame,
+  useScrollReveal,
+} from './DynamicSectionsBlock';
 import { LightboxProjectItem, PortfolioLightbox } from './PortfolioLightbox';
 import { OnlineCvContactForm } from './OnlineCvContactForm';
+import {
+  CountUpMetric,
+  ProjectCoverFallback,
+  SplitBlurText,
+  SpotlightCard,
+} from './reactBits';
 
 export interface PortfolioRuntimeContextValue {
   navbar?: PortfolioNavbarConfig;
@@ -783,6 +797,8 @@ function SectionHeading({
   variant,
   title,
   subtitle,
+  eyebrow,
+  alignment,
   editMode,
   onEdit,
   sectionLabel,
@@ -790,6 +806,8 @@ function SectionHeading({
   variant: PortfolioDesignVariant;
   title: string;
   subtitle?: string;
+  eyebrow?: string;
+  alignment?: 'left' | 'center' | 'right';
   editMode?: boolean;
   onEdit?: () => void;
   sectionLabel: string;
@@ -800,19 +818,33 @@ function SectionHeading({
       : variant === 'designer-amber'
         ? 'text-2xl sm:text-4xl'
         : 'text-2xl sm:text-3xl';
+  const alignCls =
+    alignment === 'center'
+      ? 'text-center items-center mx-auto'
+      : alignment === 'right'
+        ? 'text-right items-end ml-auto'
+        : 'items-start';
   return (
     <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-      <div className="space-y-1.5 max-w-2xl">
-        <h2
+      <div className={`flex flex-col gap-1.5 max-w-2xl ${alignCls}`}>
+        {eyebrow && (
+          <span
+            className="text-[11px] font-mono font-semibold uppercase tracking-[0.16em]"
+            style={{ color: 'var(--pf-accent)' }}
+          >
+            {eyebrow}
+          </span>
+        )}
+        <SplitBlurText
+          as="h2"
+          text={title}
           className={`${titleSize} font-bold tracking-tight leading-tight`}
           style={{
             fontFamily: 'var(--pf-font-display)',
             color: 'var(--pf-text)',
             textWrap: 'balance',
           }}
-        >
-          {title}
-        </h2>
+        />
         {subtitle && (
           <p className="text-sm sm:text-[15px] leading-relaxed" style={{ color: 'var(--pf-muted)' }}>
             {subtitle}
@@ -845,6 +877,7 @@ function CoreSectionBlock({
   onSelectSection?: (sectionId: string) => void;
   onOpenLightbox: (item: LightboxProjectItem) => void;
 }) {
+  const prefersReduced = useReducedMotion();
   const [activeServiceIdx, setActiveServiceIdx] = useState(0);
   const [selectedCategory, setSelectedCategory] = useState('Tous');
   const [testimonialIdx, setTestimonialIdx] = useState(0);
@@ -852,6 +885,61 @@ function CoreSectionBlock({
   const containerClass = getContainerClass(variant);
   const resolved = useMemo(() => getCoreSectionData(section, data, doc), [section, data, doc]);
   const onEdit = onSelectSection ? () => onSelectSection(section.id) : undefined;
+
+  const defaultBg =
+    variant === 'agency-yellow' && (section.type === 'stats' || section.type === 'testimonials')
+      ? 'var(--pf-surface)'
+      : variant === 'uiux-sunny' && (section.type === 'services' || section.type === 'stats')
+        ? 'color-mix(in srgb, var(--pf-surface) 60%, transparent)'
+        : undefined;
+  const defaultPy =
+    variant === 'dev-minimal' ? 'calc(var(--pf-section-py) * 0.85)' : 'var(--pf-section-py)';
+
+  const frame = resolveSectionFrame(section, data, containerClass, defaultBg, defaultPy);
+  const shouldObserve =
+    !editMode &&
+    !prefersReduced &&
+    frame.entrance !== 'none' &&
+    frame.entrance !== 'float' &&
+    frame.entrance !== 'pulse-glow';
+  const [sectionRef, visible] = useScrollReveal(shouldObserve, frame.once);
+  const revealCls = shouldObserve && !visible ? 'pf-reveal-pending' : entranceClass(frame.entrance);
+  const revealStyle = getRevealStyle(
+    frame.entrance,
+    visible,
+    frame.durationMs,
+    frame.delayMs,
+    frame.anim.easing
+  );
+
+  const sectionWrapperProps = {
+    ref: sectionRef as React.RefObject<HTMLElement>,
+    id: `pf-sec-${section.id}`,
+    'data-section-id': section.id,
+    className: `relative overflow-hidden ${frame.sectionBgClass}`,
+    style: {
+      ...(frame.customVars as React.CSSProperties),
+      borderTop: frame.dividerStyle,
+      paddingBlock: frame.py,
+      backgroundColor: frame.sectionBg,
+      backgroundImage: frame.sectionBgImage,
+      color: frame.textOverride || undefined,
+      backdropFilter: frame.vs.background === 'glass' ? 'blur(14px)' : undefined,
+    } as React.CSSProperties,
+  };
+
+  const renderAmbientAndTopRule = () => (
+    <>
+      <PortfolioAmbientLayer effect={frame.ambient} />
+      {frame.vs.divider === 'gradient-line' && (
+        <div
+          className="absolute top-0 inset-x-0 h-[2px]"
+          style={{ background: 'linear-gradient(90deg, transparent, var(--pf-accent), transparent)' }}
+          aria-hidden="true"
+        />
+      )}
+    </>
+  );
 
   const projectCategories = useMemo(() => {
     const set = new Set<string>(['Tous']);
@@ -862,81 +950,87 @@ function CoreSectionBlock({
   }, [resolved.unifiedProjects]);
 
   const filteredProjects = useMemo(() => {
-    if (variant !== 'uiux-sunny' || selectedCategory === 'Tous') return resolved.unifiedProjects;
+    if (selectedCategory === 'Tous') return resolved.unifiedProjects;
     return resolved.unifiedProjects.filter((p) => (p.category || 'Projet') === selectedCategory);
-  }, [variant, selectedCategory, resolved.unifiedProjects]);
+  }, [selectedCategory, resolved.unifiedProjects]);
 
-  const sectionWrapperStyle: React.CSSProperties = {
-    borderTop: '1px solid var(--pf-border)',
-    paddingBlock: variant === 'dev-minimal' ? 'calc(var(--pf-section-py) * 0.8)' : 'var(--pf-section-py)',
-    backgroundColor:
-      variant === 'agency-yellow' && (section.type === 'stats' || section.type === 'testimonials')
-        ? 'var(--pf-surface)'
-        : variant === 'uiux-sunny' && (section.type === 'services' || section.type === 'stats')
-          ? 'color-mix(in srgb, var(--pf-surface) 60%, transparent)'
-          : undefined,
-  };
+  const effectiveProjectLayout =
+    section.layout === 'list' || section.layout === 'bento'
+      ? section.layout
+      : section.layout === 'cards'
+        ? 'grid'
+        : tokens.projectLayout;
 
   const gridColsClass =
-    tokens.projectLayout === 'bento' && filteredProjects.length === 3
-      ? 'grid-cols-1 md:grid-cols-2'
-      : tokens.gridColumns === 2
-        ? 'grid-cols-1 md:grid-cols-2'
-        : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3';
+    frame.vs.columns
+      ? frame.colsCls
+      : effectiveProjectLayout === 'bento'
+        ? 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
+        : tokens.gridColumns === 2
+          ? 'grid-cols-1 md:grid-cols-2'
+          : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3';
 
   if (section.type === 'stats') {
     if (resolved.stats.length === 0 && !editMode) return null;
     return (
-      <section id={`pf-sec-${section.id}`} data-section-id={section.id} style={sectionWrapperStyle}>
-        <div className={`${containerClass} space-y-6`}>
+      <section {...sectionWrapperProps}>
+        {renderAmbientAndTopRule()}
+        <div className={`${frame.innerWidth} space-y-6 relative z-10 ${revealCls}`} style={revealStyle}>
           <div className="flex items-center justify-between gap-4">
             <h2
-              className={variant === 'dev-minimal' ? 'text-xs font-mono uppercase tracking-wider' : 'text-sm font-semibold'}
-              style={{ color: 'var(--pf-muted)', fontFamily: variant === 'dev-minimal' ? undefined : 'var(--pf-font-display)' }}
+              className="text-xs font-mono font-semibold uppercase tracking-[0.14em]"
+              style={{ color: 'var(--pf-muted)' }}
             >
               {section.title}
             </h2>
             <PortfolioEditChip editMode={editMode} onClick={onEdit} label={section.title} />
           </div>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-5">
-            {resolved.stats.map((st, idx) => (
-              <div
-                key={st.id || idx}
-                className={
-                  variant === 'uiux-sunny'
-                    ? 'p-5 space-y-1'
-                    : variant === 'dev-minimal'
-                      ? 'py-2 border-l-2 pl-4 space-y-1'
-                      : variant === 'designer-amber'
-                        ? 'py-4 border-t space-y-1'
-                        : 'p-5 space-y-1'
-                }
-                style={
-                  variant === 'uiux-sunny' || variant === 'agency-yellow'
-                    ? {
-                        backgroundColor: 'var(--pf-bg)',
-                        border: '1px solid var(--pf-border)',
-                        borderRadius: 'var(--pf-radius)',
-                      }
-                    : variant === 'dev-minimal'
-                      ? { borderColor: 'var(--pf-accent)' }
-                      : { borderColor: 'var(--pf-border)' }
-                }
-              >
+          <div className={`grid ${frame.vs.columns ? frame.colsCls : 'grid-cols-2 lg:grid-cols-4'} gap-5`}>
+            {resolved.stats.map((st, idx) =>
+              variant === 'dev-minimal' || variant === 'designer-amber' ? (
                 <div
-                  className={`${variant === 'designer-amber' ? 'text-3xl sm:text-5xl' : 'text-3xl sm:text-4xl'} font-extrabold tabular-nums tracking-tight`}
+                  key={st.id || idx}
+                  className={`pt-4 space-y-1.5 border-t ${frame.cardHover}`}
+                  style={{ borderColor: idx === 0 ? 'var(--pf-accent)' : 'var(--pf-border)' }}
+                >
+                  <div
+                    className={`${variant === 'designer-amber' ? 'text-4xl sm:text-5xl' : 'text-3xl sm:text-4xl'} font-extrabold tracking-tight`}
+                    style={{
+                      color: variant === 'dev-minimal' ? 'var(--pf-text)' : 'var(--pf-accent)',
+                      fontFamily: 'var(--pf-font-display)',
+                    }}
+                  >
+                    <CountUpMetric value={st.value} />
+                  </div>
+                  <div className="text-xs sm:text-sm font-medium" style={{ color: 'var(--pf-muted)' }}>
+                    {st.label}
+                  </div>
+                </div>
+              ) : (
+                <SpotlightCard
+                  key={st.id || idx}
+                  className={`p-5 sm:p-6 space-y-1.5 ${frame.cardHover}`}
                   style={{
-                    color: variant === 'dev-minimal' ? 'var(--pf-text)' : 'var(--pf-accent)',
-                    fontFamily: 'var(--pf-font-display)',
+                    backgroundColor: 'var(--pf-bg)',
+                    border: '1px solid var(--pf-border)',
+                    borderRadius: frame.cardRadius,
                   }}
                 >
-                  {st.value}
-                </div>
-                <div className="text-xs sm:text-sm font-medium" style={{ color: 'var(--pf-muted)' }}>
-                  {st.label}
-                </div>
-              </div>
-            ))}
+                  <div
+                    className="text-3xl sm:text-4xl font-extrabold tracking-tight"
+                    style={{
+                      color: 'var(--pf-accent)',
+                      fontFamily: 'var(--pf-font-display)',
+                    }}
+                  >
+                    <CountUpMetric value={st.value} />
+                  </div>
+                  <div className="text-xs sm:text-sm font-medium" style={{ color: 'var(--pf-muted)' }}>
+                    {st.label}
+                  </div>
+                </SpotlightCard>
+              )
+            )}
           </div>
         </div>
       </section>
@@ -946,18 +1040,27 @@ function CoreSectionBlock({
   if (section.type === 'about') {
     const imgSrc = hero.aboutImg || hero.editorial1 || hero.heroImg;
     return (
-      <section id={`pf-sec-${section.id}`} data-section-id={section.id} style={sectionWrapperStyle}>
-        <div className={`${containerClass} space-y-8`}>
+      <section {...sectionWrapperProps}>
+        {renderAmbientAndTopRule()}
+        <div className={`${frame.innerWidth} space-y-8 relative z-10 ${revealCls}`} style={revealStyle}>
           <SectionHeading
             variant={variant}
             title={section.title}
             subtitle={section.subtitle}
+            eyebrow={frame.vs.eyebrow}
+            alignment={frame.vs.alignment}
             editMode={editMode}
             onEdit={onEdit}
             sectionLabel={section.title}
           />
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            <div className={imgSrc && variant !== 'dev-minimal' ? 'lg:col-span-7 space-y-5' : 'lg:col-span-12 space-y-5'}>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+            <div
+              className={
+                imgSrc && variant !== 'dev-minimal'
+                  ? 'lg:col-span-7 space-y-6'
+                  : 'lg:col-span-12 space-y-6'
+              }
+            >
               <p
                 className="text-base sm:text-[17px] leading-relaxed whitespace-pre-line max-w-3xl"
                 style={{ color: 'var(--pf-muted)' }}
@@ -966,9 +1069,9 @@ function CoreSectionBlock({
               </p>
               {hero.quoteText && variant !== 'dev-minimal' && (
                 <blockquote
-                  className="pl-4 py-1 text-base sm:text-lg italic leading-snug max-w-2xl"
+                  className="pt-4 text-lg sm:text-xl italic leading-snug max-w-2xl"
                   style={{
-                    borderLeft: '3px solid var(--pf-accent)',
+                    borderTop: '1px solid var(--pf-border)',
                     color: 'var(--pf-text)',
                     fontFamily: 'var(--pf-font-display)',
                   }}
@@ -977,19 +1080,18 @@ function CoreSectionBlock({
                 </blockquote>
               )}
               {resolved.aboutHighlights.length > 0 && (
-                <div className="flex flex-wrap gap-2 pt-1">
+                <div
+                  className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-2 text-xs sm:text-sm font-medium"
+                  style={{ color: 'var(--pf-text)' }}
+                >
                   {resolved.aboutHighlights.map((item, idx) => (
-                    <span
-                      key={idx}
-                      className={`px-3 py-1 text-xs font-medium ${variant === 'uiux-sunny' ? 'rounded-full' : ''}`}
-                      style={{
-                        backgroundColor: 'var(--pf-surface)',
-                        border: '1px solid var(--pf-border)',
-                        color: 'var(--pf-text)',
-                        borderRadius: variant === 'uiux-sunny' ? '9999px' : 'var(--pf-radius-sm)',
-                      }}
-                    >
-                      {item}
+                    <span key={idx} className="inline-flex items-center gap-4">
+                      <span>{item}</span>
+                      {idx < resolved.aboutHighlights.length - 1 && (
+                        <span style={{ color: 'var(--pf-accent)' }} aria-hidden="true">
+                          ·
+                        </span>
+                      )}
                     </span>
                   ))}
                 </div>
@@ -997,7 +1099,7 @@ function CoreSectionBlock({
               {hero.signatureName && (variant === 'designer-amber' || variant === 'agency-yellow') && (
                 <div className="pt-2">
                   <div
-                    className="text-xl italic font-semibold"
+                    className="text-2xl italic font-semibold"
                     style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-accent)' }}
                   >
                     {hero.signatureName}
@@ -1008,9 +1110,9 @@ function CoreSectionBlock({
             {imgSrc && variant !== 'dev-minimal' && (
               <div className="lg:col-span-5">
                 <div
-                  className="overflow-hidden aspect-[4/3]"
+                  className={`overflow-hidden aspect-[4/3] ${frame.cardHover}`}
                   style={{
-                    borderRadius: 'var(--pf-radius)',
+                    borderRadius: frame.cardRadius,
                     border: '1px solid var(--pf-border)',
                     backgroundColor: 'var(--pf-surface)',
                   }}
@@ -1019,7 +1121,7 @@ function CoreSectionBlock({
                     src={imgSrc}
                     alt={hero.fullName}
                     referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover object-top"
+                    className="w-full h-full object-cover object-top transition-transform duration-500 hover:scale-[1.03]"
                   />
                 </div>
               </div>
@@ -1034,20 +1136,24 @@ function CoreSectionBlock({
     if (resolved.services.length === 0 && !editMode) return null;
     const safeIdx = Math.min(activeServiceIdx, Math.max(0, resolved.services.length - 1));
     const currentService = resolved.services[safeIdx];
+    const useList = section.layout === 'list';
 
     return (
-      <section id={`pf-sec-${section.id}`} data-section-id={section.id} style={sectionWrapperStyle}>
-        <div className={`${containerClass} space-y-8`}>
+      <section {...sectionWrapperProps}>
+        {renderAmbientAndTopRule()}
+        <div className={`${frame.innerWidth} space-y-8 relative z-10 ${revealCls}`} style={revealStyle}>
           <SectionHeading
             variant={variant}
             title={section.title}
             subtitle={section.subtitle}
+            eyebrow={frame.vs.eyebrow}
+            alignment={frame.vs.alignment}
             editMode={editMode}
             onEdit={onEdit}
             sectionLabel={section.title}
           />
 
-          {variant === 'agency-yellow' && currentService ? (
+          {!useList && variant === 'agency-yellow' && currentService ? (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               <div className="lg:col-span-5 flex flex-col">
                 {resolved.services.map((srv, idx) => {
@@ -1057,7 +1163,7 @@ function CoreSectionBlock({
                       key={srv.id || idx}
                       type="button"
                       onClick={() => setActiveServiceIdx(idx)}
-                      className="w-full text-left py-4 px-3 flex items-center justify-between gap-4 cursor-pointer transition-colors"
+                      className="w-full text-left py-4 px-3.5 flex items-center justify-between gap-4 cursor-pointer transition-colors"
                       style={{
                         borderTop: idx > 0 ? '1px solid var(--pf-border)' : undefined,
                         backgroundColor: active ? 'var(--pf-surface)' : 'transparent',
@@ -1065,57 +1171,58 @@ function CoreSectionBlock({
                       }}
                     >
                       <span className="flex items-center gap-3 min-w-0">
-                        <span className="text-xs font-mono font-bold tabular-nums" style={{ color: active ? 'var(--pf-accent)' : 'var(--pf-muted)' }}>
+                        <span
+                          className="text-xs font-mono font-bold tabular-nums"
+                          style={{ color: active ? 'var(--pf-accent)' : 'var(--pf-muted)' }}
+                        >
                           {String(idx + 1).padStart(2, '0')}
                         </span>
-                        <span className="font-bold text-base truncate" style={{ fontFamily: 'var(--pf-font-display)' }}>
+                        <span
+                          className="font-bold text-base truncate"
+                          style={{ fontFamily: 'var(--pf-font-display)' }}
+                        >
                           {srv.title}
                         </span>
                       </span>
-                      <ArrowRight size={15} style={{ color: active ? 'var(--pf-accent)' : 'var(--pf-muted)' }} />
+                      <ArrowRight
+                        size={15}
+                        style={{ color: active ? 'var(--pf-accent)' : 'var(--pf-muted)' }}
+                      />
                     </button>
                   );
                 })}
               </div>
-              <div
-                className="lg:col-span-7 p-6 sm:p-8 space-y-4"
+              <SpotlightCard
+                className={`lg:col-span-7 p-6 sm:p-8 ${frame.cardHover}`}
                 style={{
                   backgroundColor: 'var(--pf-surface)',
                   border: '1px solid var(--pf-border)',
-                  borderRadius: 'var(--pf-radius)',
+                  borderRadius: frame.cardRadius,
                 }}
               >
-                <ServiceIcon icon={currentService.icon} size={24} />
-                <h3 className="text-2xl font-bold" style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}>
-                  {currentService.title}
-                </h3>
-                <p className="text-[15px] leading-relaxed" style={{ color: 'var(--pf-muted)' }}>
-                  {currentService.description}
-                </p>
-                {(currentService.tags || []).length > 0 && (
-                  <div className="flex flex-wrap gap-2 pt-2">
-                    {currentService.tags.map((tag, ti) => (
-                      <span
-                        key={ti}
-                        className="px-2.5 py-1 text-xs font-medium"
-                        style={{
-                          backgroundColor: 'var(--pf-bg)',
-                          border: '1px solid var(--pf-border)',
-                          borderRadius: 'var(--pf-radius-sm)',
-                          color: 'var(--pf-text)',
-                        }}
-                      >
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
+                <div className="space-y-4">
+                  <ServiceIcon icon={currentService.icon} size={24} />
+                  <h3
+                    className="text-2xl font-bold"
+                    style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
+                  >
+                    {currentService.title}
+                  </h3>
+                  <p className="text-[15px] leading-relaxed" style={{ color: 'var(--pf-muted)' }}>
+                    {currentService.description}
+                  </p>
+                  {(currentService.tags || []).length > 0 && (
+                    <p className="text-xs font-mono pt-2" style={{ color: 'var(--pf-accent)' }}>
+                      {currentService.tags.join(' · ')}
+                    </p>
+                  )}
+                </div>
+              </SpotlightCard>
             </div>
-          ) : variant === 'designer-amber' ? (
+          ) : useList || variant === 'designer-amber' ? (
             <div className="border-y" style={{ borderColor: 'var(--pf-border)' }}>
               {resolved.services.map((srv, idx) => {
-                const isOpen = idx === safeIdx;
+                const isOpen = useList || idx === safeIdx;
                 return (
                   <div
                     key={srv.id || idx}
@@ -1123,36 +1230,37 @@ function CoreSectionBlock({
                   >
                     <button
                       type="button"
-                      onClick={() => setActiveServiceIdx(isOpen ? -1 : idx)}
-                      className="w-full py-5 flex items-center justify-between gap-4 text-left cursor-pointer"
+                      onClick={() => !useList && setActiveServiceIdx(isOpen ? -1 : idx)}
+                      className={`w-full py-5 flex items-center justify-between gap-4 text-left ${useList ? 'cursor-default' : 'cursor-pointer'}`}
                     >
                       <span className="flex items-baseline gap-4">
                         <span className="text-xs font-mono tabular-nums" style={{ color: 'var(--pf-accent)' }}>
                           {String(idx + 1).padStart(2, '0')}
                         </span>
-                        <span className="text-lg sm:text-xl font-bold" style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}>
+                        <span
+                          className="text-lg sm:text-xl font-bold"
+                          style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
+                        >
                           {srv.title}
                         </span>
                       </span>
-                      <ChevronDown
-                        size={18}
-                        className={`shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`}
-                        style={{ color: 'var(--pf-muted)' }}
-                      />
+                      {!useList && (
+                        <ChevronDown
+                          size={18}
+                          className={`shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
+                          style={{ color: 'var(--pf-muted)' }}
+                        />
+                      )}
                     </button>
                     {isOpen && (
-                      <div className="pb-5 pl-9 space-y-3 max-w-2xl">
+                      <div className="pb-5 pl-9 space-y-2.5 max-w-2xl">
                         <p className="text-sm sm:text-[15px] leading-relaxed" style={{ color: 'var(--pf-muted)' }}>
                           {srv.description}
                         </p>
                         {(srv.tags || []).length > 0 && (
-                          <div className="flex flex-wrap gap-2">
-                            {srv.tags.map((tag, ti) => (
-                              <span key={ti} className="text-xs font-mono" style={{ color: 'var(--pf-accent)' }}>
-                                #{tag}
-                              </span>
-                            ))}
-                          </div>
+                          <p className="text-xs font-mono" style={{ color: 'var(--pf-accent)' }}>
+                            {srv.tags.join(' · ')}
+                          </p>
                         )}
                       </div>
                     )}
@@ -1161,20 +1269,27 @@ function CoreSectionBlock({
               })}
             </div>
           ) : variant === 'dev-minimal' ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className={`grid ${frame.vs.columns ? frame.colsCls : 'grid-cols-1 md:grid-cols-2'} gap-7`}>
               {resolved.services.map((srv, idx) => (
-                <div key={srv.id || idx} className="border-t pt-4 space-y-2" style={{ borderColor: 'var(--pf-border)' }}>
-                  <div className="flex items-center gap-2 text-xs font-mono" style={{ color: 'var(--pf-accent)' }}>
-                    <span>{String(idx + 1).padStart(2, '0')}</span>
+                <div
+                  key={srv.id || idx}
+                  className={`border-t pt-5 space-y-2 ${frame.cardHover}`}
+                  style={{ borderColor: 'var(--pf-border)' }}
+                >
+                  <div className="text-xs font-mono tabular-nums" style={{ color: 'var(--pf-accent)' }}>
+                    {String(idx + 1).padStart(2, '0')}
                   </div>
-                  <h3 className="text-base font-bold" style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}>
+                  <h3
+                    className="text-base font-bold"
+                    style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
+                  >
                     {srv.title}
                   </h3>
                   <p className="text-sm leading-relaxed" style={{ color: 'var(--pf-muted)' }}>
                     {srv.description}
                   </p>
                   {(srv.tags || []).length > 0 && (
-                    <p className="text-xs font-mono" style={{ color: 'var(--pf-muted)' }}>
+                    <p className="text-xs font-mono pt-1" style={{ color: 'var(--pf-muted)' }}>
                       {srv.tags.join(' / ')}
                     </p>
                   )}
@@ -1182,46 +1297,41 @@ function CoreSectionBlock({
               ))}
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            <div className={`grid ${frame.vs.columns ? frame.colsCls : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'} gap-5`}>
               {resolved.services.map((srv, idx) => (
-                <article
+                <SpotlightCard
+                  as="article"
                   key={srv.id || idx}
-                  className="p-6 space-y-3"
+                  className={`p-6 ${frame.cardHover}`}
                   style={{
                     backgroundColor: 'var(--pf-bg)',
                     border: '1px solid var(--pf-border)',
-                    borderRadius: 'var(--pf-radius)',
+                    borderRadius: frame.cardRadius,
                   }}
                 >
-                  <div
-                    className="w-11 h-11 rounded-xl flex items-center justify-center"
-                    style={{ backgroundColor: 'color-mix(in srgb, var(--pf-accent) 12%, transparent)' }}
-                  >
-                    <ServiceIcon icon={srv.icon} size={21} />
-                  </div>
-                  <h3 className="text-lg font-bold" style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}>
-                    {srv.title}
-                  </h3>
-                  <p className="text-sm leading-relaxed" style={{ color: 'var(--pf-muted)' }}>
-                    {srv.description}
-                  </p>
-                  {(srv.tags || []).length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {srv.tags.map((tag, ti) => (
-                        <span
-                          key={ti}
-                          className="px-2.5 py-0.5 text-[11px] font-medium rounded-full"
-                          style={{
-                            backgroundColor: 'var(--pf-surface)',
-                            color: 'var(--pf-muted)',
-                          }}
-                        >
-                          {tag}
-                        </span>
-                      ))}
+                  <div className="space-y-3 h-full flex flex-col">
+                    <div
+                      className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0"
+                      style={{ backgroundColor: 'color-mix(in srgb, var(--pf-accent) 12%, transparent)' }}
+                    >
+                      <ServiceIcon icon={srv.icon} size={21} />
                     </div>
-                  )}
-                </article>
+                    <h3
+                      className="text-lg font-bold"
+                      style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
+                    >
+                      {srv.title}
+                    </h3>
+                    <p className="text-sm leading-relaxed flex-1" style={{ color: 'var(--pf-muted)' }}>
+                      {srv.description}
+                    </p>
+                    {(srv.tags || []).length > 0 && (
+                      <p className="text-[11px] font-mono pt-1" style={{ color: 'var(--pf-accent)' }}>
+                        {srv.tags.join(' · ')}
+                      </p>
+                    )}
+                  </div>
+                </SpotlightCard>
               ))}
             </div>
           )}
@@ -1233,31 +1343,40 @@ function CoreSectionBlock({
   if (section.type === 'projects') {
     if (resolved.unifiedProjects.length === 0 && !editMode) return null;
     return (
-      <section id={`pf-sec-${section.id}`} data-section-id={section.id} style={sectionWrapperStyle}>
-        <div className={`${containerClass} space-y-8`}>
-          <div className="space-y-4">
+      <section {...sectionWrapperProps}>
+        {renderAmbientAndTopRule()}
+        <div className={`${frame.innerWidth} space-y-8 relative z-10 ${revealCls}`} style={revealStyle}>
+          <div className="space-y-5">
             <SectionHeading
               variant={variant}
               title={section.title}
               subtitle={section.subtitle}
+              eyebrow={frame.vs.eyebrow}
+              alignment={frame.vs.alignment}
               editMode={editMode}
               onEdit={onEdit}
               sectionLabel={section.title}
             />
-            {variant === 'uiux-sunny' && projectCategories.length > 2 && (
-              <div className="flex flex-wrap gap-2">
+            {projectCategories.length > 2 && (
+              <div
+                className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b pb-3"
+                style={{ borderColor: 'var(--pf-border)' }}
+                role="tablist"
+                aria-label="Filtrer les projets par catégorie"
+              >
                 {projectCategories.map((cat) => {
                   const active = cat === selectedCategory;
                   return (
                     <button
                       key={cat}
                       type="button"
+                      role="tab"
+                      aria-selected={active}
                       onClick={() => setSelectedCategory(cat)}
-                      className="px-3.5 py-1.5 text-xs font-semibold rounded-full cursor-pointer transition-colors"
+                      className="text-xs sm:text-sm font-semibold pb-1 cursor-pointer transition-colors whitespace-nowrap"
                       style={{
-                        backgroundColor: active ? 'var(--pf-accent)' : 'var(--pf-surface)',
-                        color: active ? 'var(--pf-accent-fg)' : 'var(--pf-text)',
-                        border: `1px solid ${active ? 'var(--pf-accent)' : 'var(--pf-border)'}`,
+                        color: active ? 'var(--pf-accent)' : 'var(--pf-muted)',
+                        borderBottom: active ? '2px solid var(--pf-accent)' : '2px solid transparent',
                       }}
                     >
                       {cat}
@@ -1275,7 +1394,7 @@ function CoreSectionBlock({
               className="w-full p-8 text-center space-y-2 border-2 border-dashed cursor-pointer transition-opacity hover:opacity-85"
               style={{
                 borderColor: 'var(--pf-border)',
-                borderRadius: 'var(--pf-radius)',
+                borderRadius: frame.cardRadius,
                 backgroundColor: 'var(--pf-surface)',
                 color: 'var(--pf-muted)',
               }}
@@ -1287,22 +1406,85 @@ function CoreSectionBlock({
                 Cliquez ici pour publier vos réalisations avec images, description, technologies et lien démo ou GitHub.
               </p>
             </button>
+          ) : effectiveProjectLayout === 'list' ? (
+            <div className="border-y" style={{ borderColor: 'var(--pf-border)' }}>
+              {filteredProjects.map((proj, idx) => {
+                const category = proj.category || proj.role || 'Projet';
+                return (
+                  <button
+                    key={proj.id || idx}
+                    type="button"
+                    onClick={() =>
+                      onOpenLightbox({
+                        title: proj.title,
+                        category,
+                        description: proj.description,
+                        role: proj.role,
+                        period: proj.period,
+                        tags: proj.tags,
+                        linkUrl: proj.linkUrl || '',
+                        imageUrl: proj.imageUrl,
+                      })
+                    }
+                    className={`w-full text-left py-5 px-2 group flex flex-col sm:flex-row sm:items-center justify-between gap-4 cursor-pointer transition-colors hover:bg-[color-mix(in_srgb,var(--pf-surface)_65%,transparent)] ${frame.cardHover}`}
+                    style={{ borderTop: idx > 0 ? '1px solid var(--pf-border)' : undefined }}
+                  >
+                    <div className="flex items-baseline gap-4 min-w-0">
+                      <span className="text-xs font-mono tabular-nums shrink-0" style={{ color: 'var(--pf-accent)' }}>
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+                      <div className="space-y-1 min-w-0">
+                        <h3
+                          className="text-lg sm:text-xl font-bold truncate"
+                          style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
+                        >
+                          {proj.title}
+                        </h3>
+                        {proj.description && (
+                          <p className="text-sm line-clamp-1 max-w-2xl" style={{ color: 'var(--pf-muted)' }}>
+                            {proj.description}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-5 shrink-0 pl-8 sm:pl-0">
+                      <span className="text-xs font-mono hidden md:inline" style={{ color: 'var(--pf-muted)' }}>
+                        {category}
+                      </span>
+                      {proj.period && (
+                        <span className="text-xs font-mono tabular-nums" style={{ color: 'var(--pf-muted)' }}>
+                          {proj.period}
+                        </span>
+                      )}
+                      <ArrowUpRight
+                        size={16}
+                        className="transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                        style={{ color: 'var(--pf-accent)' }}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           ) : (
             <div className={`grid ${gridColsClass} gap-5`}>
               {filteredProjects.map((proj, idx) => {
                 const imgUrl = proj.imageUrl;
                 const category = proj.category || proj.role || 'Projet';
                 const linkUrl = proj.linkUrl || '';
+                const isFeaturedBento =
+                  effectiveProjectLayout === 'bento' && idx === 0 && filteredProjects.length >= 3;
                 return (
-                  <article
+                  <SpotlightCard
+                    as="article"
                     key={proj.id || idx}
-                    className={`group overflow-hidden flex flex-col cursor-pointer transition-transform hover:-translate-y-0.5 ${
-                      tokens.projectLayout === 'bento' && idx === 0 && filteredProjects.length === 3 ? 'md:col-span-2' : ''
-                    }`}
+                    className={`group cursor-pointer transition-transform duration-300 hover:-translate-y-0.5 ${
+                      isFeaturedBento ? 'md:col-span-2' : ''
+                    } ${frame.cardHover}`}
                     style={{
                       backgroundColor: variant === 'dev-minimal' ? 'transparent' : 'var(--pf-surface)',
                       border: '1px solid var(--pf-border)',
-                      borderRadius: 'var(--pf-radius)',
+                      borderRadius: frame.cardRadius,
                     }}
                     onClick={() =>
                       onOpenLightbox({
@@ -1317,45 +1499,75 @@ function CoreSectionBlock({
                       })
                     }
                   >
-                    {imgUrl && (
-                      <div className="aspect-[16/10] overflow-hidden" style={{ backgroundColor: 'var(--pf-bg)' }}>
+                    {imgUrl ? (
+                      <div
+                        className={`${isFeaturedBento ? 'aspect-[16/9]' : 'aspect-[16/10]'} overflow-hidden w-full`}
+                        style={{ backgroundColor: 'var(--pf-bg)' }}
+                      >
                         <img
                           src={imgUrl}
                           alt={proj.title}
                           referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
                         />
                       </div>
+                    ) : (
+                      <ProjectCoverFallback
+                        title={proj.title}
+                        category={category}
+                        index={idx}
+                        compact={isFeaturedBento}
+                      />
                     )}
-                    <div className="p-5 flex-1 flex flex-col gap-2.5">
-                      <div className="flex items-center justify-between gap-2 text-[11px] font-mono" style={{ color: 'var(--pf-accent)' }}>
-                        <span>{category}</span>
-                        {proj.period && <span style={{ color: 'var(--pf-muted)' }}>{proj.period}</span>}
+                    <div className="p-5 sm:p-6 flex-1 flex flex-col gap-2.5">
+                      <div
+                        className="flex items-center justify-between gap-2 text-[11px] font-mono uppercase tracking-wider"
+                        style={{ color: 'var(--pf-accent)' }}
+                      >
+                        <span className="truncate">{category}</span>
+                        {proj.period && (
+                          <span className="tabular-nums shrink-0" style={{ color: 'var(--pf-muted)' }}>
+                            {proj.period}
+                          </span>
+                        )}
                       </div>
                       <h3
-                        className="text-lg font-bold leading-snug"
+                        className={`${isFeaturedBento ? 'text-xl sm:text-2xl' : 'text-lg'} font-bold leading-snug`}
                         style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
                       >
                         {proj.title}
                       </h3>
                       {proj.description && (
-                        <p className="text-sm leading-relaxed line-clamp-3 flex-1" style={{ color: 'var(--pf-muted)' }}>
+                        <p
+                          className={`text-sm leading-relaxed flex-1 ${isFeaturedBento ? 'line-clamp-3' : 'line-clamp-2'}`}
+                          style={{ color: 'var(--pf-muted)' }}
+                        >
                           {proj.description}
                         </p>
                       )}
-                      <div className="pt-2 flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold inline-flex items-center gap-1" style={{ color: 'var(--pf-text)' }}>
-                          <span>Voir le détail</span>
-                          <ArrowUpRight size={13} style={{ color: 'var(--pf-accent)' }} />
+                      <div
+                        className="pt-3 mt-auto flex items-center justify-between gap-2"
+                        style={{ borderTop: '1px solid color-mix(in srgb, var(--pf-border) 65%, transparent)' }}
+                      >
+                        <span
+                          className="text-xs font-semibold inline-flex items-center gap-1"
+                          style={{ color: 'var(--pf-text)' }}
+                        >
+                          <span>Voir l’étude de cas</span>
+                          <ArrowUpRight
+                            size={13}
+                            className="transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                            style={{ color: 'var(--pf-accent)' }}
+                          />
                         </span>
                         {proj.tags.length > 0 && (
-                          <span className="text-[11px] truncate max-w-[55%]" style={{ color: 'var(--pf-muted)' }}>
+                          <span className="text-[11px] font-mono truncate max-w-[50%]" style={{ color: 'var(--pf-muted)' }}>
                             {proj.tags.slice(0, 2).join(' · ')}
                           </span>
                         )}
                       </div>
                     </div>
-                  </article>
+                  </SpotlightCard>
                 );
               })}
             </div>
@@ -1368,22 +1580,29 @@ function CoreSectionBlock({
   if (section.type === 'skills') {
     if (resolved.skills.length === 0 && !editMode) return null;
     return (
-      <section id={`pf-sec-${section.id}`} data-section-id={section.id} style={sectionWrapperStyle}>
-        <div className={`${containerClass} space-y-8`}>
+      <section {...sectionWrapperProps}>
+        {renderAmbientAndTopRule()}
+        <div className={`${frame.innerWidth} space-y-8 relative z-10 ${revealCls}`} style={revealStyle}>
           <SectionHeading
             variant={variant}
             title={section.title}
             subtitle={section.subtitle}
+            eyebrow={frame.vs.eyebrow}
+            alignment={frame.vs.alignment}
             editMode={editMode}
             onEdit={onEdit}
             sectionLabel={section.title}
           />
           {variant === 'dev-minimal' ? (
-            <div className="flex flex-wrap gap-x-4 gap-y-2.5 text-sm font-mono" style={{ color: 'var(--pf-text)' }}>
+            <div className="flex flex-wrap gap-x-4 gap-y-3 text-sm sm:text-base font-mono" style={{ color: 'var(--pf-text)' }}>
               {resolved.skills.map((sk, idx) => (
-                <span key={sk.id || idx} className="inline-flex items-center gap-3">
+                <span key={sk.id || idx} className="inline-flex items-center gap-4">
                   <span>{sk.name}</span>
-                  {idx < resolved.skills.length - 1 && <span style={{ color: 'var(--pf-accent)' }}>/</span>}
+                  {idx < resolved.skills.length - 1 && (
+                    <span style={{ color: 'var(--pf-accent)' }} aria-hidden="true">
+                      /
+                    </span>
+                  )}
                 </span>
               ))}
             </div>
@@ -1399,10 +1618,17 @@ function CoreSectionBlock({
                         {pct}%
                       </span>
                     </div>
-                    <div className="h-2 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--pf-surface)' }}>
-                      <div
+                    <div
+                      className="h-2 rounded-full overflow-hidden"
+                      style={{ backgroundColor: 'var(--pf-surface)' }}
+                    >
+                      <motion.div
                         className="h-full rounded-full"
-                        style={{ width: `${pct}%`, backgroundColor: 'var(--pf-accent)' }}
+                        style={{ backgroundColor: 'var(--pf-accent)' }}
+                        initial={prefersReduced ? { width: `${pct}%` } : { width: '0%' }}
+                        whileInView={{ width: `${pct}%` }}
+                        viewport={{ once: true, amount: 0.1 }}
+                        transition={{ duration: 0.7, delay: Math.min(idx * 0.04, 0.3), ease: [0.22, 1, 0.36, 1] }}
                       />
                     </div>
                   </div>
@@ -1410,37 +1636,45 @@ function CoreSectionBlock({
               })}
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
-              {resolved.skills.map((sk, idx) => (
-                <div
-                  key={sk.id || idx}
-                  className="p-4 space-y-2"
-                  style={{
-                    backgroundColor: 'var(--pf-surface)',
-                    border: '1px solid var(--pf-border)',
-                    borderRadius: 'var(--pf-radius-sm)',
-                  }}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold truncate" style={{ color: 'var(--pf-text)' }}>
-                      {sk.name}
-                    </span>
-                    <Check size={14} className="shrink-0" style={{ color: 'var(--pf-accent)' }} />
-                  </div>
-                  <div className="flex items-center gap-1">
-                    {[1, 2, 3, 4, 5].map((dot) => (
-                      <span
-                        key={dot}
-                        className="h-1.5 flex-1 rounded-full"
-                        style={{
-                          backgroundColor:
-                            dot <= (Number(sk.level) || 3) ? 'var(--pf-accent)' : 'var(--pf-border)',
-                        }}
-                      />
-                    ))}
-                  </div>
-                </div>
-              ))}
+            <div className={`grid ${frame.vs.columns ? frame.colsCls : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'} gap-3.5`}>
+              {resolved.skills.map((sk, idx) => {
+                const pct = Math.max(20, Math.min(100, (Number(sk.level) || 3) * 20));
+                return (
+                  <SpotlightCard
+                    key={sk.id || idx}
+                    className={`p-4 ${frame.cardHover}`}
+                    style={{
+                      backgroundColor: 'var(--pf-surface)',
+                      border: '1px solid var(--pf-border)',
+                      borderRadius: 'var(--pf-radius-sm)',
+                    }}
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold truncate" style={{ color: 'var(--pf-text)' }}>
+                          {sk.name}
+                        </span>
+                        <span className="text-[11px] font-mono tabular-nums shrink-0" style={{ color: 'var(--pf-accent)' }}>
+                          {pct}%
+                        </span>
+                      </div>
+                      <div
+                        className="h-1.5 rounded-full overflow-hidden"
+                        style={{ backgroundColor: 'var(--pf-border)' }}
+                      >
+                        <motion.div
+                          className="h-full rounded-full"
+                          style={{ backgroundColor: 'var(--pf-accent)' }}
+                          initial={prefersReduced ? { width: `${pct}%` } : { width: '0%' }}
+                          whileInView={{ width: `${pct}%` }}
+                          viewport={{ once: true, amount: 0.1 }}
+                          transition={{ duration: 0.65, delay: Math.min(idx * 0.03, 0.25), ease: [0.22, 1, 0.36, 1] }}
+                        />
+                      </div>
+                    </div>
+                  </SpotlightCard>
+                );
+              })}
             </div>
           )}
         </div>
@@ -1451,12 +1685,15 @@ function CoreSectionBlock({
   if (section.type === 'experience') {
     if (resolved.experiences.length === 0 && !editMode) return null;
     return (
-      <section id={`pf-sec-${section.id}`} data-section-id={section.id} style={sectionWrapperStyle}>
-        <div className={`${containerClass} space-y-8`}>
+      <section {...sectionWrapperProps}>
+        {renderAmbientAndTopRule()}
+        <div className={`${frame.innerWidth} space-y-8 relative z-10 ${revealCls}`} style={revealStyle}>
           <SectionHeading
             variant={variant}
             title={section.title}
             subtitle={section.subtitle}
+            eyebrow={frame.vs.eyebrow}
+            alignment={frame.vs.alignment}
             editMode={editMode}
             onEdit={onEdit}
             sectionLabel={section.title}
@@ -1465,47 +1702,72 @@ function CoreSectionBlock({
             className={variant === 'uiux-sunny' || variant === 'agency-yellow' ? 'space-y-4' : 'border-y'}
             style={{ borderColor: 'var(--pf-border)' }}
           >
-            {resolved.experiences.map((exp, idx) => (
-              <article
-                key={exp.id || idx}
-                className={
-                  variant === 'uiux-sunny' || variant === 'agency-yellow'
-                    ? 'p-5 sm:p-6 flex flex-col sm:flex-row sm:items-start gap-3 sm:gap-8'
-                    : 'py-5 flex flex-col sm:flex-row sm:items-baseline gap-2 sm:gap-8'
-                }
-                style={
-                  variant === 'uiux-sunny' || variant === 'agency-yellow'
-                    ? {
-                        backgroundColor: 'var(--pf-surface)',
-                        border: '1px solid var(--pf-border)',
-                        borderRadius: 'var(--pf-radius)',
-                      }
-                    : { borderTop: idx > 0 ? '1px solid var(--pf-border)' : undefined }
-                }
-              >
-                <div className="sm:w-44 shrink-0 text-xs font-mono tabular-nums" style={{ color: 'var(--pf-accent)' }}>
-                  {exp.period}
-                </div>
-                <div className="space-y-1.5 flex-1">
-                  <h3
-                    className="text-base sm:text-lg font-bold leading-snug"
-                    style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
-                  >
-                    {exp.role}
-                    {exp.company ? (
-                      <span className="font-normal" style={{ color: 'var(--pf-muted)' }}>
-                        {' '}· {exp.company}
-                      </span>
-                    ) : null}
-                  </h3>
-                  {exp.description && (
-                    <p className="text-sm leading-relaxed whitespace-pre-line" style={{ color: 'var(--pf-muted)' }}>
-                      {exp.description}
-                    </p>
-                  )}
-                </div>
-              </article>
-            ))}
+            {resolved.experiences.map((exp, idx) =>
+              variant === 'uiux-sunny' || variant === 'agency-yellow' ? (
+                <SpotlightCard
+                  as="article"
+                  key={exp.id || idx}
+                  className={`p-5 sm:p-6 ${frame.cardHover}`}
+                  style={{
+                    backgroundColor: 'var(--pf-surface)',
+                    border: '1px solid var(--pf-border)',
+                    borderRadius: frame.cardRadius,
+                  }}
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-start gap-3 sm:gap-8">
+                    <div className="sm:w-44 shrink-0 text-xs font-mono tabular-nums" style={{ color: 'var(--pf-accent)' }}>
+                      {exp.period}
+                    </div>
+                    <div className="space-y-1.5 flex-1">
+                      <h3
+                        className="text-base sm:text-lg font-bold leading-snug"
+                        style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
+                      >
+                        {exp.role}
+                        {exp.company ? (
+                          <span className="font-normal" style={{ color: 'var(--pf-muted)' }}>
+                            {' '}· {exp.company}
+                          </span>
+                        ) : null}
+                      </h3>
+                      {exp.description && (
+                        <p className="text-sm leading-relaxed whitespace-pre-line" style={{ color: 'var(--pf-muted)' }}>
+                          {exp.description}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </SpotlightCard>
+              ) : (
+                <article
+                  key={exp.id || idx}
+                  className="py-5 flex flex-col sm:flex-row sm:items-baseline gap-2 sm:gap-8"
+                  style={{ borderTop: idx > 0 ? '1px solid var(--pf-border)' : undefined }}
+                >
+                  <div className="sm:w-44 shrink-0 text-xs font-mono tabular-nums" style={{ color: 'var(--pf-accent)' }}>
+                    {exp.period}
+                  </div>
+                  <div className="space-y-1.5 flex-1">
+                    <h3
+                      className="text-base sm:text-lg font-bold leading-snug"
+                      style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
+                    >
+                      {exp.role}
+                      {exp.company ? (
+                        <span className="font-normal" style={{ color: 'var(--pf-muted)' }}>
+                          {' '}· {exp.company}
+                        </span>
+                      ) : null}
+                    </h3>
+                    {exp.description && (
+                      <p className="text-sm leading-relaxed whitespace-pre-line" style={{ color: 'var(--pf-muted)' }}>
+                        {exp.description}
+                      </p>
+                    )}
+                  </div>
+                </article>
+              )
+            )}
           </div>
         </div>
       </section>
@@ -1515,46 +1777,70 @@ function CoreSectionBlock({
   if (section.type === 'education') {
     if (resolved.education.length === 0 && !editMode) return null;
     return (
-      <section id={`pf-sec-${section.id}`} data-section-id={section.id} style={sectionWrapperStyle}>
-        <div className={`${containerClass} space-y-8`}>
+      <section {...sectionWrapperProps}>
+        {renderAmbientAndTopRule()}
+        <div className={`${frame.innerWidth} space-y-8 relative z-10 ${revealCls}`} style={revealStyle}>
           <SectionHeading
             variant={variant}
             title={section.title}
             subtitle={section.subtitle}
+            eyebrow={frame.vs.eyebrow}
+            alignment={frame.vs.alignment}
             editMode={editMode}
             onEdit={onEdit}
             sectionLabel={section.title}
           />
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {resolved.education.map((edu, idx) => (
-              <article
-                key={edu.id || idx}
-                className={variant === 'dev-minimal' ? 'border-t pt-4 space-y-1' : 'p-5 space-y-1.5'}
-                style={
-                  variant === 'dev-minimal'
-                    ? { borderColor: 'var(--pf-border)' }
-                    : {
-                        backgroundColor: 'var(--pf-surface)',
-                        border: '1px solid var(--pf-border)',
-                        borderRadius: 'var(--pf-radius)',
-                      }
-                }
-              >
-                {edu.year && (
-                  <div className="text-xs font-mono tabular-nums" style={{ color: 'var(--pf-accent)' }}>
-                    {edu.year}
-                  </div>
-                )}
-                <h3
-                  className="text-base font-bold leading-snug"
-                  style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
+          <div className={`grid ${frame.vs.columns ? frame.colsCls : 'grid-cols-1 md:grid-cols-2'} gap-4`}>
+            {resolved.education.map((edu, idx) =>
+              variant === 'dev-minimal' ? (
+                <article
+                  key={edu.id || idx}
+                  className={`border-t pt-4 space-y-1 ${frame.cardHover}`}
+                  style={{ borderColor: 'var(--pf-border)' }}
                 >
-                  {edu.degree}
-                </h3>
-                {edu.school && <p className="text-sm" style={{ color: 'var(--pf-muted)' }}>{edu.school}</p>}
-                {edu.details && <p className="text-xs leading-relaxed pt-1" style={{ color: 'var(--pf-muted)' }}>{edu.details}</p>}
-              </article>
-            ))}
+                  {edu.year && (
+                    <div className="text-xs font-mono tabular-nums" style={{ color: 'var(--pf-accent)' }}>
+                      {edu.year}
+                    </div>
+                  )}
+                  <h3
+                    className="text-base font-bold leading-snug"
+                    style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
+                  >
+                    {edu.degree}
+                  </h3>
+                  {edu.school && <p className="text-sm" style={{ color: 'var(--pf-muted)' }}>{edu.school}</p>}
+                  {edu.details && <p className="text-xs leading-relaxed pt-1" style={{ color: 'var(--pf-muted)' }}>{edu.details}</p>}
+                </article>
+              ) : (
+                <SpotlightCard
+                  as="article"
+                  key={edu.id || idx}
+                  className={`p-5 ${frame.cardHover}`}
+                  style={{
+                    backgroundColor: 'var(--pf-surface)',
+                    border: '1px solid var(--pf-border)',
+                    borderRadius: frame.cardRadius,
+                  }}
+                >
+                  <div className="space-y-1.5">
+                    {edu.year && (
+                      <div className="text-xs font-mono tabular-nums" style={{ color: 'var(--pf-accent)' }}>
+                        {edu.year}
+                      </div>
+                    )}
+                    <h3
+                      className="text-base font-bold leading-snug"
+                      style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
+                    >
+                      {edu.degree}
+                    </h3>
+                    {edu.school && <p className="text-sm" style={{ color: 'var(--pf-muted)' }}>{edu.school}</p>}
+                    {edu.details && <p className="text-xs leading-relaxed pt-1" style={{ color: 'var(--pf-muted)' }}>{edu.details}</p>}
+                  </div>
+                </SpotlightCard>
+              )
+            )}
           </div>
         </div>
       </section>
@@ -1564,59 +1850,77 @@ function CoreSectionBlock({
   if (section.type === 'team') {
     if (resolved.experts.length === 0 && !editMode) return null;
     return (
-      <section id={`pf-sec-${section.id}`} data-section-id={section.id} style={sectionWrapperStyle}>
-        <div className={`${containerClass} space-y-8`}>
+      <section {...sectionWrapperProps}>
+        {renderAmbientAndTopRule()}
+        <div className={`${frame.innerWidth} space-y-8 relative z-10 ${revealCls}`} style={revealStyle}>
           <SectionHeading
             variant={variant}
             title={section.title}
             subtitle={section.subtitle}
+            eyebrow={frame.vs.eyebrow}
+            alignment={frame.vs.alignment}
             editMode={editMode}
             onEdit={onEdit}
             sectionLabel={section.title}
           />
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className={`grid ${frame.vs.columns ? frame.colsCls : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'} gap-5`}>
             {resolved.experts.map((exp, idx) => (
-              <article
+              <SpotlightCard
+                as="article"
                 key={exp.id || idx}
-                className={variant === 'dev-minimal' ? 'border-t pt-4 space-y-2' : 'p-5 space-y-3'}
+                className={variant === 'dev-minimal' ? `border-t pt-4 ${frame.cardHover}` : `p-5 ${frame.cardHover}`}
                 style={
                   variant === 'dev-minimal'
                     ? { borderColor: 'var(--pf-border)' }
                     : {
                         backgroundColor: 'var(--pf-surface)',
                         border: '1px solid var(--pf-border)',
-                        borderRadius: 'var(--pf-radius)',
+                        borderRadius: frame.cardRadius,
                       }
                 }
               >
-                <div className="flex items-center gap-3">
-                  {exp.img ? (
-                    <img
-                      src={exp.img}
-                      alt={exp.name}
-                      referrerPolicy="no-referrer"
-                      className="w-11 h-11 rounded-full object-cover shrink-0"
-                    />
-                  ) : (
-                    <div
-                      className="w-11 h-11 rounded-full flex items-center justify-center text-sm font-bold shrink-0"
-                      style={{
-                        backgroundColor: 'color-mix(in srgb, var(--pf-accent) 16%, transparent)',
-                        color: 'var(--pf-accent)',
-                      }}
-                    >
-                      {(exp.name || 'E').slice(0, 1).toUpperCase()}
+                <div className="space-y-3">
+                  <div className="flex items-center gap-3.5">
+                    {exp.img ? (
+                      <img
+                        src={exp.img}
+                        alt={exp.name}
+                        referrerPolicy="no-referrer"
+                        className="w-12 h-12 rounded-full object-cover shrink-0"
+                        style={{ border: '1px solid var(--pf-border)' }}
+                      />
+                    ) : (
+                      <div
+                        className="w-12 h-12 rounded-full flex items-center justify-center text-sm font-bold shrink-0"
+                        style={{
+                          backgroundColor: 'color-mix(in srgb, var(--pf-accent) 16%, transparent)',
+                          color: 'var(--pf-accent)',
+                        }}
+                      >
+                        {(exp.name || 'E').slice(0, 1).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <h3
+                        className="text-sm font-bold truncate"
+                        style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
+                      >
+                        {exp.name}
+                      </h3>
+                      {exp.role && (
+                        <p className="text-xs truncate" style={{ color: 'var(--pf-accent)' }}>
+                          {exp.role}
+                        </p>
+                      )}
                     </div>
-                  )}
-                  <div className="min-w-0">
-                    <h3 className="text-sm font-bold truncate" style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}>
-                      {exp.name}
-                    </h3>
-                    {exp.role && <p className="text-xs truncate" style={{ color: 'var(--pf-accent)' }}>{exp.role}</p>}
                   </div>
+                  {exp.bio && (
+                    <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--pf-muted)' }}>
+                      {exp.bio}
+                    </p>
+                  )}
                 </div>
-                {exp.bio && <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--pf-muted)' }}>{exp.bio}</p>}
-              </article>
+              </SpotlightCard>
             ))}
           </div>
         </div>
@@ -1628,30 +1932,33 @@ function CoreSectionBlock({
     if (resolved.testimonials.length === 0 && !editMode) return null;
     const total = resolved.testimonials.length;
     const safeTstIdx = total > 0 ? testimonialIdx % total : 0;
-    const activeItems =
-      variant === 'agency-yellow' && total > 2
-        ? [resolved.testimonials[safeTstIdx], resolved.testimonials[(safeTstIdx + 1) % total]]
-        : resolved.testimonials;
+    const useCarousel = total > 2;
+    const activeItems = useCarousel
+      ? [resolved.testimonials[safeTstIdx], resolved.testimonials[(safeTstIdx + 1) % total]]
+      : resolved.testimonials;
 
     return (
-      <section id={`pf-sec-${section.id}`} data-section-id={section.id} style={sectionWrapperStyle}>
-        <div className={`${containerClass} space-y-8`}>
+      <section {...sectionWrapperProps}>
+        {renderAmbientAndTopRule()}
+        <div className={`${frame.innerWidth} space-y-8 relative z-10 ${revealCls}`} style={revealStyle}>
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <SectionHeading
               variant={variant}
               title={section.title}
               subtitle={section.subtitle}
+              eyebrow={frame.vs.eyebrow}
+              alignment={frame.vs.alignment}
               editMode={editMode}
               onEdit={onEdit}
               sectionLabel={section.title}
             />
-            {variant === 'agency-yellow' && total > 2 && (
+            {useCarousel && (
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   aria-label="Témoignage précédent"
                   onClick={() => setTestimonialIdx((i) => (i - 1 + total) % total)}
-                  className="w-9 h-9 flex items-center justify-center cursor-pointer"
+                  className="w-9 h-9 flex items-center justify-center cursor-pointer transition-opacity hover:opacity-80"
                   style={{
                     border: '1px solid var(--pf-border)',
                     borderRadius: 'var(--pf-radius-sm)',
@@ -1660,11 +1967,14 @@ function CoreSectionBlock({
                 >
                   <ChevronLeft size={16} />
                 </button>
+                <span className="text-xs font-mono tabular-nums px-1" style={{ color: 'var(--pf-muted)' }}>
+                  {safeTstIdx + 1}/{total}
+                </span>
                 <button
                   type="button"
                   aria-label="Témoignage suivant"
                   onClick={() => setTestimonialIdx((i) => (i + 1) % total)}
-                  className="w-9 h-9 flex items-center justify-center cursor-pointer"
+                  className="w-9 h-9 flex items-center justify-center cursor-pointer transition-opacity hover:opacity-80"
                   style={{
                     border: '1px solid var(--pf-border)',
                     borderRadius: 'var(--pf-radius-sm)',
@@ -1677,29 +1987,55 @@ function CoreSectionBlock({
             )}
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {activeItems.map((tst, idx) => (
-              <blockquote
-                key={tst.id || idx}
-                className={variant === 'dev-minimal' ? 'border-l-2 pl-5 py-1 space-y-3' : 'p-6 space-y-4'}
-                style={
-                  variant === 'dev-minimal'
-                    ? { borderColor: 'var(--pf-accent)' }
-                    : {
-                        backgroundColor: variant === 'agency-yellow' ? 'var(--pf-bg)' : 'var(--pf-surface)',
-                        border: '1px solid var(--pf-border)',
-                        borderRadius: 'var(--pf-radius)',
-                      }
-                }
-              >
-                <p className="text-sm sm:text-base leading-relaxed italic" style={{ color: 'var(--pf-text)' }}>
-                  « {tst.quote} »
-                </p>
-                <footer className="text-xs" style={{ color: 'var(--pf-muted)' }}>
-                  <span className="font-semibold" style={{ color: 'var(--pf-text)' }}>{tst.author}</span>
-                  {(tst.role || tst.company) ? ` — ${[tst.role, tst.company].filter(Boolean).join(', ')}` : ''}
-                </footer>
-              </blockquote>
-            ))}
+            {activeItems.map((tst, idx) =>
+              variant === 'dev-minimal' ? (
+                <blockquote
+                  key={tst.id || idx}
+                  className="border-t pt-5 space-y-3"
+                  style={{ borderColor: 'var(--pf-border)' }}
+                >
+                  <p className="text-sm sm:text-base leading-relaxed italic" style={{ color: 'var(--pf-text)' }}>
+                    « {tst.quote} »
+                  </p>
+                  <footer className="text-xs font-mono" style={{ color: 'var(--pf-muted)' }}>
+                    <span className="font-semibold" style={{ color: 'var(--pf-text)' }}>
+                      {tst.author}
+                    </span>
+                    {(tst.role || tst.company)
+                      ? ` · ${[tst.role, tst.company].filter(Boolean).join(', ')}`
+                      : ''}
+                  </footer>
+                </blockquote>
+              ) : (
+                <SpotlightCard
+                  as="blockquote"
+                  key={tst.id || idx}
+                  className={`p-6 sm:p-7 ${frame.cardHover}`}
+                  style={{
+                    backgroundColor: variant === 'agency-yellow' ? 'var(--pf-bg)' : 'var(--pf-surface)',
+                    border: '1px solid var(--pf-border)',
+                    borderRadius: frame.cardRadius,
+                  }}
+                >
+                  <div className="flex flex-col gap-4 h-full">
+                    <p
+                      className="text-sm sm:text-base leading-relaxed italic flex-1"
+                      style={{ color: 'var(--pf-text)' }}
+                    >
+                      « {tst.quote} »
+                    </p>
+                    <footer className="text-xs pt-3" style={{ borderTop: '1px solid var(--pf-border)', color: 'var(--pf-muted)' }}>
+                      <span className="font-semibold" style={{ color: 'var(--pf-text)' }}>
+                        {tst.author}
+                      </span>
+                      {(tst.role || tst.company)
+                        ? ` · ${[tst.role, tst.company].filter(Boolean).join(', ')}`
+                        : ''}
+                    </footer>
+                  </div>
+                </SpotlightCard>
+              )
+            )}
           </div>
         </div>
       </section>
@@ -2007,7 +2343,7 @@ export function ClassicA4ProjectsShowcase({
               }}
               className="group rounded-xl border border-[#DCE7F0] bg-[#FAFCFF] hover:border-[#0057B8]/50 overflow-hidden flex flex-col cursor-pointer transition-all hover:-translate-y-0.5"
             >
-              {proj.imageUrl && (
+              {proj.imageUrl ? (
                 <div className="aspect-[16/10] bg-[#E7EFF8] overflow-hidden">
                   <img
                     src={proj.imageUrl}
@@ -2015,6 +2351,15 @@ export function ClassicA4ProjectsShowcase({
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                   />
+                </div>
+              ) : (
+                <div className="aspect-[16/10] bg-gradient-to-br from-[#F0F6FC] to-[#E2ECF7] border-b border-[#DCE7F0] p-4 flex flex-col justify-between">
+                  <span className="text-[10px] font-mono text-[#0057B8] tabular-nums">
+                    {String(idx + 1).padStart(2, '0')}
+                  </span>
+                  <span className="text-sm font-bold text-[#0B1F33] leading-snug line-clamp-2">
+                    {proj.title}
+                  </span>
                 </div>
               )}
               <div className="p-4 flex-1 flex flex-col gap-2">

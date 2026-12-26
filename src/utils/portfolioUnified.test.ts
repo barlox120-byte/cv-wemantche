@@ -110,10 +110,10 @@ test('buildDefaultPortfolioDataFromCv produces identical base copy and section o
 test('getOrderedRenderableSections preserves custom interleaved order, respects enabled flag, and keeps identical nav items', () => {
   const data = buildDefaultPortfolioDataFromCv(SAMPLE_CV, 'agency-yellow');
   const { next: withFaq, added: faq } = addSectionToList(data.sections || [], 'faq', data, SAMPLE_CV);
-  let reordered = moveSectionInList(withFaq, faq.id, 'up');
-  reordered = moveSectionInList(reordered, faq.id, 'up');
-  reordered = moveSectionInList(reordered, faq.id, 'up');
-  reordered = moveSectionInList(reordered, faq.id, 'up');
+  let reordered = withFaq;
+  for (let i = 0; i < 8; i += 1) {
+    reordered = moveSectionInList(reordered, faq.id, 'up');
+  }
   // Disable stats
   reordered = reordered.map((s) => (s.type === 'stats' ? { ...s, enabled: false } : s));
 

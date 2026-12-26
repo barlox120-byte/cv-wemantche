@@ -367,3 +367,42 @@
   background-size: 40px 40px;
 }
 
+@keyframes pf-rb-shiny-sweep {
+  0% { background-position: 140% center; }
+  100% { background-position: -140% center; }
+}
+
+.pf-rb-shiny {
+  background-image: linear-gradient(
+    115deg,
+    currentColor 0%,
+    currentColor 40%,
+    color-mix(in srgb, currentColor 40%, white) 50%,
+    currentColor 60%,
+    currentColor 100%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: pf-rb-shiny-sweep 5.5s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pf-rb-shiny {
+    background-image: none;
+    -webkit-text-fill-color: currentColor;
+    animation: none;
+  }
+  .pf-marquee-track,
+  .pf-ambient-orbs,
+  .pf-ambient-wave,
+  .pf-ambient-scan,
+  .pf-anim-float,
+  .pf-anim-pulse-glow {
+    animation: none !important;
+  }
+  .pf-reveal-pending {
+    opacity: 1 !important;
+  }
+}

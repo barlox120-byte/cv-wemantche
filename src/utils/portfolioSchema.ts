@@ -1024,6 +1024,7 @@ export function buildDefaultSectionsFromPortfolio(
   cv: CVDocument,
   data: PortfolioData
 ): PortfolioSection[] {
+  const hasCerts = (cv.certifications || []).length > 0;
   const defs: Array<{ type: PortfolioSectionType; enabled: boolean }> = [
     { type: 'stats', enabled: (data.stats || []).length > 0 },
     { type: 'about', enabled: true },
@@ -1032,8 +1033,12 @@ export function buildDefaultSectionsFromPortfolio(
     { type: 'skills', enabled: (cv.skills || []).length > 0 },
     { type: 'experience', enabled: (cv.experiences || []).length > 0 },
     { type: 'education', enabled: (cv.education || []).length > 0 },
+    { type: 'awards', enabled: hasCerts },
+    { type: 'process', enabled: false },
     { type: 'team', enabled: (data.experts || []).length > 0 },
     { type: 'testimonials', enabled: (data.testimonials || []).length > 0 },
+    { type: 'faq', enabled: false },
+    { type: 'cta', enabled: false },
   ];
 
   return defs.map((def, idx) =>
