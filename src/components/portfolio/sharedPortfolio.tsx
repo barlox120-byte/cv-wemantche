@@ -183,26 +183,19 @@ function GutenbergBlockFrame({
               <EyeOff size={12} />
             </button>
           )}
-          <span
-            title="templateLock: contentOnly · mise en page interne protégée"
-            className="px-2 h-full hidden sm:inline-flex items-center gap-1 text-[#50575e] whitespace-nowrap"
-          >
-            <Lock size={11} className="text-[#3858e9]" />
-            <span>Contenu seul</span>
-          </span>
           {bridge.onCopySectionHtml && (
             <button
               type="button"
-              title="Copier le HTML Gutenberg"
-              aria-label="Copier le HTML Gutenberg"
+              title="Copier le code de cette section"
+              aria-label="Copier le code de cette section"
               onClick={(e) => {
                 e.stopPropagation();
                 bridge.onCopySectionHtml?.(blockId);
               }}
-              className="px-2 h-full inline-flex items-center gap-1 hover:bg-[#f0f0f0] text-[#3858e9] cursor-pointer whitespace-nowrap"
+              className="px-2 h-full hidden sm:inline-flex items-center gap-1 hover:bg-[#f0f0f0] text-[#50575e] hover:text-[#3858e9] cursor-pointer whitespace-nowrap"
             >
               <Copy size={11} />
-              <span className="hidden md:inline">HTML</span>
+              <span className="hidden md:inline">Code</span>
             </button>
           )}
         </div>

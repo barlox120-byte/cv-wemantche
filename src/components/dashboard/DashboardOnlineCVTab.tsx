@@ -28,24 +28,18 @@ import {
   NETWORK_RETRY_EVENT,
   formatApiErrorMessage,
 } from '../../utils/networkStatus';
+import {
+  computeOnlineCvFingerprint,
+  sanitizeOnlineCvSlug,
+  validateOnlineCvSlug,
+} from '../../utils/onlineCvUx';
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3858e9]/40';
 
-function sanitizeSlugPreview(raw: string): string {
-  return raw
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 60);
-}
-
 /**
- * Espace unique « CV en ligne » alimenté exclusivement par Blocs WP
- * (éditeur visuel WordPress Gutenberg supportant les 5 modèles réels,
- * les 23 types de sections, le Design, le Lien, les Stats, Messages et Historique).
+ * Espace unique « CV en ligne » : édition visuelle directe, partage en 1 clic,
+ * suivi des modifications non publiées et outils avancés optionnels.
  */
 export function DashboardOnlineCVTab() {
   const {
@@ -92,6 +86,7 @@ export function DashboardOnlineCVTab() {
   const [historyPast, setHistoryPast] = useState<PortfolioData[]>([]);
   const [historyFuture, setHistoryFuture] = useState<PortfolioData[]>([]);
   const [heroUploading, setHeroUploading] = useState(false);
+  const [savedFingerprints, setSavedFingerprints] = useState<Record<string, string>>({});
 
   const listOnlineCvsRef = useRef(listOnlineCvs);
   listOnlineCvsRef.current = listOnlineCvs;
@@ -184,7 +179,7 @@ export function DashboardOnlineCVTab() {
       setAllowPdfDownload(match.allowPdfDownload);
     } else {
       const base = selectedCv.personal.fullName || selectedCv.docTitle || 'mon-cv';
-      setSlugInput(sanitizeSlugPreview(base));
+      setSlugInput(sanitizeOnlineCvSlug(base));
       setIsPublic(true);
       setShowContact(true);
       setAllowPdfDownload(true);
@@ -193,7 +188,8 @@ export function DashboardOnlineCVTab() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCvId, uniqueOnlineCvs.length]);
 
-  const cleanSlug = sanitizeSlugPreview(slugInput);
+  const slugValidation = useMemo(() => validateOnlineCvSlug(slugInput), [slugInput]);
+  const cleanSlug = slugValidation.cleanSlug;
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const livePath = cleanSlug ? `/?cv=${encodeURIComponent(cleanSlug)}` : '/?cv=mon-cv';
   const liveUrl = `${origin}${livePath}`;
@@ -210,7 +206,7 @@ export function DashboardOnlineCVTab() {
       setAllowPdfDownload(match.allowPdfDownload);
     } else {
       const base = doc?.personal.fullName || doc?.docTitle || 'mon-cv';
-      setSlugInput(sanitizeSlugPreview(base));
+      setSlugInput(sanitizeOnlineCvSlug(base));
       setIsPublic(true);
       setShowContact(true);
       setAllowPdfDownload(true);
@@ -241,6 +237,58 @@ export function DashboardOnlineCVTab() {
     () => (selectedCv ? normalizePortfolioData(selectedCv, selectedTheme) : null),
     [selectedCv, selectedTheme]
   );
+
+  const currentFingerprint = useMemo(() => {
+    if (!selectedCv) return '';
+    return computeOnlineCvFingerprint({
+      cvId: selectedCv.id,
+      themeId: selectedTheme,
+      slug: cleanSlug,
+      isPublic,
+      showContact,
+      allowPdfDownload,
+      headline: portfolioData?.headline || '',
+      subheadline: portfolioData?.subheadline || '',
+      portfolioData,
+      personalEmail: selectedCv.personal.email,
+      personalPhone: selectedCv.personal.phone,
+      personalLocation: selectedCv.personal.location,
+    });
+  }, [
+    selectedCv,
+    selectedTheme,
+    cleanSlug,
+    isPublic,
+    showContact,
+    allowPdfDownload,
+    portfolioData,
+  ]);
+
+  // Seed baseline fingerprint once when a published CV is first loaded in this session
+  useEffect(() => {
+    if (!selectedCv || !existingForSelected || !currentFingerprint) return;
+    setSavedFingerprints((prev) =>
+      prev[selectedCv.id] ? prev : { ...prev, [selectedCv.id]: currentFingerprint }
+    );
+  }, [selectedCv, existingForSelected, currentFingerprint]);
+
+  const hasUnsavedChanges = useMemo(() => {
+    if (!selectedCv) return false;
+    if (!existingForSelected) return true;
+    const saved = savedFingerprints[selectedCv.id];
+    if (!saved) return false;
+    return saved !== currentFingerprint;
+  }, [selectedCv, existingForSelected, savedFingerprints, currentFingerprint]);
+
+  useEffect(() => {
+    if (!existingForSelected || !hasUnsavedChanges) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [existingForSelected, hasUnsavedChanges]);
 
   const handlePortfolioDataChange = useCallback(
     (next: PortfolioData) => {
@@ -345,16 +393,19 @@ export function DashboardOnlineCVTab() {
 
   const handlePublish = async () => {
     if (!selectedCv) {
-      notify('Créez d’abord un CV dans le Studio avant de le publier.', 'error');
+      notify('Créez d’abord un CV avant de le publier en ligne.', 'error');
       return;
     }
-    if (cleanSlug.length < 3) {
-      notify('Le lien personnalisé doit contenir au moins 3 caractères (Inspecteur → Page → Lien).', 'error');
+    if (!slugValidation.ok) {
+      notify(
+        slugValidation.errorMessage || 'Choisissez un lien d’au moins 3 caractères.',
+        'error'
+      );
       return;
     }
     if (isPublic && !hasActiveOnlineCvSubscription) {
       notify(
-        'Un Pass Portfolio 30j ou Pass Recherche 90j actif est requis pour publier votre portfolio public.',
+        'Activez le Pass Portfolio 30j ou Recherche 90j pour publier votre lien public.',
         'error'
       );
       setDashboardTab('credits');
@@ -378,10 +429,27 @@ export function DashboardOnlineCVTab() {
         dedupeOnlineCvsByCvId([saved, ...prev.filter((item) => item.cvId !== saved.cvId)])
       );
       setSlugInput(saved.slug);
+      setSavedFingerprints((prev) => ({
+        ...prev,
+        [selectedCv.id]: computeOnlineCvFingerprint({
+          cvId: selectedCv.id,
+          themeId: selectedTheme,
+          slug: saved.slug,
+          isPublic: saved.isPublic,
+          showContact: saved.showContact,
+          allowPdfDownload: saved.allowPdfDownload,
+          headline: portfolioData?.headline || '',
+          subheadline: portfolioData?.subheadline || '',
+          portfolioData,
+          personalEmail: selectedCv.personal.email,
+          personalPhone: selectedCv.personal.phone,
+          personalLocation: selectedCv.personal.location,
+        }),
+      }));
       notify(
         saved.isPublic
-          ? 'CV en ligne publié et synchronisé (1 CV = 1 lien).'
-          : 'Paramètres mis à jour (CV en ligne passé en privé).',
+          ? 'Votre CV en ligne est à jour et prêt à partager !'
+          : 'Modifications enregistrées (page gardée privée).',
         'success'
       );
     } catch (err: unknown) {
@@ -473,7 +541,8 @@ export function DashboardOnlineCVTab() {
         onNotify={notify}
         onPublish={() => void handlePublish()}
         saving={saving}
-        canPublish={Boolean(selectedCv) && cleanSlug.length >= 3}
+        canPublish={Boolean(selectedCv)}
+        hasUnsavedChanges={hasUnsavedChanges}
         canUndo={historyPast.length > 0}
         canRedo={historyFuture.length > 0}
         onUndo={handleUndo}
@@ -482,6 +551,7 @@ export function DashboardOnlineCVTab() {
         slugInput={slugInput}
         onSlugInputChange={setSlugInput}
         cleanSlug={cleanSlug}
+        slugError={slugValidation.errorMessage}
         liveUrl={liveUrl}
         isPublic={isPublic}
         onIsPublicChange={setIsPublic}

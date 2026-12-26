@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Check,
   Download,
   FileWarning,
   Loader2,
   Mail,
+  Share2,
 } from 'lucide-react';
 import { OnlineCvEventType, PortfolioThemeId, PublicOnlineCVPayload } from '../../types/wemantche';
 import { apiUrl, parseApiJson } from '../../utils/api';
@@ -27,6 +29,8 @@ export function PublicCVView({ slug }: PublicCVViewProps) {
   const [error, setError] = useState<string | null>(null);
   const [activeTheme, setActiveTheme] = useState<PortfolioThemeId>('agency-yellow');
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
+  const [sharedCopied, setSharedCopied] = useState(false);
   const pdfCaptureRef = useRef<HTMLDivElement | null>(null);
 
   const trafficSource = useMemo(() => {
@@ -80,10 +84,12 @@ export function PublicCVView({ slug }: PublicCVViewProps) {
         }
       } catch (err: unknown) {
         if (!cancelled) {
+          const raw = err instanceof Error ? err.message : '';
+          const isInternal = /postgres|database|sql|econn|non configur/i.test(raw);
           setError(
-            err instanceof Error
-              ? err.message
-              : 'Ce portfolio en ligne est introuvable ou a été rendu privé.'
+            raw && !isInternal
+              ? raw
+              : 'Ce portfolio en ligne est momentanément indisponible ou a été rendu privé.'
           );
         }
       } finally {
@@ -236,34 +242,81 @@ export function PublicCVView({ slug }: PublicCVViewProps) {
         )}
       </main>
 
-      {payload.allowPdfDownload && (
-        <button
-          type="button"
-          disabled={downloadingPdf}
-          onClick={async () => {
-            if (downloadingPdf) return;
-            setDownloadingPdf(true);
-            trackEvent('pdf_download', payload.title || 'CV PDF');
-            try {
-              await exportContainersToPdf([pdfCaptureRef.current], {
-                filename: sanitizePdfFilename(
-                  `CV-${payload.snapshot.personal.fullName || payload.title || slug}`,
-                  'CV-Wemantche'
-                ),
-              });
-            } catch (err) {
-              console.error('Public CV PDF export failed:', err);
-            } finally {
-              setDownloadingPdf(false);
-            }
-          }}
-          className="no-print fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-40 h-10 px-3 sm:px-4 rounded-full bg-[#0057B8] hover:bg-[#063B73] disabled:opacity-65 text-white text-xs font-semibold shadow-lg inline-flex items-center gap-1.5 sm:gap-2 cursor-pointer transition-colors"
-        >
-          {downloadingPdf ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-          <span className="sm:hidden">{downloadingPdf ? 'PDF…' : 'PDF'}</span>
-          <span className="hidden sm:inline">{downloadingPdf ? 'Génération PDF…' : 'Télécharger PDF'}</span>
-        </button>
-      )}
+      <div className="no-print fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-40 flex flex-col items-end gap-2">
+        {pdfError && (
+          <div
+            role="alert"
+            className="max-w-[260px] px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[11px] font-medium shadow-md"
+          >
+            {pdfError}
+          </div>
+        )}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={async () => {
+              const url = window.location.href;
+              const title = payload.snapshot.personal.fullName
+                ? `${payload.snapshot.personal.fullName} — CV en ligne`
+                : payload.title || 'CV en ligne';
+              try {
+                if (navigator.share) {
+                  await navigator.share({ title, url });
+                  return;
+                }
+              } catch {
+                // User cancelled share sheet; ignore silently
+                return;
+              }
+              try {
+                await navigator.clipboard.writeText(url);
+                setSharedCopied(true);
+                window.setTimeout(() => setSharedCopied(false), 2000);
+              } catch {
+                setPdfError('Copie du lien impossible depuis ce navigateur.');
+                window.setTimeout(() => setPdfError(null), 3000);
+              }
+            }}
+            aria-label="Partager ce CV en ligne"
+            className="h-10 px-3 sm:px-3.5 rounded-full bg-white hover:bg-[#F4F8FF] border border-[#DCE7F0] text-[#0B1F33] text-xs font-semibold shadow-lg inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+          >
+            {sharedCopied ? <Check size={14} className="text-emerald-600" /> : <Share2 size={14} className="text-[#0057B8]" />}
+            <span className="hidden sm:inline">{sharedCopied ? 'Lien copié' : 'Partager'}</span>
+          </button>
+
+          {payload.allowPdfDownload && (
+            <button
+              type="button"
+              disabled={downloadingPdf}
+              onClick={async () => {
+                if (downloadingPdf) return;
+                setPdfError(null);
+                setDownloadingPdf(true);
+                trackEvent('pdf_download', payload.title || 'CV PDF');
+                try {
+                  await exportContainersToPdf([pdfCaptureRef.current], {
+                    filename: sanitizePdfFilename(
+                      `CV-${payload.snapshot.personal.fullName || payload.title || slug}`,
+                      'CV-Wemantche'
+                    ),
+                  });
+                } catch (err) {
+                  console.error('Public CV PDF export failed:', err);
+                  setPdfError('La génération du PDF a échoué. Réessayez dans un instant.');
+                  window.setTimeout(() => setPdfError(null), 4000);
+                } finally {
+                  setDownloadingPdf(false);
+                }
+              }}
+              className="h-10 px-3 sm:px-4 rounded-full bg-[#0057B8] hover:bg-[#063B73] disabled:opacity-65 text-white text-xs font-semibold shadow-lg inline-flex items-center gap-1.5 sm:gap-2 cursor-pointer transition-colors"
+            >
+              {downloadingPdf ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+              <span className="sm:hidden">{downloadingPdf ? 'PDF…' : 'PDF'}</span>
+              <span className="hidden sm:inline">{downloadingPdf ? 'Génération PDF…' : 'Télécharger PDF'}</span>
+            </button>
+          )}
+        </div>
+      </div>
 
       {/* Off-screen A4 capture host for instant PDF downloads */}
       <div
