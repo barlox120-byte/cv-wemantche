@@ -433,15 +433,7 @@ export function CVStudioView({
               ))}
             </select>
 
-            <button
-              type="button"
-              onClick={() => setCreatePickerOpen(true)}
-              title="Nouveau CV (choisir un modèle)"
-              aria-label="Nouveau CV"
-              className={`w-8 h-8 rounded-lg bg-[#EAF2F8] hover:bg-[#DCE7F0] text-[#0057B8] flex items-center justify-center shrink-0 cursor-pointer transition-colors ${FOCUS_RING}`}
-            >
-              <Plus size={14} />
-            </button>
+
 
             <div ref={menuRef} className="relative shrink-0">
               <button
