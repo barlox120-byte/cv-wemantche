@@ -9,6 +9,7 @@ import { DevMinimalPortfolio } from './DevMinimalPortfolio';
 import { UiUxSunnyPortfolio } from './UiUxSunnyPortfolio';
 import { PortfolioAmbientLayer } from './DynamicSectionsBlock';
 import {
+  PortfolioBlockEditorBridge,
   PortfolioRuntimeContext,
   UnifiedPortfolioFloatingDock,
   scrollToPortfolioId,
@@ -26,6 +27,7 @@ interface PortfolioRendererProps {
   onSelectSection?: (sectionId: string) => void;
   onUploadHeroFile?: (file: File) => void;
   heroUploading?: boolean;
+  blockEditor?: PortfolioBlockEditorBridge;
 }
 
 function ScrollProgressBar() {
@@ -60,6 +62,7 @@ export function PortfolioRenderer({
   onSelectSection,
   onUploadHeroFile,
   heroUploading = false,
+  blockEditor,
 }: PortfolioRendererProps) {
   const resolvedTheme = resolvePortfolioTheme(themeId || doc.portfolioTheme);
   const data = useMemo(
@@ -80,8 +83,9 @@ export function PortfolioRenderer({
       editMode,
       showContact,
       onTrackEvent,
+      blockEditor,
     }),
-    [data.navbar, publicSlug, trafficSource, editMode, showContact, onTrackEvent]
+    [data.navbar, publicSlug, trafficSource, editMode, showContact, onTrackEvent, blockEditor]
   );
 
   const sharedProps = {
@@ -134,7 +138,24 @@ export function PortfolioRenderer({
         {motion?.ambientBackground && motion.ambientBackground !== 'none' && (
           <PortfolioAmbientLayer effect={motion.ambientBackground} />
         )}
-        <div className="relative z-10">{content}</div>
+        <div
+          className="relative z-10"
+          onClickCapture={
+            blockEditor
+              ? (e) => {
+                  const target = e.target as HTMLElement | null;
+                  if (!target || target.closest('[data-wp-block-id]')) return;
+                  if (target.closest('header')) {
+                    blockEditor.onSelectBlock('__header__');
+                  } else if (target.closest('#pf-hero')) {
+                    blockEditor.onSelectBlock('__hero__');
+                  }
+                }
+              : undefined
+          }
+        >
+          {content}
+        </div>
         <UnifiedPortfolioFloatingDock
           orderedSections={orderedSections}
           onScrollTo={scrollToPortfolioId}

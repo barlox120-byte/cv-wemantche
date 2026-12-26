@@ -1,260 +1,310 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
-  Briefcase,
+  ArrowDown,
+  ArrowUp,
+  BarChart3,
   Check,
   ChevronDown,
   ChevronRight,
   Code2,
   Copy,
   Download,
-  FolderKanban,
+  ExternalLink,
+  Eye,
+  EyeOff,
   Globe,
+  History,
   Image as ImageIcon,
-  LayoutTemplate,
+  Inbox,
+  LayoutList,
+  Layers,
+  Link2,
   ListTree,
   Loader2,
   Lock,
   Mail,
+  Maximize2,
+  Menu,
   Monitor,
+  Palette,
   PanelRight,
   Plus,
   Redo2,
+  SlidersHorizontal,
   Smartphone,
+  Sparkles,
   Tablet,
+  Trash2,
   Undo2,
   Upload,
-  User,
-  Wrench,
+  Users,
   X,
 } from 'lucide-react';
 import {
   CVDocument,
+  OnlineCvAnalytics,
+  OnlineCVRecord,
+  OnlineCvMessageRecord,
   PortfolioData,
-  PortfolioGalleryImage,
+  PortfolioRevisionDetailRecord,
+  PortfolioSection,
+  PortfolioSectionType,
   PortfolioThemeId,
 } from '../../types/wemantche';
-import { getPortfolioTemplateMeta } from '../../data/portfolioTemplates';
+import { PORTFOLIO_TEMPLATES, getPortfolioTemplateMeta } from '../../data/portfolioTemplates';
+import { buildThemeJsonForPortfolioTheme } from '../../data/gutenbergThemeJson';
 import {
-  buildThemeJsonForPortfolioTheme,
-  GutenbergPatternId,
-} from '../../data/gutenbergThemeJson';
+  addSectionToList,
+  buildDefaultSectionsFromPortfolio,
+  moveSectionInList,
+  PORTFOLIO_SECTION_CATALOG,
+  syncLegacyFromSections,
+  toggleSectionEnabledInList,
+  updateSectionInList,
+} from '../../utils/portfolioSchema';
 import {
   buildLockedPortfolioPatterns,
-  isContentOnlyLocked,
   serializePatternToGutenbergHtml,
   serializePortfolioToGutenbergHtml,
+  serializeSectionToGutenbergHtml,
 } from '../../utils/gutenbergBlocks';
 import {
   compressPortfolioImage,
   upsertHeroGalleryImage,
 } from '../../utils/portfolioHelpers';
+import { formatExpiryDateFr, formatSubscriptionPriceLabel } from '../../utils/subscriptions';
+import { PortfolioRenderer } from '../portfolio/PortfolioRenderer';
+import { ClassicA4ProjectsShowcase } from '../portfolio/sharedPortfolio';
+import { CVRenderer } from '../renderers/CVRenderer';
+import { ResponsivePreviewFrame } from './ResponsivePreviewFrame';
+import { PortfolioNavbarEditor } from './PortfolioNavbarEditor';
+import { PortfolioSectionsManager } from './PortfolioSectionsManager';
+import { PortfolioContentEditor, PortfolioEditorTab } from './PortfolioContentEditor';
+import { PortfolioThemePanel } from './PortfolioThemePanel';
+import { PortfolioFaviconPicker } from './PortfolioFaviconPicker';
+import { OnlineCvAnalyticsPanel } from './OnlineCvAnalyticsPanel';
+import { OnlineCvMessagesPanel } from './OnlineCvMessagesPanel';
+import { OnlineCvHistoryPanel } from './OnlineCvHistoryPanel';
 
-interface GutenbergBlockEditorPanelProps {
-  cv: CVDocument;
-  themeId: PortfolioThemeId;
-  data: PortfolioData;
-  onPortfolioChange: (next: PortfolioData) => void;
-  onCvChange: (updater: (prev: CVDocument) => CVDocument) => void;
-  onUploadImage: (dataUrl: string) => Promise<{ url: string; storage: 'inline' | 'upload' }>;
-  onNotify: (msg: string, tone?: 'info' | 'success' | 'error') => void;
-  onBack?: () => void;
-  onSave?: () => void;
-  saving?: boolean;
-  canUndo?: boolean;
-  canRedo?: boolean;
-  onUndo?: () => void;
-  onRedo?: () => void;
-  fullWidth?: boolean;
-}
-
-const PATTERN_ICONS: Record<
-  GutenbergPatternId,
-  React.ComponentType<{ size?: number; className?: string }>
-> = {
-  hero: LayoutTemplate,
-  about: User,
-  skills: Wrench,
-  experiences: Briefcase,
-  projects: FolderKanban,
-  contact: Mail,
-};
-
-const PATTERN_CHILDREN_LABELS: Record<GutenbergPatternId, string[]> = {
-  hero: ['Paragraphe (badge)', 'Titre (H1)', 'Paragraphe (accroche)', 'Boutons', 'Image (portrait)'],
-  about: ['Image (photo)', 'Titre (H2)', 'Paragraphe (bio)', 'Citation'],
-  skills: ['Titre (H2)', 'Liste de compétences'],
-  experiences: ['Titre (H2)', 'Chronologie des postes'],
-  projects: ['Titre (H2)', 'Grille de réalisations'],
-  contact: ['Titre (H2)', 'Coordonnées', 'Bouton e-mail'],
-};
+const ALL_SECTION_TYPES = Object.keys(PORTFOLIO_SECTION_CATALOG) as PortfolioSectionType[];
 
 const INSPECTOR_INPUT =
   'w-full rounded-[2px] border border-[#8c8f94] bg-white px-2.5 py-1.5 text-xs text-[#1e1e1e] placeholder:text-[#757575] focus:outline-none focus:border-[#3858e9] focus:ring-1 focus:ring-[#3858e9] transition-colors';
 
-function findImageUrlBySlot(data: PortfolioData, slot: 'hero' | 'about'): string {
-  return (data.galleryImages || []).find((img) => img.slot === slot)?.url || '';
+const CORE_CONTENT_TABS: { id: PortfolioEditorTab; label: string }[] = [
+  { id: 'projects', label: 'Projets' },
+  { id: 'services', label: 'Services' },
+  { id: 'stats', label: 'Chiffres' },
+  { id: 'social-proof', label: 'Avis & Équipe' },
+  { id: 'gallery', label: 'Galerie' },
+];
+
+type SpecialBlockId = '__header__' | '__hero__' | '__contact__';
+type ActivityDrawerId = 'stats' | 'messages' | 'historique' | null;
+
+export interface GutenbergBlockEditorPanelProps {
+  cvList: CVDocument[];
+  selectedCv: CVDocument | null;
+  selectedCvId: string;
+  onSelectCvId: (id: string) => void;
+  onOpenCreateCv: () => void;
+  themeId: PortfolioThemeId;
+  onChooseTheme: (themeId: PortfolioThemeId) => void;
+  data: PortfolioData | null;
+  previewDoc: CVDocument | null;
+  onPortfolioChange: (next: PortfolioData) => void;
+  onCvChange: (updater: (prev: CVDocument) => CVDocument) => void;
+  onUploadImage: (dataUrl: string) => Promise<{ url: string; storage: 'inline' | 'upload' }>;
+  onNotify: (msg: string, tone?: 'info' | 'success' | 'error') => void;
+  onPublish: () => void;
+  saving: boolean;
+  canPublish: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => void;
+  onRedo: () => void;
+  onOpenFullscreenPreview: () => void;
+  // Link & publication state
+  slugInput: string;
+  onSlugInputChange: (val: string) => void;
+  cleanSlug: string;
+  liveUrl: string;
+  isPublic: boolean;
+  onIsPublicChange: (val: boolean) => void;
+  showContact: boolean;
+  onShowContactChange: (val: boolean) => void;
+  allowPdfDownload: boolean;
+  onAllowPdfDownloadChange: (val: boolean) => void;
+  existingForSelected: OnlineCVRecord | null;
+  onlineCvMap: Map<string, OnlineCVRecord>;
+  copiedSlug: string | null;
+  onCopySlug: (slug: string) => void;
+  deletingId: string | null;
+  onDeleteOnlineCv: (record: OnlineCVRecord) => void;
+  statusLabel: string;
+  // Subscription & navigation
+  hasActiveSubscription: boolean;
+  subscriptionExpiresAt?: string | null;
+  onlinePlanPriceXof: number;
+  onlinePlanDurationDays: number;
+  isAdmin: boolean;
+  onGoToCredits: () => void;
+  onGoToSettings: () => void;
+  onGoToTalents: () => void;
+  // Activity drawers
+  unreadMessagesCount: number;
+  onUnreadCountChange: (count: number) => void;
+  fetchAnalytics: (onlineCvId: string, days: number) => Promise<OnlineCvAnalytics | null>;
+  fetchMessages: (
+    onlineCvId: string,
+    unreadOnly?: boolean
+  ) => Promise<{ messages: OnlineCvMessageRecord[]; unreadCount: number }>;
+  onToggleMessageRead: (onlineCvId: string, messageId: string, isRead: boolean) => Promise<void>;
+  onDeleteMessage: (onlineCvId: string, messageId: string) => Promise<void>;
+  fetchRevisions: (onlineCvId: string) => Promise<PortfolioRevisionDetailRecord[]>;
+  onRollbackRevision: (
+    onlineCvId: string,
+    revisionId: string
+  ) => Promise<{
+    onlineCv: OnlineCVRecord;
+    snapshot: CVDocument;
+    slugConflict?: boolean;
+    requestedSlug?: string;
+  }>;
+  onRevisionRestored: (result: {
+    onlineCv: OnlineCVRecord;
+    snapshot: CVDocument;
+    slugConflict?: boolean;
+    requestedSlug?: string;
+  }) => void;
 }
 
-function upsertSlotImage(
-  images: PortfolioGalleryImage[],
-  slot: 'hero' | 'about',
-  uploaded: { url: string; storage: 'inline' | 'upload' },
-  label: string
-): PortfolioGalleryImage[] {
-  const existingIdx = images.findIndex((img) => img.slot === slot);
-  if (existingIdx >= 0) {
-    return images.map((img, i) =>
-      i === existingIdx ? { ...img, url: uploaded.url, storage: uploaded.storage, label } : img
-    );
-  }
-  return [
-    ...images,
-    {
-      id: `gb-${slot}-${Date.now()}`,
-      label,
-      url: uploaded.url,
-      storage: uploaded.storage,
-      slot,
-    },
-  ];
-}
+export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps) {
+  const {
+    cvList,
+    selectedCv,
+    selectedCvId,
+    onSelectCvId,
+    onOpenCreateCv,
+    themeId,
+    onChooseTheme,
+    data,
+    previewDoc,
+    onPortfolioChange,
+    onCvChange,
+    onUploadImage,
+    onNotify,
+    onPublish,
+    saving,
+    canPublish,
+    canUndo,
+    canRedo,
+    onUndo,
+    onRedo,
+    onOpenFullscreenPreview,
+    slugInput,
+    onSlugInputChange,
+    liveUrl,
+    isPublic,
+    onIsPublicChange,
+    showContact,
+    onShowContactChange,
+    allowPdfDownload,
+    onAllowPdfDownloadChange,
+    existingForSelected,
+    onlineCvMap,
+    copiedSlug,
+    onCopySlug,
+    deletingId,
+    onDeleteOnlineCv,
+    statusLabel,
+    hasActiveSubscription,
+    subscriptionExpiresAt,
+    onlinePlanPriceXof,
+    onlinePlanDurationDays,
+    isAdmin,
+    onGoToCredits,
+    onGoToSettings,
+    onGoToTalents,
+    unreadMessagesCount,
+    onUnreadCountChange,
+    fetchAnalytics,
+    fetchMessages,
+    onToggleMessageRead,
+    onDeleteMessage,
+    fetchRevisions,
+    onRollbackRevision,
+    onRevisionRestored,
+  } = props;
 
-interface InlineTextProps {
-  value: string;
-  onChange: (next: string) => void;
-  placeholder?: string;
-  className?: string;
-  multiline?: boolean;
-  ariaLabel: string;
-  style?: React.CSSProperties;
-}
-
-/**
- * Champ d'édition directe sur le canevas (style WordPress Gutenberg),
- * sans bug de curseur contentEditable et sans injection HTML.
- */
-function InlineText({
-  value,
-  onChange,
-  placeholder,
-  className = '',
-  multiline = false,
-  ariaLabel,
-  style,
-}: InlineTextProps) {
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-
-  useEffect(() => {
-    const el = textareaRef.current;
-    if (!el || !multiline) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
-  }, [value, multiline]);
-
-  const sharedClass =
-    `w-full bg-transparent border border-transparent hover:border-[#3858e9]/45 focus:border-[#3858e9] focus:bg-[#3858e9]/[0.06] focus:outline-none rounded-[2px] px-1 -mx-1 py-0.5 transition-colors ${className}`;
-
-  if (multiline) {
-    return (
-      <textarea
-        ref={textareaRef}
-        rows={1}
-        value={value}
-        placeholder={placeholder}
-        aria-label={ariaLabel}
-        style={style}
-        onChange={(e) => onChange(e.target.value)}
-        className={`${sharedClass} resize-none overflow-hidden block`}
-      />
-    );
-  }
-
-  return (
-    <input
-      type="text"
-      value={value}
-      placeholder={placeholder}
-      aria-label={ariaLabel}
-      style={style}
-      onChange={(e) => onChange(e.target.value)}
-      className={sharedClass}
-    />
-  );
-}
-
-export function GutenbergBlockEditorPanel({
-  cv,
-  themeId,
-  data,
-  onPortfolioChange,
-  onCvChange,
-  onUploadImage,
-  onNotify,
-  onBack,
-  onSave,
-  saving = false,
-  canUndo = false,
-  canRedo = false,
-  onUndo,
-  onRedo,
-}: GutenbergBlockEditorPanelProps) {
-  const [selectedPatternId, setSelectedPatternId] = useState<GutenbergPatternId>('hero');
+  const [selectedBlockId, setSelectedBlockId] = useState<string>('__hero__');
   const [leftOpen, setLeftOpen] = useState(true);
-  const [leftTab, setLeftTab] = useState<'list' | 'patterns'>('list');
+  const [leftTab, setLeftTab] = useState<'list' | 'inserter'>('list');
   const [rightOpen, setRightOpen] = useState(true);
   const [rightTab, setRightTab] = useState<'block' | 'page'>('block');
+  const [pageSubTab, setPageSubTab] = useState<'modele' | 'design' | 'lien'>('modele');
+  const [coreContentTab, setCoreContentTab] = useState<PortfolioEditorTab>('projects');
+  const [blockEditMode, setBlockEditMode] = useState<'section' | 'content'>('section');
+  const [activityDrawer, setActivityDrawer] = useState<ActivityDrawerId>(null);
   const [viewport, setViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [showCodePreview, setShowCodePreview] = useState(false);
-  const [uploadingKey, setUploadingKey] = useState<string | null>(null);
-  const [expandedNodes, setExpandedNodes] = useState<Record<string, boolean>>({ hero: true });
+  const [heroUploading, setHeroUploading] = useState(false);
+  const [sectionSearch, setSectionSearch] = useState('');
 
   const heroFileRef = useRef<HTMLInputElement | null>(null);
-  const aboutFileRef = useRef<HTMLInputElement | null>(null);
-  const projectFileRefs = useRef<Record<string, HTMLInputElement | null>>({});
-  const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
 
   const templateMeta = useMemo(() => getPortfolioTemplateMeta(themeId), [themeId]);
-  const accent = data.style?.accentColor?.trim() || templateMeta.defaultAccent;
-  const mutedText = templateMeta.isDark ? '#A1A1AA' : '#5B7083';
-  const borderCol = templateMeta.isDark ? 'rgba(255,255,255,0.12)' : '#DCE7F0';
 
-  const patterns = useMemo(() => buildLockedPortfolioPatterns(cv, data), [cv, data]);
+  const sections: PortfolioSection[] = useMemo(() => {
+    if (!data || !selectedCv) return [];
+    const raw =
+      Array.isArray(data.sections) && data.sections.length > 0
+        ? data.sections
+        : buildDefaultSectionsFromPortfolio(selectedCv, data);
+    return [...raw].sort((a, b) => a.order - b.order);
+  }, [data, selectedCv]);
+
+  const selectedSection = useMemo(
+    () =>
+      selectedBlockId && !selectedBlockId.startsWith('__')
+        ? sections.find((s) => s.id === selectedBlockId) || null
+        : null,
+    [sections, selectedBlockId]
+  );
+
   const themeJson = useMemo(
-    () => buildThemeJsonForPortfolioTheme(themeId, data.style?.accentColor),
-    [themeId, data.style?.accentColor]
+    () => buildThemeJsonForPortfolioTheme(themeId, data?.style?.accentColor),
+    [themeId, data?.style?.accentColor]
   );
-  const activePattern = patterns.find((p) => p.id === selectedPatternId) || patterns[0];
-  const activePatternMarkup = useMemo(
-    () => serializePatternToGutenbergHtml(activePattern),
-    [activePattern]
-  );
+
   const fullMarkup = useMemo(
-    () => serializePortfolioToGutenbergHtml(cv, data),
-    [cv, data]
+    () => (selectedCv && data ? serializePortfolioToGutenbergHtml(selectedCv, data) : ''),
+    [selectedCv, data]
   );
 
-  const heroImageUrl = findImageUrlBySlot(data, 'hero') || cv.personal.photoDataUrl || '';
-  const aboutImageUrl = findImageUrlBySlot(data, 'about') || '';
-
-  const selectAndScrollTo = (id: GutenbergPatternId) => {
-    setSelectedPatternId(id);
-    setRightTab('block');
-    const el = sectionRefs.current[id];
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const selectedBlockMarkup = useMemo(() => {
+    if (!selectedCv || !data) return '';
+    if (selectedBlockId === '__hero__') {
+      const pat = buildLockedPortfolioPatterns(selectedCv, data).find((p) => p.id === 'hero');
+      return pat ? serializePatternToGutenbergHtml(pat) : '';
     }
-  };
+    if (selectedBlockId === '__contact__') {
+      const pat = buildLockedPortfolioPatterns(selectedCv, data).find((p) => p.id === 'contact');
+      return pat ? serializePatternToGutenbergHtml(pat) : '';
+    }
+    if (selectedSection) {
+      return serializeSectionToGutenbergHtml(selectedSection, selectedCv, data);
+    }
+    return fullMarkup;
+  }, [selectedCv, data, selectedBlockId, selectedSection, fullMarkup]);
 
-  const handleCopy = async (key: string, text: string, successMessage: string) => {
+  const handleCopy = async (key: string, text: string, msg: string) => {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedKey(key);
-      onNotify(successMessage, 'success');
-      window.setTimeout(() => {
-        setCopiedKey((prev) => (prev === key ? null : prev));
-      }, 1800);
+      onNotify(msg, 'success');
+      window.setTimeout(() => setCopiedKey((p) => (p === key ? null : p)), 1800);
     } catch {
       onNotify('Copie impossible depuis ce navigateur.', 'error');
     }
@@ -279,193 +329,174 @@ export function GutenbergBlockEditorPanel({
     }
   };
 
-  const handleUploadSlot = async (slot: 'hero' | 'about', file: File) => {
-    setUploadingKey(slot);
+  const scrollCanvasToBlock = (blockId: string) => {
+    const targetId =
+      blockId === '__header__'
+        ? null
+        : blockId === '__hero__'
+          ? 'pf-hero'
+          : blockId === '__contact__'
+            ? 'pf-contact'
+            : `pf-section-${blockId}`;
+    if (targetId) {
+      const el =
+        document.getElementById(targetId) ||
+        document.querySelector(`[data-wp-block-id="${blockId}"]`);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  };
+
+  const handleSelectBlock = (blockId: string) => {
+    setSelectedBlockId(blockId);
+    setRightTab('block');
+    setBlockEditMode('section');
+    setRightOpen(true);
+    scrollCanvasToBlock(blockId);
+  };
+
+  const commitSections = (nextSections: PortfolioSection[]) => {
+    if (!data) return;
+    onPortfolioChange(syncLegacyFromSections(data, nextSections));
+  };
+
+  const handleAddSection = (type: PortfolioSectionType) => {
+    if (!data || !selectedCv) return;
+    const { next, added } = addSectionToList(sections, type, data, selectedCv);
+    commitSections(next);
+    setSelectedBlockId(added.id);
+    setRightTab('block');
+    setBlockEditMode('section');
+    setRightOpen(true);
+    onNotify(`Section « ${PORTFOLIO_SECTION_CATALOG[type].label} » ajoutée.`, 'success');
+    window.setTimeout(() => scrollCanvasToBlock(added.id), 120);
+  };
+
+  const handleMoveSection = (sectionId: string, direction: 'up' | 'down') => {
+    commitSections(moveSectionInList(sections, sectionId, direction));
+  };
+
+  const handleToggleSection = (sectionId: string) => {
+    const target = sections.find((s) => s.id === sectionId);
+    commitSections(toggleSectionEnabledInList(sections, sectionId));
+    if (target) {
+      onNotify(
+        target.enabled
+          ? `Section « ${target.title} » masquée.`
+          : `Section « ${target.title} » affichée.`,
+        'info'
+      );
+    }
+  };
+
+  const handleCopySectionHtml = (sectionId: string) => {
+    if (!selectedCv || !data) return;
+    const sec = sections.find((s) => s.id === sectionId);
+    if (!sec) return;
+    void handleCopy(
+      `sec-${sectionId}`,
+      serializeSectionToGutenbergHtml(sec, selectedCv, data),
+      `Bloc « ${sec.title} » copié au format Gutenberg.`
+    );
+  };
+
+  const handleHeroFileUpload = async (file: File) => {
+    if (!data) return;
+    setHeroUploading(true);
     try {
       const compressed = await compressPortfolioImage(file);
       const uploaded = await onUploadImage(compressed);
-      if (slot === 'hero') {
-        const result = upsertHeroGalleryImage(data.galleryImages || [], uploaded, file.name);
-        if (!result.ok) {
-          onNotify(result.error, 'error');
-          return;
-        }
-        onPortfolioChange({ ...data, galleryImages: result.next });
-      } else {
-        onPortfolioChange({
-          ...data,
-          galleryImages: upsertSlotImage(
-            data.galleryImages || [],
-            'about',
-            uploaded,
-            file.name || 'Photo à propos'
-          ),
-        });
+      const res = upsertHeroGalleryImage(data.galleryImages || [], uploaded, file.name);
+      if (!res.ok) {
+        onNotify(res.error, 'error');
+        return;
       }
-      onNotify('Image du bloc mise à jour.', 'success');
+      onPortfolioChange({ ...data, galleryImages: res.next });
+      onNotify('Portrait mis à jour.', 'success');
     } catch (err: unknown) {
       onNotify(
-        err instanceof Error ? err.message : 'Erreur lors de l’import de l’image.',
+        err instanceof Error ? err.message : 'Erreur lors de l’import de la photo.',
         'error'
       );
     } finally {
-      setUploadingKey(null);
+      setHeroUploading(false);
     }
   };
 
-  const handleUploadProjectImage = async (projectId: string, file: File) => {
-    setUploadingKey(`proj-${projectId}`);
-    try {
-      const compressed = await compressPortfolioImage(file);
-      const uploaded = await onUploadImage(compressed);
-      const prevMeta = data.projectMeta?.[projectId] || {
-        projectId,
-        category: 'Projet',
-      };
-      onPortfolioChange({
-        ...data,
-        projectMeta: {
-          ...data.projectMeta,
-          [projectId]: {
-            ...prevMeta,
-            imageUrl: uploaded.url,
-          },
-        },
-      });
-      onNotify('Image du projet mise à jour.', 'success');
-    } catch (err: unknown) {
-      onNotify(
-        err instanceof Error ? err.message : 'Erreur lors de l’import de l’image.',
-        'error'
+  const filteredSectionTypes = useMemo(() => {
+    const q = sectionSearch.trim().toLowerCase();
+    if (!q) return ALL_SECTION_TYPES;
+    return ALL_SECTION_TYPES.filter((type) => {
+      const meta = PORTFOLIO_SECTION_CATALOG[type];
+      return (
+        meta.label.toLowerCase().includes(q) ||
+        meta.description.toLowerCase().includes(q) ||
+        type.toLowerCase().includes(q)
       );
-    } finally {
-      setUploadingKey(null);
-    }
-  };
+    });
+  }, [sectionSearch]);
 
-  const canvasWidthClass =
+  const previewFrameClass =
     viewport === 'mobile'
       ? 'w-[390px] max-w-full'
       : viewport === 'tablet'
         ? 'w-[780px] max-w-full'
-        : 'w-full max-w-[1040px]';
+        : 'w-full max-w-[1180px]';
 
-  const blockFrameClass = (id: GutenbergPatternId) => {
-    const selected = selectedPatternId === id;
-    return `relative group transition-all cursor-text ${
-      selected
-        ? 'ring-[2px] ring-[#3858e9] z-10'
-        : 'hover:ring-[1px] hover:ring-[#3858e9]/55'
-    }`;
+  const blockLabel = (id: string) => {
+    if (id === '__header__') return 'En-tête & Menu';
+    if (id === '__hero__') return 'Héro & Identité';
+    if (id === '__contact__') return 'Contact & Pied de page';
+    const sec = sections.find((s) => s.id === id);
+    return sec?.title || sec?.type || 'Bloc';
   };
 
-  const renderFloatingToolbar = (id: GutenbergPatternId) => {
-    const pat = patterns.find((p) => p.id === id);
-    if (!pat || selectedPatternId !== id) return null;
-    const Icon = PATTERN_ICONS[id];
-    return (
-      <div
-        role="toolbar"
-        aria-label={`Outils du bloc ${pat.shortLabel}`}
-        onClick={(e) => e.stopPropagation()}
-        className="absolute -top-9 left-0 z-20 inline-flex items-center bg-white border border-[#1e1e1e] rounded-[2px] shadow-xs text-[#1e1e1e] text-[11px] font-medium h-8 divide-x divide-[#e0e0e0]"
-      >
-        <span className="px-2.5 h-full inline-flex items-center gap-1.5 font-semibold whitespace-nowrap">
-          <Icon size={13} />
-          <span>{pat.shortLabel}</span>
-        </span>
-        <span
-          title="templateLock: contentOnly · move & remove verrouillés"
-          className="px-2 h-full inline-flex items-center gap-1 text-[#50575e] whitespace-nowrap"
-        >
-          <Lock size={11} className="text-[#3858e9]" />
-          <span className="hidden sm:inline">Contenu uniquement</span>
-        </span>
-        <button
-          type="button"
-          onClick={() =>
-            void handleCopy(
-              `tb-${id}`,
-              serializePatternToGutenbergHtml(pat),
-              `Bloc « ${pat.shortLabel} » copié au format Gutenberg.`
-            )
-          }
-          className="px-2.5 h-full inline-flex items-center gap-1 hover:bg-[#f0f0f0] text-[#1e1e1e] cursor-pointer whitespace-nowrap"
-        >
-          {copiedKey === `tb-${id}` ? (
-            <Check size={12} className="text-[#3858e9]" />
-          ) : (
-            <Copy size={12} />
-          )}
-          <span className="hidden sm:inline">
-            {copiedKey === `tb-${id}` ? 'Copié' : 'Copier'}
-          </span>
-        </button>
-      </div>
-    );
-  };
+  const blockEditorBridge = useMemo(
+    () => ({
+      selectedBlockId,
+      onSelectBlock: handleSelectBlock,
+      onMoveSection: handleMoveSection,
+      onToggleSection: handleToggleSection,
+      onCopySectionHtml: handleCopySectionHtml,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [selectedBlockId, sections, data, selectedCv]
+  );
 
   return (
     <div
-      className="flex flex-col h-full w-full min-h-0 bg-[#f0f0f0] text-[#1e1e1e] overflow-hidden"
+      className="h-[calc(100vh-56px)] flex flex-col w-full overflow-hidden bg-[#f0f0f0] text-[#1e1e1e]"
       style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' }}
     >
-      {/* Hidden shared upload inputs */}
       <input
         ref={heroFileRef}
         type="file"
         accept="image/*"
         className="hidden"
         onChange={(e) => {
-          const file = e.target.files?.[0];
+          const f = e.target.files?.[0];
           e.target.value = '';
-          if (file) void handleUploadSlot('hero', file);
-        }}
-      />
-      <input
-        ref={aboutFileRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          e.target.value = '';
-          if (file) void handleUploadSlot('about', file);
+          if (f) void handleHeroFileUpload(f);
         }}
       />
 
       {/* ════════ WORDPRESS GUTENBERG TOP TOOLBAR ════════ */}
       <header className="h-[52px] shrink-0 bg-white border-b border-[#e0e0e0] px-2 sm:px-3 flex items-center justify-between gap-2 z-30">
-        {/* Left Tools */}
+        {/* Left: WP Inserter + Undo/Redo + List View + CV Selector */}
         <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
-          {onBack && (
-            <button
-              type="button"
-              onClick={onBack}
-              title="Retour aux onglets CV en ligne"
-              aria-label="Retour aux onglets CV en ligne"
-              className="h-9 w-9 shrink-0 rounded-[2px] bg-[#1e1e1e] hover:bg-[#3858e9] text-white inline-flex items-center justify-center cursor-pointer transition-colors"
-            >
-              <ArrowLeft size={16} />
-            </button>
-          )}
-
-          {/* Classic WordPress '+' Block Inserter */}
           <button
             type="button"
-            title="Motifs verrouillés"
-            aria-label="Ouvrir les motifs"
-            aria-pressed={leftOpen && leftTab === 'patterns'}
+            title="Ajouter une section (23 types) ou changer de modèle"
+            aria-label="Inserteur de blocs"
+            aria-pressed={leftOpen && leftTab === 'inserter'}
             onClick={() => {
-              if (leftOpen && leftTab === 'patterns') {
-                setLeftOpen(false);
-              } else {
-                setLeftTab('patterns');
+              if (leftOpen && leftTab === 'inserter') setLeftOpen(false);
+              else {
+                setLeftTab('inserter');
                 setLeftOpen(true);
               }
             }}
             className={`h-8 w-8 shrink-0 rounded-[2px] inline-flex items-center justify-center cursor-pointer transition-colors ${
-              leftOpen && leftTab === 'patterns'
+              leftOpen && leftTab === 'inserter'
                 ? 'bg-[#1e1e1e] text-white'
                 : 'bg-[#3858e9] hover:bg-[#2145e6] text-white'
             }`}
@@ -473,40 +504,14 @@ export function GutenbergBlockEditorPanel({
             <Plus size={18} strokeWidth={2.2} />
           </button>
 
-          {/* Undo / Redo */}
-          <div className="hidden sm:flex items-center gap-0.5 pl-1">
-            <button
-              type="button"
-              disabled={!canUndo}
-              onClick={onUndo}
-              title="Annuler"
-              aria-label="Annuler"
-              className="h-8 w-8 rounded-[2px] inline-flex items-center justify-center text-[#1e1e1e] hover:bg-[#f0f0f0] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
-            >
-              <Undo2 size={15} />
-            </button>
-            <button
-              type="button"
-              disabled={!canRedo}
-              onClick={onRedo}
-              title="Rétablir"
-              aria-label="Rétablir"
-              className="h-8 w-8 rounded-[2px] inline-flex items-center justify-center text-[#1e1e1e] hover:bg-[#f0f0f0] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
-            >
-              <Redo2 size={15} />
-            </button>
-          </div>
-
-          {/* Document Outline / List View */}
           <button
             type="button"
-            title="Vue liste des blocs"
-            aria-label="Vue liste des blocs"
+            title="Vue liste des sections"
+            aria-label="Vue liste"
             aria-pressed={leftOpen && leftTab === 'list'}
             onClick={() => {
-              if (leftOpen && leftTab === 'list') {
-                setLeftOpen(false);
-              } else {
+              if (leftOpen && leftTab === 'list') setLeftOpen(false);
+              else {
                 setLeftTab('list');
                 setLeftOpen(true);
               }
@@ -519,24 +524,87 @@ export function GutenbergBlockEditorPanel({
           >
             <ListTree size={16} />
           </button>
+
+          <div className="hidden sm:flex items-center gap-0.5 pl-0.5">
+            <button
+              type="button"
+              disabled={!canUndo}
+              onClick={onUndo}
+              title="Annuler (Ctrl+Z)"
+              aria-label="Annuler"
+              className="h-8 w-8 rounded-[2px] inline-flex items-center justify-center text-[#1e1e1e] hover:bg-[#f0f0f0] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+            >
+              <Undo2 size={15} />
+            </button>
+            <button
+              type="button"
+              disabled={!canRedo}
+              onClick={onRedo}
+              title="Rétablir (Ctrl+Y)"
+              aria-label="Rétablir"
+              className="h-8 w-8 rounded-[2px] inline-flex items-center justify-center text-[#1e1e1e] hover:bg-[#f0f0f0] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+            >
+              <Redo2 size={15} />
+            </button>
+          </div>
+
+          <div className="h-5 w-px bg-[#e0e0e0] mx-1 hidden md:block" />
+
+          {/* Active CV switcher */}
+          <div className="flex items-center gap-1 min-w-0">
+            <select
+              aria-label="Choisir le CV en ligne"
+              value={selectedCvId}
+              onChange={(e) => onSelectCvId(e.target.value)}
+              className="h-8 max-w-[140px] sm:max-w-[190px] rounded-[2px] border border-[#dcdcde] bg-[#f6f7f7] px-2 text-[12px] font-medium text-[#1e1e1e] focus:outline-none focus:border-[#3858e9] truncate"
+            >
+              {cvList.map((doc) => {
+                const rec = onlineCvMap.get(doc.id);
+                const label = doc.docTitle || doc.personal.fullName || 'CV sans titre';
+                return (
+                  <option key={doc.id} value={doc.id}>
+                    {label} · {rec ? (rec.isPublic ? 'Public' : 'Privé') : 'Brouillon'}
+                  </option>
+                );
+              })}
+            </select>
+            <button
+              type="button"
+              title="Créer un nouveau CV"
+              aria-label="Nouveau CV"
+              onClick={onOpenCreateCv}
+              className="hidden sm:inline-flex h-8 w-8 rounded-[2px] border border-[#dcdcde] bg-white hover:bg-[#f6f7f7] items-center justify-center text-[#1e1e1e] cursor-pointer"
+            >
+              <Plus size={14} />
+            </button>
+          </div>
         </div>
 
-        {/* Center Command / Document Title Bar */}
-        <div className="hidden md:flex items-center gap-2 px-3.5 py-1.5 rounded-[4px] bg-[#f0f0f0] border border-transparent hover:border-[#dcdcde] text-[12px] min-w-0 max-w-[340px]">
-          <Globe size={13} className="text-[#757575] shrink-0" />
-          <span className="font-medium text-[#1e1e1e] truncate">
-            {cv.personal.fullName || cv.docTitle || 'Portfolio / CV'}
-          </span>
-          <span className="text-[#8c8f94]">·</span>
-          <span className="inline-flex items-center gap-1 text-[11px] text-[#3858e9] font-medium shrink-0">
-            <Lock size={11} />
-            <span>Contenu seul</span>
+        {/* Center: Quick Model Selector */}
+        <div className="hidden xl:flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 px-2.5 h-8 rounded-[2px] bg-[#f6f7f7] border border-[#e0e0e0]">
+            <Palette size={13} className="text-[#3858e9] shrink-0" />
+            <select
+              aria-label="Modèle actif"
+              value={themeId}
+              onChange={(e) => onChooseTheme(e.target.value as PortfolioThemeId)}
+              className="bg-transparent text-[12px] font-medium text-[#1e1e1e] focus:outline-none cursor-pointer"
+            >
+              {PORTFOLIO_TEMPLATES.map((tpl) => (
+                <option key={tpl.id} value={tpl.id}>
+                  {tpl.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <span className="inline-flex items-center gap-1 text-[11px] text-[#50575e] whitespace-nowrap">
+            <Lock size={11} className="text-[#3858e9]" />
+            <span>{statusLabel}</span>
           </span>
         </div>
 
-        {/* Right Actions */}
+        {/* Right: Viewport + Activity Drawers + Inspector + Publish */}
         <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-          {/* Responsive Preview Toggle */}
           <div className="hidden lg:flex items-center border border-[#dcdcde] rounded-[2px] p-0.5 bg-white">
             {(
               [
@@ -565,61 +633,134 @@ export function GutenbergBlockEditorPanel({
             })}
           </div>
 
+          {/* Stats / Messages / Historique integrated drawers */}
           <button
             type="button"
-            onClick={() =>
-              void handleCopy(
-                'full-top',
-                fullMarkup,
-                'HTML Gutenberg complet copié.'
-              )
-            }
-            className="hidden sm:inline-flex h-8 px-2.5 rounded-[2px] border border-[#dcdcde] bg-white hover:bg-[#f6f7f7] text-[#1e1e1e] text-[12px] font-medium items-center gap-1.5 cursor-pointer transition-colors"
+            title="Statistiques"
+            aria-label="Statistiques"
+            onClick={() => setActivityDrawer((p) => (p === 'stats' ? null : 'stats'))}
+            className={`h-8 w-8 rounded-[2px] inline-flex items-center justify-center cursor-pointer transition-colors ${
+              activityDrawer === 'stats'
+                ? 'bg-[#1e1e1e] text-white'
+                : 'text-[#1e1e1e] hover:bg-[#f0f0f0]'
+            }`}
           >
-            {copiedKey === 'full-top' ? (
-              <Check size={13} className="text-[#3858e9]" />
-            ) : (
-              <Copy size={13} />
-            )}
-            <span>{copiedKey === 'full-top' ? 'Copié' : 'HTML WP'}</span>
+            <BarChart3 size={15} />
           </button>
 
           <button
             type="button"
-            title="Inspecteur de blocs et réglages"
-            aria-label="Inspecteur de blocs"
-            aria-pressed={rightOpen}
-            onClick={() => setRightOpen((prev) => !prev)}
-            className={`h-8 w-8 rounded-[2px] inline-flex items-center justify-center cursor-pointer transition-colors ${
-              rightOpen
+            title="Messages reçus"
+            aria-label="Messages reçus"
+            onClick={() => setActivityDrawer((p) => (p === 'messages' ? null : 'messages'))}
+            className={`relative h-8 w-8 rounded-[2px] inline-flex items-center justify-center cursor-pointer transition-colors ${
+              activityDrawer === 'messages'
                 ? 'bg-[#1e1e1e] text-white'
                 : 'text-[#1e1e1e] hover:bg-[#f0f0f0]'
+            }`}
+          >
+            <Inbox size={15} />
+            {unreadMessagesCount > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-rose-600 text-white text-[9px] font-bold flex items-center justify-center">
+                {unreadMessagesCount > 99 ? '99+' : unreadMessagesCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            title="Historique & restauration"
+            aria-label="Historique"
+            onClick={() => setActivityDrawer((p) => (p === 'historique' ? null : 'historique'))}
+            className={`h-8 w-8 rounded-[2px] inline-flex items-center justify-center cursor-pointer transition-colors ${
+              activityDrawer === 'historique'
+                ? 'bg-[#1e1e1e] text-white'
+                : 'text-[#1e1e1e] hover:bg-[#f0f0f0]'
+            }`}
+          >
+            <History size={15} />
+          </button>
+
+          <button
+            type="button"
+            title="Aperçu plein écran"
+            aria-label="Aperçu plein écran"
+            onClick={onOpenFullscreenPreview}
+            className="hidden sm:inline-flex h-8 w-8 rounded-[2px] items-center justify-center text-[#1e1e1e] hover:bg-[#f0f0f0] cursor-pointer"
+          >
+            <Maximize2 size={14} />
+          </button>
+
+          <button
+            type="button"
+            title="Inspecteur Bloc / Page"
+            aria-label="Inspecteur"
+            aria-pressed={rightOpen}
+            onClick={() => setRightOpen((p) => !p)}
+            className={`h-8 w-8 rounded-[2px] inline-flex items-center justify-center cursor-pointer transition-colors ${
+              rightOpen ? 'bg-[#1e1e1e] text-white' : 'text-[#1e1e1e] hover:bg-[#f0f0f0]'
             }`}
           >
             <PanelRight size={16} />
           </button>
 
-          {onSave && (
-            <button
-              type="button"
-              disabled={saving}
-              onClick={onSave}
-              className="h-8 px-3.5 rounded-[2px] bg-[#3858e9] hover:bg-[#2145e6] disabled:opacity-60 text-white text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-            >
-              {saving && <Loader2 size={13} className="animate-spin" />}
-              <span>Enregistrer</span>
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={saving || !canPublish}
+            onClick={onPublish}
+            className="h-8 px-3 sm:px-3.5 rounded-[2px] bg-[#3858e9] hover:bg-[#2145e6] disabled:opacity-50 disabled:cursor-not-allowed text-white text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+          >
+            {saving ? (
+              <Loader2 size={13} className="animate-spin" />
+            ) : isPublic && !hasActiveSubscription ? (
+              <Lock size={12} />
+            ) : (
+              <Globe size={13} />
+            )}
+            <span>{existingForSelected ? 'Mettre à jour' : 'Publier'}</span>
+          </button>
         </div>
       </header>
 
+      {/* Subscription bar (subtle WordPress admin notice style) */}
+      {!isAdmin && (
+        <div
+          className={`shrink-0 px-3 py-1.5 border-b text-[11px] flex items-center justify-between gap-2 ${
+            hasActiveSubscription
+              ? 'bg-[#f6f7f7] border-[#e0e0e0] text-[#50575e]'
+              : 'bg-[#fff8e5] border-[#dba617]/40 text-[#1e1e1e]'
+          }`}
+        >
+          {hasActiveSubscription && subscriptionExpiresAt ? (
+            <span className="truncate">
+              CV en ligne actif jusqu’au{' '}
+              <strong className="text-[#1e1e1e]">{formatExpiryDateFr(subscriptionExpiresAt)}</strong>
+              {existingForSelected ? ` · ${existingForSelected.viewsCount} vue${existingForSelected.viewsCount > 1 ? 's' : ''}` : ''}
+            </span>
+          ) : (
+            <>
+              <span className="truncate">
+                Pass Portfolio requis pour publier en public ({formatSubscriptionPriceLabel(onlinePlanPriceXof, onlinePlanDurationDays)}).
+              </span>
+              <button
+                type="button"
+                onClick={onGoToCredits}
+                className="px-2.5 py-0.5 rounded-[2px] bg-[#3858e9] text-white text-[11px] font-medium shrink-0 cursor-pointer"
+              >
+                Activer
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
       {/* ════════ 3-PANE WORDPRESS GUTENBERG WORKSPACE ════════ */}
       <div className="flex-1 min-h-0 flex overflow-hidden relative">
-        {/* ──── LEFT SIDEBAR : VUE LISTE / MOTIFS ──── */}
+        {/* ──── LEFT DRAWER : VUE LISTE & INSERTEUR (23 SECTIONS + 5 MODÈLES) ──── */}
         {leftOpen && (
           <aside
-            aria-label="Vue liste et motifs WordPress"
-            className="w-[264px] shrink-0 bg-white border-r border-[#e0e0e0] flex flex-col min-h-0 overflow-hidden absolute md:relative inset-y-0 left-0 z-20 shadow-lg md:shadow-none"
+            aria-label="Vue liste et inserteur WordPress"
+            className="w-[272px] shrink-0 bg-white border-r border-[#e0e0e0] flex flex-col min-h-0 overflow-hidden absolute md:relative inset-y-0 left-0 z-20 shadow-lg md:shadow-none"
           >
             <div className="h-11 shrink-0 border-b border-[#e0e0e0] flex items-center justify-between pr-1">
               <div className="flex h-full">
@@ -636,14 +777,14 @@ export function GutenbergBlockEditorPanel({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setLeftTab('patterns')}
+                  onClick={() => setLeftTab('inserter')}
                   className={`px-3.5 h-full text-[12px] font-medium border-b-2 cursor-pointer transition-colors ${
-                    leftTab === 'patterns'
+                    leftTab === 'inserter'
                       ? 'border-[#3858e9] text-[#1e1e1e]'
                       : 'border-transparent text-[#50575e] hover:text-[#1e1e1e]'
                   }`}
                 >
-                  Motifs
+                  Insérer ({ALL_SECTION_TYPES.length})
                 </button>
               </div>
               <button
@@ -659,776 +800,451 @@ export function GutenbergBlockEditorPanel({
             <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
               {leftTab === 'list' ? (
                 <>
-                  <div className="px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#757575]">
-                    Structure de la page (6 blocs)
+                  <div className="px-2 py-1 text-[10.5px] font-semibold uppercase tracking-wide text-[#757575]">
+                    Structure ({sections.length + 3} blocs)
                   </div>
-                  {patterns.map((pattern) => {
-                    const Icon = PATTERN_ICONS[pattern.id];
-                    const isSelected = selectedPatternId === pattern.id;
-                    const isExpanded = Boolean(expandedNodes[pattern.id]);
-                    const locked = isContentOnlyLocked(pattern);
 
-                    return (
-                      <div key={pattern.id}>
+                  {/* Header / Menu */}
+                  <button
+                    type="button"
+                    onClick={() => handleSelectBlock('__header__')}
+                    className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-[2px] text-[12px] text-left cursor-pointer transition-colors ${
+                      selectedBlockId === '__header__'
+                        ? 'bg-[#3858e9] text-white'
+                        : 'text-[#1e1e1e] hover:bg-[#f0f0f0]'
+                    }`}
+                  >
+                    <Menu size={13} className="shrink-0" />
+                    <span className="truncate font-medium">En-tête &amp; Menu flottant</span>
+                    <Lock size={10} className="ml-auto shrink-0 opacity-70" />
+                  </button>
+
+                  {/* Hero / Identity */}
+                  <button
+                    type="button"
+                    onClick={() => handleSelectBlock('__hero__')}
+                    className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-[2px] text-[12px] text-left cursor-pointer transition-colors ${
+                      selectedBlockId === '__hero__'
+                        ? 'bg-[#3858e9] text-white'
+                        : 'text-[#1e1e1e] hover:bg-[#f0f0f0]'
+                    }`}
+                  >
+                    <Sparkles size={13} className="shrink-0" />
+                    <span className="truncate font-medium">Héro &amp; Identité</span>
+                    <Lock size={10} className="ml-auto shrink-0 opacity-70" />
+                  </button>
+
+                  <div className="border-t border-[#e0e0e0] my-1.5 pt-1.5">
+                    <div className="px-2 pb-1 flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-wide text-[#757575]">
+                      <span>Sections ({sections.length})</span>
+                      <button
+                        type="button"
+                        onClick={() => setLeftTab('inserter')}
+                        className="text-[#3858e9] normal-case font-medium hover:underline cursor-pointer"
+                      >
+                        + Ajouter
+                      </button>
+                    </div>
+
+                    {sections.map((sec, idx) => {
+                      const isSel = selectedBlockId === sec.id;
+                      const cat = PORTFOLIO_SECTION_CATALOG[sec.type];
+                      return (
                         <div
-                          className={`flex items-center gap-1 rounded-[2px] px-1 py-1.5 text-[12px] cursor-pointer transition-colors ${
-                            isSelected
+                          key={sec.id}
+                          className={`group flex items-center gap-1 px-1.5 py-1 rounded-[2px] text-[12px] transition-colors ${
+                            isSel
                               ? 'bg-[#3858e9] text-white'
-                              : 'text-[#1e1e1e] hover:bg-[#f0f0f0]'
+                              : sec.enabled
+                                ? 'text-[#1e1e1e] hover:bg-[#f0f0f0]'
+                                : 'text-[#757575] opacity-65 hover:bg-[#f0f0f0]'
                           }`}
                         >
                           <button
                             type="button"
-                            aria-label={isExpanded ? 'Réduire' : 'Déplier'}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setExpandedNodes((prev) => ({
-                                ...prev,
-                                [pattern.id]: !prev[pattern.id],
-                              }));
-                            }}
-                            className="w-5 h-5 inline-flex items-center justify-center shrink-0 cursor-pointer"
+                            onClick={() => handleSelectBlock(sec.id)}
+                            className="flex-1 flex items-center gap-1.5 min-w-0 text-left py-0.5 cursor-pointer"
                           >
-                            {isExpanded ? (
-                              <ChevronDown size={13} />
-                            ) : (
-                              <ChevronRight size={13} />
-                            )}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => selectAndScrollTo(pattern.id)}
-                            className="flex-1 flex items-center gap-2 text-left min-w-0 cursor-pointer"
-                          >
-                            <Icon size={14} className="shrink-0" />
+                            <LayoutList size={12} className="shrink-0 opacity-80" />
                             <span className="truncate font-medium">
-                              {pattern.shortLabel}
+                              {sec.title || cat?.label || sec.type}
                             </span>
-                            {locked && (
-                              <Lock
-                                size={11}
-                                className={`ml-auto shrink-0 ${
-                                  isSelected ? 'text-white/85' : 'text-[#757575]'
-                                }`}
-                              />
-                            )}
                           </button>
-                        </div>
-                        {isExpanded && (
-                          <div className="pl-7 pr-2 py-0.5 space-y-0.5">
-                            {PATTERN_CHILDREN_LABELS[pattern.id].map((childLabel) => (
-                              <button
-                                key={childLabel}
-                                type="button"
-                                onClick={() => selectAndScrollTo(pattern.id)}
-                                className="w-full text-left px-2 py-1 rounded-[2px] text-[11px] text-[#50575e] hover:bg-[#f0f0f0] hover:text-[#1e1e1e] truncate cursor-pointer"
-                              >
-                                {childLabel}
-                              </button>
-                            ))}
+
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              title="Monter"
+                              aria-label="Monter la section"
+                              onClick={() => handleMoveSection(sec.id, 'up')}
+                              className="w-5 h-5 rounded-[2px] inline-flex items-center justify-center hover:bg-black/10 disabled:opacity-30 cursor-pointer"
+                            >
+                              <ArrowUp size={11} />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === sections.length - 1}
+                              title="Descendre"
+                              aria-label="Descendre la section"
+                              onClick={() => handleMoveSection(sec.id, 'down')}
+                              className="w-5 h-5 rounded-[2px] inline-flex items-center justify-center hover:bg-black/10 disabled:opacity-30 cursor-pointer"
+                            >
+                              <ArrowDown size={11} />
+                            </button>
+                            <button
+                              type="button"
+                              title={sec.enabled ? 'Masquer' : 'Afficher'}
+                              aria-label={sec.enabled ? 'Masquer la section' : 'Afficher la section'}
+                              onClick={() => handleToggleSection(sec.id)}
+                              className="w-5 h-5 rounded-[2px] inline-flex items-center justify-center hover:bg-black/10 cursor-pointer"
+                            >
+                              {sec.enabled ? <Eye size={11} /> : <EyeOff size={11} />}
+                            </button>
                           </div>
-                        )}
-                      </div>
-                    );
-                  })}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Contact Footer */}
+                  <button
+                    type="button"
+                    onClick={() => handleSelectBlock('__contact__')}
+                    className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-[2px] text-[12px] text-left cursor-pointer transition-colors ${
+                      selectedBlockId === '__contact__'
+                        ? 'bg-[#3858e9] text-white'
+                        : 'text-[#1e1e1e] hover:bg-[#f0f0f0]'
+                    }`}
+                  >
+                    <Mail size={13} className="shrink-0" />
+                    <span className="truncate font-medium">Contact &amp; Pied de page</span>
+                    <Lock size={10} className="ml-auto shrink-0 opacity-70" />
+                  </button>
                 </>
               ) : (
-                <div className="space-y-2 p-1">
-                  <div className="px-1 text-[11px] text-[#50575e] leading-relaxed">
-                    Cliquez sur un motif pour l’éditer directement sur la page. La structure est verrouillée (<code className="text-[10px]">contentOnly</code>).
+                <div className="space-y-3 p-1">
+                  {/* Search */}
+                  <input
+                    type="text"
+                    value={sectionSearch}
+                    onChange={(e) => setSectionSearch(e.target.value)}
+                    placeholder="Rechercher une section..."
+                    className={INSPECTOR_INPUT}
+                  />
+
+                  {/* All 23 section types */}
+                  <div className="space-y-1">
+                    <div className="text-[10.5px] font-semibold uppercase tracking-wide text-[#757575]">
+                      Blocs &amp; Sections ({filteredSectionTypes.length})
+                    </div>
+                    <div className="space-y-1">
+                      {filteredSectionTypes.map((type) => {
+                        const meta = PORTFOLIO_SECTION_CATALOG[type];
+                        return (
+                          <button
+                            key={type}
+                            type="button"
+                            onClick={() => handleAddSection(type)}
+                            className="w-full text-left px-2.5 py-2 rounded-[2px] border border-[#e0e0e0] bg-white hover:border-[#3858e9] hover:bg-[#f4f6ff] transition-colors cursor-pointer"
+                          >
+                            <div className="flex items-center justify-between gap-2 text-[12px] font-semibold text-[#1e1e1e]">
+                              <span className="truncate">{meta.label}</span>
+                              <Plus size={12} className="text-[#3858e9] shrink-0" />
+                            </div>
+                            <p className="text-[10.5px] text-[#50575e] leading-snug line-clamp-2 mt-0.5">
+                              {meta.description}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                  {patterns.map((pattern) => {
-                    const Icon = PATTERN_ICONS[pattern.id];
-                    const active = selectedPatternId === pattern.id;
-                    return (
-                      <button
-                        key={pattern.id}
-                        type="button"
-                        onClick={() => selectAndScrollTo(pattern.id)}
-                        className={`w-full text-left p-2.5 rounded-[2px] border transition-colors cursor-pointer space-y-1 ${
-                          active
-                            ? 'border-[#3858e9] bg-[#f4f6ff]'
-                            : 'border-[#e0e0e0] bg-white hover:border-[#3858e9]/60'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#1e1e1e]">
-                            <Icon size={13} className="text-[#3858e9]" />
-                            {pattern.title}
+
+                  {/* Quick 5 model switcher */}
+                  <div className="pt-2 border-t border-[#e0e0e0] space-y-1.5">
+                    <div className="text-[10.5px] font-semibold uppercase tracking-wide text-[#757575]">
+                      Modèles ({PORTFOLIO_TEMPLATES.length})
+                    </div>
+                    {PORTFOLIO_TEMPLATES.map((tpl) => {
+                      const active = themeId === tpl.id;
+                      return (
+                        <button
+                          key={tpl.id}
+                          type="button"
+                          onClick={() => onChooseTheme(tpl.id)}
+                          className={`w-full text-left px-2.5 py-2 rounded-[2px] border text-[11.5px] flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                            active
+                              ? 'border-[#3858e9] bg-[#f4f6ff] font-semibold text-[#1e1e1e]'
+                              : 'border-[#e0e0e0] bg-white hover:border-[#3858e9]/60 text-[#1e1e1e]'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <span
+                              className="w-3.5 h-3.5 rounded-[2px] border border-black/15 shrink-0"
+                              style={{ backgroundColor: tpl.defaultAccent }}
+                            />
+                            <span className="truncate">{tpl.name}</span>
                           </span>
-                          <Lock size={11} className="text-[#757575]" />
-                        </div>
-                        <p className="text-[11px] text-[#50575e] leading-snug">
-                          {pattern.description}
-                        </p>
-                      </button>
-                    );
-                  })}
+                          {active && <Check size={12} className="text-[#3858e9] shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </div>
           </aside>
         )}
 
-        {/* ──── CENTER : EDITABLE WORDPRESS CANVAS (#f0f0f0) ──── */}
-        <main className="flex-1 min-w-0 min-h-0 overflow-auto bg-[#f0f0f0] px-3 sm:px-6 lg:px-8 pt-10 pb-16 flex flex-col items-center">
-          <div className="mb-3 w-full max-w-[1040px] flex items-center justify-between gap-2 text-[11px] text-[#50575e]">
-            <span>Cliquez sur n’importe quel texte ou image de la page pour le modifier à la main.</span>
-            <span className="hidden sm:inline font-mono text-[10px] text-[#757575]">
-              templateLock: contentOnly
-            </span>
-          </div>
-
-          <div
-            className={`${canvasWidthClass} shadow-[0_1px_3px_rgba(0,0,0,0.08),0_12px_32px_rgba(0,0,0,0.06)] border border-[#dcdcde] transition-all shrink-0`}
-            style={{
-              backgroundColor: templateMeta.canvasBg,
-              color: templateMeta.inkColor,
-            }}
-          >
-            {/* ── BLOCK 1 : EN-TÊTE (HÉRO) ── */}
-            <section
-              ref={(el) => {
-                sectionRefs.current.hero = el;
-              }}
-              onClick={() => selectAndScrollTo('hero')}
-              className={`${blockFrameClass('hero')} px-6 sm:px-10 py-10 sm:py-14`}
-              style={{
-                backgroundColor: templateMeta.surfaceBg,
-                borderBottom: `1px solid ${borderCol}`,
-              }}
-            >
-              {renderFloatingToolbar('hero')}
-              <div
-                className={`grid gap-8 items-center ${
-                  viewport === 'mobile' ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-[1.35fr_0.9fr]'
-                }`}
-              >
-                <div className="space-y-4 min-w-0">
-                  <InlineText
-                    value={data.availabilityText || ''}
-                    onChange={(val) =>
-                      onPortfolioChange({ ...data, availabilityText: val })
-                    }
-                    placeholder="Disponible pour nouvelles opportunités"
-                    ariaLabel="Badge de disponibilité"
-                    className="text-xs font-semibold uppercase tracking-wider"
-                    style={{ color: accent }}
-                  />
-                  <InlineText
-                    multiline
+        {/* ──── CENTER : REAL LIVE MODEL CANVAS (#f0f0f0) ──── */}
+        <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-[#f0f0f0] overflow-hidden relative">
+          {/* Quick Inline Edit Ribbon directly above the real model */}
+          {selectedCv && data && (selectedBlockId === '__hero__' || selectedSection) && (
+            <div className="shrink-0 bg-white/95 border-b border-[#e0e0e0] px-3 py-2 flex flex-wrap items-center gap-2 text-[11px] z-10">
+              <span className="inline-flex items-center gap-1 font-semibold text-[#3858e9] shrink-0">
+                <Lock size={11} />
+                <span>{blockLabel(selectedBlockId)}</span>
+              </span>
+              {selectedBlockId === '__hero__' ? (
+                <>
+                  <input
+                    type="text"
                     value={data.headline || ''}
-                    onChange={(val) => onPortfolioChange({ ...data, headline: val })}
-                    placeholder={
-                      cv.personal.fullName
-                        ? `${cv.personal.fullName} — ${cv.personal.title || 'Votre titre'}`
-                        : 'Votre Nom — Votre Titre'
-                    }
-                    ariaLabel="Titre principal de la page"
-                    className={`font-bold leading-[1.08] tracking-tight ${
-                      viewport === 'mobile' ? 'text-2xl' : 'text-3xl sm:text-[40px]'
-                    }`}
-                    style={{ color: templateMeta.inkColor }}
+                    onChange={(e) => onPortfolioChange({ ...data, headline: e.target.value })}
+                    placeholder="Titre principal (H1)..."
+                    aria-label="Édition rapide du titre principal"
+                    className="flex-1 min-w-[160px] h-7 px-2 rounded-[2px] border border-[#dcdcde] text-[11.5px] text-[#1e1e1e] focus:outline-none focus:border-[#3858e9]"
                   />
-                  <InlineText
-                    multiline
+                  <input
+                    type="text"
                     value={data.subheadline || ''}
-                    onChange={(val) =>
-                      onPortfolioChange({ ...data, subheadline: val })
-                    }
-                    placeholder="Cliquez ici pour rédiger votre accroche en 1 à 2 phrases."
-                    ariaLabel="Accroche de la page"
-                    className="text-sm sm:text-base leading-relaxed"
-                    style={{ color: mutedText }}
+                    onChange={(e) => onPortfolioChange({ ...data, subheadline: e.target.value })}
+                    placeholder="Accroche..."
+                    aria-label="Édition rapide de l’accroche"
+                    className="hidden lg:block flex-1 min-w-[180px] h-7 px-2 rounded-[2px] border border-[#dcdcde] text-[11.5px] text-[#1e1e1e] focus:outline-none focus:border-[#3858e9]"
                   />
-                  <div className="flex flex-wrap items-center gap-3 pt-2">
-                    <span
-                      className="inline-flex items-center rounded-[4px] px-4 py-2 text-xs font-semibold"
-                      style={{
-                        backgroundColor: accent,
-                        color: templateMeta.isDark ? '#0D0E0D' : '#FFFFFF',
-                      }}
-                    >
-                      <InlineText
-                        value={data.ctaPrimaryLabel || ''}
-                        onChange={(val) =>
-                          onPortfolioChange({ ...data, ctaPrimaryLabel: val })
-                        }
-                        placeholder="Voir mes projets"
-                        ariaLabel="Libellé du bouton principal"
-                        className="text-center font-semibold min-w-[110px]"
-                        style={{
-                          color: templateMeta.isDark ? '#0D0E0D' : '#FFFFFF',
-                        }}
-                      />
-                    </span>
-                    <span
-                      className="inline-flex items-center rounded-[4px] px-4 py-2 text-xs font-semibold border"
-                      style={{
-                        borderColor: borderCol,
-                        color: templateMeta.inkColor,
-                      }}
-                    >
-                      <InlineText
-                        value={data.ctaSecondaryLabel || ''}
-                        onChange={(val) =>
-                          onPortfolioChange({ ...data, ctaSecondaryLabel: val })
-                        }
-                        placeholder="Me contacter"
-                        ariaLabel="Libellé du bouton secondaire"
-                        className="text-center font-semibold min-w-[100px]"
-                        style={{ color: templateMeta.inkColor }}
-                      />
-                    </span>
-                  </div>
-                </div>
-
-                {/* Clickable portrait right on canvas */}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setSelectedPatternId('hero');
-                    heroFileRef.current?.click();
-                  }}
-                  className="relative group/img w-full aspect-[4/4.6] rounded-[6px] overflow-hidden border cursor-pointer flex items-center justify-center"
-                  style={{ borderColor: borderCol, backgroundColor: templateMeta.canvasBg }}
-                >
-                  {heroImageUrl ? (
-                    <img
-                      src={heroImageUrl}
-                      alt="Portrait d’en-tête"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="text-center p-4 space-y-1.5" style={{ color: mutedText }}>
-                      <ImageIcon size={28} className="mx-auto opacity-70" />
-                      <div className="text-xs font-medium">Cliquez pour ajouter une photo</div>
-                    </div>
-                  )}
-                  <span className="absolute inset-0 bg-[#1e1e1e]/55 opacity-0 group-hover/img:opacity-100 transition-opacity flex items-center justify-center gap-1.5 text-white text-xs font-semibold">
-                    {uploadingKey === 'hero' ? (
-                      <Loader2 size={15} className="animate-spin" />
+                  <button
+                    type="button"
+                    disabled={heroUploading}
+                    onClick={() => heroFileRef.current?.click()}
+                    className="h-7 px-2.5 rounded-[2px] border border-[#3858e9] text-[#3858e9] hover:bg-[#f4f6ff] font-medium inline-flex items-center gap-1 cursor-pointer shrink-0"
+                  >
+                    {heroUploading ? (
+                      <Loader2 size={11} className="animate-spin" />
                     ) : (
-                      <Upload size={14} />
+                      <Upload size={11} />
                     )}
-                    <span>{heroImageUrl ? 'Remplacer la photo' : 'Importer une photo'}</span>
-                  </span>
-                </button>
-              </div>
-            </section>
+                    <span>Portrait</span>
+                  </button>
+                </>
+              ) : selectedSection ? (
+                <>
+                  <input
+                    type="text"
+                    value={selectedSection.title}
+                    onChange={(e) =>
+                      commitSections(
+                        updateSectionInList(sections, selectedSection.id, {
+                          title: e.target.value,
+                        })
+                      )
+                    }
+                    placeholder="Titre de la section..."
+                    aria-label="Édition rapide du titre de section"
+                    className="flex-1 min-w-[140px] h-7 px-2 rounded-[2px] border border-[#dcdcde] text-[11.5px] text-[#1e1e1e] focus:outline-none focus:border-[#3858e9]"
+                  />
+                  <input
+                    type="text"
+                    value={selectedSection.subtitle || ''}
+                    onChange={(e) =>
+                      commitSections(
+                        updateSectionInList(sections, selectedSection.id, {
+                          subtitle: e.target.value,
+                        })
+                      )
+                    }
+                    placeholder="Sous-titre..."
+                    aria-label="Édition rapide du sous-titre"
+                    className="hidden lg:block flex-1 min-w-[160px] h-7 px-2 rounded-[2px] border border-[#dcdcde] text-[11.5px] text-[#1e1e1e] focus:outline-none focus:border-[#3858e9]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleToggleSection(selectedSection.id)}
+                    className="h-7 px-2 rounded-[2px] border border-[#dcdcde] text-[#1e1e1e] hover:bg-[#f0f0f0] inline-flex items-center gap-1 cursor-pointer shrink-0"
+                  >
+                    {selectedSection.enabled ? <EyeOff size={11} /> : <Eye size={11} />}
+                    <span className="hidden sm:inline">
+                      {selectedSection.enabled ? 'Masquer' : 'Afficher'}
+                    </span>
+                  </button>
+                </>
+              ) : null}
+            </div>
+          )}
 
-            {/* ── BLOCK 2 : À PROPOS ── */}
-            <section
-              ref={(el) => {
-                sectionRefs.current.about = el;
-              }}
-              onClick={() => selectAndScrollTo('about')}
-              className={`${blockFrameClass('about')} px-6 sm:px-10 py-10 sm:py-12`}
-              style={{
-                backgroundColor: templateMeta.canvasBg,
-                borderBottom: `1px solid ${borderCol}`,
-              }}
-            >
-              {renderFloatingToolbar('about')}
+          {/* Scrollable Live Model Canvas */}
+          <div className="flex-1 min-h-0 overflow-auto p-3 sm:p-6 flex justify-center items-start">
+            {previewDoc ? (
               <div
-                className={`grid gap-8 items-center ${
-                  viewport === 'mobile' ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-[0.8fr_1.4fr]'
-                }`}
+                className={`${previewFrameClass} bg-white shadow-[0_1px_3px_rgba(0,0,0,0.08),0_12px_32px_rgba(0,0,0,0.08)] border border-[#dcdcde] overflow-hidden shrink-0 transition-all`}
               >
+                {themeId === 'classic-a4' ? (
+                  <div className="p-4 overflow-x-auto flex flex-col items-center bg-[#EFF4FA]">
+                    <CVRenderer doc={previewDoc} />
+                    <ClassicA4ProjectsShowcase
+                      doc={previewDoc}
+                      showContact={showContact}
+                      editMode
+                      onEditProjects={() => {
+                        setSelectedBlockId('__hero__');
+                        setRightTab('block');
+                        setBlockEditMode('content');
+                        setCoreContentTab('projects');
+                        setRightOpen(true);
+                      }}
+                    />
+                  </div>
+                ) : viewport === 'desktop' ? (
+                  <PortfolioRenderer
+                    doc={previewDoc}
+                    themeId={themeId}
+                    showContact={showContact}
+                    editMode
+                    onSelectSection={handleSelectBlock}
+                    onUploadHeroFile={(file) => void handleHeroFileUpload(file)}
+                    heroUploading={heroUploading}
+                    blockEditor={blockEditorBridge}
+                  />
+                ) : (
+                  <ResponsivePreviewFrame
+                    width={viewport === 'mobile' ? 390 : 780}
+                    title={`Aperçu ${viewport === 'mobile' ? 'mobile' : 'tablette'} du portfolio`}
+                  >
+                    <PortfolioRenderer
+                      doc={previewDoc}
+                      themeId={themeId}
+                      showContact={showContact}
+                      editMode
+                      onSelectSection={handleSelectBlock}
+                      onUploadHeroFile={(file) => void handleHeroFileUpload(file)}
+                      heroUploading={heroUploading}
+                      blockEditor={blockEditorBridge}
+                    />
+                  </ResponsivePreviewFrame>
+                )}
+              </div>
+            ) : (
+              <div className="my-auto p-8 rounded-[2px] bg-white border border-[#e0e0e0] text-center space-y-3 max-w-sm">
+                <Globe size={24} className="mx-auto text-[#3858e9]" />
+                <p className="text-sm font-semibold text-[#1e1e1e]">Aucun CV sélectionné</p>
+                <p className="text-xs text-[#50575e]">
+                  Créez ou choisissez un CV pour ouvrir son portfolio dans Blocs WP.
+                </p>
                 <button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setSelectedPatternId('about');
-                    aboutFileRef.current?.click();
-                  }}
-                  className="relative group/img w-full aspect-[4/3] rounded-[6px] overflow-hidden border cursor-pointer flex items-center justify-center"
-                  style={{ borderColor: borderCol, backgroundColor: templateMeta.surfaceBg }}
+                  onClick={onOpenCreateCv}
+                  className="h-8 px-3.5 rounded-[2px] bg-[#3858e9] text-white text-xs font-medium cursor-pointer"
                 >
-                  {aboutImageUrl ? (
-                    <img
-                      src={aboutImageUrl}
-                      alt="Photo À propos"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="text-center p-4 space-y-1.5" style={{ color: mutedText }}>
-                      <ImageIcon size={24} className="mx-auto opacity-70" />
-                      <div className="text-[11px] font-medium">Photo « À propos »</div>
-                    </div>
-                  )}
-                  <span className="absolute inset-0 bg-[#1e1e1e]/55 opacity-0 group-hover/img:opacity-100 transition-opacity flex items-center justify-center gap-1.5 text-white text-xs font-semibold">
-                    {uploadingKey === 'about' ? (
-                      <Loader2 size={14} className="animate-spin" />
-                    ) : (
-                      <Upload size={14} />
-                    )}
-                    <span>Remplacer</span>
-                  </span>
+                  Créer un CV
                 </button>
-
-                <div className="space-y-3 min-w-0">
-                  <div
-                    className="text-[11px] font-semibold uppercase tracking-widest"
-                    style={{ color: accent }}
-                  >
-                    À propos
-                  </div>
-                  <InlineText
-                    value={cv.personal.fullName || ''}
-                    onChange={(val) =>
-                      onCvChange((prev) => ({
-                        ...prev,
-                        personal: { ...prev.personal, fullName: val },
-                      }))
-                    }
-                    placeholder="Votre nom complet"
-                    ariaLabel="Nom complet"
-                    className="text-xl sm:text-2xl font-bold"
-                    style={{ color: templateMeta.inkColor }}
-                  />
-                  <InlineText
-                    multiline
-                    value={cv.personal.summary || ''}
-                    onChange={(val) =>
-                      onCvChange((prev) => ({
-                        ...prev,
-                        personal: { ...prev.personal, summary: val },
-                      }))
-                    }
-                    placeholder="Présentez votre parcours, vos forces et votre approche."
-                    ariaLabel="Biographie"
-                    className="text-sm leading-relaxed"
-                    style={{ color: mutedText }}
-                  />
-                  <blockquote
-                    className="pl-3.5 border-l-2 italic text-sm"
-                    style={{ borderColor: accent, color: templateMeta.inkColor }}
-                  >
-                    <InlineText
-                      multiline
-                      value={data.quoteText || ''}
-                      onChange={(val) =>
-                        onPortfolioChange({ ...data, quoteText: val })
-                      }
-                      placeholder="Ajoutez une citation courte qui vous représente."
-                      ariaLabel="Citation éditoriale"
-                      style={{ color: templateMeta.inkColor }}
-                    />
-                  </blockquote>
-                </div>
               </div>
-            </section>
-
-            {/* ── BLOCK 3 : COMPÉTENCES ── */}
-            <section
-              ref={(el) => {
-                sectionRefs.current.skills = el;
-              }}
-              onClick={() => selectAndScrollTo('skills')}
-              className={`${blockFrameClass('skills')} px-6 sm:px-10 py-10`}
-              style={{
-                backgroundColor: templateMeta.surfaceBg,
-                borderBottom: `1px solid ${borderCol}`,
-              }}
-            >
-              {renderFloatingToolbar('skills')}
-              <div className="space-y-4">
-                <h2 className="text-xl sm:text-2xl font-bold" style={{ color: templateMeta.inkColor }}>
-                  Compétences
-                </h2>
-                {(cv.skills || []).length === 0 ? (
-                  <p className="text-xs" style={{ color: mutedText }}>
-                    Aucune compétence dans ce CV. Ajoutez-les depuis le Studio CV.
-                  </p>
-                ) : (
-                  <div className="flex flex-wrap gap-2">
-                    {cv.skills.map((skill) => (
-                      <div
-                        key={skill.id}
-                        className="rounded-[4px] border px-3 py-1.5 min-w-[110px]"
-                        style={{
-                          borderColor: borderCol,
-                          backgroundColor: templateMeta.canvasBg,
-                        }}
-                      >
-                        <InlineText
-                          value={skill.name}
-                          onChange={(val) =>
-                            onCvChange((prev) => ({
-                              ...prev,
-                              skills: prev.skills.map((s) =>
-                                s.id === skill.id ? { ...s, name: val } : s
-                              ),
-                            }))
-                          }
-                          ariaLabel={`Compétence ${skill.name}`}
-                          className="text-xs font-medium"
-                          style={{ color: templateMeta.inkColor }}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </section>
-
-            {/* ── BLOCK 4 : EXPÉRIENCES ── */}
-            <section
-              ref={(el) => {
-                sectionRefs.current.experiences = el;
-              }}
-              onClick={() => selectAndScrollTo('experiences')}
-              className={`${blockFrameClass('experiences')} px-6 sm:px-10 py-10`}
-              style={{
-                backgroundColor: templateMeta.canvasBg,
-                borderBottom: `1px solid ${borderCol}`,
-              }}
-            >
-              {renderFloatingToolbar('experiences')}
-              <div className="space-y-4">
-                <h2 className="text-xl sm:text-2xl font-bold" style={{ color: templateMeta.inkColor }}>
-                  Expériences
-                </h2>
-                {(cv.experiences || []).length === 0 ? (
-                  <p className="text-xs" style={{ color: mutedText }}>
-                    Aucune expérience enregistrée dans ce CV.
-                  </p>
-                ) : (
-                  <div className="divide-y" style={{ borderColor: borderCol }}>
-                    {cv.experiences.map((exp) => (
-                      <div
-                        key={exp.id}
-                        className={`py-4 grid gap-3 ${
-                          viewport === 'mobile' ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-[0.35fr_1fr]'
-                        }`}
-                        style={{ borderColor: borderCol }}
-                      >
-                        <div>
-                          <InlineText
-                            value={exp.period}
-                            onChange={(val) =>
-                              onCvChange((prev) => ({
-                                ...prev,
-                                experiences: prev.experiences.map((item) =>
-                                  item.id === exp.id ? { ...item, period: val } : item
-                                ),
-                              }))
-                            }
-                            placeholder="2023 — Présent"
-                            ariaLabel="Période de l'expérience"
-                            className="text-xs font-mono"
-                            style={{ color: mutedText }}
-                          />
-                        </div>
-                        <div className="space-y-1.5 min-w-0">
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                            <InlineText
-                              value={exp.role}
-                              onChange={(val) =>
-                                onCvChange((prev) => ({
-                                  ...prev,
-                                  experiences: prev.experiences.map((item) =>
-                                    item.id === exp.id ? { ...item, role: val } : item
-                                  ),
-                                }))
-                              }
-                              placeholder="Poste"
-                              ariaLabel="Intitulé du poste"
-                              className="text-sm font-bold"
-                              style={{ color: templateMeta.inkColor }}
-                            />
-                            <InlineText
-                              value={exp.company}
-                              onChange={(val) =>
-                                onCvChange((prev) => ({
-                                  ...prev,
-                                  experiences: prev.experiences.map((item) =>
-                                    item.id === exp.id ? { ...item, company: val } : item
-                                  ),
-                                }))
-                              }
-                              placeholder="Entreprise"
-                              ariaLabel="Nom de l'entreprise"
-                              className="text-sm font-medium"
-                              style={{ color: accent }}
-                            />
-                          </div>
-                          <InlineText
-                            multiline
-                            value={exp.description}
-                            onChange={(val) =>
-                              onCvChange((prev) => ({
-                                ...prev,
-                                experiences: prev.experiences.map((item) =>
-                                  item.id === exp.id ? { ...item, description: val } : item
-                                ),
-                              }))
-                            }
-                            placeholder="Décrivez vos réalisations concrètes."
-                            ariaLabel="Description de l'expérience"
-                            className="text-xs sm:text-sm leading-relaxed"
-                            style={{ color: mutedText }}
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </section>
-
-            {/* ── BLOCK 5 : PROJETS ── */}
-            <section
-              ref={(el) => {
-                sectionRefs.current.projects = el;
-              }}
-              onClick={() => selectAndScrollTo('projects')}
-              className={`${blockFrameClass('projects')} px-6 sm:px-10 py-10`}
-              style={{
-                backgroundColor: templateMeta.surfaceBg,
-                borderBottom: `1px solid ${borderCol}`,
-              }}
-            >
-              {renderFloatingToolbar('projects')}
-              <div className="space-y-5">
-                <h2 className="text-xl sm:text-2xl font-bold" style={{ color: templateMeta.inkColor }}>
-                  Projets sélectionnés
-                </h2>
-                {(cv.projects || []).length === 0 ? (
-                  <p className="text-xs" style={{ color: mutedText }}>
-                    Aucun projet enregistré dans ce CV.
-                  </p>
-                ) : (
-                  <div
-                    className={`grid gap-5 ${
-                      viewport === 'mobile' ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'
-                    }`}
-                  >
-                    {cv.projects.slice(0, 6).map((project) => {
-                      const meta = data.projectMeta?.[project.id];
-                      const titleVal = meta?.title ?? project.title;
-                      const descVal = meta?.description ?? project.description;
-                      const catVal = meta?.category ?? project.role ?? '';
-                      const imgUrl = meta?.imageUrl || '';
-
-                      return (
-                        <article
-                          key={project.id}
-                          className="rounded-[6px] overflow-hidden border flex flex-col"
-                          style={{
-                            borderColor: borderCol,
-                            backgroundColor: templateMeta.canvasBg,
-                          }}
-                        >
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSelectedPatternId('projects');
-                              projectFileRefs.current[project.id]?.click();
-                            }}
-                            className="relative group/img w-full aspect-[16/10] overflow-hidden flex items-center justify-center border-b cursor-pointer"
-                            style={{
-                              borderColor: borderCol,
-                              backgroundColor: templateMeta.surfaceBg,
-                            }}
-                          >
-                            {imgUrl ? (
-                              <img
-                                src={imgUrl}
-                                alt={titleVal}
-                                className="w-full h-full object-cover"
-                              />
-                            ) : (
-                              <div className="text-center p-3 space-y-1" style={{ color: mutedText }}>
-                                <ImageIcon size={22} className="mx-auto opacity-65" />
-                                <span className="text-[11px] block">Cliquez pour ajouter une image</span>
-                              </div>
-                            )}
-                            <span className="absolute inset-0 bg-[#1e1e1e]/55 opacity-0 group-hover/img:opacity-100 transition-opacity flex items-center justify-center gap-1.5 text-white text-xs font-semibold">
-                              {uploadingKey === `proj-${project.id}` ? (
-                                <Loader2 size={14} className="animate-spin" />
-                              ) : (
-                                <Upload size={13} />
-                              )}
-                              <span>{imgUrl ? 'Changer l’image' : 'Ajouter une image'}</span>
-                            </span>
-                          </button>
-                          <input
-                            ref={(el) => {
-                              projectFileRefs.current[project.id] = el;
-                            }}
-                            type="file"
-                            accept="image/*"
-                            className="hidden"
-                            onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              e.target.value = '';
-                              if (file) void handleUploadProjectImage(project.id, file);
-                            }}
-                          />
-                          <div className="p-4 space-y-1.5">
-                            <InlineText
-                              value={catVal}
-                              onChange={(val) =>
-                                onPortfolioChange({
-                                  ...data,
-                                  projectMeta: {
-                                    ...data.projectMeta,
-                                    [project.id]: {
-                                      ...(meta || { projectId: project.id, category: '' }),
-                                      category: val,
-                                    },
-                                  },
-                                })
-                              }
-                              placeholder="Catégorie"
-                              ariaLabel="Catégorie du projet"
-                              className="text-[11px] font-semibold uppercase tracking-wide"
-                              style={{ color: accent }}
-                            />
-                            <InlineText
-                              value={titleVal}
-                              onChange={(val) => {
-                                onPortfolioChange({
-                                  ...data,
-                                  projectMeta: {
-                                    ...data.projectMeta,
-                                    [project.id]: {
-                                      ...(meta || { projectId: project.id, category: '' }),
-                                      title: val,
-                                    },
-                                  },
-                                });
-                                onCvChange((prev) => ({
-                                  ...prev,
-                                  projects: prev.projects.map((p) =>
-                                    p.id === project.id ? { ...p, title: val } : p
-                                  ),
-                                }));
-                              }}
-                              placeholder="Titre du projet"
-                              ariaLabel="Titre du projet"
-                              className="text-base font-bold"
-                              style={{ color: templateMeta.inkColor }}
-                            />
-                            <InlineText
-                              multiline
-                              value={descVal}
-                              onChange={(val) => {
-                                onPortfolioChange({
-                                  ...data,
-                                  projectMeta: {
-                                    ...data.projectMeta,
-                                    [project.id]: {
-                                      ...(meta || { projectId: project.id, category: '' }),
-                                      description: val,
-                                    },
-                                  },
-                                });
-                                onCvChange((prev) => ({
-                                  ...prev,
-                                  projects: prev.projects.map((p) =>
-                                    p.id === project.id ? { ...p, description: val } : p
-                                  ),
-                                }));
-                              }}
-                              placeholder="Résumé du projet et résultats."
-                              ariaLabel="Description du projet"
-                              className="text-xs leading-relaxed"
-                              style={{ color: mutedText }}
-                            />
-                          </div>
-                        </article>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </section>
-
-            {/* ── BLOCK 6 : CONTACT ── */}
-            <section
-              ref={(el) => {
-                sectionRefs.current.contact = el;
-              }}
-              onClick={() => selectAndScrollTo('contact')}
-              className={`${blockFrameClass('contact')} px-6 sm:px-10 py-10 sm:py-12 bg-[#0B1F33] text-white`}
-            >
-              {renderFloatingToolbar('contact')}
-              <div className="space-y-4">
-                <h2 className="text-xl sm:text-2xl font-bold text-white">
-                  Discutons de votre projet
-                </h2>
-                <div
-                  className={`grid gap-3 ${
-                    viewport === 'mobile' ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-3'
-                  }`}
-                >
-                  <div>
-                    <div className="text-[10px] uppercase tracking-wider text-white/60 mb-0.5">
-                      E-mail
-                    </div>
-                    <InlineText
-                      value={cv.personal.email || ''}
-                      onChange={(val) =>
-                        onCvChange((prev) => ({
-                          ...prev,
-                          personal: { ...prev.personal, email: val },
-                        }))
-                      }
-                      placeholder="contact@exemple.com"
-                      ariaLabel="Adresse e-mail"
-                      className="text-sm text-white placeholder:text-white/40"
-                    />
-                  </div>
-                  <div>
-                    <div className="text-[10px] uppercase tracking-wider text-white/60 mb-0.5">
-                      Téléphone
-                    </div>
-                    <InlineText
-                      value={cv.personal.phone || ''}
-                      onChange={(val) =>
-                        onCvChange((prev) => ({
-                          ...prev,
-                          personal: { ...prev.personal, phone: val },
-                        }))
-                      }
-                      placeholder="+33 6 00 00 00 00"
-                      ariaLabel="Numéro de téléphone"
-                      className="text-sm text-white placeholder:text-white/40"
-                    />
-                  </div>
-                  <div>
-                    <div className="text-[10px] uppercase tracking-wider text-white/60 mb-0.5">
-                      Ville
-                    </div>
-                    <InlineText
-                      value={cv.personal.location || ''}
-                      onChange={(val) =>
-                        onCvChange((prev) => ({
-                          ...prev,
-                          personal: { ...prev.personal, location: val },
-                        }))
-                      }
-                      placeholder="Paris / Remote"
-                      ariaLabel="Ville ou localisation"
-                      className="text-sm text-white placeholder:text-white/40"
-                    />
-                  </div>
-                </div>
-              </div>
-            </section>
+            )}
           </div>
+
+          {/* Slide-Over Activity Drawer: Stats / Messages / Historique */}
+          {activityDrawer && (
+            <div
+              role="dialog"
+              aria-label={
+                activityDrawer === 'stats'
+                  ? 'Statistiques'
+                  : activityDrawer === 'messages'
+                    ? 'Messages reçus'
+                    : 'Historique'
+              }
+              className="absolute inset-y-0 right-0 z-30 w-full max-w-[420px] bg-white border-l border-[#e0e0e0] shadow-xl flex flex-col"
+            >
+              <div className="h-11 shrink-0 px-3.5 border-b border-[#e0e0e0] flex items-center justify-between bg-[#f6f7f7]">
+                <div className="flex items-center gap-2 text-[12.5px] font-semibold text-[#1e1e1e]">
+                  {activityDrawer === 'stats' && <BarChart3 size={14} className="text-[#3858e9]" />}
+                  {activityDrawer === 'messages' && <Inbox size={14} className="text-[#3858e9]" />}
+                  {activityDrawer === 'historique' && <History size={14} className="text-[#3858e9]" />}
+                  <span>
+                    {activityDrawer === 'stats'
+                      ? 'Statistiques du CV en ligne'
+                      : activityDrawer === 'messages'
+                        ? 'Messages reçus'
+                        : 'Historique & restauration'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Fermer le panneau"
+                  onClick={() => setActivityDrawer(null)}
+                  className="h-7 w-7 rounded-[2px] hover:bg-[#e0e0e0] inline-flex items-center justify-center text-[#1e1e1e] cursor-pointer"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+              <div className="flex-1 min-h-0 overflow-y-auto p-3.5">
+                {!existingForSelected ? (
+                  <div className="p-5 rounded-[2px] bg-[#f6f7f7] border border-[#e0e0e0] text-center space-y-2.5">
+                    <p className="text-xs font-semibold text-[#1e1e1e]">
+                      Publiez d’abord ce CV en ligne
+                    </p>
+                    <p className="text-[11px] text-[#50575e] leading-relaxed">
+                      Les statistiques, messages recruteurs et révisions s’activent dès la première publication.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActivityDrawer(null);
+                        setRightTab('page');
+                        setPageSubTab('lien');
+                        setRightOpen(true);
+                      }}
+                      className="h-8 px-3 rounded-[2px] bg-[#3858e9] text-white text-xs font-medium cursor-pointer"
+                    >
+                      Configurer le lien
+                    </button>
+                  </div>
+                ) : activityDrawer === 'stats' ? (
+                  <OnlineCvAnalyticsPanel
+                    onlineCvId={existingForSelected.id}
+                    fetchAnalytics={fetchAnalytics}
+                  />
+                ) : activityDrawer === 'messages' ? (
+                  <OnlineCvMessagesPanel
+                    onlineCvId={existingForSelected.id}
+                    fetchMessages={fetchMessages}
+                    onToggleRead={onToggleMessageRead}
+                    onDelete={onDeleteMessage}
+                    onUnreadCountChange={onUnreadCountChange}
+                    onNotify={onNotify}
+                  />
+                ) : (
+                  <OnlineCvHistoryPanel
+                    onlineCvId={existingForSelected.id}
+                    fetchRevisions={fetchRevisions}
+                    onRollback={onRollbackRevision}
+                    onRestored={(result) => {
+                      onRevisionRestored(result);
+                      setActivityDrawer(null);
+                    }}
+                    onNotify={onNotify}
+                  />
+                )}
+              </div>
+            </div>
+          )}
         </main>
 
-        {/* ──── RIGHT INSPECTOR SIDEBAR : BLOC | PAGE ──── */}
+        {/* ──── RIGHT INSPECTOR : BLOC | PAGE (ALL CONTROLS INTEGRATED) ──── */}
         {rightOpen && (
           <aside
             aria-label="Inspecteur WordPress"
-            className="w-[280px] shrink-0 bg-white border-l border-[#e0e0e0] flex flex-col min-h-0 overflow-hidden absolute md:relative inset-y-0 right-0 z-20 shadow-lg md:shadow-none"
+            className="w-[320px] shrink-0 bg-white border-l border-[#e0e0e0] flex flex-col min-h-0 overflow-hidden absolute md:relative inset-y-0 right-0 z-20 shadow-lg md:shadow-none"
           >
             <div className="h-11 shrink-0 border-b border-[#e0e0e0] flex items-center justify-between pr-1">
               <div className="flex h-full">
@@ -1457,7 +1273,7 @@ export function GutenbergBlockEditorPanel({
               </div>
               <button
                 type="button"
-                aria-label="Fermer l'inspecteur"
+                aria-label="Fermer l’inspecteur"
                 onClick={() => setRightOpen(false)}
                 className="h-7 w-7 rounded-[2px] hover:bg-[#f0f0f0] inline-flex items-center justify-center text-[#50575e] cursor-pointer"
               >
@@ -1465,242 +1281,562 @@ export function GutenbergBlockEditorPanel({
               </button>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-[#e0e0e0]">
+            <div className="flex-1 min-h-0 overflow-y-auto">
               {rightTab === 'block' ? (
-                <>
-                  {/* Selected block header */}
-                  <div className="p-4 space-y-2">
-                    <div className="flex items-start gap-2.5">
-                      {React.createElement(PATTERN_ICONS[activePattern.id], {
-                        size: 18,
-                        className: 'text-[#1e1e1e] shrink-0 mt-0.5',
-                      })}
-                      <div className="min-w-0">
-                        <h3 className="text-[13px] font-semibold text-[#1e1e1e]">
-                          {activePattern.title}
-                        </h3>
-                        <p className="text-[11px] text-[#50575e] leading-snug mt-0.5">
-                          {activePattern.description}
-                        </p>
+                selectedCv && data ? (
+                  <div className="divide-y divide-[#e0e0e0]">
+                    {/* Selected block summary + lock info */}
+                    <div className="p-3.5 space-y-2 bg-[#f6f7f7]/60">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[12.5px] font-semibold text-[#1e1e1e] truncate">
+                          {blockLabel(selectedBlockId)}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-[10px] font-medium text-[#3858e9] shrink-0">
+                          <Lock size={10} />
+                          <span>Contenu seul</span>
+                        </span>
                       </div>
-                    </div>
 
-                    <div className="rounded-[2px] border border-[#e0e0e0] bg-[#f6f7f7] px-2.5 py-2 text-[11px] text-[#1e1e1e] flex items-start gap-1.5">
-                      <Lock size={12} className="text-[#3858e9] shrink-0 mt-0.5" />
-                      <span>
-                        Mise en page verrouillée (<code>contentOnly</code>) : seuls le texte et les images sont modifiables.
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Quick Inspector actions for active block */}
-                  {activePattern.id === 'hero' && (
-                    <div className="p-4 space-y-3">
-                      <div className="text-[11px] font-semibold uppercase tracking-wide text-[#50575e]">
-                        Image &amp; actions
-                      </div>
-                      <button
-                        type="button"
-                        disabled={uploadingKey === 'hero'}
-                        onClick={() => heroFileRef.current?.click()}
-                        className="w-full h-8 px-3 rounded-[2px] border border-[#3858e9] text-[#3858e9] hover:bg-[#f4f6ff] text-[12px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
-                      >
-                        {uploadingKey === 'hero' ? (
-                          <Loader2 size={13} className="animate-spin" />
-                        ) : (
-                          <Upload size={13} />
-                        )}
-                        <span>Remplacer le portrait</span>
-                      </button>
-                      <div>
-                        <label className="block text-[11px] text-[#50575e] mb-1">
-                          Texte bouton principal
-                        </label>
-                        <input
-                          type="text"
-                          value={data.ctaPrimaryLabel || ''}
-                          onChange={(e) =>
-                            onPortfolioChange({ ...data, ctaPrimaryLabel: e.target.value })
-                          }
-                          className={INSPECTOR_INPUT}
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] text-[#50575e] mb-1">
-                          Texte bouton secondaire
-                        </label>
-                        <input
-                          type="text"
-                          value={data.ctaSecondaryLabel || ''}
-                          onChange={(e) =>
-                            onPortfolioChange({ ...data, ctaSecondaryLabel: e.target.value })
-                          }
-                          className={INSPECTOR_INPUT}
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {activePattern.id === 'about' && (
-                    <div className="p-4 space-y-3">
-                      <div className="text-[11px] font-semibold uppercase tracking-wide text-[#50575e]">
-                        Média du bloc
-                      </div>
-                      <button
-                        type="button"
-                        disabled={uploadingKey === 'about'}
-                        onClick={() => aboutFileRef.current?.click()}
-                        className="w-full h-8 px-3 rounded-[2px] border border-[#3858e9] text-[#3858e9] hover:bg-[#f4f6ff] text-[12px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
-                      >
-                        {uploadingKey === 'about' ? (
-                          <Loader2 size={13} className="animate-spin" />
-                        ) : (
-                          <Upload size={13} />
-                        )}
-                        <span>Remplacer la photo</span>
-                      </button>
-                    </div>
-                  )}
-
-                  {activePattern.id === 'projects' && (
-                    <div className="p-4 space-y-2">
-                      <div className="text-[11px] font-semibold uppercase tracking-wide text-[#50575e]">
-                        Images des projets
-                      </div>
-                      <p className="text-[11px] text-[#50575e] leading-snug">
-                        Cliquez directement sur l’image d’une carte projet au centre pour la remplacer.
-                      </p>
-                    </div>
-                  )}
-
-                  {/* Gutenberg markup export for active block */}
-                  <div className="p-4 space-y-2.5">
-                    <div className="text-[11px] font-semibold uppercase tracking-wide text-[#50575e]">
-                      Export Gutenberg
-                    </div>
-                    <div className="text-[10.5px] font-mono text-[#757575] truncate">
-                      {activePattern.slug}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void handleCopy(
-                          `ins-${activePattern.id}`,
-                          activePatternMarkup,
-                          `Motif « ${activePattern.shortLabel} » copié.`
-                        )
-                      }
-                      className="w-full h-8 px-3 rounded-[2px] border border-[#dcdcde] bg-white hover:bg-[#f6f7f7] text-[#1e1e1e] text-[12px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      {copiedKey === `ins-${activePattern.id}` ? (
-                        <Check size={13} className="text-[#3858e9]" />
-                      ) : (
-                        <Copy size={13} />
-                      )}
-                      <span>
-                        {copiedKey === `ins-${activePattern.id}`
-                          ? 'Bloc copié'
-                          : 'Copier ce bloc HTML'}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowCodePreview((prev) => !prev)}
-                      className="w-full py-1.5 flex items-center justify-between text-[11px] font-medium text-[#3858e9] cursor-pointer"
-                    >
-                      <span className="inline-flex items-center gap-1">
-                        <Code2 size={12} />
-                        <span>{showCodePreview ? 'Masquer le code' : 'Voir le code HTML'}</span>
-                      </span>
-                      {showCodePreview ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                    </button>
-                    {showCodePreview && (
-                      <pre className="p-2.5 rounded-[2px] bg-[#1e1e1e] text-[#e0e0e0] text-[10px] leading-relaxed font-mono overflow-x-auto max-h-48">
-                        {activePatternMarkup}
-                      </pre>
-                    )}
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="p-4 space-y-2.5">
-                    <div className="text-[11px] font-semibold uppercase tracking-wide text-[#50575e]">
-                      Thème de blocs (theme.json v3)
-                    </div>
-                    <div className="text-[12px] font-semibold text-[#1e1e1e]">
-                      {templateMeta.name}
-                    </div>
-                    <div className="grid grid-cols-3 gap-1.5 pt-1">
-                      {themeJson.settings.color.palette.map((swatch) => (
-                        <div
-                          key={swatch.slug}
-                          className="border border-[#e0e0e0] rounded-[2px] overflow-hidden"
+                      {/* Sub-switch between Block Structure vs Core Content (Projects/Services/Stats/etc.) */}
+                      <div className="grid grid-cols-2 gap-1 bg-[#e0e0e0]/60 p-0.5 rounded-[2px]">
+                        <button
+                          type="button"
+                          onClick={() => setBlockEditMode('section')}
+                          className={`py-1 text-[11px] font-medium rounded-[1px] cursor-pointer transition-colors ${
+                            blockEditMode === 'section'
+                              ? 'bg-white text-[#1e1e1e] shadow-2xs'
+                              : 'text-[#50575e] hover:text-[#1e1e1e]'
+                          }`}
                         >
-                          <div
-                            className="h-7 w-full"
-                            style={{ backgroundColor: swatch.color }}
+                          Bloc sélectionné
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setBlockEditMode('content')}
+                          className={`py-1 text-[11px] font-medium rounded-[1px] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                            blockEditMode === 'content'
+                              ? 'bg-white text-[#1e1e1e] shadow-2xs'
+                              : 'text-[#50575e] hover:text-[#1e1e1e]'
+                          }`}
+                        >
+                          <Layers size={11} />
+                          <span>Médias &amp; listes</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Active Block Editor */}
+                    <div className="p-3.5">
+                      {blockEditMode === 'content' ? (
+                        <div className="space-y-3">
+                          <div className="flex flex-wrap gap-1">
+                            {CORE_CONTENT_TABS.map((t) => (
+                              <button
+                                key={t.id}
+                                type="button"
+                                onClick={() => setCoreContentTab(t.id)}
+                                className={`px-2 py-1 rounded-[2px] text-[10.5px] font-medium border cursor-pointer transition-colors ${
+                                  coreContentTab === t.id
+                                    ? 'border-[#3858e9] bg-[#f4f6ff] text-[#3858e9]'
+                                    : 'border-[#dcdcde] bg-white text-[#50575e] hover:text-[#1e1e1e]'
+                                }`}
+                              >
+                                {t.label}
+                              </button>
+                            ))}
+                          </div>
+                          <PortfolioContentEditor
+                            cv={selectedCv}
+                            themeId={themeId}
+                            data={data}
+                            onChange={onPortfolioChange}
+                            onSelectTheme={onChooseTheme}
+                            onUploadImage={onUploadImage}
+                            onNotify={onNotify}
+                            canUndo={canUndo}
+                            canRedo={canRedo}
+                            onUndo={onUndo}
+                            onRedo={onRedo}
+                            externalTab={coreContentTab}
+                            embedded
+                            visibleTabs={[]}
+                            hideHeroStrip
                           />
-                          <div className="px-1.5 py-1 text-[9.5px] text-[#50575e] truncate">
-                            {swatch.name}
+                        </div>
+                      ) : selectedBlockId === '__header__' ? (
+                        themeId !== 'classic-a4' ? (
+                          <PortfolioNavbarEditor
+                            value={data.navbar}
+                            sections={sections}
+                            brandFallback={
+                              selectedCv.personal.fullName || selectedCv.docTitle || 'Votre Nom'
+                            }
+                            onChange={(nextNavbar) =>
+                              onPortfolioChange({ ...data, navbar: nextNavbar })
+                            }
+                          />
+                        ) : (
+                          <p className="text-[11.5px] text-[#50575e]">
+                            Le menu flottant est actif sur les 4 modèles portfolio (Agence, Designer, Développeur, UI/UX).
+                          </p>
+                        )
+                      ) : selectedBlockId === '__hero__' ? (
+                        <div className="space-y-3">
+                          <button
+                            type="button"
+                            disabled={heroUploading}
+                            onClick={() => heroFileRef.current?.click()}
+                            className="w-full h-8 px-3 rounded-[2px] border border-[#3858e9] text-[#3858e9] hover:bg-[#f4f6ff] text-[12px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            {heroUploading ? (
+                              <Loader2 size={13} className="animate-spin" />
+                            ) : (
+                              <ImageIcon size={13} />
+                            )}
+                            <span>Remplacer la photo du héro</span>
+                          </button>
+                          <PortfolioContentEditor
+                            cv={selectedCv}
+                            themeId={themeId}
+                            data={data}
+                            onChange={onPortfolioChange}
+                            onSelectTheme={onChooseTheme}
+                            onUploadImage={onUploadImage}
+                            onNotify={onNotify}
+                            canUndo={canUndo}
+                            canRedo={canRedo}
+                            onUndo={onUndo}
+                            onRedo={onRedo}
+                            externalTab="presentation"
+                            embedded
+                            visibleTabs={[]}
+                            hideHeroStrip={themeId === 'classic-a4'}
+                          />
+                        </div>
+                      ) : selectedBlockId === '__contact__' ? (
+                        <div className="space-y-3">
+                          <div>
+                            <label className="block text-[11px] font-medium text-[#50575e] mb-1">
+                              E-mail
+                            </label>
+                            <input
+                              type="email"
+                              value={selectedCv.personal.email || ''}
+                              onChange={(e) =>
+                                onCvChange((prev) => ({
+                                  ...prev,
+                                  personal: { ...prev.personal, email: e.target.value },
+                                }))
+                              }
+                              className={INSPECTOR_INPUT}
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-medium text-[#50575e] mb-1">
+                              Téléphone
+                            </label>
+                            <input
+                              type="text"
+                              value={selectedCv.personal.phone || ''}
+                              onChange={(e) =>
+                                onCvChange((prev) => ({
+                                  ...prev,
+                                  personal: { ...prev.personal, phone: e.target.value },
+                                }))
+                              }
+                              className={INSPECTOR_INPUT}
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-medium text-[#50575e] mb-1">
+                              Ville / Localisation
+                            </label>
+                            <input
+                              type="text"
+                              value={selectedCv.personal.location || ''}
+                              onChange={(e) =>
+                                onCvChange((prev) => ({
+                                  ...prev,
+                                  personal: { ...prev.personal, location: e.target.value },
+                                }))
+                              }
+                              className={INSPECTOR_INPUT}
+                            />
+                          </div>
+                          <div className="pt-2 border-t border-[#e0e0e0] space-y-2">
+                            <div className="text-[11px] font-semibold text-[#1e1e1e]">
+                              Liens sociaux
+                            </div>
+                            {(['linkedin', 'github', 'behance', 'website'] as const).map((key) => (
+                              <div key={key}>
+                                <label className="block text-[10.5px] capitalize text-[#50575e] mb-0.5">
+                                  {key}
+                                </label>
+                                <input
+                                  type="url"
+                                  value={data.socialLinks?.[key] || ''}
+                                  onChange={(e) =>
+                                    onPortfolioChange({
+                                      ...data,
+                                      socialLinks: {
+                                        ...data.socialLinks,
+                                        [key]: e.target.value,
+                                      },
+                                    })
+                                  }
+                                  placeholder="https://..."
+                                  className={INSPECTOR_INPUT}
+                                />
+                              </div>
+                            ))}
                           </div>
                         </div>
-                      ))}
+                      ) : (
+                        <PortfolioSectionsManager
+                          cv={selectedCv}
+                          data={data}
+                          selectedSectionId={selectedSection?.id || null}
+                          onSelectSection={(id) => {
+                            if (id) setSelectedBlockId(id);
+                          }}
+                          onChangeData={onPortfolioChange}
+                          onNotify={onNotify}
+                          onJumpToCoreTab={(t) => {
+                            if (t === 'presentation') {
+                              setSelectedBlockId('__hero__');
+                              setBlockEditMode('section');
+                            } else {
+                              setCoreContentTab(t);
+                              setBlockEditMode('content');
+                            }
+                          }}
+                          embedded
+                        />
+                      )}
+                    </div>
+
+                    {/* Gutenberg HTML export for selected block */}
+                    <div className="p-3.5 space-y-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleCopy(
+                            `blk-${selectedBlockId}`,
+                            selectedBlockMarkup,
+                            `Bloc « ${blockLabel(selectedBlockId)} » copié au format Gutenberg.`
+                          )
+                        }
+                        className="w-full h-8 px-3 rounded-[2px] border border-[#dcdcde] bg-white hover:bg-[#f6f7f7] text-[#1e1e1e] text-[11.5px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        {copiedKey === `blk-${selectedBlockId}` ? (
+                          <Check size={12} className="text-[#3858e9]" />
+                        ) : (
+                          <Copy size={12} />
+                        )}
+                        <span>
+                          {copiedKey === `blk-${selectedBlockId}`
+                            ? 'Copié'
+                            : 'Copier ce bloc HTML WP'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowCodePreview((p) => !p)}
+                        className="w-full py-1 flex items-center justify-between text-[11px] font-medium text-[#3858e9] cursor-pointer"
+                      >
+                        <span className="inline-flex items-center gap-1">
+                          <Code2 size={12} />
+                          <span>{showCodePreview ? 'Masquer HTML' : 'Voir le code Gutenberg'}</span>
+                        </span>
+                        {showCodePreview ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                      </button>
+                      {showCodePreview && (
+                        <pre className="p-2.5 rounded-[2px] bg-[#1e1e1e] text-[#e0e0e0] text-[10px] leading-relaxed font-mono overflow-x-auto max-h-44">
+                          {selectedBlockMarkup}
+                        </pre>
+                      )}
                     </div>
                   </div>
-
-                  <div className="p-4 space-y-2 text-[11px] text-[#50575e]">
-                    <div className="font-semibold uppercase tracking-wide">
-                      Mise en page
-                    </div>
-                    <div className="flex justify-between">
-                      <span>Largeur contenu</span>
-                      <span className="font-mono text-[#1e1e1e]">
-                        {themeJson.settings.layout.contentSize}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>Largeur étendue</span>
-                      <span className="font-mono text-[#1e1e1e]">
-                        {themeJson.settings.layout.wideSize}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>Verrouillage</span>
-                      <span className="font-mono text-[#3858e9]">contentOnly</span>
-                    </div>
+                ) : (
+                  <div className="p-5 text-xs text-[#50575e]">
+                    Sélectionnez un CV pour modifier ses blocs.
+                  </div>
+                )
+              ) : (
+                /* ──── INSPECTOR : PAGE (MODÈLE, DESIGN, LIEN, EXPORT WP) ──── */
+                <div className="divide-y divide-[#e0e0e0]">
+                  <div className="p-2.5 bg-[#f6f7f7] grid grid-cols-3 gap-1">
+                    {(
+                      [
+                        { id: 'modele', label: 'Modèle', icon: Palette },
+                        { id: 'design', label: 'Design', icon: SlidersHorizontal },
+                        { id: 'lien', label: 'Lien', icon: Link2 },
+                      ] as const
+                    ).map((st) => {
+                      const StIcon = st.icon;
+                      return (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() => setPageSubTab(st.id)}
+                          className={`py-1.5 rounded-[2px] text-[11px] font-medium inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                            pageSubTab === st.id
+                              ? 'bg-white text-[#1e1e1e] border border-[#dcdcde]'
+                              : 'text-[#50575e] hover:text-[#1e1e1e]'
+                          }`}
+                        >
+                          <StIcon size={12} />
+                          <span>{st.label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
 
-                  <div className="p-4 space-y-2">
-                    <div className="text-[11px] font-semibold uppercase tracking-wide text-[#50575e]">
-                      Exporter vers WordPress
+                  {pageSubTab === 'modele' && (
+                    <div className="p-3.5 space-y-2.5">
+                      <p className="text-[11px] text-[#50575e] leading-relaxed">
+                        Changer de modèle modifie uniquement le design : vos textes, images et l’ordre des sections restent identiques.
+                      </p>
+                      <div className="space-y-2">
+                        {PORTFOLIO_TEMPLATES.map((tpl) => {
+                          const active = themeId === tpl.id;
+                          return (
+                            <button
+                              key={tpl.id}
+                              type="button"
+                              onClick={() => onChooseTheme(tpl.id)}
+                              className={`w-full text-left p-2.5 rounded-[2px] border cursor-pointer transition-colors space-y-1 ${
+                                active
+                                  ? 'border-[#3858e9] bg-[#f4f6ff]'
+                                  : 'border-[#e0e0e0] bg-white hover:border-[#3858e9]/60'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-2 text-[12px] font-semibold text-[#1e1e1e]">
+                                  <span
+                                    className="w-4 h-4 rounded-[2px] border border-black/15 shrink-0"
+                                    style={{ backgroundColor: tpl.defaultAccent }}
+                                  />
+                                  {tpl.name}
+                                </span>
+                                {active && <Check size={13} className="text-[#3858e9]" />}
+                              </div>
+                              <div className="text-[10.5px] text-[#50575e]">{tpl.audience}</div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {pageSubTab === 'design' && data && (
+                    <div className="p-3.5 space-y-4">
+                      <PortfolioThemePanel
+                        themeId={themeId}
+                        style={
+                          data.style || {
+                            paletteId: 'cobalt',
+                            colorMode: templateMeta.isDark ? 'dark' : 'light',
+                            fontPairing: 'modern-sans',
+                            radius: 'rounded',
+                            density: 'normal',
+                            gridColumns: 3,
+                            projectLayout: 'grid',
+                          }
+                        }
+                        onChangeStyle={(nextStyle) =>
+                          onPortfolioChange({ ...data, style: nextStyle })
+                        }
+                        onApplyPreset={(nextTheme, nextStyle) => {
+                          onChooseTheme(nextTheme);
+                          onPortfolioChange({ ...data, themeId: nextTheme, style: nextStyle });
+                        }}
+                        embedded
+                      />
+
+                      <div className="pt-3 border-t border-[#e0e0e0] space-y-2">
+                        <div className="text-[10.5px] font-semibold uppercase tracking-wide text-[#50575e]">
+                          Palette theme.json (v3)
+                        </div>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {themeJson.settings.color.palette.map((sw) => (
+                            <div key={sw.slug} className="border border-[#e0e0e0] rounded-[2px] overflow-hidden">
+                              <div className="h-6 w-full" style={{ backgroundColor: sw.color }} />
+                              <div className="px-1 py-0.5 text-[9px] text-[#50575e] truncate">
+                                {sw.name}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {pageSubTab === 'lien' && (
+                    <div className="p-3.5 space-y-3.5">
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-semibold text-[#1e1e1e]">
+                          Lien unique du portfolio
+                        </label>
+                        <input
+                          type="text"
+                          value={slugInput}
+                          onChange={(e) => onSlugInputChange(e.target.value)}
+                          placeholder="ex: jean-dupont"
+                          maxLength={60}
+                          className={`${INSPECTOR_INPUT} font-mono`}
+                        />
+                        <div className="px-2 py-1.5 rounded-[2px] bg-[#f6f7f7] border border-[#e0e0e0] text-[10px] font-mono text-[#50575e] truncate">
+                          {liveUrl}
+                        </div>
+                      </div>
+
+                      <div className="space-y-2 text-[11.5px]">
+                        <label className="flex items-start gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={isPublic}
+                            onChange={(e) => onIsPublicChange(e.target.checked)}
+                            className="mt-0.5 accent-[#3858e9]"
+                          />
+                          <span>Accessible publiquement</span>
+                        </label>
+                        <label className="flex items-start gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={showContact}
+                            onChange={(e) => onShowContactChange(e.target.checked)}
+                            className="mt-0.5 accent-[#3858e9]"
+                          />
+                          <span>Afficher e-mail et téléphone</span>
+                        </label>
+                        <label className="flex items-start gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={allowPdfDownload}
+                            onChange={(e) => onAllowPdfDownloadChange(e.target.checked)}
+                            className="mt-0.5 accent-[#3858e9]"
+                          />
+                          <span>Autoriser l’export PDF A4</span>
+                        </label>
+                      </div>
+
+                      <div className="p-2.5 rounded-[2px] bg-[#f6f7f7] border border-[#e0e0e0] space-y-1 text-[11px]">
+                        <div className="font-semibold text-[#1e1e1e] inline-flex items-center gap-1.5">
+                          <Users size={12} className="text-[#3858e9]" />
+                          <span>
+                            Annuaire Talents :{' '}
+                            {existingForSelected?.isPublic && existingForSelected?.isOpenToWork
+                              ? 'Visible'
+                              : 'Masqué'}
+                          </span>
+                        </div>
+                        <div className="flex gap-3 pl-4">
+                          <button
+                            type="button"
+                            onClick={onGoToSettings}
+                            className="text-[#3858e9] hover:underline cursor-pointer"
+                          >
+                            Paramètres
+                          </button>
+                          <button
+                            type="button"
+                            onClick={onGoToTalents}
+                            className="text-[#50575e] hover:text-[#1e1e1e] cursor-pointer"
+                          >
+                            Voir l’annuaire
+                          </button>
+                        </div>
+                      </div>
+
+                      {data && (
+                        <PortfolioFaviconPicker
+                          value={data.favicon}
+                          siteTitle={
+                            selectedCv?.personal.fullName
+                              ? `${selectedCv.personal.fullName} — Portfolio`
+                              : selectedCv?.docTitle || 'CV en ligne'
+                          }
+                          onChange={(nextFavicon) =>
+                            onPortfolioChange({ ...data, favicon: nextFavicon })
+                          }
+                          onUploadImage={onUploadImage}
+                          onNotify={onNotify}
+                        />
+                      )}
+
+                      {existingForSelected && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={!hasActiveSubscription}
+                            onClick={() => onCopySlug(existingForSelected.slug)}
+                            className="flex-1 h-8 px-2 rounded-[2px] border border-[#dcdcde] bg-white hover:bg-[#f6f7f7] disabled:opacity-50 text-[11px] font-medium inline-flex items-center justify-center gap-1 cursor-pointer"
+                          >
+                            {copiedSlug === existingForSelected.slug ? (
+                              <Check size={12} className="text-[#3858e9]" />
+                            ) : (
+                              <Copy size={12} />
+                            )}
+                            <span>{copiedSlug === existingForSelected.slug ? 'Copié' : 'Copier'}</span>
+                          </button>
+                          {hasActiveSubscription && (
+                            <a
+                              href={`/?cv=${encodeURIComponent(existingForSelected.slug)}`}
+                              className="flex-1 h-8 px-2 rounded-[2px] border border-[#3858e9] text-[#3858e9] hover:bg-[#f4f6ff] text-[11px] font-medium inline-flex items-center justify-center gap-1"
+                            >
+                              <ExternalLink size={12} />
+                              <span>Ouvrir</span>
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            disabled={deletingId === existingForSelected.id}
+                            onClick={() => onDeleteOnlineCv(existingForSelected)}
+                            aria-label="Retirer ce CV en ligne"
+                            className="h-8 w-8 rounded-[2px] border border-red-200 bg-white hover:bg-red-50 text-red-600 inline-flex items-center justify-center cursor-pointer disabled:opacity-50"
+                          >
+                            {deletingId === existingForSelected.id ? (
+                              <Loader2 size={12} className="animate-spin" />
+                            ) : (
+                              <Trash2 size={12} />
+                            )}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Always-visible WordPress Export Footer */}
+                  <div className="p-3.5 space-y-2 bg-[#f6f7f7]">
+                    <div className="text-[10.5px] font-semibold uppercase tracking-wide text-[#50575e]">
+                      Export WordPress (Gutenberg)
                     </div>
                     <button
                       type="button"
                       onClick={() =>
                         void handleCopy(
-                          'full-page',
+                          'full-wp',
                           fullMarkup,
-                          'HTML Gutenberg complet copié dans le presse-papiers.'
+                          'Page complète copiée au format HTML Gutenberg.'
                         )
                       }
-                      className="w-full h-8 px-3 rounded-[2px] bg-[#3858e9] hover:bg-[#2145e6] text-white text-[12px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="w-full h-8 px-3 rounded-[2px] bg-[#3858e9] hover:bg-[#2145e6] text-white text-[11.5px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      {copiedKey === 'full-page' ? <Check size={13} /> : <Copy size={13} />}
-                      <span>
-                        {copiedKey === 'full-page' ? 'Copié' : 'Copier HTML complet'}
-                      </span>
+                      {copiedKey === 'full-wp' ? <Check size={12} /> : <Copy size={12} />}
+                      <span>{copiedKey === 'full-wp' ? 'Copié' : 'Copier HTML complet'}</span>
                     </button>
                     <button
                       type="button"
                       onClick={handleDownloadThemeJson}
-                      className="w-full h-8 px-3 rounded-[2px] border border-[#dcdcde] bg-white hover:bg-[#f6f7f7] text-[#1e1e1e] text-[12px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="w-full h-8 px-3 rounded-[2px] border border-[#dcdcde] bg-white hover:bg-[#f0f0f0] text-[#1e1e1e] text-[11.5px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      <Download size={13} className="text-[#3858e9]" />
+                      <Download size={12} className="text-[#3858e9]" />
                       <span>Télécharger theme.json</span>
                     </button>
                   </div>
-                </>
+                </div>
               )}
             </div>
           </aside>

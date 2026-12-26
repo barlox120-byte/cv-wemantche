@@ -1,9 +1,17 @@
-import { CVDocument, PortfolioData } from '../types/wemantche';
+import {
+  CVDocument,
+  PortfolioAwardItem,
+  PortfolioData,
+  PortfolioFaqItem,
+  PortfolioPricingItem,
+  PortfolioSection,
+} from '../types/wemantche';
 import {
   GUTENBERG_PATTERN_CATALOG,
   GutenbergPatternCatalogItem,
   GutenbergPatternId,
 } from '../data/gutenbergThemeJson';
+import { getOrderedRenderableSections } from './portfolioUnified';
 
 export interface GutenbergBlockLock {
   move: boolean;
@@ -61,7 +69,6 @@ function serializeBlockAttributes(attrs: Record<string, unknown>): string {
   const entries = Object.entries(attrs).filter(([, value]) => value !== undefined);
   if (entries.length === 0) return '';
   const cleanObj = Object.fromEntries(entries);
-  // Protège les commentaires HTML Gutenberg contre la séquence "--"
   const json = JSON.stringify(cleanObj)
     .replace(/--/g, '\\u002d\\u002d')
     .replace(/</g, '\\u003c')
@@ -74,10 +81,7 @@ function findGallerySlotUrl(data: PortfolioData, slot: 'hero' | 'about'): string
   return found?.url || '';
 }
 
-function findProjectImageUrl(
-  projectId: string,
-  data: PortfolioData
-): string {
+function findProjectImageUrl(projectId: string, data: PortfolioData): string {
   const meta = data.projectMeta?.[projectId];
   if (meta?.imageUrl) return meta.imageUrl;
   if (meta?.imageId) {
@@ -87,9 +91,75 @@ function findProjectImageUrl(
   return '';
 }
 
+const LOCKED_CONTENT_ONLY = {
+  lock: { move: true, remove: true } as const,
+  templateLock: 'contentOnly' as const,
+};
+
+function makeLockedSectionGroup(
+  id: string,
+  anchor: string,
+  bgSlug: string,
+  innerBlocks: GutenbergBlockNode[],
+  extraAttrs: Record<string, unknown> = {}
+): GutenbergBlockNode {
+  return {
+    clientId: `gb-${id}`,
+    name: 'core/group',
+    attributes: {
+      anchor,
+      className: 'wemantche-locked-section',
+      backgroundColor: bgSlug,
+      layout: { type: 'constrained', wideSize: '1160px' },
+      ...LOCKED_CONTENT_ONLY,
+      ...extraAttrs,
+    },
+    innerBlocks,
+  };
+}
+
+function headingNode(
+  id: string,
+  content: string,
+  level: 1 | 2 | 3 | 4 = 2,
+  fontSize?: string
+): GutenbergBlockNode {
+  return {
+    clientId: `gb-h-${id}`,
+    name: 'core/heading',
+    level,
+    attributes: fontSize ? { fontSize } : {},
+    content,
+  };
+}
+
+function paragraphNode(
+  id: string,
+  content: string,
+  attrs: Record<string, unknown> = {}
+): GutenbergBlockNode {
+  return {
+    clientId: `gb-p-${id}`,
+    name: 'core/paragraph',
+    attributes: attrs,
+    content,
+  };
+}
+
+function toStringArray(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.map((item) => String(item ?? '').trim()).filter(Boolean)
+    : [];
+}
+
+function toObjectArray(value: unknown): Array<Record<string, unknown>> {
+  return Array.isArray(value)
+    ? value.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+    : [];
+}
+
 /**
- * Construit les 6 motifs Gutenberg verrouillés (templateLock: "contentOnly")
- * à partir des données réelles du CV et du PortfolioData (compatible Studio AI & MCP).
+ * Construit les 6 motifs Gutenberg verrouillés de base (templateLock: "contentOnly").
  */
 export function buildLockedPortfolioPatterns(
   cv: CVDocument,
@@ -97,323 +167,205 @@ export function buildLockedPortfolioPatterns(
 ): GutenbergPortfolioPattern[] {
   const fullName = cv.personal.fullName || cv.docTitle || 'Votre Nom';
   const roleTitle = cv.personal.title || 'Votre titre professionnel';
-  const heroImageUrl =
-    findGallerySlotUrl(data, 'hero') || cv.personal.photoDataUrl || '';
-  const aboutImageUrl =
-    findGallerySlotUrl(data, 'about') || heroImageUrl;
-  const lockAttrs = {
-    lock: { move: true, remove: true } as const,
-    templateLock: 'contentOnly' as const,
-  };
+  const heroImageUrl = findGallerySlotUrl(data, 'hero') || cv.personal.photoDataUrl || '';
+  const aboutImageUrl = findGallerySlotUrl(data, 'about') || heroImageUrl;
 
-  const heroRoot: GutenbergBlockNode = {
-    clientId: 'pat-hero-root',
-    name: 'core/group',
-    attributes: {
-      anchor: 'en-tete',
-      className: 'wemantche-locked-section',
-      backgroundColor: 'surface',
-      layout: { type: 'constrained', wideSize: '1160px' },
-      ...lockAttrs,
+  const heroRoot = makeLockedSectionGroup('pat-hero-root', 'en-tete', 'surface', [
+    {
+      clientId: 'pat-hero-cols',
+      name: 'core/columns',
+      attributes: { verticalAlignment: 'center' },
+      innerBlocks: [
+        {
+          clientId: 'pat-hero-col-text',
+          name: 'core/column',
+          attributes: { width: '62%' },
+          innerBlocks: [
+            paragraphNode('hero-badge', data.availabilityText || data.badgeLabel || 'Disponible', {
+              fontSize: 'sm',
+              textColor: 'accent',
+            }),
+            headingNode('hero-title', data.headline || `${fullName} — ${roleTitle}`, 1, '2xl'),
+            paragraphNode('hero-sub', data.subheadline || cv.personal.summary || '', {
+              fontSize: 'lg',
+              textColor: 'muted',
+            }),
+            {
+              clientId: 'pat-hero-btns',
+              name: 'core/buttons',
+              attributes: {},
+              innerBlocks: [
+                {
+                  clientId: 'pat-hero-cta-1',
+                  name: 'core/button',
+                  attributes: {},
+                  content: data.ctaPrimaryLabel || 'Voir mes projets',
+                  url: '#projets',
+                },
+                {
+                  clientId: 'pat-hero-cta-2',
+                  name: 'core/button',
+                  attributes: { className: 'is-style-outline' },
+                  content: data.ctaSecondaryLabel || 'Me contacter',
+                  url: '#contact',
+                },
+              ],
+            },
+          ],
+        },
+        {
+          clientId: 'pat-hero-col-media',
+          name: 'core/column',
+          attributes: { width: '38%' },
+          innerBlocks: [
+            {
+              clientId: 'pat-hero-image',
+              name: 'core/image',
+              attributes: { sizeSlug: 'large' },
+              url: heroImageUrl,
+              alt: `Portrait de ${fullName}`,
+            },
+          ],
+        },
+      ],
     },
-    innerBlocks: [
-      {
-        clientId: 'pat-hero-cols',
-        name: 'core/columns',
-        attributes: { verticalAlignment: 'center' },
-        innerBlocks: [
-          {
-            clientId: 'pat-hero-col-text',
-            name: 'core/column',
-            attributes: { width: '62%' },
-            innerBlocks: [
-              {
-                clientId: 'pat-hero-badge',
-                name: 'core/paragraph',
-                attributes: { fontSize: 'sm', textColor: 'accent' },
-                content: data.availabilityText || data.badgeLabel || 'Disponible',
-              },
-              {
-                clientId: 'pat-hero-title',
-                name: 'core/heading',
-                level: 1,
-                attributes: { fontSize: '2xl' },
-                content: data.headline || `${fullName} — ${roleTitle}`,
-              },
-              {
-                clientId: 'pat-hero-sub',
-                name: 'core/paragraph',
-                attributes: { fontSize: 'lg', textColor: 'muted' },
-                content: data.subheadline || cv.personal.summary || '',
-              },
-              {
-                clientId: 'pat-hero-btns',
-                name: 'core/buttons',
-                attributes: {},
-                innerBlocks: [
-                  {
-                    clientId: 'pat-hero-cta-1',
-                    name: 'core/button',
-                    attributes: {},
-                    content: data.ctaPrimaryLabel || 'Voir mes projets',
-                    url: '#projets',
-                  },
-                  {
-                    clientId: 'pat-hero-cta-2',
-                    name: 'core/button',
-                    attributes: { className: 'is-style-outline' },
-                    content: data.ctaSecondaryLabel || 'Me contacter',
-                    url: '#contact',
-                  },
-                ],
-              },
-            ],
-          },
-          {
-            clientId: 'pat-hero-col-media',
-            name: 'core/column',
-            attributes: { width: '38%' },
-            innerBlocks: [
-              {
-                clientId: 'pat-hero-image',
-                name: 'core/image',
-                attributes: { sizeSlug: 'large' },
-                url: heroImageUrl,
-                alt: `Portrait de ${fullName}`,
-              },
-            ],
-          },
-        ],
-      },
-    ],
-  };
+  ]);
 
-  const aboutRoot: GutenbergBlockNode = {
-    clientId: 'pat-about-root',
-    name: 'core/group',
-    attributes: {
-      anchor: 'a-propos',
-      className: 'wemantche-locked-section',
-      backgroundColor: 'canvas',
-      layout: { type: 'constrained', wideSize: '1160px' },
-      ...lockAttrs,
+  const aboutRoot = makeLockedSectionGroup('pat-about-root', 'a-propos', 'canvas', [
+    {
+      clientId: 'pat-about-cols',
+      name: 'core/columns',
+      attributes: { verticalAlignment: 'center' },
+      innerBlocks: [
+        {
+          clientId: 'pat-about-col-img',
+          name: 'core/column',
+          attributes: { width: '42%' },
+          innerBlocks: [
+            {
+              clientId: 'pat-about-image',
+              name: 'core/image',
+              attributes: { sizeSlug: 'large' },
+              url: aboutImageUrl,
+              alt: `Présentation de ${fullName}`,
+            },
+          ],
+        },
+        {
+          clientId: 'pat-about-col-text',
+          name: 'core/column',
+          attributes: { width: '58%' },
+          innerBlocks: [
+            headingNode('about-title', 'À propos', 2, 'xl'),
+            paragraphNode('about-summary', cv.personal.summary || ''),
+            {
+              clientId: 'pat-about-quote',
+              name: 'core/quote',
+              attributes: {},
+              content: data.quoteText || '',
+            },
+          ],
+        },
+      ],
     },
-    innerBlocks: [
-      {
-        clientId: 'pat-about-cols',
-        name: 'core/columns',
-        attributes: { verticalAlignment: 'center' },
-        innerBlocks: [
-          {
-            clientId: 'pat-about-col-img',
-            name: 'core/column',
-            attributes: { width: '42%' },
-            innerBlocks: [
-              {
-                clientId: 'pat-about-image',
-                name: 'core/image',
-                attributes: { sizeSlug: 'large' },
-                url: aboutImageUrl,
-                alt: `Présentation de ${fullName}`,
-              },
-            ],
-          },
-          {
-            clientId: 'pat-about-col-text',
-            name: 'core/column',
-            attributes: { width: '58%' },
-            innerBlocks: [
-              {
-                clientId: 'pat-about-heading',
-                name: 'core/heading',
-                level: 2,
-                attributes: { fontSize: 'xl' },
-                content: 'À propos',
-              },
-              {
-                clientId: 'pat-about-summary',
-                name: 'core/paragraph',
-                attributes: {},
-                content: cv.personal.summary || '',
-              },
-              {
-                clientId: 'pat-about-quote',
-                name: 'core/quote',
-                attributes: {},
-                content: data.quoteText || '',
-              },
-            ],
-          },
-        ],
-      },
-    ],
-  };
+  ]);
 
-  const skillsRoot: GutenbergBlockNode = {
-    clientId: 'pat-skills-root',
-    name: 'core/group',
-    attributes: {
-      anchor: 'competences',
-      className: 'wemantche-locked-section',
-      backgroundColor: 'surface',
-      layout: { type: 'constrained', wideSize: '1160px' },
-      ...lockAttrs,
-    },
-    innerBlocks: [
-      {
-        clientId: 'pat-skills-heading',
-        name: 'core/heading',
-        level: 2,
-        attributes: { fontSize: 'xl' },
-        content: 'Compétences',
-      },
-      {
-        clientId: 'pat-skills-list',
-        name: 'core/list',
-        attributes: { className: 'wemantche-skill-list' },
-        innerBlocks: (cv.skills || []).map((skill) => ({
-          clientId: `pat-skill-${skill.id}`,
-          name: 'core/list-item',
-          attributes: {},
-          content: skill.name,
-        })),
-      },
-    ],
-  };
-
-  const experiencesRoot: GutenbergBlockNode = {
-    clientId: 'pat-exp-root',
-    name: 'core/group',
-    attributes: {
-      anchor: 'experiences',
-      className: 'wemantche-locked-section',
-      backgroundColor: 'canvas',
-      layout: { type: 'constrained', wideSize: '1160px' },
-      ...lockAttrs,
-    },
-    innerBlocks: [
-      {
-        clientId: 'pat-exp-heading',
-        name: 'core/heading',
-        level: 2,
-        attributes: { fontSize: 'xl' },
-        content: 'Expériences',
-      },
-      ...(cv.experiences || []).map((exp): GutenbergBlockNode => ({
-        clientId: `pat-exp-${exp.id}`,
-        name: 'core/group',
-        attributes: { className: 'wemantche-timeline-item', layout: { type: 'default' } },
-        innerBlocks: [
-          {
-            clientId: `pat-exp-cols-${exp.id}`,
-            name: 'core/columns',
-            attributes: {},
-            innerBlocks: [
-              {
-                clientId: `pat-exp-period-col-${exp.id}`,
-                name: 'core/column',
-                attributes: { width: '28%' },
-                innerBlocks: [
-                  {
-                    clientId: `pat-exp-period-${exp.id}`,
-                    name: 'core/paragraph',
-                    attributes: { fontSize: 'sm', textColor: 'muted' },
-                    content: exp.period || '',
-                  },
-                ],
-              },
-              {
-                clientId: `pat-exp-body-col-${exp.id}`,
-                name: 'core/column',
-                attributes: { width: '72%' },
-                innerBlocks: [
-                  {
-                    clientId: `pat-exp-title-${exp.id}`,
-                    name: 'core/heading',
-                    level: 3,
-                    attributes: { fontSize: 'lg' },
-                    content: [exp.role, exp.company].filter(Boolean).join(' · '),
-                  },
-                  {
-                    clientId: `pat-exp-desc-${exp.id}`,
-                    name: 'core/paragraph',
-                    attributes: {},
-                    content: exp.description || '',
-                  },
-                ],
-              },
-            ],
-          },
-        ],
-      })),
-    ],
-  };
-
-  const projectsRoot: GutenbergBlockNode = {
-    clientId: 'pat-projects-root',
-    name: 'core/group',
-    attributes: {
-      anchor: 'projets',
-      className: 'wemantche-locked-section',
-      backgroundColor: 'surface',
-      layout: { type: 'constrained', wideSize: '1160px' },
-      ...lockAttrs,
-    },
-    innerBlocks: [
-      {
-        clientId: 'pat-projects-heading',
-        name: 'core/heading',
-        level: 2,
-        attributes: { fontSize: 'xl' },
-        content: 'Projets sélectionnés',
-      },
-      {
-        clientId: 'pat-projects-cols',
-        name: 'core/columns',
+  const skillsRoot = makeLockedSectionGroup('pat-skills-root', 'competences', 'surface', [
+    headingNode('skills-title', 'Compétences', 2, 'xl'),
+    {
+      clientId: 'pat-skills-list',
+      name: 'core/list',
+      attributes: { className: 'wemantche-skill-list' },
+      innerBlocks: (cv.skills || []).map((skill) => ({
+        clientId: `pat-skill-${skill.id}`,
+        name: 'core/list-item',
         attributes: {},
-        innerBlocks: (cv.projects || []).slice(0, 6).map((project): GutenbergBlockNode => {
-          const meta = data.projectMeta?.[project.id];
-          const title = meta?.title || project.title || 'Projet';
-          const category = meta?.category || project.role || 'Réalisation';
-          const description = meta?.description || project.description || '';
-          const imageUrl = findProjectImageUrl(project.id, data);
-          return {
-            clientId: `pat-proj-${project.id}`,
-            name: 'core/column',
-            attributes: { className: 'wemantche-project-card' },
-            innerBlocks: [
-              {
-                clientId: `pat-proj-img-${project.id}`,
-                name: 'core/image',
-                attributes: { sizeSlug: 'large' },
-                url: imageUrl,
-                alt: `Aperçu de ${title}`,
-              },
-              {
-                clientId: `pat-proj-cat-${project.id}`,
-                name: 'core/paragraph',
-                attributes: { fontSize: 'xs', textColor: 'accent' },
-                content: category,
-              },
-              {
-                clientId: `pat-proj-title-${project.id}`,
-                name: 'core/heading',
-                level: 3,
-                attributes: { fontSize: 'lg' },
-                content: title,
-              },
-              {
-                clientId: `pat-proj-desc-${project.id}`,
-                name: 'core/paragraph',
-                attributes: { fontSize: 'sm', textColor: 'muted' },
-                content: description,
-              },
-            ],
-          };
-        }),
-      },
-    ],
-  };
+        content: skill.name,
+      })),
+    },
+  ]);
+
+  const experiencesRoot = makeLockedSectionGroup('pat-exp-root', 'experiences', 'canvas', [
+    headingNode('exp-title', 'Expériences', 2, 'xl'),
+    ...(cv.experiences || []).map((exp): GutenbergBlockNode => ({
+      clientId: `pat-exp-${exp.id}`,
+      name: 'core/group',
+      attributes: { className: 'wemantche-timeline-item', layout: { type: 'default' } },
+      innerBlocks: [
+        {
+          clientId: `pat-exp-cols-${exp.id}`,
+          name: 'core/columns',
+          attributes: {},
+          innerBlocks: [
+            {
+              clientId: `pat-exp-period-col-${exp.id}`,
+              name: 'core/column',
+              attributes: { width: '28%' },
+              innerBlocks: [
+                paragraphNode(`exp-period-${exp.id}`, exp.period || '', {
+                  fontSize: 'sm',
+                  textColor: 'muted',
+                }),
+              ],
+            },
+            {
+              clientId: `pat-exp-body-col-${exp.id}`,
+              name: 'core/column',
+              attributes: { width: '72%' },
+              innerBlocks: [
+                headingNode(
+                  `exp-h-${exp.id}`,
+                  [exp.role, exp.company].filter(Boolean).join(' · '),
+                  3,
+                  'lg'
+                ),
+                paragraphNode(`exp-d-${exp.id}`, exp.description || ''),
+              ],
+            },
+          ],
+        },
+      ],
+    })),
+  ]);
+
+  const projectsRoot = makeLockedSectionGroup('pat-projects-root', 'projets', 'surface', [
+    headingNode('proj-title', 'Projets sélectionnés', 2, 'xl'),
+    {
+      clientId: 'pat-projects-cols',
+      name: 'core/columns',
+      attributes: {},
+      innerBlocks: (cv.projects || []).slice(0, 6).map((project): GutenbergBlockNode => {
+        const meta = data.projectMeta?.[project.id];
+        const title = meta?.title || project.title || 'Projet';
+        const category = meta?.category || project.role || 'Réalisation';
+        const description = meta?.description || project.description || '';
+        const imageUrl = findProjectImageUrl(project.id, data);
+        return {
+          clientId: `pat-proj-${project.id}`,
+          name: 'core/column',
+          attributes: { className: 'wemantche-project-card' },
+          innerBlocks: [
+            {
+              clientId: `pat-proj-img-${project.id}`,
+              name: 'core/image',
+              attributes: { sizeSlug: 'large' },
+              url: imageUrl,
+              alt: `Aperçu de ${title}`,
+            },
+            paragraphNode(`proj-cat-${project.id}`, category, {
+              fontSize: 'xs',
+              textColor: 'accent',
+            }),
+            headingNode(`proj-h-${project.id}`, title, 3, 'lg'),
+            paragraphNode(`proj-d-${project.id}`, description, {
+              fontSize: 'sm',
+              textColor: 'muted',
+            }),
+          ],
+        };
+      }),
+    },
+  ]);
 
   const contactLine = [
     cv.personal.email ? `E-mail : ${cv.personal.email}` : '',
@@ -423,31 +375,17 @@ export function buildLockedPortfolioPatterns(
     .filter(Boolean)
     .join(' · ');
 
-  const contactRoot: GutenbergBlockNode = {
-    clientId: 'pat-contact-root',
-    name: 'core/group',
-    attributes: {
-      anchor: 'contact',
-      className: 'wemantche-locked-section',
-      backgroundColor: 'ink',
-      textColor: 'surface',
-      layout: { type: 'constrained', wideSize: '1160px' },
-      ...lockAttrs,
-    },
-    innerBlocks: [
-      {
-        clientId: 'pat-contact-heading',
-        name: 'core/heading',
-        level: 2,
-        attributes: { fontSize: 'xl', textColor: 'surface' },
-        content: 'Discutons de votre projet',
-      },
-      {
-        clientId: 'pat-contact-line',
-        name: 'core/paragraph',
-        attributes: { fontSize: 'base' },
-        content: contactLine || 'Ajoutez vos coordonnées dans ce bloc.',
-      },
+  const contactRoot = makeLockedSectionGroup(
+    'pat-contact-root',
+    'contact',
+    'ink',
+    [
+      headingNode('contact-title', 'Discutons de votre projet', 2, 'xl'),
+      paragraphNode(
+        'contact-line',
+        contactLine || 'Ajoutez vos coordonnées dans ce bloc.',
+        { fontSize: 'base' }
+      ),
       {
         clientId: 'pat-contact-btns',
         name: 'core/buttons',
@@ -463,7 +401,8 @@ export function buildLockedPortfolioPatterns(
         ],
       },
     ],
-  };
+    { textColor: 'surface' }
+  );
 
   const roots: Record<GutenbergPatternId, GutenbergBlockNode> = {
     hero: heroRoot,
@@ -478,6 +417,369 @@ export function buildLockedPortfolioPatterns(
     ...item,
     root: roots[item.id],
   }));
+}
+
+/**
+ * Construit un bloc Gutenberg verrouillé (contentOnly) pour n'importe lequel
+ * des 23 types de sections dynamiques du portfolio.
+ */
+export function buildGutenbergNodeForSection(
+  section: PortfolioSection,
+  cv: CVDocument,
+  data: PortfolioData
+): GutenbergBlockNode {
+  const sData = section.data || {};
+  const inner: GutenbergBlockNode[] = [
+    headingNode(`sec-${section.id}`, section.title || section.type, 2, 'xl'),
+  ];
+  if (section.subtitle) {
+    inner.push(
+      paragraphNode(`sec-sub-${section.id}`, section.subtitle, {
+        fontSize: 'base',
+        textColor: 'muted',
+      })
+    );
+  }
+
+  switch (section.type) {
+    case 'about':
+      inner.push(
+        paragraphNode(
+          `about-${section.id}`,
+          String(sData.body || cv.personal.summary || '')
+        )
+      );
+      if (data.quoteText) {
+        inner.push({
+          clientId: `gb-q-${section.id}`,
+          name: 'core/quote',
+          attributes: {},
+          content: data.quoteText,
+        });
+      }
+      break;
+    case 'stats':
+    case 'metrics': {
+      const items = (data.stats || []).length > 0 ? data.stats : toObjectArray(sData.items);
+      inner.push({
+        clientId: `gb-stats-${section.id}`,
+        name: 'core/columns',
+        attributes: {},
+        innerBlocks: items.slice(0, 4).map((raw, i) => {
+          const item = raw as unknown as Record<string, unknown>;
+          return {
+            clientId: `gb-stat-${section.id}-${i}`,
+            name: 'core/column',
+            attributes: {},
+            innerBlocks: [
+              headingNode(
+                `st-v-${section.id}-${i}`,
+                String(item.value || '0'),
+                3,
+                'xl'
+              ),
+              paragraphNode(
+                `st-l-${section.id}-${i}`,
+                String(item.label || ''),
+                { fontSize: 'sm', textColor: 'muted' }
+              ),
+            ],
+          };
+        }),
+      });
+      break;
+    }
+    case 'services': {
+      const items = data.services || [];
+      inner.push({
+        clientId: `gb-srv-${section.id}`,
+        name: 'core/columns',
+        attributes: {},
+        innerBlocks: items.slice(0, 4).map((srv) => ({
+          clientId: `gb-srv-c-${srv.id}`,
+          name: 'core/column',
+          attributes: {},
+          innerBlocks: [
+            headingNode(`srv-h-${srv.id}`, srv.title, 3, 'lg'),
+            paragraphNode(`srv-p-${srv.id}`, srv.description, {
+              fontSize: 'sm',
+              textColor: 'muted',
+            }),
+          ],
+        })),
+      });
+      break;
+    }
+    case 'projects': {
+      const projects = (cv.projects || []).slice(0, 6);
+      inner.push({
+        clientId: `gb-proj-${section.id}`,
+        name: 'core/columns',
+        attributes: {},
+        innerBlocks: projects.map((project) => {
+          const meta = data.projectMeta?.[project.id];
+          const title = meta?.title || project.title;
+          const desc = meta?.description || project.description;
+          const cat = meta?.category || project.role || 'Projet';
+          return {
+            clientId: `gb-pj-${project.id}`,
+            name: 'core/column',
+            attributes: { className: 'wemantche-project-card' },
+            innerBlocks: [
+              {
+                clientId: `gb-pj-img-${project.id}`,
+                name: 'core/image',
+                attributes: { sizeSlug: 'large' },
+                url: findProjectImageUrl(project.id, data),
+                alt: title,
+              },
+              paragraphNode(`pj-cat-${project.id}`, cat, { fontSize: 'xs', textColor: 'accent' }),
+              headingNode(`pj-h-${project.id}`, title, 3, 'lg'),
+              paragraphNode(`pj-p-${project.id}`, desc, { fontSize: 'sm', textColor: 'muted' }),
+            ],
+          };
+        }),
+      });
+      break;
+    }
+    case 'experience': {
+      for (const exp of cv.experiences || []) {
+        inner.push(
+          headingNode(
+            `exp-h-${section.id}-${exp.id}`,
+            `${exp.role}${exp.company ? ` · ${exp.company}` : ''}`,
+            3,
+            'lg'
+          )
+        );
+        if (exp.period) {
+          inner.push(
+            paragraphNode(`exp-per-${exp.id}`, exp.period, {
+              fontSize: 'sm',
+              textColor: 'muted',
+            })
+          );
+        }
+        if (exp.description) {
+          inner.push(paragraphNode(`exp-d-${exp.id}`, exp.description));
+        }
+      }
+      break;
+    }
+    case 'skills': {
+      inner.push({
+        clientId: `gb-sk-${section.id}`,
+        name: 'core/list',
+        attributes: { className: 'wemantche-skill-list' },
+        innerBlocks: (cv.skills || []).map((sk) => ({
+          clientId: `gb-ski-${sk.id}`,
+          name: 'core/list-item',
+          attributes: {},
+          content: sk.name,
+        })),
+      });
+      break;
+    }
+    case 'education': {
+      for (const edu of cv.education || []) {
+        inner.push(
+          headingNode(
+            `edu-h-${edu.id}`,
+            `${edu.degree}${edu.school ? ` · ${edu.school}` : ''}`,
+            3,
+            'lg'
+          )
+        );
+        inner.push(
+          paragraphNode(`edu-y-${edu.id}`, [edu.year, edu.details].filter(Boolean).join(' — '), {
+            fontSize: 'sm',
+            textColor: 'muted',
+          })
+        );
+      }
+      break;
+    }
+    case 'testimonials': {
+      for (const t of data.testimonials || []) {
+        inner.push({
+          clientId: `gb-test-${t.id}`,
+          name: 'core/quote',
+          attributes: {},
+          content: `${t.quote} — ${t.author}${t.role ? `, ${t.role}` : ''}`,
+        });
+      }
+      break;
+    }
+    case 'team': {
+      for (const exp of data.experts || []) {
+        inner.push(headingNode(`tm-h-${exp.id}`, `${exp.name} · ${exp.role}`, 3, 'lg'));
+        if (exp.bio) inner.push(paragraphNode(`tm-b-${exp.id}`, exp.bio));
+      }
+      break;
+    }
+    case 'faq': {
+      const items = (Array.isArray(sData.items) ? sData.items : []) as PortfolioFaqItem[];
+      for (const item of items) {
+        if (!item?.question) continue;
+        inner.push(headingNode(`faq-q-${item.id}`, item.question, 3, 'lg'));
+        inner.push(paragraphNode(`faq-a-${item.id}`, item.answer || ''));
+      }
+      break;
+    }
+    case 'awards': {
+      const items = (Array.isArray(sData.items) ? sData.items : []) as PortfolioAwardItem[];
+      for (const item of items) {
+        if (!item?.title) continue;
+        inner.push(
+          headingNode(
+            `aw-h-${item.id}`,
+            `${item.title}${item.year ? ` (${item.year})` : ''}`,
+            3,
+            'lg'
+          )
+        );
+        inner.push(
+          paragraphNode(
+            `aw-p-${item.id}`,
+            [item.issuer, item.description].filter(Boolean).join(' — '),
+            { fontSize: 'sm', textColor: 'muted' }
+          )
+        );
+      }
+      break;
+    }
+    case 'pricing': {
+      const items = (Array.isArray(sData.items) ? sData.items : []) as PortfolioPricingItem[];
+      inner.push({
+        clientId: `gb-prc-${section.id}`,
+        name: 'core/columns',
+        attributes: {},
+        innerBlocks: items.slice(0, 4).map((item) => ({
+          clientId: `gb-prc-i-${item.id}`,
+          name: 'core/column',
+          attributes: {},
+          innerBlocks: [
+            headingNode(`prc-h-${item.id}`, `${item.name} · ${item.price}`, 3, 'lg'),
+            paragraphNode(`prc-d-${item.id}`, item.description || '', {
+              fontSize: 'sm',
+              textColor: 'muted',
+            }),
+          ],
+        })),
+      });
+      break;
+    }
+    case 'quote': {
+      inner.push({
+        clientId: `gb-qt-${section.id}`,
+        name: 'core/quote',
+        attributes: {},
+        content: String(sData.body || data.quoteText || section.subtitle || ''),
+      });
+      break;
+    }
+    case 'cta': {
+      if (sData.body) {
+        inner.push(paragraphNode(`cta-b-${section.id}`, String(sData.body)));
+      }
+      if (sData.ctaLabel) {
+        inner.push({
+          clientId: `gb-cta-btns-${section.id}`,
+          name: 'core/buttons',
+          attributes: {},
+          innerBlocks: [
+            {
+              clientId: `gb-cta-btn-${section.id}`,
+              name: 'core/button',
+              attributes: {},
+              content: String(sData.ctaLabel),
+              url: String(sData.ctaUrl || '#contact'),
+            },
+          ],
+        });
+      }
+      break;
+    }
+    case 'gallery': {
+      const urls = (data.galleryImages || []).slice(0, 6);
+      inner.push({
+        clientId: `gb-gal-${section.id}`,
+        name: 'core/columns',
+        attributes: {},
+        innerBlocks: urls.map((img) => ({
+          clientId: `gb-gal-i-${img.id}`,
+          name: 'core/column',
+          attributes: {},
+          innerBlocks: [
+            {
+              clientId: `gb-gal-img-${img.id}`,
+              name: 'core/image',
+              attributes: { sizeSlug: 'large' },
+              url: img.url,
+              alt: img.label || 'Image galerie',
+            },
+          ],
+        })),
+      });
+      break;
+    }
+    case 'marquee': {
+      const badges = toStringArray(sData.badges);
+      const list = badges.length > 0 ? badges : data.valuesTicker || [];
+      inner.push({
+        clientId: `gb-mq-${section.id}`,
+        name: 'core/list',
+        attributes: { className: 'wemantche-skill-list' },
+        innerBlocks: list.map((txt, idx) => ({
+          clientId: `gb-mq-i-${section.id}-${idx}`,
+          name: 'core/list-item',
+          attributes: {},
+          content: txt,
+        })),
+      });
+      break;
+    }
+    default: {
+      if (sData.body) {
+        inner.push(paragraphNode(`body-${section.id}`, String(sData.body)));
+      }
+      const bullets = toStringArray(sData.bullets);
+      if (bullets.length > 0) {
+        inner.push({
+          clientId: `gb-bul-${section.id}`,
+          name: 'core/list',
+          attributes: {},
+          innerBlocks: bullets.map((b, i) => ({
+            clientId: `gb-bul-i-${section.id}-${i}`,
+            name: 'core/list-item',
+            attributes: {},
+            content: b,
+          })),
+        });
+      }
+      const items = toObjectArray(sData.items);
+      for (let i = 0; i < items.length; i += 1) {
+        const it = items[i];
+        const label = String(it.title || it.name || it.label || it.question || '');
+        const text = String(it.description || it.body || it.answer || it.value || '');
+        if (label) inner.push(headingNode(`it-h-${section.id}-${i}`, label, 3, 'lg'));
+        if (text) inner.push(paragraphNode(`it-p-${section.id}-${i}`, text));
+      }
+      if (sData.videoUrl) {
+        inner.push(
+          paragraphNode(`vid-${section.id}`, `Vidéo : ${safeGutenbergUrl(String(sData.videoUrl))}`, {
+            fontSize: 'sm',
+            textColor: 'muted',
+          })
+        );
+      }
+      break;
+    }
+  }
+
+  return makeLockedSectionGroup(section.id, section.id, 'surface', inner, {
+    sectionType: section.type,
+  });
 }
 
 /**
@@ -569,19 +871,50 @@ export function serializeBlockToGutenbergHtml(node: GutenbergBlockNode): string 
   }
 }
 
+export function serializeSectionToGutenbergHtml(
+  section: PortfolioSection,
+  cv: CVDocument,
+  data: PortfolioData
+): string {
+  return serializeBlockToGutenbergHtml(buildGutenbergNodeForSection(section, cv, data));
+}
+
 export function serializePatternToGutenbergHtml(
   pattern: GutenbergPortfolioPattern
 ): string {
   return serializeBlockToGutenbergHtml(pattern.root);
 }
 
+/**
+ * Exporte l'intégralité du portfolio actif au format Gutenberg WordPress :
+ * En-tête (Héro) + toutes les sections actives ordonnées (23 types supportés) + Contact.
+ */
 export function serializePortfolioToGutenbergHtml(
   cv: CVDocument,
   data: PortfolioData
 ): string {
-  return buildLockedPortfolioPatterns(cv, data)
-    .map(serializePatternToGutenbergHtml)
-    .join('\n\n');
+  const basePatterns = buildLockedPortfolioPatterns(cv, data);
+  const hero = basePatterns.find((p) => p.id === 'hero');
+  const contact = basePatterns.find((p) => p.id === 'contact');
+  const orderedSections = getOrderedRenderableSections(data);
+
+  const chunks: string[] = [];
+  if (hero) chunks.push(serializePatternToGutenbergHtml(hero));
+
+  if (orderedSections.length > 0) {
+    for (const sec of orderedSections) {
+      chunks.push(serializeSectionToGutenbergHtml(sec, cv, data));
+    }
+  } else {
+    for (const pat of basePatterns) {
+      if (pat.id !== 'hero' && pat.id !== 'contact') {
+        chunks.push(serializePatternToGutenbergHtml(pat));
+      }
+    }
+  }
+
+  if (contact) chunks.push(serializePatternToGutenbergHtml(contact));
+  return chunks.join('\n\n');
 }
 
 export function isContentOnlyLocked(pattern: GutenbergPortfolioPattern): boolean {

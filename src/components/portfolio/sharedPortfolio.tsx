@@ -1,16 +1,21 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import {
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
   ArrowUpRight,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Code2,
+  Copy,
+  EyeOff,
   Layers,
   Layout,
   Lightbulb,
+  Lock,
   Mail,
   MapPin,
   Menu,
@@ -63,6 +68,14 @@ import {
   SpotlightCard,
 } from './reactBits';
 
+export interface PortfolioBlockEditorBridge {
+  selectedBlockId: string | null;
+  onSelectBlock: (blockId: string) => void;
+  onMoveSection?: (sectionId: string, direction: 'up' | 'down') => void;
+  onToggleSection?: (sectionId: string) => void;
+  onCopySectionHtml?: (sectionId: string) => void;
+}
+
 export interface PortfolioRuntimeContextValue {
   navbar?: PortfolioNavbarConfig;
   publicSlug?: string;
@@ -70,9 +83,123 @@ export interface PortfolioRuntimeContextValue {
   editMode?: boolean;
   showContact?: boolean;
   onTrackEvent?: (type: OnlineCvEventType, label?: string) => void;
+  blockEditor?: PortfolioBlockEditorBridge;
 }
 
 export const PortfolioRuntimeContext = createContext<PortfolioRuntimeContextValue>({});
+
+function GutenbergBlockFrame({
+  blockId,
+  label,
+  canMove = false,
+  canToggle = false,
+  bridge,
+  children,
+}: {
+  blockId: string;
+  label: string;
+  canMove?: boolean;
+  canToggle?: boolean;
+  bridge?: PortfolioBlockEditorBridge;
+  children: React.ReactNode;
+}) {
+  if (!bridge) return <>{children}</>;
+  const isSelected = bridge.selectedBlockId === blockId;
+  return (
+    <div
+      data-wp-block-id={blockId}
+      onClickCapture={(e) => {
+        // Sélectionne le bloc Gutenberg au clic sans bloquer les boutons internes d'édition
+        const target = e.target as HTMLElement | null;
+        if (target?.closest('[data-wp-toolbar="true"]')) return;
+        bridge.onSelectBlock(blockId);
+      }}
+      className={`relative group/wpblock transition-shadow ${
+        isSelected
+          ? 'ring-2 ring-inset ring-[#3858e9] z-20'
+          : 'hover:ring-1 hover:ring-inset hover:ring-[#3858e9]/55'
+      }`}
+    >
+      {isSelected && (
+        <div
+          data-wp-toolbar="true"
+          role="toolbar"
+          aria-label={`Outils du bloc ${label}`}
+          className="sticky top-2 left-2 z-30 w-fit ml-2 mt-2 mb-[-34px] inline-flex items-center bg-white border border-[#1e1e1e] rounded-[2px] shadow-md text-[#1e1e1e] text-[11px] font-medium h-8 divide-x divide-[#e0e0e0]"
+        >
+          <span className="px-2.5 h-full inline-flex items-center gap-1.5 font-semibold whitespace-nowrap max-w-[180px] truncate">
+            <span>{label}</span>
+          </span>
+          {canMove && bridge.onMoveSection && (
+            <div className="inline-flex h-full">
+              <button
+                type="button"
+                title="Monter la section"
+                aria-label="Monter la section"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  bridge.onMoveSection?.(blockId, 'up');
+                }}
+                className="w-7 h-full inline-flex items-center justify-center hover:bg-[#f0f0f0] cursor-pointer"
+              >
+                <ArrowUp size={12} />
+              </button>
+              <button
+                type="button"
+                title="Descendre la section"
+                aria-label="Descendre la section"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  bridge.onMoveSection?.(blockId, 'down');
+                }}
+                className="w-7 h-full inline-flex items-center justify-center hover:bg-[#f0f0f0] cursor-pointer"
+              >
+                <ArrowDown size={12} />
+              </button>
+            </div>
+          )}
+          {canToggle && bridge.onToggleSection && (
+            <button
+              type="button"
+              title="Masquer la section"
+              aria-label="Masquer la section"
+              onClick={(e) => {
+                e.stopPropagation();
+                bridge.onToggleSection?.(blockId);
+              }}
+              className="px-2 h-full inline-flex items-center gap-1 hover:bg-[#f0f0f0] cursor-pointer whitespace-nowrap"
+            >
+              <EyeOff size={12} />
+            </button>
+          )}
+          <span
+            title="templateLock: contentOnly · mise en page interne protégée"
+            className="px-2 h-full hidden sm:inline-flex items-center gap-1 text-[#50575e] whitespace-nowrap"
+          >
+            <Lock size={11} className="text-[#3858e9]" />
+            <span>Contenu seul</span>
+          </span>
+          {bridge.onCopySectionHtml && (
+            <button
+              type="button"
+              title="Copier le HTML Gutenberg"
+              aria-label="Copier le HTML Gutenberg"
+              onClick={(e) => {
+                e.stopPropagation();
+                bridge.onCopySectionHtml?.(blockId);
+              }}
+              className="px-2 h-full inline-flex items-center gap-1 hover:bg-[#f0f0f0] text-[#3858e9] cursor-pointer whitespace-nowrap"
+            >
+              <Copy size={11} />
+              <span className="hidden md:inline">HTML</span>
+            </button>
+          )}
+        </div>
+      )}
+      {children}
+    </div>
+  );
+}
 
 export type PortfolioDesignVariant =
   | 'agency-yellow'
@@ -2183,10 +2310,9 @@ export function UnifiedPortfolioSections({
 
   return (
     <>
-      {orderedSections.map((section) =>
-        isCoreSectionType(section.type) ? (
+      {orderedSections.map((section) => {
+        const inner = isCoreSectionType(section.type) ? (
           <CoreSectionBlock
-            key={section.id}
             section={section}
             variant={variant}
             doc={doc}
@@ -2199,15 +2325,26 @@ export function UnifiedPortfolioSections({
           />
         ) : (
           <AnimatedPortfolioSection
-            key={section.id}
             section={section}
             data={data}
             editMode={editMode}
             onSelectSection={onSelectSection}
             containerClassName={containerClass}
           />
-        )
-      )}
+        );
+        return (
+          <GutenbergBlockFrame
+            key={section.id}
+            blockId={section.id}
+            label={section.title || section.type}
+            canMove
+            canToggle
+            bridge={runtime.blockEditor}
+          >
+            {inner}
+          </GutenbergBlockFrame>
+        );
+      })}
       {lightboxItem && (
         <PortfolioLightbox
           item={lightboxItem}
@@ -2242,16 +2379,21 @@ export function UnifiedPortfolioContactFooter({
   ].filter((x): x is { label: string; href: string } => Boolean(x));
 
   return (
-    <footer
-      id="pf-contact"
-      style={{
-        borderTop: '1px solid var(--pf-border)',
-        backgroundColor: variant === 'agency-yellow' ? 'var(--pf-surface)' : undefined,
-        paddingBlock: 'var(--pf-section-py)',
-      }}
+    <GutenbergBlockFrame
+      blockId="__contact__"
+      label="Contact & Pied de page"
+      bridge={runtime.blockEditor}
     >
-      <div className={`${containerClass} space-y-10`}>
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <footer
+        id="pf-contact"
+        style={{
+          borderTop: '1px solid var(--pf-border)',
+          backgroundColor: variant === 'agency-yellow' ? 'var(--pf-surface)' : undefined,
+          paddingBlock: 'var(--pf-section-py)',
+        }}
+      >
+        <div className={`${containerClass} space-y-10`}>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <div className={hero.ctaImg && variant === 'agency-yellow' ? 'lg:col-span-7 space-y-5' : 'lg:col-span-8 space-y-5'}>
             <div
               className="text-[11px] font-mono font-semibold uppercase tracking-[0.16em]"
@@ -2365,7 +2507,8 @@ export function UnifiedPortfolioContactFooter({
           )}
         </div>
       </div>
-    </footer>
+      </footer>
+    </GutenbergBlockFrame>
   );
 }
 

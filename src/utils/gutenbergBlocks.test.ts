@@ -11,7 +11,13 @@ import {
   safeGutenbergUrl,
   serializePatternToGutenbergHtml,
   serializePortfolioToGutenbergHtml,
+  serializeSectionToGutenbergHtml,
 } from './gutenbergBlocks';
+import {
+  createPortfolioSection,
+  PORTFOLIO_SECTION_CATALOG,
+} from './portfolioSchema';
+import { PortfolioSectionType } from '../types/wemantche';
 
 function createSampleCv(): CVDocument {
   return {
@@ -151,3 +157,31 @@ test('generates valid WordPress theme.json v3 with locked layout controls', () =
   assert.equal(themeJson.settings.blocks['core/group'].layout && (themeJson.settings.blocks['core/group'].layout as { allowEditing: boolean }).allowEditing, false);
   assert.equal(themeJson.templateParts.length, 2);
 });
+
+test('serializes all 23 portfolio section types with contentOnly lock and live order', () => {
+  const cv = createSampleCv();
+  const data = createSamplePortfolioData();
+  const allTypes = Object.keys(PORTFOLIO_SECTION_CATALOG) as PortfolioSectionType[];
+  assert.equal(allTypes.length, 23);
+
+  const sections = allTypes.map((type, idx) =>
+    createPortfolioSection(type, idx, { portfolioData: data, cv })
+  );
+
+  for (const sec of sections) {
+    const html = serializeSectionToGutenbergHtml(sec, cv, data);
+    assert.match(html, /^<!-- wp:group /);
+    assert.match(html, /"templateLock":"contentOnly"/);
+    assert.match(html, /"lock":\{"move":true,"remove":true\}/);
+    assert.match(html, /<!-- \/wp:group -->$/);
+  }
+
+  const orderedHtml = serializePortfolioToGutenbergHtml(cv, {
+    ...data,
+    sections,
+  });
+  const firstIdx = orderedHtml.indexOf(`id="${sections[0].id}"`);
+  const lastIdx = orderedHtml.indexOf(`id="${sections[sections.length - 1].id}"`);
+  assert.equal(firstIdx > 0 && lastIdx > firstIdx, true);
+});
+
