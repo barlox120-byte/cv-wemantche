@@ -101,18 +101,39 @@ export function UiUxSunnyPortfolio({
 
         <div className={`${containerClass} relative z-10 space-y-12 sm:space-y-16`}>
           <div className="max-w-4xl mx-auto text-center space-y-6">
-            {(hero.badgeLabel || hero.availabilityText) && (
+            {(hero.badgeLabel || hero.availabilityText || inlineHero) && (
               <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-mono uppercase tracking-[0.14em]">
-                {hero.badgeLabel && (
-                  <span style={{ color: 'var(--pf-muted)' }}>{hero.badgeLabel}</span>
+                {(hero.badgeLabel || inlineHero) && (
+                  <InlineEditableText
+                    as="span"
+                    editable={Boolean(inlineHero)}
+                    value={hero.badgeLabel}
+                    placeholder="Badge"
+                    ariaLabel="Modifier le badge"
+                    style={{ color: 'var(--pf-muted)' }}
+                    onCommit={inlineHero ? (val) => inlineHero('badgeLabel', val) : undefined}
+                  />
                 )}
-                {hero.badgeLabel && hero.availabilityText && (
+                {(hero.badgeLabel || inlineHero) && (hero.availabilityText || inlineHero) && (
                   <span aria-hidden="true" style={{ color: 'var(--pf-muted)' }}>·</span>
                 )}
-                {hero.availabilityText && (
-                  <ShinyText className="font-semibold" style={{ color: 'var(--pf-accent)' }}>
-                    {hero.availabilityText}
-                  </ShinyText>
+                {(hero.availabilityText || inlineHero) && (
+                  inlineHero ? (
+                    <InlineEditableText
+                      as="span"
+                      editable
+                      value={hero.availabilityText}
+                      placeholder="Disponibilité"
+                      ariaLabel="Modifier la disponibilité"
+                      className="font-semibold"
+                      style={{ color: 'var(--pf-accent)' }}
+                      onCommit={(val) => inlineHero('availabilityText', val)}
+                    />
+                  ) : (
+                    <ShinyText className="font-semibold" style={{ color: 'var(--pf-accent)' }}>
+                      {hero.availabilityText}
+                    </ShinyText>
+                  )
                 )}
               </div>
             )}
@@ -171,19 +192,26 @@ export function UiUxSunnyPortfolio({
             <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-3.5 pt-2">
               <MagneticButton
                 type="button"
-                onClick={() => scrollToPortfolioId(primaryTargetId)}
+                onClick={() => { if (!inlineHero) scrollToPortfolioId(primaryTargetId); }}
                 className="h-12 w-full sm:w-auto justify-center px-6 sm:px-8 text-sm font-bold rounded-full inline-flex items-center gap-2 cursor-pointer hover:opacity-90 sm:whitespace-nowrap"
                 style={{
                   backgroundColor: 'var(--pf-accent)',
                   color: 'var(--pf-accent-fg)',
                 }}
               >
-                <span>{hero.ctaPrimaryLabel}</span>
+                <InlineEditableText
+                  as="span"
+                  editable={Boolean(inlineHero)}
+                  value={hero.ctaPrimaryLabel}
+                  placeholder="Bouton principal"
+                  ariaLabel="Modifier le bouton principal"
+                  onCommit={inlineHero ? (val) => inlineHero('ctaPrimaryLabel', val) : undefined}
+                />
                 <ArrowRight size={15} />
               </MagneticButton>
               <button
                 type="button"
-                onClick={() => scrollToPortfolioId('pf-contact')}
+                onClick={() => { if (!inlineHero) scrollToPortfolioId('pf-contact'); }}
                 className="h-12 w-full sm:w-auto justify-center px-6 sm:px-7 text-sm font-semibold rounded-full cursor-pointer transition-opacity hover:opacity-80 sm:whitespace-nowrap"
                 style={{
                   border: '1px solid var(--pf-border)',
@@ -191,7 +219,14 @@ export function UiUxSunnyPortfolio({
                   color: 'var(--pf-text)',
                 }}
               >
-                {hero.ctaSecondaryLabel}
+                <InlineEditableText
+                  as="span"
+                  editable={Boolean(inlineHero)}
+                  value={hero.ctaSecondaryLabel}
+                  placeholder="Bouton secondaire"
+                  ariaLabel="Modifier le bouton secondaire"
+                  onCommit={inlineHero ? (val) => inlineHero('ctaSecondaryLabel', val) : undefined}
+                />
               </button>
             </div>
           </div>
@@ -303,7 +338,15 @@ export function UiUxSunnyPortfolio({
                     className="text-xl sm:text-2xl font-bold leading-snug"
                     style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
                   >
-                    « {hero.quoteText || hero.subheadline || hero.headline} »
+                    « <InlineEditableText
+                      as="span"
+                      editable={Boolean(inlineHero)}
+                      multiline
+                      value={hero.quoteText || hero.subheadline || hero.headline}
+                      placeholder="Votre approche en une phrase…"
+                      ariaLabel="Modifier la citation"
+                      onCommit={inlineHero ? (val) => inlineHero('quoteText', val) : undefined}
+                    /> »
                   </p>
                   <span className="text-xs font-mono" style={{ color: 'var(--pf-muted)' }}>
                     {hero.fullName}

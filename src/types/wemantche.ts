@@ -389,6 +389,21 @@ export interface PortfolioNavbarConfig {
   customLinks?: PortfolioNavbarCustomLink[];
 }
 
+export interface PortfolioFooterConfig {
+  eyebrow?: string;
+  heading?: string;
+  subtitle?: string;
+  copyrightText?: string;
+  showForm?: boolean;
+  formSubmitLabel?: string;
+  formNamePlaceholder?: string;
+  formEmailPlaceholder?: string;
+  formCompanyPlaceholder?: string;
+  formSubjectPlaceholder?: string;
+  formMessagePlaceholder?: string;
+  formSecurityNote?: string;
+}
+
 export interface PortfolioData {
   schemaVersion?: number;
   themeId: PortfolioThemeId;
@@ -410,6 +425,7 @@ export interface PortfolioData {
   socialLinks: PortfolioSocialLinks;
   favicon?: PortfolioFaviconConfig;
   navbar?: PortfolioNavbarConfig;
+  footer?: PortfolioFooterConfig;
   style?: PortfolioStyleConfig;
   motion?: PortfolioGlobalMotion;
   sections?: PortfolioSection[];

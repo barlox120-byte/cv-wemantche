@@ -50,6 +50,7 @@ import {
   OnlineCVRecord,
   OnlineCvMessageRecord,
   PortfolioData,
+  PortfolioFooterConfig,
   PortfolioRevisionDetailRecord,
   PortfolioSection,
   PortfolioSectionBlock,
@@ -98,6 +99,10 @@ import {
   isShortDisplayUrl,
   resolveBlockEditorTarget,
 } from '../../utils/onlineCvUx';
+import {
+  buildManagedItemsPatch,
+  getEffectiveSectionItems,
+} from '../../utils/portfolioSectionEditors';
 
 const ALL_SECTION_TYPES = Object.keys(PORTFOLIO_SECTION_CATALOG) as PortfolioSectionType[];
 
@@ -578,11 +583,34 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
       | 'quoteText'
       | 'ctaPrimaryLabel'
       | 'ctaSecondaryLabel'
-      | 'badgeLabel',
+      | 'badgeLabel'
+      | 'availabilityText'
+      | 'signatureName',
     value: string
   ) => {
     if (!data) return;
     onPortfolioChange({ ...data, [field]: value });
+  };
+
+  const handleUpdatePersonalField = (
+    field: 'fullName' | 'title' | 'email' | 'phone' | 'location' | 'summary',
+    value: string
+  ) => {
+    onCvChange((prev) => ({
+      ...prev,
+      personal: { ...prev.personal, [field]: value },
+    }));
+  };
+
+  const handleUpdateFooterField = (patch: Partial<PortfolioFooterConfig>) => {
+    if (!data) return;
+    onPortfolioChange({
+      ...data,
+      footer: {
+        ...(data.footer || {}),
+        ...patch,
+      },
+    });
   };
 
   const handleUpdateSectionField = (
@@ -604,6 +632,43 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
     }
   };
 
+  const handleUpdateSectionDataField = (
+    sectionId: string,
+    patch: Record<string, unknown>
+  ) => {
+    if (!data) return;
+    const target = sections.find((s) => s.id === sectionId);
+    if (!target) return;
+    commitSections(
+      updateSectionInList(sections, sectionId, {
+        data: { ...(target.data || {}), ...patch },
+      })
+    );
+  };
+
+  const handleUpdateSectionItemField = (
+    sectionId: string,
+    itemIndex: number,
+    patch: Record<string, unknown>
+  ) => {
+    if (!data || !selectedCv) return;
+    const target = sections.find((s) => s.id === sectionId);
+    if (!target) return;
+    const seeded = getEffectiveSectionItems(target, selectedCv, data);
+    if (itemIndex < 0 || itemIndex >= seeded.length) return;
+    const nextItems = seeded.map((item, idx) =>
+      idx === itemIndex ? { ...item, ...patch } : item
+    );
+    commitSections(
+      updateSectionInList(sections, sectionId, {
+        data: {
+          ...(target.data || {}),
+          ...buildManagedItemsPatch(nextItems),
+        },
+      })
+    );
+  };
+
   const blockEditorBridge = useMemo(
     () => ({
       selectedBlockId,
@@ -612,7 +677,11 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
       onToggleSection: handleToggleSection,
       onCopySectionHtml: handleCopySectionHtml,
       onUpdateHeroField: handleUpdateHeroField,
+      onUpdatePersonalField: handleUpdatePersonalField,
+      onUpdateFooterField: handleUpdateFooterField,
       onUpdateSectionField: handleUpdateSectionField,
+      onUpdateSectionDataField: handleUpdateSectionDataField,
+      onUpdateSectionItemField: handleUpdateSectionItemField,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [selectedBlockId, sections, data, selectedCv]
@@ -2016,6 +2085,123 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
                                 />
                               </div>
                             ))}
+                          </div>
+                          <div className="pt-2 border-t border-[#e0e0e0] space-y-2.5">
+                            <div className="text-[11px] font-semibold text-[#1e1e1e]">
+                              Textes du contact &amp; pied de page
+                            </div>
+                            <div>
+                              <label className="block text-[10.5px] text-[#50575e] mb-0.5">
+                                Surtitre
+                              </label>
+                              <input
+                                type="text"
+                                value={data.footer?.eyebrow ?? ''}
+                                onChange={(e) => handleUpdateFooterField({ eyebrow: e.target.value })}
+                                placeholder="Contact"
+                                className={INSPECTOR_INPUT}
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10.5px] text-[#50575e] mb-0.5">
+                                Titre principal
+                              </label>
+                              <input
+                                type="text"
+                                value={data.footer?.heading ?? ''}
+                                onChange={(e) => handleUpdateFooterField({ heading: e.target.value })}
+                                placeholder="Parlons de votre prochain projet."
+                                className={INSPECTOR_INPUT}
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10.5px] text-[#50575e] mb-0.5">
+                                Texte d&apos;introduction
+                              </label>
+                              <textarea
+                                rows={2}
+                                value={data.footer?.subtitle ?? ''}
+                                onChange={(e) => handleUpdateFooterField({ subtitle: e.target.value })}
+                                placeholder="Une opportunité, une mission freelance ou un partenariat ? Écrivez directement."
+                                className={INSPECTOR_INPUT}
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10.5px] text-[#50575e] mb-0.5">
+                                Ligne de copyright / pied de page
+                              </label>
+                              <input
+                                type="text"
+                                value={data.footer?.copyrightText ?? ''}
+                                onChange={(e) => handleUpdateFooterField({ copyrightText: e.target.value })}
+                                placeholder={`© ${new Date().getFullYear()} ${selectedCv.personal.fullName || 'Votre nom'}`}
+                                className={INSPECTOR_INPUT}
+                              />
+                            </div>
+                            <label className="flex items-center gap-2 text-[11px] text-[#1e1e1e] pt-1 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={data.footer?.showForm !== false}
+                                onChange={(e) => handleUpdateFooterField({ showForm: e.target.checked })}
+                                className="rounded border-[#8c8f94]"
+                              />
+                              <span>Afficher le formulaire de contact</span>
+                            </label>
+                            {data.footer?.showForm !== false && (
+                              <div className="space-y-2 pt-1">
+                                <div>
+                                  <label className="block text-[10.5px] text-[#50575e] mb-0.5">
+                                    Texte du bouton d&apos;envoi
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={data.footer?.formSubmitLabel ?? ''}
+                                    onChange={(e) => handleUpdateFooterField({ formSubmitLabel: e.target.value })}
+                                    placeholder="Envoyer le message"
+                                    className={INSPECTOR_INPUT}
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[10.5px] text-[#50575e] mb-0.5">
+                                    Note sous le formulaire
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={data.footer?.formSecurityNote ?? ''}
+                                    onChange={(e) => handleUpdateFooterField({ formSecurityNote: e.target.value })}
+                                    placeholder="Message transmis directement et en toute sécurité."
+                                    className={INSPECTOR_INPUT}
+                                  />
+                                </div>
+                                <details className="pt-1">
+                                  <summary className="text-[10.5px] font-medium text-[#50575e] cursor-pointer hover:text-[#1e1e1e]">
+                                    Libellés des champs du formulaire
+                                  </summary>
+                                  <div className="space-y-1.5 pt-2">
+                                    {([
+                                      ['formNamePlaceholder', 'Champ Nom', 'Votre nom complet'],
+                                      ['formEmailPlaceholder', 'Champ E-mail', 'vous@entreprise.com'],
+                                      ['formCompanyPlaceholder', 'Champ Entreprise', 'Entreprise (optionnel)'],
+                                      ['formSubjectPlaceholder', 'Champ Objet', 'Objet du message (optionnel)'],
+                                      ['formMessagePlaceholder', 'Champ Message', 'Décrivez votre besoin ou votre proposition…'],
+                                    ] as const).map(([key, label, placeholder]) => (
+                                      <div key={key}>
+                                        <label className="block text-[10px] text-[#646970] mb-0.5">
+                                          {label}
+                                        </label>
+                                        <input
+                                          type="text"
+                                          value={data.footer?.[key] ?? ''}
+                                          onChange={(e) => handleUpdateFooterField({ [key]: e.target.value })}
+                                          placeholder={placeholder}
+                                          className={INSPECTOR_INPUT}
+                                        />
+                                      </div>
+                                    ))}
+                                  </div>
+                                </details>
+                              </div>
+                            )}
                           </div>
                         </div>
                       ) : (

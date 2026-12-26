@@ -136,6 +136,7 @@ export function computeOnlineCvFingerprint(input: OnlineCvSnapshotInput): string
     valuesTicker: data?.valuesTicker || [],
     style: data?.style || null,
     navbar: data?.navbar || null,
+    footer: data?.footer || null,
     favicon: data?.favicon || null,
     socialLinks: data?.socialLinks || null,
     galleryCount: data?.galleryImages?.length || 0,

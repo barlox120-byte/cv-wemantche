@@ -1285,6 +1285,7 @@ export function parseImportedPortfolioJson(
         testimonials: Array.isArray(merged.testimonials) ? merged.testimonials : [],
         projectMeta: merged.projectMeta && typeof merged.projectMeta === 'object' ? merged.projectMeta : {},
         socialLinks: merged.socialLinks && typeof merged.socialLinks === 'object' ? merged.socialLinks : {},
+        ...(merged.footer && typeof merged.footer === 'object' ? { footer: { ...merged.footer } } : {}),
       },
     };
   } catch (err: unknown) {

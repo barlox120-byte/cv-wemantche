@@ -29,6 +29,7 @@ import {
   CVDocument,
   OnlineCvEventType,
   PortfolioData,
+  PortfolioFooterConfig,
   PortfolioNavbarConfig,
   PortfolioSection,
   PortfolioServiceItem,
@@ -77,18 +78,41 @@ export interface PortfolioBlockEditorBridge {
   onToggleSection?: (sectionId: string) => void;
   onCopySectionHtml?: (sectionId: string) => void;
   onUpdateHeroField?: (
-    field: 'headline' | 'subheadline' | 'quoteText' | 'ctaPrimaryLabel' | 'ctaSecondaryLabel' | 'badgeLabel',
+    field:
+      | 'headline'
+      | 'subheadline'
+      | 'quoteText'
+      | 'ctaPrimaryLabel'
+      | 'ctaSecondaryLabel'
+      | 'badgeLabel'
+      | 'availabilityText'
+      | 'signatureName',
     value: string
   ) => void;
+  onUpdatePersonalField?: (
+    field: 'fullName' | 'title' | 'email' | 'phone' | 'location' | 'summary',
+    value: string
+  ) => void;
+  onUpdateFooterField?: (patch: Partial<PortfolioFooterConfig>) => void;
   onUpdateSectionField?: (
     sectionId: string,
     field: 'title' | 'subtitle' | 'body',
     value: string
   ) => void;
+  onUpdateSectionDataField?: (
+    sectionId: string,
+    patch: Record<string, unknown>
+  ) => void;
+  onUpdateSectionItemField?: (
+    sectionId: string,
+    itemIndex: number,
+    patch: Record<string, unknown>
+  ) => void;
 }
 
 export interface PortfolioRuntimeContextValue {
   navbar?: PortfolioNavbarConfig;
+  footer?: PortfolioFooterConfig;
   publicSlug?: string;
   trafficSource?: string;
   editMode?: boolean;
@@ -1047,6 +1071,7 @@ function CoreSectionBlock({
   onSelectSection?: (sectionId: string) => void;
   onOpenLightbox: (item: LightboxProjectItem) => void;
 }) {
+  const runtime = useContext(PortfolioRuntimeContext);
   const prefersReduced = useReducedMotion();
   const [activeServiceIdx, setActiveServiceIdx] = useState(0);
   const [selectedCategory, setSelectedCategory] = useState('Tous');
@@ -1055,6 +1080,9 @@ function CoreSectionBlock({
   const containerClass = getContainerClass(variant);
   const resolved = useMemo(() => getCoreSectionData(section, data, doc), [section, data, doc]);
   const onEdit = onSelectSection ? () => onSelectSection(section.id) : undefined;
+  const inlineSec = editMode ? runtime.blockEditor?.onUpdateSectionField : undefined;
+  const inlineItem = editMode ? runtime.blockEditor?.onUpdateSectionItemField : undefined;
+  const inlineHero = editMode ? runtime.blockEditor?.onUpdateHeroField : undefined;
 
   const defaultBg =
     variant === 'agency-yellow' && (section.type === 'stats' || section.type === 'testimonials')
@@ -1151,7 +1179,14 @@ function CoreSectionBlock({
               className="text-xs font-mono font-semibold uppercase tracking-[0.14em]"
               style={{ color: 'var(--pf-muted)' }}
             >
-              {section.title}
+              <InlineEditableText
+                as="span"
+                value={section.title}
+                editable={Boolean(inlineSec)}
+                placeholder="Titre de la section"
+                ariaLabel="Titre des chiffres clés"
+                onCommit={inlineSec ? (val) => inlineSec(section.id, 'title', val) : undefined}
+              />
             </h2>
             <PortfolioEditChip editMode={editMode} onClick={onEdit} label={section.title} />
           </div>
@@ -1170,10 +1205,28 @@ function CoreSectionBlock({
                       fontFamily: 'var(--pf-font-display)',
                     }}
                   >
-                    <CountUpMetric value={st.value} />
+                    {inlineItem ? (
+                      <InlineEditableText
+                        as="span"
+                        value={st.value}
+                        editable
+                        placeholder="Valeur"
+                        ariaLabel="Valeur du chiffre clé"
+                        onCommit={(val) => inlineItem(section.id, idx, { value: val })}
+                      />
+                    ) : (
+                      <CountUpMetric value={st.value} />
+                    )}
                   </div>
                   <div className="text-xs sm:text-sm font-medium" style={{ color: 'var(--pf-muted)' }}>
-                    {st.label}
+                    <InlineEditableText
+                      as="span"
+                      value={st.label}
+                      editable={Boolean(inlineItem)}
+                      placeholder="Libellé"
+                      ariaLabel="Libellé du chiffre clé"
+                      onCommit={inlineItem ? (val) => inlineItem(section.id, idx, { label: val }) : undefined}
+                    />
                   </div>
                 </div>
               ) : (
@@ -1193,10 +1246,28 @@ function CoreSectionBlock({
                       fontFamily: 'var(--pf-font-display)',
                     }}
                   >
-                    <CountUpMetric value={st.value} />
+                    {inlineItem ? (
+                      <InlineEditableText
+                        as="span"
+                        value={st.value}
+                        editable
+                        placeholder="Valeur"
+                        ariaLabel="Valeur du chiffre clé"
+                        onCommit={(val) => inlineItem(section.id, idx, { value: val })}
+                      />
+                    ) : (
+                      <CountUpMetric value={st.value} />
+                    )}
                   </div>
                   <div className="text-xs sm:text-sm font-medium" style={{ color: 'var(--pf-muted)' }}>
-                    {st.label}
+                    <InlineEditableText
+                      as="span"
+                      value={st.label}
+                      editable={Boolean(inlineItem)}
+                      placeholder="Libellé"
+                      ariaLabel="Libellé du chiffre clé"
+                      onCommit={inlineItem ? (val) => inlineItem(section.id, idx, { label: val }) : undefined}
+                    />
                   </div>
                 </SpotlightCard>
               )
@@ -1233,13 +1304,18 @@ function CoreSectionBlock({
                   : 'lg:col-span-12 space-y-6'
               }
             >
-              <p
+              <InlineEditableText
+                as="p"
+                value={resolved.aboutBody}
+                editable={Boolean(inlineSec)}
+                multiline
+                placeholder="Écrivez votre présentation…"
+                ariaLabel="Texte À propos"
                 className="text-base sm:text-[17px] leading-relaxed whitespace-pre-line max-w-3xl"
                 style={{ color: 'var(--pf-muted)' }}
-              >
-                {resolved.aboutBody}
-              </p>
-              {hero.quoteText && variant !== 'dev-minimal' && (
+                onCommit={inlineSec ? (val) => inlineSec(section.id, 'body', val) : undefined}
+              />
+              {(hero.quoteText || inlineHero) && variant !== 'dev-minimal' && (
                 <blockquote
                   className="pt-4 text-lg sm:text-xl italic leading-snug max-w-2xl"
                   style={{
@@ -1248,7 +1324,16 @@ function CoreSectionBlock({
                     fontFamily: 'var(--pf-font-display)',
                   }}
                 >
-                  « {hero.quoteText} »
+                  «{' '}
+                  <InlineEditableText
+                    as="span"
+                    value={hero.quoteText}
+                    editable={Boolean(inlineHero)}
+                    placeholder="Ajoutez votre citation clé…"
+                    ariaLabel="Citation clé"
+                    onCommit={inlineHero ? (val) => inlineHero('quoteText', val) : undefined}
+                  />{' '}
+                  »
                 </blockquote>
               )}
               {resolved.aboutHighlights.length > 0 && (
@@ -1268,14 +1353,18 @@ function CoreSectionBlock({
                   ))}
                 </div>
               )}
-              {hero.signatureName && (variant === 'designer-amber' || variant === 'agency-yellow') && (
+              {(hero.signatureName || inlineHero) && (variant === 'designer-amber' || variant === 'agency-yellow') && (
                 <div className="pt-2">
-                  <div
+                  <InlineEditableText
+                    as="div"
+                    value={hero.signatureName}
+                    editable={Boolean(inlineHero)}
+                    placeholder="Signature"
+                    ariaLabel="Signature"
                     className="text-2xl italic font-semibold"
                     style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-accent)' }}
-                  >
-                    {hero.signatureName}
-                  </div>
+                    onCommit={inlineHero ? (val) => inlineHero('signatureName', val) : undefined}
+                  />
                 </div>
               )}
             </div>
@@ -1380,11 +1469,26 @@ function CoreSectionBlock({
                     className="text-2xl font-bold"
                     style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
                   >
-                    {currentService.title}
+                    <InlineEditableText
+                      as="span"
+                      value={currentService.title}
+                      editable={Boolean(inlineItem)}
+                      placeholder="Nom du service"
+                      ariaLabel="Titre du service"
+                      onCommit={inlineItem ? (val) => inlineItem(section.id, safeIdx, { title: val }) : undefined}
+                    />
                   </h3>
-                  <p className="text-[15px] leading-relaxed" style={{ color: 'var(--pf-muted)' }}>
-                    {currentService.description}
-                  </p>
+                  <InlineEditableText
+                    as="p"
+                    value={currentService.description}
+                    editable={Boolean(inlineItem)}
+                    multiline
+                    placeholder="Description du service"
+                    ariaLabel="Description du service"
+                    className="text-[15px] leading-relaxed"
+                    style={{ color: 'var(--pf-muted)' }}
+                    onCommit={inlineItem ? (val) => inlineItem(section.id, safeIdx, { description: val }) : undefined}
+                  />
                   {(currentService.tags || []).length > 0 && (
                     <p className="text-xs font-mono pt-2" style={{ color: 'var(--pf-accent)' }}>
                       {currentService.tags.join(' · ')}
@@ -1428,9 +1532,17 @@ function CoreSectionBlock({
                     </button>
                     {isOpen && (
                       <div className="pb-5 pl-9 space-y-2.5 max-w-2xl">
-                        <p className="text-sm sm:text-[15px] leading-relaxed" style={{ color: 'var(--pf-muted)' }}>
-                          {srv.description}
-                        </p>
+                        <InlineEditableText
+                          as="p"
+                          value={srv.description}
+                          editable={Boolean(inlineItem)}
+                          multiline
+                          placeholder="Description du service"
+                          ariaLabel="Description du service"
+                          className="text-sm sm:text-[15px] leading-relaxed"
+                          style={{ color: 'var(--pf-muted)' }}
+                          onCommit={inlineItem ? (val) => inlineItem(section.id, idx, { description: val }) : undefined}
+                        />
                         {(srv.tags || []).length > 0 && (
                           <p className="text-xs font-mono" style={{ color: 'var(--pf-accent)' }}>
                             {srv.tags.join(' · ')}
@@ -1457,11 +1569,26 @@ function CoreSectionBlock({
                     className="text-base font-bold"
                     style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
                   >
-                    {srv.title}
+                    <InlineEditableText
+                      as="span"
+                      value={srv.title}
+                      editable={Boolean(inlineItem)}
+                      placeholder="Nom du service"
+                      ariaLabel="Titre du service"
+                      onCommit={inlineItem ? (val) => inlineItem(section.id, idx, { title: val }) : undefined}
+                    />
                   </h3>
-                  <p className="text-sm leading-relaxed" style={{ color: 'var(--pf-muted)' }}>
-                    {srv.description}
-                  </p>
+                  <InlineEditableText
+                    as="p"
+                    value={srv.description}
+                    editable={Boolean(inlineItem)}
+                    multiline
+                    placeholder="Description du service"
+                    ariaLabel="Description du service"
+                    className="text-sm leading-relaxed"
+                    style={{ color: 'var(--pf-muted)' }}
+                    onCommit={inlineItem ? (val) => inlineItem(section.id, idx, { description: val }) : undefined}
+                  />
                   {(srv.tags || []).length > 0 && (
                     <p className="text-xs font-mono pt-1" style={{ color: 'var(--pf-muted)' }}>
                       {srv.tags.join(' / ')}
@@ -1494,11 +1621,26 @@ function CoreSectionBlock({
                       className="text-lg font-bold"
                       style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
                     >
-                      {srv.title}
+                      <InlineEditableText
+                        as="span"
+                        value={srv.title}
+                        editable={Boolean(inlineItem)}
+                        placeholder="Nom du service"
+                        ariaLabel="Titre du service"
+                        onCommit={inlineItem ? (val) => inlineItem(section.id, idx, { title: val }) : undefined}
+                      />
                     </h3>
-                    <p className="text-sm leading-relaxed flex-1" style={{ color: 'var(--pf-muted)' }}>
-                      {srv.description}
-                    </p>
+                    <InlineEditableText
+                      as="p"
+                      value={srv.description}
+                      editable={Boolean(inlineItem)}
+                      multiline
+                      placeholder="Description du service"
+                      ariaLabel="Description du service"
+                      className="text-sm leading-relaxed flex-1"
+                      style={{ color: 'var(--pf-muted)' }}
+                      onCommit={inlineItem ? (val) => inlineItem(section.id, idx, { description: val }) : undefined}
+                    />
                     {(srv.tags || []).length > 0 && (
                       <p className="text-[11px] font-mono pt-1" style={{ color: 'var(--pf-accent)' }}>
                         {srv.tags.join(' · ')}
@@ -1881,7 +2023,14 @@ function CoreSectionBlock({
             <div className="flex flex-wrap gap-x-4 gap-y-3 text-sm sm:text-base font-mono" style={{ color: 'var(--pf-text)' }}>
               {resolved.skills.map((sk, idx) => (
                 <span key={sk.id || idx} className="inline-flex items-center gap-4">
-                  <span>{sk.name}</span>
+                  <InlineEditableText
+                    as="span"
+                    value={sk.name}
+                    editable={Boolean(inlineItem)}
+                    placeholder="Compétence"
+                    ariaLabel="Nom de la compétence"
+                    onCommit={inlineItem ? (val) => inlineItem(section.id, idx, { name: val }) : undefined}
+                  />
                   {idx < resolved.skills.length - 1 && (
                     <span style={{ color: 'var(--pf-accent)' }} aria-hidden="true">
                       /
@@ -1897,7 +2046,16 @@ function CoreSectionBlock({
                 return (
                   <div key={sk.id || idx} className="space-y-2">
                     <div className="flex items-center justify-between text-sm font-semibold">
-                      <span style={{ color: 'var(--pf-text)' }}>{sk.name}</span>
+                  <span style={{ color: 'var(--pf-text)' }}>
+                    <InlineEditableText
+                      as="span"
+                      value={sk.name}
+                      editable={Boolean(inlineItem)}
+                      placeholder="Compétence"
+                      ariaLabel="Nom de la compétence"
+                      onCommit={inlineItem ? (val) => inlineItem(section.id, idx, { name: val }) : undefined}
+                    />
+                  </span>
                       <span className="font-mono text-xs tabular-nums" style={{ color: 'var(--pf-accent)' }}>
                         {pct}%
                       </span>
@@ -1936,7 +2094,14 @@ function CoreSectionBlock({
                     <div className="space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-sm font-semibold truncate" style={{ color: 'var(--pf-text)' }}>
-                          {sk.name}
+                          <InlineEditableText
+                            as="span"
+                            value={sk.name}
+                            editable={Boolean(inlineItem)}
+                            placeholder="Compétence"
+                            ariaLabel="Nom de la compétence"
+                            onCommit={inlineItem ? (val) => inlineItem(section.id, idx, { name: val }) : undefined}
+                          />
                         </span>
                         <span className="text-[11px] font-mono tabular-nums shrink-0" style={{ color: 'var(--pf-accent)' }}>
                           {pct}%
@@ -2002,24 +2167,54 @@ function CoreSectionBlock({
                 >
                   <div className="flex flex-col sm:flex-row sm:items-start gap-3 sm:gap-8">
                     <div className="sm:w-44 shrink-0 text-xs font-mono tabular-nums" style={{ color: 'var(--pf-accent)' }}>
-                      {exp.period}
+                      <InlineEditableText
+                        as="span"
+                        value={exp.period}
+                        editable={Boolean(inlineItem)}
+                        placeholder="Période"
+                        ariaLabel="Période d’expérience"
+                        onCommit={inlineItem ? (val) => inlineItem(section.id, idx, { period: val }) : undefined}
+                      />
                     </div>
                     <div className="space-y-1.5 flex-1">
                       <h3
                         className="text-base sm:text-lg font-bold leading-snug"
                         style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
                       >
-                        {exp.role}
-                        {exp.company ? (
+                        <InlineEditableText
+                          as="span"
+                          value={exp.role}
+                          editable={Boolean(inlineItem)}
+                          placeholder="Poste"
+                          ariaLabel="Poste occupé"
+                          onCommit={inlineItem ? (val) => inlineItem(section.id, idx, { role: val }) : undefined}
+                        />
+                        {(exp.company || inlineItem) ? (
                           <span className="font-normal" style={{ color: 'var(--pf-muted)' }}>
-                            {' '}· {exp.company}
+                            {' '}·{' '}
+                            <InlineEditableText
+                              as="span"
+                              value={exp.company}
+                              editable={Boolean(inlineItem)}
+                              placeholder="Entreprise"
+                              ariaLabel="Entreprise"
+                              onCommit={inlineItem ? (val) => inlineItem(section.id, idx, { company: val }) : undefined}
+                            />
                           </span>
                         ) : null}
                       </h3>
-                      {exp.description && (
-                        <p className="text-sm leading-relaxed whitespace-pre-line" style={{ color: 'var(--pf-muted)' }}>
-                          {exp.description}
-                        </p>
+                      {(exp.description || inlineItem) && (
+                        <InlineEditableText
+                          as="p"
+                          value={exp.description}
+                          editable={Boolean(inlineItem)}
+                          multiline
+                          placeholder="Décrivez vos missions…"
+                          ariaLabel="Description de l’expérience"
+                          className="text-sm leading-relaxed whitespace-pre-line"
+                          style={{ color: 'var(--pf-muted)' }}
+                          onCommit={inlineItem ? (val) => inlineItem(section.id, idx, { description: val }) : undefined}
+                        />
                       )}
                     </div>
                   </div>
@@ -2031,24 +2226,54 @@ function CoreSectionBlock({
                   style={{ borderTop: idx > 0 ? '1px solid var(--pf-border)' : undefined }}
                 >
                   <div className="sm:w-44 shrink-0 text-xs font-mono tabular-nums" style={{ color: 'var(--pf-accent)' }}>
-                    {exp.period}
+                    <InlineEditableText
+                      as="span"
+                      value={exp.period}
+                      editable={Boolean(inlineItem)}
+                      placeholder="Période"
+                      ariaLabel="Période d’expérience"
+                      onCommit={inlineItem ? (val) => inlineItem(section.id, idx, { period: val }) : undefined}
+                    />
                   </div>
                   <div className="space-y-1.5 flex-1">
                     <h3
                       className="text-base sm:text-lg font-bold leading-snug"
                       style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
                     >
-                      {exp.role}
-                      {exp.company ? (
+                      <InlineEditableText
+                        as="span"
+                        value={exp.role}
+                        editable={Boolean(inlineItem)}
+                        placeholder="Poste"
+                        ariaLabel="Poste occupé"
+                        onCommit={inlineItem ? (val) => inlineItem(section.id, idx, { role: val }) : undefined}
+                      />
+                      {(exp.company || inlineItem) ? (
                         <span className="font-normal" style={{ color: 'var(--pf-muted)' }}>
-                          {' '}· {exp.company}
+                          {' '}·{' '}
+                          <InlineEditableText
+                            as="span"
+                            value={exp.company}
+                            editable={Boolean(inlineItem)}
+                            placeholder="Entreprise"
+                            ariaLabel="Entreprise"
+                            onCommit={inlineItem ? (val) => inlineItem(section.id, idx, { company: val }) : undefined}
+                          />
                         </span>
                       ) : null}
                     </h3>
-                    {exp.description && (
-                      <p className="text-sm leading-relaxed whitespace-pre-line" style={{ color: 'var(--pf-muted)' }}>
-                        {exp.description}
-                      </p>
+                    {(exp.description || inlineItem) && (
+                      <InlineEditableText
+                        as="p"
+                        value={exp.description}
+                        editable={Boolean(inlineItem)}
+                        multiline
+                        placeholder="Décrivez vos missions…"
+                        ariaLabel="Description de l’expérience"
+                        className="text-sm leading-relaxed whitespace-pre-line"
+                        style={{ color: 'var(--pf-muted)' }}
+                        onCommit={inlineItem ? (val) => inlineItem(section.id, idx, { description: val }) : undefined}
+                      />
                     )}
                   </div>
                 </article>
@@ -2086,19 +2311,56 @@ function CoreSectionBlock({
                   className={`border-t pt-4 space-y-1 ${frame.cardHover}`}
                   style={{ borderColor: 'var(--pf-border)' }}
                 >
-                  {edu.year && (
+                  {(edu.year || inlineItem) && (
                     <div className="text-xs font-mono tabular-nums" style={{ color: 'var(--pf-accent)' }}>
-                      {edu.year}
+                      <InlineEditableText
+                        as="span"
+                        value={edu.year}
+                        editable={Boolean(inlineItem)}
+                        placeholder="Année"
+                        ariaLabel="Année de formation"
+                        onCommit={inlineItem ? (val) => inlineItem(section.id, idx, { year: val }) : undefined}
+                      />
                     </div>
                   )}
                   <h3
                     className="text-base font-bold leading-snug"
                     style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
                   >
-                    {edu.degree}
+                    <InlineEditableText
+                      as="span"
+                      value={edu.degree}
+                      editable={Boolean(inlineItem)}
+                      placeholder="Diplôme / Formation"
+                      ariaLabel="Diplôme"
+                      onCommit={inlineItem ? (val) => inlineItem(section.id, idx, { degree: val }) : undefined}
+                    />
                   </h3>
-                  {edu.school && <p className="text-sm" style={{ color: 'var(--pf-muted)' }}>{edu.school}</p>}
-                  {edu.details && <p className="text-xs leading-relaxed pt-1" style={{ color: 'var(--pf-muted)' }}>{edu.details}</p>}
+                  {(edu.school || inlineItem) && (
+                    <InlineEditableText
+                      as="p"
+                      value={edu.school}
+                      editable={Boolean(inlineItem)}
+                      placeholder="École / Organisme"
+                      ariaLabel="École"
+                      className="text-sm"
+                      style={{ color: 'var(--pf-muted)' }}
+                      onCommit={inlineItem ? (val) => inlineItem(section.id, idx, { school: val }) : undefined}
+                    />
+                  )}
+                  {(edu.details || inlineItem) && (
+                    <InlineEditableText
+                      as="p"
+                      value={edu.details || ''}
+                      editable={Boolean(inlineItem)}
+                      multiline
+                      placeholder="Détails (optionnel)"
+                      ariaLabel="Détails de la formation"
+                      className="text-xs leading-relaxed pt-1"
+                      style={{ color: 'var(--pf-muted)' }}
+                      onCommit={inlineItem ? (val) => inlineItem(section.id, idx, { details: val }) : undefined}
+                    />
+                  )}
                 </article>
               ) : (
                 <SpotlightCard
@@ -2112,19 +2374,56 @@ function CoreSectionBlock({
                   }}
                 >
                   <div className="space-y-1.5">
-                    {edu.year && (
+                    {(edu.year || inlineItem) && (
                       <div className="text-xs font-mono tabular-nums" style={{ color: 'var(--pf-accent)' }}>
-                        {edu.year}
+                        <InlineEditableText
+                          as="span"
+                          value={edu.year}
+                          editable={Boolean(inlineItem)}
+                          placeholder="Année"
+                          ariaLabel="Année de formation"
+                          onCommit={inlineItem ? (val) => inlineItem(section.id, idx, { year: val }) : undefined}
+                        />
                       </div>
                     )}
                     <h3
                       className="text-base font-bold leading-snug"
                       style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
                     >
-                      {edu.degree}
+                      <InlineEditableText
+                        as="span"
+                        value={edu.degree}
+                        editable={Boolean(inlineItem)}
+                        placeholder="Diplôme / Formation"
+                        ariaLabel="Diplôme"
+                        onCommit={inlineItem ? (val) => inlineItem(section.id, idx, { degree: val }) : undefined}
+                      />
                     </h3>
-                    {edu.school && <p className="text-sm" style={{ color: 'var(--pf-muted)' }}>{edu.school}</p>}
-                    {edu.details && <p className="text-xs leading-relaxed pt-1" style={{ color: 'var(--pf-muted)' }}>{edu.details}</p>}
+                    {(edu.school || inlineItem) && (
+                      <InlineEditableText
+                        as="p"
+                        value={edu.school}
+                        editable={Boolean(inlineItem)}
+                        placeholder="École / Organisme"
+                        ariaLabel="École"
+                        className="text-sm"
+                        style={{ color: 'var(--pf-muted)' }}
+                        onCommit={inlineItem ? (val) => inlineItem(section.id, idx, { school: val }) : undefined}
+                      />
+                    )}
+                    {(edu.details || inlineItem) && (
+                      <InlineEditableText
+                        as="p"
+                        value={edu.details || ''}
+                        editable={Boolean(inlineItem)}
+                        multiline
+                        placeholder="Détails (optionnel)"
+                        ariaLabel="Détails de la formation"
+                        className="text-xs leading-relaxed pt-1"
+                        style={{ color: 'var(--pf-muted)' }}
+                        onCommit={inlineItem ? (val) => inlineItem(section.id, idx, { details: val }) : undefined}
+                      />
+                    )}
                   </div>
                 </SpotlightCard>
               )
@@ -2195,19 +2494,41 @@ function CoreSectionBlock({
                         className="text-sm font-bold truncate"
                         style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-text)' }}
                       >
-                        {exp.name}
+                        <InlineEditableText
+                          as="span"
+                          value={exp.name}
+                          editable={Boolean(inlineItem)}
+                          placeholder="Nom"
+                          ariaLabel="Nom du membre"
+                          onCommit={inlineItem ? (val) => inlineItem(section.id, idx, { name: val }) : undefined}
+                        />
                       </h3>
-                      {exp.role && (
-                        <p className="text-xs truncate" style={{ color: 'var(--pf-accent)' }}>
-                          {exp.role}
-                        </p>
+                      {(exp.role || inlineItem) && (
+                        <InlineEditableText
+                          as="p"
+                          value={exp.role || ''}
+                          editable={Boolean(inlineItem)}
+                          placeholder="Rôle"
+                          ariaLabel="Rôle du membre"
+                          className="text-xs truncate"
+                          style={{ color: 'var(--pf-accent)' }}
+                          onCommit={inlineItem ? (val) => inlineItem(section.id, idx, { role: val }) : undefined}
+                        />
                       )}
                     </div>
                   </div>
-                  {exp.bio && (
-                    <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--pf-muted)' }}>
-                      {exp.bio}
-                    </p>
+                  {(exp.bio || inlineItem) && (
+                    <InlineEditableText
+                      as="p"
+                      value={exp.bio || ''}
+                      editable={Boolean(inlineItem)}
+                      multiline
+                      placeholder="Biographie courte"
+                      ariaLabel="Biographie du membre"
+                      className="text-xs sm:text-sm leading-relaxed"
+                      style={{ color: 'var(--pf-muted)' }}
+                      onCommit={inlineItem ? (val) => inlineItem(section.id, idx, { bio: val }) : undefined}
+                    />
                   )}
                 </div>
               </SpotlightCard>
@@ -2279,23 +2600,62 @@ function CoreSectionBlock({
             )}
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {activeItems.map((tst, idx) =>
-              variant === 'dev-minimal' ? (
+            {activeItems.map((tst, idx) => {
+              const realIdx = useCarousel ? (safeTstIdx + idx) % total : idx;
+              return variant === 'dev-minimal' ? (
                 <blockquote
                   key={tst.id || idx}
                   className="border-t pt-5 space-y-3"
                   style={{ borderColor: 'var(--pf-border)' }}
                 >
                   <p className="text-sm sm:text-base leading-relaxed italic" style={{ color: 'var(--pf-text)' }}>
-                    « {tst.quote} »
+                    « <InlineEditableText
+                      as="span"
+                      value={tst.quote}
+                      editable={Boolean(inlineItem)}
+                      multiline
+                      placeholder="Témoignage"
+                      ariaLabel="Citation du témoignage"
+                      onCommit={inlineItem ? (val) => inlineItem(section.id, realIdx, { quote: val }) : undefined}
+                    /> »
                   </p>
                   <footer className="text-xs font-mono" style={{ color: 'var(--pf-muted)' }}>
-                    <span className="font-semibold" style={{ color: 'var(--pf-text)' }}>
-                      {tst.author}
-                    </span>
-                    {(tst.role || tst.company)
-                      ? ` · ${[tst.role, tst.company].filter(Boolean).join(', ')}`
-                      : ''}
+                    <InlineEditableText
+                      as="span"
+                      value={tst.author}
+                      editable={Boolean(inlineItem)}
+                      placeholder="Auteur"
+                      ariaLabel="Auteur du témoignage"
+                      className="font-semibold"
+                      style={{ color: 'var(--pf-text)' }}
+                      onCommit={inlineItem ? (val) => inlineItem(section.id, realIdx, { author: val }) : undefined}
+                    />
+                    {(tst.role || inlineItem) ? (
+                      <>
+                        {' · '}
+                        <InlineEditableText
+                          as="span"
+                          value={tst.role || ''}
+                          editable={Boolean(inlineItem)}
+                          placeholder="Rôle"
+                          ariaLabel="Rôle de l'auteur"
+                          onCommit={inlineItem ? (val) => inlineItem(section.id, realIdx, { role: val }) : undefined}
+                        />
+                      </>
+                    ) : null}
+                    {(tst.company || inlineItem) ? (
+                      <>
+                        {', '}
+                        <InlineEditableText
+                          as="span"
+                          value={tst.company || ''}
+                          editable={Boolean(inlineItem)}
+                          placeholder="Entreprise"
+                          ariaLabel="Entreprise de l'auteur"
+                          onCommit={inlineItem ? (val) => inlineItem(section.id, realIdx, { company: val }) : undefined}
+                        />
+                      </>
+                    ) : null}
                   </footer>
                 </blockquote>
               ) : (
@@ -2314,20 +2674,58 @@ function CoreSectionBlock({
                       className="text-sm sm:text-base leading-relaxed italic flex-1"
                       style={{ color: 'var(--pf-text)' }}
                     >
-                      « {tst.quote} »
+                      « <InlineEditableText
+                        as="span"
+                        value={tst.quote}
+                        editable={Boolean(inlineItem)}
+                        multiline
+                        placeholder="Témoignage"
+                        ariaLabel="Citation du témoignage"
+                        onCommit={inlineItem ? (val) => inlineItem(section.id, realIdx, { quote: val }) : undefined}
+                      /> »
                     </p>
                     <footer className="text-xs pt-3" style={{ borderTop: '1px solid var(--pf-border)', color: 'var(--pf-muted)' }}>
-                      <span className="font-semibold" style={{ color: 'var(--pf-text)' }}>
-                        {tst.author}
-                      </span>
-                      {(tst.role || tst.company)
-                        ? ` · ${[tst.role, tst.company].filter(Boolean).join(', ')}`
-                        : ''}
+                      <InlineEditableText
+                        as="span"
+                        value={tst.author}
+                        editable={Boolean(inlineItem)}
+                        placeholder="Auteur"
+                        ariaLabel="Auteur du témoignage"
+                        className="font-semibold"
+                        style={{ color: 'var(--pf-text)' }}
+                        onCommit={inlineItem ? (val) => inlineItem(section.id, realIdx, { author: val }) : undefined}
+                      />
+                      {(tst.role || inlineItem) ? (
+                        <>
+                          {' · '}
+                          <InlineEditableText
+                            as="span"
+                            value={tst.role || ''}
+                            editable={Boolean(inlineItem)}
+                            placeholder="Rôle"
+                            ariaLabel="Rôle de l'auteur"
+                            onCommit={inlineItem ? (val) => inlineItem(section.id, realIdx, { role: val }) : undefined}
+                          />
+                        </>
+                      ) : null}
+                      {(tst.company || inlineItem) ? (
+                        <>
+                          {', '}
+                          <InlineEditableText
+                            as="span"
+                            value={tst.company || ''}
+                            editable={Boolean(inlineItem)}
+                            placeholder="Entreprise"
+                            ariaLabel="Entreprise de l'auteur"
+                            onCommit={inlineItem ? (val) => inlineItem(section.id, realIdx, { company: val }) : undefined}
+                          />
+                        </>
+                      ) : null}
                     </footer>
                   </div>
                 </SpotlightCard>
-              )
-            )}
+              );
+            })}
           </div>
         </div>
       </section>
@@ -2410,6 +2808,8 @@ export function UnifiedPortfolioSections({
             editMode={editMode}
             onSelectSection={onSelectSection}
             onUpdateSectionField={runtime.blockEditor?.onUpdateSectionField}
+            onUpdateSectionDataField={runtime.blockEditor?.onUpdateSectionDataField}
+            onUpdateSectionItemField={runtime.blockEditor?.onUpdateSectionItemField}
             containerClassName={containerClass}
           />
         );
@@ -2451,6 +2851,23 @@ export function UnifiedPortfolioContactFooter({
 }) {
   const runtime = useContext(PortfolioRuntimeContext);
   const containerClass = getContainerClass(variant);
+  const footerCfg = runtime.footer || {};
+  const inlineFooter = runtime.editMode ? runtime.blockEditor?.onUpdateFooterField : undefined;
+  const inlinePersonal = runtime.editMode ? runtime.blockEditor?.onUpdatePersonalField : undefined;
+
+  const eyebrowValue = footerCfg.eyebrow ?? 'Contact & collaboration';
+  const headingValue =
+    footerCfg.heading !== undefined
+      ? footerCfg.heading
+      : hero.quoteText && hero.quoteText.length <= 72
+        ? hero.quoteText
+        : 'Un projet en tête ? Parlons-en.';
+  const subtitleValue = footerCfg.subtitle || '';
+  const copyrightValue =
+    footerCfg.copyrightText !== undefined
+      ? footerCfg.copyrightText
+      : `© ${new Date().getFullYear()} ${hero.fullName}`;
+  const showForm = runtime.showContact !== false && footerCfg.showForm !== false;
 
   const socialItems = [
     contact.linkedinUrl ? { label: 'LinkedIn', href: contact.linkedinUrl } : null,
@@ -2480,7 +2897,14 @@ export function UnifiedPortfolioContactFooter({
               className="text-[11px] font-mono font-semibold uppercase tracking-[0.16em]"
               style={{ color: 'var(--pf-accent)' }}
             >
-              Contact & collaboration
+              <InlineEditableText
+                as="span"
+                value={eyebrowValue}
+                editable={Boolean(inlineFooter)}
+                placeholder="Sur-titre contact"
+                ariaLabel="Sur-titre du contact"
+                onCommit={inlineFooter ? (val) => inlineFooter({ eyebrow: val }) : undefined}
+              />
             </div>
             <h2
               className={
@@ -2494,49 +2918,90 @@ export function UnifiedPortfolioContactFooter({
                 textWrap: 'balance',
               }}
             >
-              {hero.quoteText && hero.quoteText.length <= 72
-                ? hero.quoteText
-                : 'Un projet en tête ? Parlons-en.'}
+              <InlineEditableText
+                as="span"
+                value={headingValue}
+                editable={Boolean(inlineFooter)}
+                placeholder="Titre de contact"
+                ariaLabel="Titre du bloc contact"
+                onCommit={inlineFooter ? (val) => inlineFooter({ heading: val }) : undefined}
+              />
             </h2>
 
+            {(subtitleValue || inlineFooter) && (
+              <InlineEditableText
+                as="p"
+                value={subtitleValue}
+                editable={Boolean(inlineFooter)}
+                multiline
+                placeholder="Ajoutez un message d’invitation (optionnel)…"
+                ariaLabel="Sous-titre du bloc contact"
+                className="text-sm sm:text-base leading-relaxed max-w-2xl"
+                style={{ color: 'var(--pf-muted)' }}
+                onCommit={inlineFooter ? (val) => inlineFooter({ subtitle: val }) : undefined}
+              />
+            )}
+
             <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm" style={{ color: 'var(--pf-muted)' }}>
-              {contact.email && (
+              {(contact.email || inlinePersonal) && (
                 <a
-                  href={`mailto:${contact.email}`}
-                  onClick={() => runtime.onTrackEvent?.('email_click', contact.email)}
+                  href={inlinePersonal ? undefined : `mailto:${contact.email}`}
+                  onClick={inlinePersonal ? (e) => e.preventDefault() : () => runtime.onTrackEvent?.('email_click', contact.email)}
                   className="inline-flex items-center gap-2 hover:opacity-100 opacity-90 transition-opacity"
                   style={{ color: 'var(--pf-text)' }}
                 >
                   <Mail size={15} style={{ color: 'var(--pf-accent)' }} />
-                  <span>{contact.email}</span>
+                  <InlineEditableText
+                    as="span"
+                    value={contact.email}
+                    editable={Boolean(inlinePersonal)}
+                    placeholder="votre@email.com"
+                    ariaLabel="E-mail de contact"
+                    onCommit={inlinePersonal ? (val) => inlinePersonal('email', val) : undefined}
+                  />
                 </a>
               )}
-              {contact.phone && (
+              {(contact.phone || inlinePersonal) && (
                 <a
-                  href={`tel:${contact.phone}`}
-                  onClick={() => runtime.onTrackEvent?.('phone_click', contact.phone)}
+                  href={inlinePersonal ? undefined : `tel:${contact.phone}`}
+                  onClick={inlinePersonal ? (e) => e.preventDefault() : () => runtime.onTrackEvent?.('phone_click', contact.phone)}
                   className="inline-flex items-center gap-2 hover:opacity-100 opacity-90 transition-opacity"
                   style={{ color: 'var(--pf-text)' }}
                 >
                   <Phone size={15} style={{ color: 'var(--pf-accent)' }} />
-                  <span>{contact.phone}</span>
+                  <InlineEditableText
+                    as="span"
+                    value={contact.phone}
+                    editable={Boolean(inlinePersonal)}
+                    placeholder="Téléphone"
+                    ariaLabel="Téléphone de contact"
+                    onCommit={inlinePersonal ? (val) => inlinePersonal('phone', val) : undefined}
+                  />
                 </a>
               )}
-              {contact.location && (
+              {(contact.location || inlinePersonal) && (
                 <span className="inline-flex items-center gap-2">
                   <MapPin size={15} style={{ color: 'var(--pf-accent)' }} />
-                  <span>{contact.location}</span>
+                  <InlineEditableText
+                    as="span"
+                    value={contact.location}
+                    editable={Boolean(inlinePersonal)}
+                    placeholder="Ville / Pays"
+                    ariaLabel="Localisation"
+                    onCommit={inlinePersonal ? (val) => inlinePersonal('location', val) : undefined}
+                  />
                 </span>
               )}
             </div>
 
-            {runtime.showContact !== false && (
+            {showForm && (
               <div className="pt-2">
                 <OnlineCvContactForm
                   slug={runtime.publicSlug}
                   source={runtime.trafficSource}
                   previewMode={Boolean(runtime.editMode) || !runtime.publicSlug}
                   roundedPill={variant === 'uiux-sunny'}
+                  footerConfig={footerCfg}
                   onTrackEvent={runtime.onTrackEvent}
                 />
               </div>
@@ -2567,7 +3032,14 @@ export function UnifiedPortfolioContactFooter({
           className="pt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs"
           style={{ borderTop: '1px solid var(--pf-border)', color: 'var(--pf-muted)' }}
         >
-          <span>© {new Date().getFullYear()} {hero.fullName}</span>
+          <InlineEditableText
+            as="span"
+            value={copyrightValue}
+            editable={Boolean(inlineFooter)}
+            placeholder="© 2026 Votre Nom"
+            ariaLabel="Texte de pied de page"
+            onCommit={inlineFooter ? (val) => inlineFooter({ copyrightText: val }) : undefined}
+          />
           {socialItems.length > 0 && (
             <div className="flex flex-wrap items-center gap-5">
               {socialItems.map((link) => (

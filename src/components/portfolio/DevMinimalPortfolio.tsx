@@ -79,10 +79,22 @@ export function DevMinimalPortfolio({
                 <span className="font-semibold" style={{ color: 'var(--pf-text)' }}>
                   Hello, je suis {hero.firstName}
                 </span>
-                {hero.badgeLabel && (
+                {(hero.badgeLabel || inlineHero) && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <DecryptedText text={hero.badgeLabel} style={{ color: 'var(--pf-accent)' }} />
+                    {inlineHero ? (
+                      <InlineEditableText
+                        as="span"
+                        editable
+                        value={hero.badgeLabel}
+                        placeholder="Badge / Spécialité"
+                        ariaLabel="Modifier le badge"
+                        onCommit={(val) => inlineHero('badgeLabel', val)}
+                        style={{ color: 'var(--pf-accent)' }}
+                      />
+                    ) : (
+                      <DecryptedText text={hero.badgeLabel} style={{ color: 'var(--pf-accent)' }} />
+                    )}
                   </>
                 )}
               </div>
@@ -160,7 +172,7 @@ export function DevMinimalPortfolio({
               <div className="flex flex-wrap items-center gap-3 pt-2">
                 <MagneticButton
                   type="button"
-                  onClick={() => scrollToPortfolioId(primaryTargetId)}
+                  onClick={() => { if (!inlineHero) scrollToPortfolioId(primaryTargetId); }}
                   className="h-11 w-full sm:w-auto justify-center px-5 sm:px-6 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer hover:opacity-90 sm:whitespace-nowrap"
                   style={{
                     backgroundColor: 'var(--pf-accent)',
@@ -168,12 +180,19 @@ export function DevMinimalPortfolio({
                     borderRadius: 'var(--pf-radius-sm)',
                   }}
                 >
-                  <span>{hero.ctaPrimaryLabel}</span>
+                  <InlineEditableText
+                    as="span"
+                    editable={Boolean(inlineHero)}
+                    value={hero.ctaPrimaryLabel}
+                    placeholder="Bouton principal"
+                    ariaLabel="Modifier le bouton principal"
+                    onCommit={inlineHero ? (val) => inlineHero('ctaPrimaryLabel', val) : undefined}
+                  />
                   <ArrowRight size={14} />
                 </MagneticButton>
                 <button
                   type="button"
-                  onClick={() => scrollToPortfolioId('pf-contact')}
+                  onClick={() => { if (!inlineHero) scrollToPortfolioId('pf-contact'); }}
                   className="h-11 w-full sm:w-auto justify-center px-5 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition-opacity hover:opacity-80 sm:whitespace-nowrap"
                   style={{
                     border: '1px solid var(--pf-border)',
@@ -183,7 +202,14 @@ export function DevMinimalPortfolio({
                   }}
                 >
                   <Mail size={14} />
-                  <span>{hero.ctaSecondaryLabel}</span>
+                  <InlineEditableText
+                    as="span"
+                    editable={Boolean(inlineHero)}
+                    value={hero.ctaSecondaryLabel}
+                    placeholder="Bouton secondaire"
+                    ariaLabel="Modifier le bouton secondaire"
+                    onCommit={inlineHero ? (val) => inlineHero('ctaSecondaryLabel', val) : undefined}
+                  />
                 </button>
               </div>
             </div>
@@ -257,11 +283,18 @@ export function DevMinimalPortfolio({
                         </dd>
                       </div>
                     )}
-                    {hero.availabilityText && (
+                    {(hero.availabilityText || inlineHero) && (
                       <div className="px-5 py-3 flex items-center justify-between gap-4" style={{ borderColor: 'var(--pf-border)' }}>
                         <dt style={{ color: 'var(--pf-muted)' }}>Disponibilité</dt>
                         <dd className="truncate text-right font-semibold" style={{ color: 'var(--pf-accent)' }}>
-                          {hero.availabilityText}
+                          <InlineEditableText
+                            as="span"
+                            editable={Boolean(inlineHero)}
+                            value={hero.availabilityText}
+                            placeholder="Disponibilité"
+                            ariaLabel="Modifier la disponibilité"
+                            onCommit={inlineHero ? (val) => inlineHero('availabilityText', val) : undefined}
+                          />
                         </dd>
                       </div>
                     )}

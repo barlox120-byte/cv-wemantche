@@ -30,6 +30,8 @@ interface DynamicSectionsBlockProps {
   editMode?: boolean;
   onSelectSection?: (sectionId: string) => void;
   onUpdateSectionField?: (sectionId: string, field: 'title' | 'subtitle' | 'body', value: string) => void;
+  onUpdateSectionDataField?: (sectionId: string, patch: Record<string, unknown>) => void;
+  onUpdateSectionItemField?: (sectionId: string, itemIndex: number, patch: Record<string, unknown>) => void;
   containerClassName?: string;
 }
 
@@ -462,37 +464,75 @@ function SectionEditButton({
   );
 }
 
-function FaqAccordion({ items }: { items: PortfolioFaqItem[] }) {
+function FaqAccordion({
+  items,
+  editMode,
+  onUpdateItem,
+}: {
+  items: PortfolioFaqItem[];
+  editMode?: boolean;
+  onUpdateItem?: (idx: number, patch: Record<string, unknown>) => void;
+}) {
   const [openIdx, setOpenIdx] = useState<number | null>(0);
   if (items.length === 0) return null;
+  const canEdit = Boolean(editMode && onUpdateItem);
   return (
     <div className="divide-y" style={{ borderColor: 'var(--pf-border)' }}>
       {items.map((item, idx) => {
-        const isOpen = openIdx === idx;
+        const isOpen = canEdit || openIdx === idx;
         return (
           <div key={item.id || idx} className="py-1" style={{ borderColor: 'var(--pf-border)' }}>
-            <button
-              type="button"
-              onClick={() => setOpenIdx(isOpen ? null : idx)}
-              aria-expanded={isOpen}
-              className="w-full py-4 flex items-center justify-between gap-4 text-left cursor-pointer group"
-            >
-              <span
-                className="text-base font-semibold leading-snug group-hover:opacity-80 transition-opacity"
-                style={{ color: 'var(--pf-text)', fontFamily: 'var(--pf-font-display)' }}
+            <div className="w-full py-4 flex items-center justify-between gap-4 text-left group">
+              {canEdit ? (
+                <InlineEditableText
+                  as="span"
+                  value={item.question}
+                  editable
+                  placeholder="Question"
+                  className="text-base font-semibold leading-snug flex-1"
+                  style={{ color: 'var(--pf-text)', fontFamily: 'var(--pf-font-display)' }}
+                  onCommit={(val) => onUpdateItem!(idx, { question: val })}
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setOpenIdx(isOpen ? null : idx)}
+                  aria-expanded={isOpen}
+                  className="flex-1 text-left cursor-pointer"
+                >
+                  <span
+                    className="text-base font-semibold leading-snug group-hover:opacity-80 transition-opacity"
+                    style={{ color: 'var(--pf-text)', fontFamily: 'var(--pf-font-display)' }}
+                  >
+                    {item.question}
+                  </span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setOpenIdx(openIdx === idx ? null : idx)}
+                aria-expanded={isOpen}
+                aria-label="Afficher ou masquer la réponse"
+                className="shrink-0 cursor-pointer"
               >
-                {item.question}
-              </span>
-              <ChevronDown
-                size={18}
-                className={`shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
-                style={{ color: 'var(--pf-muted)' }}
-              />
-            </button>
+                <ChevronDown
+                  size={18}
+                  className={`shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
+                  style={{ color: 'var(--pf-muted)' }}
+                />
+              </button>
+            </div>
             {isOpen && (
-              <p className="pb-5 text-sm leading-relaxed max-w-3xl" style={{ color: 'var(--pf-muted)' }}>
-                {item.answer}
-              </p>
+              <InlineEditableText
+                as="p"
+                value={item.answer}
+                editable={canEdit}
+                multiline
+                placeholder="Réponse"
+                className="pb-5 text-sm leading-relaxed max-w-3xl"
+                style={{ color: 'var(--pf-muted)' }}
+                onCommit={canEdit ? (val) => onUpdateItem!(idx, { answer: val }) : undefined}
+              />
             )}
           </div>
         );
@@ -936,6 +976,8 @@ export function AnimatedPortfolioSection({
   editMode,
   onSelectSection,
   onUpdateSectionField,
+  onUpdateSectionDataField,
+  onUpdateSectionItemField,
   containerClassName,
 }: {
   section: PortfolioSection;
@@ -943,6 +985,8 @@ export function AnimatedPortfolioSection({
   editMode?: boolean;
   onSelectSection?: (sectionId: string) => void;
   onUpdateSectionField?: (sectionId: string, field: 'title' | 'subtitle' | 'body', value: string) => void;
+  onUpdateSectionDataField?: (sectionId: string, patch: Record<string, unknown>) => void;
+  onUpdateSectionItemField?: (sectionId: string, itemIndex: number, patch: Record<string, unknown>) => void;
   containerClassName: string;
 }) {
   const anim = section.animation || {};
@@ -1170,14 +1214,45 @@ export function AnimatedPortfolioSection({
                 style={{ borderColor: 'var(--pf-border)' }}
               >
                 <div className="md:col-span-3 text-xs font-mono tabular-nums" style={{ color: 'var(--pf-muted)' }}>
-                  {String(ed.year || '')}
+                  <InlineEditableText
+                    as="span"
+                    value={String(ed.year || '')}
+                    editable={Boolean(editMode && onUpdateSectionItemField)}
+                    placeholder="Année"
+                    onCommit={editMode && onUpdateSectionItemField ? (val) => onUpdateSectionItemField(section.id, idx, { year: val }) : undefined}
+                  />
                 </div>
                 <div className="md:col-span-9 space-y-1">
                   <div className="text-base font-semibold" style={{ color: 'var(--pf-text)', fontFamily: 'var(--pf-font-display)' }}>
-                    {String(ed.degree || 'Formation')}
+                    <InlineEditableText
+                      as="span"
+                      value={String(ed.degree || 'Formation')}
+                      editable={Boolean(editMode && onUpdateSectionItemField)}
+                      placeholder="Diplôme / Titre"
+                      onCommit={editMode && onUpdateSectionItemField ? (val) => onUpdateSectionItemField(section.id, idx, { degree: val }) : undefined}
+                    />
                   </div>
-                  <div className="text-sm" style={{ color: 'var(--pf-muted)' }}>{String(ed.school || '')}</div>
-                  {ed.details ? <p className="text-sm leading-relaxed pt-1" style={{ color: 'var(--pf-muted)' }}>{String(ed.details)}</p> : null}
+                  <div className="text-sm" style={{ color: 'var(--pf-muted)' }}>
+                    <InlineEditableText
+                      as="span"
+                      value={String(ed.school || '')}
+                      editable={Boolean(editMode && onUpdateSectionItemField)}
+                      placeholder="École / Organisme"
+                      onCommit={editMode && onUpdateSectionItemField ? (val) => onUpdateSectionItemField(section.id, idx, { school: val }) : undefined}
+                    />
+                  </div>
+                  {(ed.details || (editMode && onUpdateSectionItemField)) ? (
+                    <InlineEditableText
+                      as="p"
+                      value={String(ed.details || '')}
+                      editable={Boolean(editMode && onUpdateSectionItemField)}
+                      multiline
+                      placeholder="Détails (optionnel)"
+                      className="text-sm leading-relaxed pt-1"
+                      style={{ color: 'var(--pf-muted)' }}
+                      onCommit={editMode && onUpdateSectionItemField ? (val) => onUpdateSectionItemField(section.id, idx, { details: val }) : undefined}
+                    />
+                  ) : null}
                 </div>
               </div>
             ))}
@@ -1185,7 +1260,17 @@ export function AnimatedPortfolioSection({
         )}
 
         {/* FAQ */}
-        {section.type === 'faq' && <FaqAccordion items={items as unknown as PortfolioFaqItem[]} />}
+        {section.type === 'faq' && (
+          <FaqAccordion
+            items={items as unknown as PortfolioFaqItem[]}
+            editMode={editMode}
+            onUpdateItem={
+              editMode && onUpdateSectionItemField
+                ? (idx, patch) => onUpdateSectionItemField(section.id, idx, patch)
+                : undefined
+            }
+          />
+        )}
 
         {/* Awards */}
         {section.type === 'awards' && (
@@ -1201,13 +1286,47 @@ export function AnimatedPortfolioSection({
                 }}
               >
                 <div className="text-xs font-mono tabular-nums" style={{ color: 'var(--pf-muted)' }}>
-                  {awd.year}
-                  {awd.issuer ? ` · ${awd.issuer}` : ''}
+                  <InlineEditableText
+                    as="span"
+                    value={awd.year || ''}
+                    editable={Boolean(editMode && onUpdateSectionItemField)}
+                    placeholder="Année"
+                    onCommit={editMode && onUpdateSectionItemField ? (val) => onUpdateSectionItemField(section.id, idx, { year: val }) : undefined}
+                  />
+                  {(awd.issuer || (editMode && onUpdateSectionItemField)) && (
+                    <>
+                      {' · '}
+                      <InlineEditableText
+                        as="span"
+                        value={awd.issuer || ''}
+                        editable={Boolean(editMode && onUpdateSectionItemField)}
+                        placeholder="Organisme"
+                        onCommit={editMode && onUpdateSectionItemField ? (val) => onUpdateSectionItemField(section.id, idx, { issuer: val }) : undefined}
+                      />
+                    </>
+                  )}
                 </div>
                 <h3 className="text-base font-semibold leading-snug" style={{ color: 'var(--pf-text)', fontFamily: 'var(--pf-font-display)' }}>
-                  {awd.title}
+                  <InlineEditableText
+                    as="span"
+                    value={awd.title || ''}
+                    editable={Boolean(editMode && onUpdateSectionItemField)}
+                    placeholder="Titre de la distinction"
+                    onCommit={editMode && onUpdateSectionItemField ? (val) => onUpdateSectionItemField(section.id, idx, { title: val }) : undefined}
+                  />
                 </h3>
-                {awd.description && <p className="text-sm leading-relaxed" style={{ color: 'var(--pf-muted)' }}>{awd.description}</p>}
+                {(awd.description || (editMode && onUpdateSectionItemField)) && (
+                  <InlineEditableText
+                    as="p"
+                    value={awd.description || ''}
+                    editable={Boolean(editMode && onUpdateSectionItemField)}
+                    multiline
+                    placeholder="Description (optionnel)"
+                    className="text-sm leading-relaxed"
+                    style={{ color: 'var(--pf-muted)' }}
+                    onCommit={editMode && onUpdateSectionItemField ? (val) => onUpdateSectionItemField(section.id, idx, { description: val }) : undefined}
+                  />
+                )}
               </article>
             ))}
           </div>
@@ -1229,29 +1348,77 @@ export function AnimatedPortfolioSection({
                 <div className="space-y-1.5">
                   <div className="flex items-baseline justify-between gap-2">
                     <h3 className="text-lg font-bold" style={{ color: 'var(--pf-text)', fontFamily: 'var(--pf-font-display)' }}>
-                      {plan.name}
+                      <InlineEditableText
+                        as="span"
+                        value={plan.name || ''}
+                        editable={Boolean(editMode && onUpdateSectionItemField)}
+                        placeholder="Nom de l'offre"
+                        onCommit={editMode && onUpdateSectionItemField ? (val) => onUpdateSectionItemField(section.id, idx, { name: val }) : undefined}
+                      />
                     </h3>
                     {plan.highlighted && <span className="text-xs font-semibold" style={{ color: 'var(--pf-accent)' }}>Recommandé</span>}
                   </div>
                   <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-bold font-mono tabular-nums" style={{ color: 'var(--pf-text)' }}>{plan.price}</span>
-                    {plan.period && <span className="text-xs" style={{ color: 'var(--pf-muted)' }}>/ {plan.period}</span>}
+                    <InlineEditableText
+                      as="span"
+                      value={plan.price || ''}
+                      editable={Boolean(editMode && onUpdateSectionItemField)}
+                      placeholder="Prix"
+                      className="text-2xl font-bold font-mono tabular-nums"
+                      style={{ color: 'var(--pf-text)' }}
+                      onCommit={editMode && onUpdateSectionItemField ? (val) => onUpdateSectionItemField(section.id, idx, { price: val }) : undefined}
+                    />
+                    {(plan.period || (editMode && onUpdateSectionItemField)) && (
+                      <span className="text-xs" style={{ color: 'var(--pf-muted)' }}>
+                        / <InlineEditableText
+                          as="span"
+                          value={plan.period || ''}
+                          editable={Boolean(editMode && onUpdateSectionItemField)}
+                          placeholder="période"
+                          onCommit={editMode && onUpdateSectionItemField ? (val) => onUpdateSectionItemField(section.id, idx, { period: val }) : undefined}
+                        />
+                      </span>
+                    )}
                   </div>
-                  <p className="text-sm leading-relaxed pt-1" style={{ color: 'var(--pf-muted)' }}>{plan.description}</p>
+                  <InlineEditableText
+                    as="p"
+                    value={plan.description || ''}
+                    editable={Boolean(editMode && onUpdateSectionItemField)}
+                    multiline
+                    placeholder="Description de l'offre"
+                    className="text-sm leading-relaxed pt-1"
+                    style={{ color: 'var(--pf-muted)' }}
+                    onCommit={editMode && onUpdateSectionItemField ? (val) => onUpdateSectionItemField(section.id, idx, { description: val }) : undefined}
+                  />
                 </div>
                 {Array.isArray(plan.features) && plan.features.length > 0 && (
                   <ul className="space-y-2.5 text-sm flex-1" style={{ color: 'var(--pf-text)' }}>
                     {plan.features.map((feat, fi) => (
                       <li key={fi} className="flex items-start gap-2.5">
                         <Check size={15} className="shrink-0 mt-0.5" style={{ color: 'var(--pf-accent)' }} />
-                        <span>{feat}</span>
+                        <InlineEditableText
+                          as="span"
+                          value={feat}
+                          editable={Boolean(editMode && onUpdateSectionItemField)}
+                          placeholder="Caractéristique"
+                          onCommit={
+                            editMode && onUpdateSectionItemField
+                              ? (val) => {
+                                  const nextFeatures = [...plan.features];
+                                  nextFeatures[fi] = val;
+                                  onUpdateSectionItemField(section.id, idx, { features: nextFeatures });
+                                }
+                              : undefined
+                          }
+                        />
                       </li>
                     ))}
                   </ul>
                 )}
-                {plan.ctaLabel && (
+                {(plan.ctaLabel || (editMode && onUpdateSectionItemField)) && (
                   <a
-                    href="#pf-contact"
+                    href={editMode ? undefined : '#pf-contact'}
+                    onClick={editMode ? (e) => e.preventDefault() : undefined}
                     className="h-10 px-4 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-opacity hover:opacity-90 whitespace-nowrap"
                     style={{
                       borderRadius: 'var(--pf-radius-sm)',
@@ -1260,7 +1427,13 @@ export function AnimatedPortfolioSection({
                       border: plan.highlighted ? 'none' : '1px solid var(--pf-border)',
                     }}
                   >
-                    <span>{plan.ctaLabel}</span>
+                    <InlineEditableText
+                      as="span"
+                      value={plan.ctaLabel || ''}
+                      editable={Boolean(editMode && onUpdateSectionItemField)}
+                      placeholder="Texte du bouton"
+                      onCommit={editMode && onUpdateSectionItemField ? (val) => onUpdateSectionItemField(section.id, idx, { ctaLabel: val }) : undefined}
+                    />
                     <ArrowUpRight size={14} />
                   </a>
                 )}
@@ -1286,16 +1459,49 @@ export function AnimatedPortfolioSection({
                     borderRadius: cardRadius,
                   }}
                 >
-                  {it.period ? (
+                  {(it.period || (editMode && onUpdateSectionItemField)) ? (
                     <div className="text-xs font-mono font-bold tabular-nums" style={{ color: 'var(--pf-accent)' }}>
-                      {String(it.period)}
+                      <InlineEditableText
+                        as="span"
+                        value={String(it.period || '')}
+                        editable={Boolean(editMode && onUpdateSectionItemField)}
+                        placeholder="Période"
+                        onCommit={editMode && onUpdateSectionItemField ? (val) => onUpdateSectionItemField(section.id, idx, { period: val }) : undefined}
+                      />
                     </div>
                   ) : null}
                   <h3 className="text-base font-bold" style={{ color: 'var(--pf-text)', fontFamily: 'var(--pf-font-display)' }}>
-                    {String(it.title || it.name || '')}
+                    <InlineEditableText
+                      as="span"
+                      value={String(it.title || it.name || '')}
+                      editable={Boolean(editMode && onUpdateSectionItemField)}
+                      placeholder="Titre"
+                      onCommit={editMode && onUpdateSectionItemField ? (val) => onUpdateSectionItemField(section.id, idx, { title: val }) : undefined}
+                    />
                   </h3>
-                  {it.subtitle ? <div className="text-xs font-medium" style={{ color: 'var(--pf-muted)' }}>{String(it.subtitle)}</div> : null}
-                  {it.description ? <p className="text-sm leading-relaxed pt-1" style={{ color: 'var(--pf-muted)' }}>{String(it.description)}</p> : null}
+                  {(it.subtitle || (editMode && onUpdateSectionItemField)) ? (
+                    <div className="text-xs font-medium" style={{ color: 'var(--pf-muted)' }}>
+                      <InlineEditableText
+                        as="span"
+                        value={String(it.subtitle || '')}
+                        editable={Boolean(editMode && onUpdateSectionItemField)}
+                        placeholder="Sous-titre"
+                        onCommit={editMode && onUpdateSectionItemField ? (val) => onUpdateSectionItemField(section.id, idx, { subtitle: val }) : undefined}
+                      />
+                    </div>
+                  ) : null}
+                  {(it.description || (editMode && onUpdateSectionItemField)) ? (
+                    <InlineEditableText
+                      as="p"
+                      value={String(it.description || '')}
+                      editable={Boolean(editMode && onUpdateSectionItemField)}
+                      multiline
+                      placeholder="Description"
+                      className="text-sm leading-relaxed pt-1"
+                      style={{ color: 'var(--pf-muted)' }}
+                      onCommit={editMode && onUpdateSectionItemField ? (val) => onUpdateSectionItemField(section.id, idx, { description: val }) : undefined}
+                    />
+                  ) : null}
                 </div>
               </li>
             ))}
@@ -1319,12 +1525,35 @@ export function AnimatedPortfolioSection({
                   className="h-9 w-9 rounded-full inline-flex items-center justify-center text-xs font-mono font-bold"
                   style={{ backgroundColor: 'var(--pf-accent)', color: 'var(--pf-accent-fg)' }}
                 >
-                  {String(it.step || String(idx + 1).padStart(2, '0'))}
+                  <InlineEditableText
+                    as="span"
+                    value={String(it.step || String(idx + 1).padStart(2, '0'))}
+                    editable={Boolean(editMode && onUpdateSectionItemField)}
+                    placeholder="01"
+                    onCommit={editMode && onUpdateSectionItemField ? (val) => onUpdateSectionItemField(section.id, idx, { step: val }) : undefined}
+                  />
                 </div>
                 <h3 className="text-lg font-bold" style={{ color: 'var(--pf-text)', fontFamily: 'var(--pf-font-display)' }}>
-                  {String(it.title || it.name || '')}
+                  <InlineEditableText
+                    as="span"
+                    value={String(it.title || it.name || '')}
+                    editable={Boolean(editMode && onUpdateSectionItemField)}
+                    placeholder="Nom de l’étape"
+                    onCommit={editMode && onUpdateSectionItemField ? (val) => onUpdateSectionItemField(section.id, idx, { title: val }) : undefined}
+                  />
                 </h3>
-                {it.description ? <p className="text-sm leading-relaxed" style={{ color: 'var(--pf-muted)' }}>{String(it.description)}</p> : null}
+                {(it.description || (editMode && onUpdateSectionItemField)) ? (
+                  <InlineEditableText
+                    as="p"
+                    value={String(it.description || '')}
+                    editable={Boolean(editMode && onUpdateSectionItemField)}
+                    multiline
+                    placeholder="Description de l’étape"
+                    className="text-sm leading-relaxed"
+                    style={{ color: 'var(--pf-muted)' }}
+                    onCommit={editMode && onUpdateSectionItemField ? (val) => onUpdateSectionItemField(section.id, idx, { description: val }) : undefined}
+                  />
+                ) : null}
               </article>
             ))}
           </div>
@@ -1343,17 +1572,25 @@ export function AnimatedPortfolioSection({
                 borderRadius: cardRadius,
               }}
             >
-              {custom.body && (
-                <p className={`text-base sm:text-lg leading-relaxed max-w-2xl ${vs.alignment === 'center' ? 'mx-auto' : ''}`} style={{ color: 'var(--pf-text)' }}>
-                  {custom.body}
-                </p>
+              {(custom.body || (editMode && onUpdateSectionField)) && (
+                <InlineEditableText
+                  as="p"
+                  value={custom.body || ''}
+                  editable={Boolean(editMode && onUpdateSectionField)}
+                  multiline
+                  placeholder="Écrivez votre appel à l’action…"
+                  className={`text-base sm:text-lg leading-relaxed max-w-2xl ${vs.alignment === 'center' ? 'mx-auto' : ''}`}
+                  style={{ color: 'var(--pf-text)' }}
+                  onCommit={editMode && onUpdateSectionField ? (val) => onUpdateSectionField(section.id, 'body', val) : undefined}
+                />
               )}
               <div className={`flex flex-wrap gap-3 ${vs.alignment === 'center' ? 'justify-center' : ''}`}>
                 {custom.ctaLabel && primaryHref && (
                   <a
-                    href={primaryHref}
-                    target={primaryHref.startsWith('http') ? '_blank' : undefined}
-                    rel={primaryHref.startsWith('http') ? 'noopener noreferrer' : undefined}
+                    href={editMode ? undefined : primaryHref}
+                    onClick={editMode ? (e) => e.preventDefault() : undefined}
+                    target={!editMode && primaryHref.startsWith('http') ? '_blank' : undefined}
+                    rel={!editMode && primaryHref.startsWith('http') ? 'noopener noreferrer' : undefined}
                     className="h-11 px-6 text-sm font-semibold inline-flex items-center gap-2 transition-transform hover:-translate-y-0.5 pf-hover-shine"
                     style={{
                       backgroundColor: 'var(--pf-accent)',
@@ -1361,15 +1598,22 @@ export function AnimatedPortfolioSection({
                       borderRadius: 'var(--pf-radius-sm)',
                     }}
                   >
-                    <span>{custom.ctaLabel}</span>
+                    <InlineEditableText
+                      as="span"
+                      value={custom.ctaLabel}
+                      editable={Boolean(editMode && onUpdateSectionDataField)}
+                      placeholder="Bouton"
+                      onCommit={editMode && onUpdateSectionDataField ? (val) => onUpdateSectionDataField(section.id, { ctaLabel: val }) : undefined}
+                    />
                     <ArrowUpRight size={16} />
                   </a>
                 )}
                 {custom.secondaryCtaLabel && secondaryHref && (
                   <a
-                    href={secondaryHref}
-                    target={secondaryHref.startsWith('http') ? '_blank' : undefined}
-                    rel={secondaryHref.startsWith('http') ? 'noopener noreferrer' : undefined}
+                    href={editMode ? undefined : secondaryHref}
+                    onClick={editMode ? (e) => e.preventDefault() : undefined}
+                    target={!editMode && secondaryHref.startsWith('http') ? '_blank' : undefined}
+                    rel={!editMode && secondaryHref.startsWith('http') ? 'noopener noreferrer' : undefined}
                     className="h-11 px-6 text-sm font-semibold inline-flex items-center gap-2 border transition-opacity hover:opacity-80"
                     style={{
                       borderColor: 'var(--pf-border)',
@@ -1377,7 +1621,13 @@ export function AnimatedPortfolioSection({
                       borderRadius: 'var(--pf-radius-sm)',
                     }}
                   >
-                    <span>{custom.secondaryCtaLabel}</span>
+                    <InlineEditableText
+                      as="span"
+                      value={custom.secondaryCtaLabel}
+                      editable={Boolean(editMode && onUpdateSectionDataField)}
+                      placeholder="Bouton"
+                      onCommit={editMode && onUpdateSectionDataField ? (val) => onUpdateSectionDataField(section.id, { secondaryCtaLabel: val }) : undefined}
+                    />
                   </a>
                 )}
               </div>
@@ -1401,12 +1651,38 @@ export function AnimatedPortfolioSection({
               className="text-xl sm:text-3xl font-bold leading-snug tracking-tight"
               style={{ color: 'var(--pf-text)', fontFamily: 'var(--pf-font-display)' }}
             >
-              “{custom.body || section.subtitle}”
+              “
+              <InlineEditableText
+                as="span"
+                value={custom.body || section.subtitle || ''}
+                editable={Boolean(editMode && onUpdateSectionField)}
+                multiline
+                placeholder="Votre citation…"
+                onCommit={editMode && onUpdateSectionField ? (val) => onUpdateSectionField(section.id, 'body', val) : undefined}
+              />
+              ”
             </p>
-            {(custom.quoteAuthor || custom.quoteRole) && (
+            {(custom.quoteAuthor || custom.quoteRole || (editMode && onUpdateSectionDataField)) && (
               <footer className="text-sm font-mono" style={{ color: 'var(--pf-muted)' }}>
-                {custom.quoteAuthor}
-                {custom.quoteRole ? ` — ${custom.quoteRole}` : ''}
+                <InlineEditableText
+                  as="span"
+                  value={custom.quoteAuthor || ''}
+                  editable={Boolean(editMode && onUpdateSectionDataField)}
+                  placeholder="Auteur"
+                  onCommit={editMode && onUpdateSectionDataField ? (val) => onUpdateSectionDataField(section.id, { quoteAuthor: val }) : undefined}
+                />
+                {(custom.quoteRole || (editMode && onUpdateSectionDataField)) && (
+                  <>
+                    {' — '}
+                    <InlineEditableText
+                      as="span"
+                      value={custom.quoteRole || ''}
+                      editable={Boolean(editMode && onUpdateSectionDataField)}
+                      placeholder="Rôle"
+                      onCommit={editMode && onUpdateSectionDataField ? (val) => onUpdateSectionDataField(section.id, { quoteRole: val }) : undefined}
+                    />
+                  </>
+                )}
               </footer>
             )}
           </blockquote>
@@ -1431,10 +1707,31 @@ export function AnimatedPortfolioSection({
                   <div className="aspect-[16/10] overflow-hidden">
                     <img src={src} alt={String(it.title || section.title)} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
                   </div>
-                  {Boolean(it.title || it.description) && (
+                  {(Boolean(it.title || it.description) || Boolean(editMode && onUpdateSectionItemField)) && (
                     <figcaption className="p-4 space-y-1">
-                      {it.title ? <div className="text-sm font-semibold" style={{ color: 'var(--pf-text)' }}>{String(it.title)}</div> : null}
-                      {it.description ? <p className="text-xs leading-relaxed" style={{ color: 'var(--pf-muted)' }}>{String(it.description)}</p> : null}
+                      {(it.title || (editMode && onUpdateSectionItemField)) ? (
+                        <div className="text-sm font-semibold" style={{ color: 'var(--pf-text)' }}>
+                          <InlineEditableText
+                            as="span"
+                            value={String(it.title || '')}
+                            editable={Boolean(editMode && onUpdateSectionItemField)}
+                            placeholder="Titre de l'image"
+                            onCommit={editMode && onUpdateSectionItemField ? (val) => onUpdateSectionItemField(section.id, idx, { title: val }) : undefined}
+                          />
+                        </div>
+                      ) : null}
+                      {(it.description || (editMode && onUpdateSectionItemField)) ? (
+                        <InlineEditableText
+                          as="p"
+                          value={String(it.description || '')}
+                          editable={Boolean(editMode && onUpdateSectionItemField)}
+                          multiline
+                          placeholder="Légende"
+                          className="text-xs leading-relaxed"
+                          style={{ color: 'var(--pf-muted)' }}
+                          onCommit={editMode && onUpdateSectionItemField ? (val) => onUpdateSectionItemField(section.id, idx, { description: val }) : undefined}
+                        />
+                      ) : null}
                     </figcaption>
                   )}
                 </figure>
@@ -1480,15 +1777,45 @@ export function AnimatedPortfolioSection({
                 >
                   <div>
                     <h3 className="text-lg font-bold" style={{ color: hi ? 'var(--pf-accent)' : 'var(--pf-text)', fontFamily: 'var(--pf-font-display)' }}>
-                      {String(col.title || '')}
+                      <InlineEditableText
+                        as="span"
+                        value={String(col.title || '')}
+                        editable={Boolean(editMode && onUpdateSectionItemField)}
+                        placeholder="Titre de colonne"
+                        onCommit={editMode && onUpdateSectionItemField ? (val) => onUpdateSectionItemField(section.id, idx, { title: val }) : undefined}
+                      />
                     </h3>
-                    {col.subtitle ? <p className="text-xs mt-1" style={{ color: 'var(--pf-muted)' }}>{String(col.subtitle)}</p> : null}
+                    {(col.subtitle || (editMode && onUpdateSectionItemField)) ? (
+                      <InlineEditableText
+                        as="p"
+                        value={String(col.subtitle || '')}
+                        editable={Boolean(editMode && onUpdateSectionItemField)}
+                        placeholder="Sous-titre"
+                        className="text-xs mt-1"
+                        style={{ color: 'var(--pf-muted)' }}
+                        onCommit={editMode && onUpdateSectionItemField ? (val) => onUpdateSectionItemField(section.id, idx, { subtitle: val }) : undefined}
+                      />
+                    ) : null}
                   </div>
                   <ul className="space-y-2.5 text-sm" style={{ color: 'var(--pf-text)' }}>
                     {bullets.map((b, bi) => (
                       <li key={bi} className="flex items-start gap-2.5">
                         <Check size={15} className="shrink-0 mt-0.5" style={{ color: hi ? 'var(--pf-accent)' : 'var(--pf-muted)' }} />
-                        <span>{String(b)}</span>
+                        <InlineEditableText
+                          as="span"
+                          value={String(b)}
+                          editable={Boolean(editMode && onUpdateSectionItemField)}
+                          placeholder="Point"
+                          onCommit={
+                            editMode && onUpdateSectionItemField
+                              ? (val) => {
+                                  const nextBullets = [...bullets];
+                                  nextBullets[bi] = val;
+                                  onUpdateSectionItemField(section.id, idx, { bullets: nextBullets });
+                                }
+                              : undefined
+                          }
+                        />
                       </li>
                     ))}
                   </ul>
@@ -1512,12 +1839,38 @@ export function AnimatedPortfolioSection({
                 }}
               >
                 <div className="text-2xl sm:text-4xl font-extrabold font-mono break-words" style={{ color: 'var(--pf-accent)' }}>
-                  <CountUpMetric value={String(mt.value || '')} />
+                  {editMode && onUpdateSectionItemField ? (
+                    <InlineEditableText
+                      as="span"
+                      value={String(mt.value || '')}
+                      editable
+                      placeholder="+0%"
+                      onCommit={(val) => onUpdateSectionItemField(section.id, idx, { value: val })}
+                    />
+                  ) : (
+                    <CountUpMetric value={String(mt.value || '')} />
+                  )}
                 </div>
                 <div className="text-sm font-bold" style={{ color: 'var(--pf-text)' }}>
-                  {String(mt.label || mt.title || '')}
+                  <InlineEditableText
+                    as="span"
+                    value={String(mt.label || mt.title || '')}
+                    editable={Boolean(editMode && onUpdateSectionItemField)}
+                    placeholder="Libellé"
+                    onCommit={editMode && onUpdateSectionItemField ? (val) => onUpdateSectionItemField(section.id, idx, { label: val }) : undefined}
+                  />
                 </div>
-                {mt.subtitle ? <div className="text-xs" style={{ color: 'var(--pf-muted)' }}>{String(mt.subtitle)}</div> : null}
+                {(mt.subtitle || (editMode && onUpdateSectionItemField)) ? (
+                  <div className="text-xs" style={{ color: 'var(--pf-muted)' }}>
+                    <InlineEditableText
+                      as="span"
+                      value={String(mt.subtitle || '')}
+                      editable={Boolean(editMode && onUpdateSectionItemField)}
+                      placeholder="Précision"
+                      onCommit={editMode && onUpdateSectionItemField ? (val) => onUpdateSectionItemField(section.id, idx, { subtitle: val }) : undefined}
+                    />
+                  </div>
+                ) : null}
               </SpotlightCard>
             ))}
           </div>
@@ -1537,11 +1890,38 @@ export function AnimatedPortfolioSection({
                   borderRadius: cardRadius,
                 }}
               >
-                {it.subtitle ? <div className="text-xs font-mono" style={{ color: 'var(--pf-accent)' }}>{String(it.subtitle)}</div> : null}
+                {(it.subtitle || (editMode && onUpdateSectionItemField)) ? (
+                  <div className="text-xs font-mono" style={{ color: 'var(--pf-accent)' }}>
+                    <InlineEditableText
+                      as="span"
+                      value={String(it.subtitle || '')}
+                      editable={Boolean(editMode && onUpdateSectionItemField)}
+                      placeholder="Étiquette"
+                      onCommit={editMode && onUpdateSectionItemField ? (val) => onUpdateSectionItemField(section.id, idx, { subtitle: val }) : undefined}
+                    />
+                  </div>
+                ) : null}
                 <h3 className="text-lg font-bold" style={{ color: 'var(--pf-text)', fontFamily: 'var(--pf-font-display)' }}>
-                  {String(it.title || it.name || '')}
+                  <InlineEditableText
+                    as="span"
+                    value={String(it.title || it.name || '')}
+                    editable={Boolean(editMode && onUpdateSectionItemField)}
+                    placeholder="Titre"
+                    onCommit={editMode && onUpdateSectionItemField ? (val) => onUpdateSectionItemField(section.id, idx, { title: val }) : undefined}
+                  />
                 </h3>
-                {it.description ? <p className="text-sm leading-relaxed" style={{ color: 'var(--pf-muted)' }}>{String(it.description)}</p> : null}
+                {(it.description || (editMode && onUpdateSectionItemField)) ? (
+                  <InlineEditableText
+                    as="p"
+                    value={String(it.description || '')}
+                    editable={Boolean(editMode && onUpdateSectionItemField)}
+                    multiline
+                    placeholder="Description"
+                    className="text-sm leading-relaxed"
+                    style={{ color: 'var(--pf-muted)' }}
+                    onCommit={editMode && onUpdateSectionItemField ? (val) => onUpdateSectionItemField(section.id, idx, { description: val }) : undefined}
+                  />
+                ) : null}
               </SpotlightCard>
             ))}
           </div>
@@ -1577,16 +1957,34 @@ export function AnimatedPortfolioSection({
                   </span>
                 </div>
               )}
-              {custom.body && <p className="text-sm leading-relaxed max-w-3xl" style={{ color: 'var(--pf-muted)' }}>{custom.body}</p>}
-              {custom.ctaLabel && ctaHref && (
+              {(custom.body || (editMode && onUpdateSectionField)) && (
+                <InlineEditableText
+                  as="p"
+                  value={custom.body || ''}
+                  editable={Boolean(editMode && onUpdateSectionField)}
+                  multiline
+                  placeholder="Description de la vidéo"
+                  className="text-sm leading-relaxed max-w-3xl"
+                  style={{ color: 'var(--pf-muted)' }}
+                  onCommit={editMode && onUpdateSectionField ? (val) => onUpdateSectionField(section.id, 'body', val) : undefined}
+                />
+              )}
+              {((custom.ctaLabel && ctaHref) || (editMode && onUpdateSectionDataField && custom.ctaLabel)) && (
                 <a
-                  href={ctaHref}
-                  target={ctaHref.startsWith('http') ? '_blank' : undefined}
-                  rel={ctaHref.startsWith('http') ? 'noopener noreferrer' : undefined}
+                  href={editMode ? undefined : ctaHref}
+                  onClick={editMode ? (e) => e.preventDefault() : undefined}
+                  target={!editMode && ctaHref?.startsWith('http') ? '_blank' : undefined}
+                  rel={!editMode && ctaHref?.startsWith('http') ? 'noopener noreferrer' : undefined}
                   className="h-10 px-5 text-xs font-semibold inline-flex items-center gap-2"
                   style={{ backgroundColor: 'var(--pf-accent)', color: 'var(--pf-accent-fg)', borderRadius: 'var(--pf-radius-sm)' }}
                 >
-                  <span>{custom.ctaLabel}</span>
+                  <InlineEditableText
+                    as="span"
+                    value={custom.ctaLabel || ''}
+                    editable={Boolean(editMode && onUpdateSectionDataField)}
+                    placeholder="Texte du bouton"
+                    onCommit={editMode && onUpdateSectionDataField ? (val) => onUpdateSectionDataField(section.id, { ctaLabel: val }) : undefined}
+                  />
                   <ArrowUpRight size={14} />
                 </a>
               )}
@@ -1622,17 +2020,38 @@ export function AnimatedPortfolioSection({
               {isSplit ? (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
                   <div className="space-y-5">
-                    {custom.body && (
-                      <p className="text-[15px] leading-relaxed whitespace-pre-line" style={{ color: 'var(--pf-muted)' }}>
-                        {custom.body}
-                      </p>
+                    {(custom.body || (editMode && onUpdateSectionField)) && (
+                      <InlineEditableText
+                        as="p"
+                        value={custom.body || ''}
+                        editable={Boolean(editMode && onUpdateSectionField)}
+                        multiline
+                        placeholder="Rédigez le contenu de cette section…"
+                        className="text-[15px] leading-relaxed whitespace-pre-line"
+                        style={{ color: 'var(--pf-muted)' }}
+                        onCommit={editMode && onUpdateSectionField ? (val) => onUpdateSectionField(section.id, 'body', val) : undefined}
+                      />
                     )}
                     {Array.isArray(custom.bullets) && custom.bullets.length > 0 && (
                       <ul className="space-y-2.5">
                         {custom.bullets.map((b, bi) => (
                           <li key={bi} className="flex items-start gap-2.5 text-sm" style={{ color: 'var(--pf-text)' }}>
                             <Check size={15} className="shrink-0 mt-0.5" style={{ color: 'var(--pf-accent)' }} />
-                            <span>{b}</span>
+                            <InlineEditableText
+                              as="span"
+                              value={b}
+                              editable={Boolean(editMode && onUpdateSectionDataField)}
+                              placeholder="Point"
+                              onCommit={
+                                editMode && onUpdateSectionDataField
+                                  ? (val) => {
+                                      const next = [...custom.bullets!];
+                                      next[bi] = val;
+                                      onUpdateSectionDataField(section.id, { bullets: next });
+                                    }
+                                  : undefined
+                              }
+                            />
                           </li>
                         ))}
                       </ul>
@@ -1649,10 +2068,17 @@ export function AnimatedPortfolioSection({
                       <img src={heroImgSrc} alt={imgObj?.label || section.title} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
                     </div>
                   )}
-                  {custom.body && (
-                    <p className="text-[15px] leading-relaxed max-w-3xl whitespace-pre-line" style={{ color: 'var(--pf-muted)' }}>
-                      {custom.body}
-                    </p>
+                  {(custom.body || (editMode && onUpdateSectionField)) && (
+                    <InlineEditableText
+                      as="p"
+                      value={custom.body || ''}
+                      editable={Boolean(editMode && onUpdateSectionField)}
+                      multiline
+                      placeholder="Rédigez le contenu de cette section…"
+                      className="text-[15px] leading-relaxed max-w-3xl whitespace-pre-line"
+                      style={{ color: 'var(--pf-muted)' }}
+                      onCommit={editMode && onUpdateSectionField ? (val) => onUpdateSectionField(section.id, 'body', val) : undefined}
+                    />
                   )}
                   {Array.isArray(custom.badges) && custom.badges.length > 0 && (
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-mono" style={{ color: 'var(--pf-text)' }}>
@@ -1692,16 +2118,49 @@ export function AnimatedPortfolioSection({
                 <div className={section.layout === 'list' ? 'divide-y' : `grid ${colsCls} gap-5`} style={{ borderColor: 'var(--pf-border)' }}>
                   {custom.items.map((item, ii) => {
                     const raw = item as Record<string, unknown>;
+                    const titleKey = raw.title !== undefined ? 'title' : raw.name !== undefined ? 'name' : raw.role !== undefined ? 'role' : raw.author !== undefined ? 'author' : raw.value !== undefined ? 'value' : 'title';
+                    const subKey = raw.subtitle !== undefined ? 'subtitle' : raw.company !== undefined ? 'company' : raw.issuer !== undefined ? 'issuer' : raw.category !== undefined ? 'category' : raw.period !== undefined ? 'period' : raw.label !== undefined ? 'label' : 'subtitle';
+                    const descKey = raw.description !== undefined ? 'description' : raw.bio !== undefined ? 'bio' : raw.quote !== undefined ? 'quote' : raw.answer !== undefined ? 'answer' : 'description';
                     const title = String(raw.title || raw.name || raw.role || raw.author || raw.value || `Élément ${ii + 1}`);
                     const subtitle = String(raw.subtitle || raw.company || raw.issuer || raw.category || raw.period || raw.label || '');
                     const desc = String(raw.description || raw.bio || raw.quote || raw.answer || '');
+                    const canEditItem = Boolean(editMode && onUpdateSectionItemField);
                     if (section.layout === 'list') {
                       return (
                         <div key={String(raw.id || ii)} className="py-4 flex flex-col sm:flex-row sm:items-baseline gap-2 sm:gap-6">
-                          {subtitle && <div className="sm:w-40 shrink-0 text-xs font-mono" style={{ color: 'var(--pf-accent)' }}>{subtitle}</div>}
-                          <div className="space-y-1">
-                            <h3 className="text-base font-semibold" style={{ color: 'var(--pf-text)', fontFamily: 'var(--pf-font-display)' }}>{title}</h3>
-                            {desc && <p className="text-sm leading-relaxed" style={{ color: 'var(--pf-muted)' }}>{desc}</p>}
+                          {(subtitle || canEditItem) && (
+                            <div className="sm:w-40 shrink-0 text-xs font-mono" style={{ color: 'var(--pf-accent)' }}>
+                              <InlineEditableText
+                                as="span"
+                                value={subtitle}
+                                editable={canEditItem}
+                                placeholder="Sous-titre"
+                                onCommit={canEditItem ? (val) => onUpdateSectionItemField!(section.id, ii, { [subKey]: val }) : undefined}
+                              />
+                            </div>
+                          )}
+                          <div className="space-y-1 flex-1">
+                            <h3 className="text-base font-semibold" style={{ color: 'var(--pf-text)', fontFamily: 'var(--pf-font-display)' }}>
+                              <InlineEditableText
+                                as="span"
+                                value={title}
+                                editable={canEditItem}
+                                placeholder="Titre"
+                                onCommit={canEditItem ? (val) => onUpdateSectionItemField!(section.id, ii, { [titleKey]: val }) : undefined}
+                              />
+                            </h3>
+                            {(desc || canEditItem) && (
+                              <InlineEditableText
+                                as="p"
+                                value={desc}
+                                editable={canEditItem}
+                                multiline
+                                placeholder="Description"
+                                className="text-sm leading-relaxed"
+                                style={{ color: 'var(--pf-muted)' }}
+                                onCommit={canEditItem ? (val) => onUpdateSectionItemField!(section.id, ii, { [descKey]: val }) : undefined}
+                              />
+                            )}
                           </div>
                         </div>
                       );
@@ -1716,22 +2175,50 @@ export function AnimatedPortfolioSection({
                           borderRadius: cardRadius,
                         }}
                       >
-                        {subtitle && <div className="text-xs font-mono tabular-nums" style={{ color: 'var(--pf-muted)' }}>{subtitle}</div>}
+                        {(subtitle || canEditItem) && (
+                          <div className="text-xs font-mono tabular-nums" style={{ color: 'var(--pf-muted)' }}>
+                            <InlineEditableText
+                              as="span"
+                              value={subtitle}
+                              editable={canEditItem}
+                              placeholder="Sous-titre"
+                              onCommit={canEditItem ? (val) => onUpdateSectionItemField!(section.id, ii, { [subKey]: val }) : undefined}
+                            />
+                          </div>
+                        )}
                         <h3 className="text-base font-semibold leading-snug" style={{ color: 'var(--pf-text)', fontFamily: 'var(--pf-font-display)' }}>
-                          {title}
+                          <InlineEditableText
+                            as="span"
+                            value={title}
+                            editable={canEditItem}
+                            placeholder="Titre"
+                            onCommit={canEditItem ? (val) => onUpdateSectionItemField!(section.id, ii, { [titleKey]: val }) : undefined}
+                          />
                         </h3>
-                        {desc && <p className="text-sm leading-relaxed" style={{ color: 'var(--pf-muted)' }}>{desc}</p>}
+                        {(desc || canEditItem) && (
+                          <InlineEditableText
+                            as="p"
+                            value={desc}
+                            editable={canEditItem}
+                            multiline
+                            placeholder="Description"
+                            className="text-sm leading-relaxed"
+                            style={{ color: 'var(--pf-muted)' }}
+                            onCommit={canEditItem ? (val) => onUpdateSectionItemField!(section.id, ii, { [descKey]: val }) : undefined}
+                          />
+                        )}
                       </article>
                     );
                   })}
                 </div>
               )}
 
-              {custom.ctaLabel && ctaUrl && (
+              {((custom.ctaLabel && ctaUrl) || (editMode && onUpdateSectionDataField && custom.ctaLabel)) && (
                 <a
-                  href={ctaUrl}
-                  target={ctaUrl.startsWith('http') ? '_blank' : undefined}
-                  rel={ctaUrl.startsWith('http') ? 'noopener noreferrer' : undefined}
+                  href={editMode ? undefined : ctaUrl}
+                  onClick={editMode ? (e) => e.preventDefault() : undefined}
+                  target={!editMode && ctaUrl?.startsWith('http') ? '_blank' : undefined}
+                  rel={!editMode && ctaUrl?.startsWith('http') ? 'noopener noreferrer' : undefined}
                   className={`h-10 px-5 text-xs font-semibold inline-flex items-center gap-2 transition-opacity hover:opacity-90 ${cardHover}`}
                   style={{
                     backgroundColor: 'var(--pf-accent)',
@@ -1739,7 +2226,13 @@ export function AnimatedPortfolioSection({
                     borderRadius: 'var(--pf-radius-sm)',
                   }}
                 >
-                  <span>{custom.ctaLabel}</span>
+                  <InlineEditableText
+                    as="span"
+                    value={custom.ctaLabel || ''}
+                    editable={Boolean(editMode && onUpdateSectionDataField)}
+                    placeholder="Texte du bouton"
+                    onCommit={editMode && onUpdateSectionDataField ? (val) => onUpdateSectionDataField(section.id, { ctaLabel: val }) : undefined}
+                  />
                   <ArrowUpRight size={14} />
                 </a>
               )}
@@ -1756,6 +2249,9 @@ export function DynamicSectionsBlock({
   data,
   editMode,
   onSelectSection,
+  onUpdateSectionField,
+  onUpdateSectionDataField,
+  onUpdateSectionItemField,
   containerClassName = 'max-w-6xl mx-auto px-5 sm:px-8',
 }: DynamicSectionsBlockProps) {
   const visible = sections.filter((s) => s.enabled);
@@ -1770,6 +2266,9 @@ export function DynamicSectionsBlock({
           data={data}
           editMode={editMode}
           onSelectSection={onSelectSection}
+          onUpdateSectionField={onUpdateSectionField}
+          onUpdateSectionDataField={onUpdateSectionDataField}
+          onUpdateSectionItemField={onUpdateSectionItemField}
           containerClassName={containerClassName}
         />
       ))}

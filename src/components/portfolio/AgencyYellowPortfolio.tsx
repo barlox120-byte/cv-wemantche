@@ -89,20 +89,45 @@ export function AgencyYellowPortfolio({
         <div className={`${containerClass} relative z-10 pt-10 sm:pt-16 lg:pt-20`}>
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-end">
             <div className="lg:col-span-7 pb-10 sm:pb-14 lg:pb-20 space-y-7">
-              {(hero.badgeLabel || hero.availabilityText) && (
+              {(hero.badgeLabel || hero.availabilityText || inlineHero) && (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs font-mono uppercase tracking-[0.16em]">
                   <span
                     className="inline-block w-6 h-[1.5px] shrink-0"
                     style={{ backgroundColor: 'var(--pf-accent)' }}
                     aria-hidden="true"
                   />
-                  {hero.badgeLabel && (
-                    <span style={{ color: 'var(--pf-text)' }}>{hero.badgeLabel}</span>
+                  {(hero.badgeLabel || inlineHero) && (
+                    inlineHero ? (
+                      <InlineEditableText
+                        as="span"
+                        editable
+                        value={hero.badgeLabel}
+                        placeholder="Badge / Rôle"
+                        ariaLabel="Modifier le badge"
+                        onCommit={(val) => inlineHero('badgeLabel', val)}
+                        style={{ color: 'var(--pf-text)' }}
+                      />
+                    ) : (
+                      <span style={{ color: 'var(--pf-text)' }}>{hero.badgeLabel}</span>
+                    )
                   )}
-                  {hero.availabilityText && (
-                    <ShinyText style={{ color: 'var(--pf-accent)' }}>
-                      · {hero.availabilityText}
-                    </ShinyText>
+                  {(hero.availabilityText || inlineHero) && (
+                    inlineHero ? (
+                      <span style={{ color: 'var(--pf-accent)' }}>
+                        · <InlineEditableText
+                          as="span"
+                          editable
+                          value={hero.availabilityText}
+                          placeholder="Disponibilité"
+                          ariaLabel="Modifier la disponibilité"
+                          onCommit={(val) => inlineHero('availabilityText', val)}
+                        />
+                      </span>
+                    ) : (
+                      <ShinyText style={{ color: 'var(--pf-accent)' }}>
+                        · {hero.availabilityText}
+                      </ShinyText>
+                    )
                   )}
                 </div>
               )}
@@ -161,7 +186,7 @@ export function AgencyYellowPortfolio({
               <div className="flex flex-wrap items-center gap-3 sm:gap-3.5 pt-2">
                 <MagneticButton
                   type="button"
-                  onClick={() => scrollToPortfolioId(primaryTargetId)}
+                  onClick={() => { if (!inlineHero) scrollToPortfolioId(primaryTargetId); }}
                   className="h-12 w-full sm:w-auto justify-center px-6 sm:px-7 text-sm font-bold inline-flex items-center gap-2.5 cursor-pointer hover:opacity-90 sm:whitespace-nowrap"
                   style={{
                     backgroundColor: 'var(--pf-accent)',
@@ -169,24 +194,46 @@ export function AgencyYellowPortfolio({
                     borderRadius: 'var(--pf-radius-sm)',
                   }}
                 >
-                  <span>{hero.ctaPrimaryLabel}</span>
+                  {inlineHero ? (
+                    <InlineEditableText
+                      as="span"
+                      editable
+                      value={hero.ctaPrimaryLabel}
+                      placeholder="Bouton principal"
+                      ariaLabel="Modifier le bouton principal"
+                      onCommit={(val) => inlineHero('ctaPrimaryLabel', val)}
+                    />
+                  ) : (
+                    <span>{hero.ctaPrimaryLabel}</span>
+                  )}
                   <ArrowRight size={16} />
                 </MagneticButton>
                 <button
                   type="button"
-                  onClick={() => scrollToPortfolioId('pf-contact')}
+                  onClick={() => { if (!inlineHero) scrollToPortfolioId('pf-contact'); }}
                   className="h-12 w-full sm:w-auto justify-center px-5 sm:px-6 text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition-opacity hover:opacity-80 sm:whitespace-nowrap"
                   style={{
                     color: 'var(--pf-text)',
                     borderBottom: '1px solid var(--pf-border)',
                   }}
                 >
-                  <span>{hero.ctaSecondaryLabel}</span>
+                  {inlineHero ? (
+                    <InlineEditableText
+                      as="span"
+                      editable
+                      value={hero.ctaSecondaryLabel}
+                      placeholder="Bouton secondaire"
+                      ariaLabel="Modifier le bouton secondaire"
+                      onCommit={(val) => inlineHero('ctaSecondaryLabel', val)}
+                    />
+                  ) : (
+                    <span>{hero.ctaSecondaryLabel}</span>
+                  )}
                   <ArrowUpRight size={15} style={{ color: 'var(--pf-accent)' }} />
                 </button>
               </div>
 
-              {(contact.location || hero.quoteText) && (
+              {(contact.location || hero.quoteText || inlineHero) && (
                 <div
                   className="pt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs sm:text-sm"
                   style={{ color: 'var(--pf-muted)' }}
@@ -197,8 +244,17 @@ export function AgencyYellowPortfolio({
                       <span>{contact.location}</span>
                     </span>
                   )}
-                  {hero.quoteText && (
-                    <span className="italic truncate max-w-md">« {hero.quoteText} »</span>
+                  {(hero.quoteText || inlineHero) && (
+                    <span className="italic max-w-md">
+                      « <InlineEditableText
+                        as="span"
+                        editable={Boolean(inlineHero)}
+                        value={hero.quoteText}
+                        placeholder="Votre phrase signature…"
+                        ariaLabel="Modifier la citation"
+                        onCommit={inlineHero ? (val) => inlineHero('quoteText', val) : undefined}
+                      /> »
+                    </span>
                   )}
                 </div>
               )}

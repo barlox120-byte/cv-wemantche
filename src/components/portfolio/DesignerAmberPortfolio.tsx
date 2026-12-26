@@ -84,9 +84,26 @@ export function DesignerAmberPortfolio({
           <span className="font-semibold" style={{ color: 'var(--pf-text)' }}>
             {hero.fullName}
           </span>
-          <span className="hidden sm:inline">{hero.badgeLabel || 'Portfolio sélectionné'}</span>
+          <span className="hidden sm:inline">
+            <InlineEditableText
+              as="span"
+              editable={Boolean(inlineHero)}
+              value={hero.badgeLabel || 'Portfolio sélectionné'}
+              placeholder="Badge"
+              ariaLabel="Modifier le badge"
+              onCommit={inlineHero ? (val) => inlineHero('badgeLabel', val) : undefined}
+            />
+          </span>
           <span className="tabular-nums">
-            {[contact.location, hero.availabilityText || String(year)].filter(Boolean).join(' · ')}
+            {contact.location ? `${contact.location} · ` : ''}
+            <InlineEditableText
+              as="span"
+              editable={Boolean(inlineHero)}
+              value={hero.availabilityText || String(year)}
+              placeholder="Disponibilité"
+              ariaLabel="Modifier la disponibilité"
+              onCommit={inlineHero ? (val) => inlineHero('availabilityText', val) : undefined}
+            />
           </span>
         </div>
 
@@ -146,26 +163,40 @@ export function DesignerAmberPortfolio({
           <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-4 pt-1">
             <MagneticButton
               type="button"
-              onClick={() => scrollToPortfolioId(primaryTargetId)}
+              onClick={() => { if (!inlineHero) scrollToPortfolioId(primaryTargetId); }}
               className="h-12 w-full sm:w-auto justify-center px-6 sm:px-7 text-sm font-semibold rounded-full inline-flex items-center gap-2 cursor-pointer hover:opacity-90 sm:whitespace-nowrap"
               style={{
                 backgroundColor: 'var(--pf-accent)',
                 color: 'var(--pf-accent-fg)',
               }}
             >
-              <span>{hero.ctaPrimaryLabel}</span>
+              <InlineEditableText
+                as="span"
+                editable={Boolean(inlineHero)}
+                value={hero.ctaPrimaryLabel}
+                placeholder="Bouton principal"
+                ariaLabel="Modifier le bouton principal"
+                onCommit={inlineHero ? (val) => inlineHero('ctaPrimaryLabel', val) : undefined}
+              />
               <ArrowDownRight size={15} />
             </MagneticButton>
             <button
               type="button"
-              onClick={() => scrollToPortfolioId('pf-contact')}
+              onClick={() => { if (!inlineHero) scrollToPortfolioId('pf-contact'); }}
               className="h-12 w-full sm:w-auto justify-center px-5 sm:px-6 text-sm font-semibold rounded-full cursor-pointer transition-opacity hover:opacity-80 sm:whitespace-nowrap"
               style={{
                 border: '1px solid var(--pf-border)',
                 color: 'var(--pf-text)',
               }}
             >
-              {hero.ctaSecondaryLabel}
+              <InlineEditableText
+                as="span"
+                editable={Boolean(inlineHero)}
+                value={hero.ctaSecondaryLabel}
+                placeholder="Bouton secondaire"
+                ariaLabel="Modifier le bouton secondaire"
+                onCommit={inlineHero ? (val) => inlineHero('ctaSecondaryLabel', val) : undefined}
+              />
             </button>
           </div>
         </div>
@@ -201,12 +232,19 @@ export function DesignerAmberPortfolio({
                         color: 'var(--pf-accent)',
                       }}
                     />
-                    {hero.quoteText && (
+                    {(hero.quoteText || inlineHero) && (
                       <p
                         className="text-sm sm:text-base italic max-w-md"
                         style={{ color: 'var(--pf-muted)', fontFamily: 'var(--pf-font-display)' }}
                       >
-                        « {hero.quoteText} »
+                        « <InlineEditableText
+                          as="span"
+                          editable={Boolean(inlineHero)}
+                          value={hero.quoteText}
+                          placeholder="Votre phrase signature…"
+                          ariaLabel="Modifier la citation"
+                          onCommit={inlineHero ? (val) => inlineHero('quoteText', val) : undefined}
+                        /> »
                       </p>
                     )}
                   </div>
@@ -226,13 +264,17 @@ export function DesignerAmberPortfolio({
                   Fig. 01 — {hero.fullName}
                   {hero.badgeLabel ? `, ${hero.badgeLabel}` : ''}
                 </span>
-                {hero.signatureName && (
-                  <span
+                {(hero.signatureName || inlineHero) && (
+                  <InlineEditableText
+                    as="span"
+                    editable={Boolean(inlineHero)}
+                    value={hero.signatureName}
+                    placeholder="Signature"
+                    ariaLabel="Modifier la signature"
                     className="text-base italic font-semibold normal-case tracking-normal"
                     style={{ fontFamily: 'var(--pf-font-display)', color: 'var(--pf-accent)' }}
-                  >
-                    {hero.signatureName}
-                  </span>
+                    onCommit={inlineHero ? (val) => inlineHero('signatureName', val) : undefined}
+                  />
                 )}
               </figcaption>
             </figure>

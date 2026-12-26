@@ -78,6 +78,7 @@ export function PortfolioRenderer({
   const runtimeValue = useMemo(
     () => ({
       navbar: data.navbar,
+      footer: data.footer,
       publicSlug,
       trafficSource,
       editMode,
@@ -85,7 +86,7 @@ export function PortfolioRenderer({
       onTrackEvent,
       blockEditor,
     }),
-    [data.navbar, publicSlug, trafficSource, editMode, showContact, onTrackEvent, blockEditor]
+    [data.navbar, data.footer, publicSlug, trafficSource, editMode, showContact, onTrackEvent, blockEditor]
   );
 
   const sharedProps = {

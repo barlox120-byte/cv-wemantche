@@ -107,6 +107,16 @@ test('computeOnlineCvFingerprint detects edits across slug, visibility, and cont
   assert.notEqual(fp1, computeOnlineCvFingerprint({ ...base, headline: 'Lead Designer' }));
   assert.notEqual(fp1, computeOnlineCvFingerprint({ ...base, slug: 'amina-designer' }));
   assert.notEqual(fp1, computeOnlineCvFingerprint({ ...base, isPublic: false }));
+  assert.notEqual(
+    fp1,
+    computeOnlineCvFingerprint({
+      ...base,
+      portfolioData: {
+        ...base.portfolioData,
+        footer: { heading: 'Travaillons ensemble' },
+      },
+    })
+  );
 });
 
 test('computeOnlineCvReadiness guides the user to the next single action', () => {

@@ -430,6 +430,9 @@ export function normalizePortfolioData(
   if (existing.navbar) {
     baseMerged.navbar = normalizeNavbarConfig(existing.navbar, baseMerged.sections);
   }
+  if (existing.footer && typeof existing.footer === 'object') {
+    baseMerged.footer = { ...existing.footer };
+  }
   return baseMerged;
 }
 

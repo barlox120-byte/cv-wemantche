@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { ArrowRight, CheckCircle2, Loader2, ShieldCheck } from 'lucide-react';
 import { apiUrl, parseApiJson } from '../../utils/api';
-import type { OnlineCvEventType } from '../../types/wemantche';
+import type { OnlineCvEventType, PortfolioFooterConfig } from '../../types/wemantche';
 
 interface OnlineCvContactFormProps {
   slug?: string;
@@ -9,6 +9,7 @@ interface OnlineCvContactFormProps {
   previewMode?: boolean;
   roundedPill?: boolean;
   surface?: 'portfolio' | 'classic';
+  footerConfig?: PortfolioFooterConfig;
   onSubmitted?: () => void;
   onTrackEvent?: (type: OnlineCvEventType, label?: string) => void;
 }
@@ -19,6 +20,7 @@ export function OnlineCvContactForm({
   previewMode = false,
   roundedPill = false,
   surface = 'portfolio',
+  footerConfig,
   onSubmitted,
   onTrackEvent,
 }: OnlineCvContactFormProps) {
@@ -178,7 +180,7 @@ export function OnlineCvContactForm({
           maxLength={120}
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Votre nom *"
+          placeholder={footerConfig?.formNamePlaceholder || 'Votre nom *'}
           className={inputClass}
           style={inputStyle}
         />
@@ -188,7 +190,7 @@ export function OnlineCvContactForm({
           maxLength={180}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="Votre adresse e-mail *"
+          placeholder={footerConfig?.formEmailPlaceholder || 'Votre adresse e-mail *'}
           className={inputClass}
           style={inputStyle}
         />
@@ -200,7 +202,7 @@ export function OnlineCvContactForm({
           maxLength={120}
           value={company}
           onChange={(e) => setCompany(e.target.value)}
-          placeholder="Entreprise (optionnel)"
+          placeholder={footerConfig?.formCompanyPlaceholder || 'Entreprise (optionnel)'}
           className={inputClass}
           style={inputStyle}
         />
@@ -209,7 +211,7 @@ export function OnlineCvContactForm({
           maxLength={160}
           value={subject}
           onChange={(e) => setSubject(e.target.value)}
-          placeholder="Poste / Objet (optionnel)"
+          placeholder={footerConfig?.formSubjectPlaceholder || 'Poste / Objet (optionnel)'}
           className={inputClass}
           style={inputStyle}
         />
@@ -221,7 +223,7 @@ export function OnlineCvContactForm({
         maxLength={3000}
         value={message}
         onChange={(e) => setMessage(e.target.value)}
-        placeholder="Votre message (opportunité, mission, entretien…)*"
+        placeholder={footerConfig?.formMessagePlaceholder || 'Votre message (opportunité, mission, entretien…)*'}
         className={
           isClassic
             ? 'w-full p-3.5 rounded-lg border border-[#DCE7F0] bg-[#FAFCFF] text-xs text-[#0B1F33] outline-none focus:border-[#0057B8] resize-y min-h-[96px]'
@@ -262,7 +264,7 @@ export function OnlineCvContactForm({
           }
         >
           {submitting ? <Loader2 size={14} className="animate-spin" /> : <ArrowRight size={14} />}
-          <span>{submitting ? 'Envoi…' : 'Envoyer le message'}</span>
+          <span>{submitting ? 'Envoi…' : (footerConfig?.formSubmitLabel || 'Envoyer le message')}</span>
         </button>
 
         <span
@@ -274,7 +276,7 @@ export function OnlineCvContactForm({
           style={isClassic ? undefined : { color: 'var(--pf-muted)' }}
         >
           <ShieldCheck size={12} />
-          <span>Protégé contre le spam</span>
+          <span>{footerConfig?.formSecurityNote || 'Protégé contre le spam'}</span>
         </span>
       </div>
     </form>
