@@ -93,6 +93,9 @@ export interface OnlineCvSnapshotInput {
   headline: string;
   subheadline: string;
   portfolioData?: PortfolioData | null;
+  personalFullName?: string;
+  personalTitle?: string;
+  personalSummary?: string;
   personalEmail?: string;
   personalPhone?: string;
   personalLocation?: string;
@@ -110,10 +113,9 @@ export function computeOnlineCvFingerprint(input: OnlineCvSnapshotInput): string
     order: s.order,
     title: s.title,
     subtitle: s.subtitle || '',
-    body: typeof s.data?.body === 'string' ? s.data.body : '',
-    blocksLen: Array.isArray(s.data?.blocks) ? s.data.blocks.length : 0,
+    layout: s.layout || '',
     visualStyle: s.visualStyle || null,
-    items: s.data?.items || null,
+    data: s.data || {},
   }));
 
   return JSON.stringify({
@@ -125,9 +127,13 @@ export function computeOnlineCvFingerprint(input: OnlineCvSnapshotInput): string
     allowPdfDownload: Boolean(input.allowPdfDownload),
     headline: input.headline,
     subheadline: input.subheadline,
+    badgeLabel: data?.badgeLabel || '',
+    availabilityText: data?.availabilityText || '',
+    signatureName: data?.signatureName || '',
     quoteText: data?.quoteText || '',
     ctaPrimaryLabel: data?.ctaPrimaryLabel || '',
     ctaSecondaryLabel: data?.ctaSecondaryLabel || '',
+    valuesTicker: data?.valuesTicker || [],
     style: data?.style || null,
     navbar: data?.navbar || null,
     favicon: data?.favicon || null,
@@ -140,6 +146,9 @@ export function computeOnlineCvFingerprint(input: OnlineCvSnapshotInput): string
     testimonials: data?.testimonials || [],
     projectMeta: data?.projectMeta || {},
     sections: sectionsSummary,
+    personalFullName: input.personalFullName || '',
+    personalTitle: input.personalTitle || '',
+    personalSummary: input.personalSummary || '',
     personalEmail: input.personalEmail || '',
     personalPhone: input.personalPhone || '',
     personalLocation: input.personalLocation || '',

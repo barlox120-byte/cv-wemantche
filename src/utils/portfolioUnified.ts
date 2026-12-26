@@ -232,7 +232,7 @@ export function getSectionItemsArray<T>(
   fallback: T[]
 ): T[] {
   const raw = section?.data?.items;
-  if (Array.isArray(raw) && raw.length > 0) {
+  if (Array.isArray(raw) && (section?.data?.managed === true || raw.length > 0)) {
     return raw as T[];
   }
   return fallback;
@@ -415,14 +415,20 @@ export function getCoreSectionData(
           rating: 5,
         }));
 
+  const isAboutManaged = section.type === 'about' && section.data?.managed === true;
   const aboutHighlights =
-    rawBullets.length > 0
+    isAboutManaged && Array.isArray(section.data?.bullets)
       ? rawBullets
-      : (doc.skills || []).slice(0, MAX_SECTION_ITEMS).map((s) => s.name).filter(Boolean);
+      : rawBullets.length > 0
+        ? rawBullets
+        : (doc.skills || []).slice(0, MAX_SECTION_ITEMS).map((s) => s.name).filter(Boolean);
 
   return {
     stats,
-    aboutBody: rawBody || data.subheadline || doc.personal.summary || '',
+    aboutBody:
+      isAboutManaged && typeof section.data?.body === 'string'
+        ? rawBody
+        : rawBody || data.subheadline || doc.personal.summary || '',
     aboutHighlights,
     services,
     projects,

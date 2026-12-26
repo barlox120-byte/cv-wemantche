@@ -1840,6 +1840,85 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
                             )}
                             <span>Remplacer la photo du héro</span>
                           </button>
+
+                          <div className="p-2.5 rounded-[4px] bg-[#f8fafc] border border-[#e2e8f0] space-y-2">
+                            <div className="text-[11px] font-semibold text-[#1e1e1e]">
+                              Identité affichée
+                            </div>
+                            <div>
+                              <label htmlFor="online-cv-hero-fullname" className="block text-[10.5px] text-[#50575e] mb-0.5">
+                                Nom complet
+                              </label>
+                              <input
+                                id="online-cv-hero-fullname"
+                                type="text"
+                                value={selectedCv.personal.fullName || ''}
+                                onChange={(e) =>
+                                  onCvChange((prev) => ({
+                                    ...prev,
+                                    personal: { ...prev.personal, fullName: e.target.value },
+                                  }))
+                                }
+                                placeholder="ex: Aminata Diallo"
+                                className={INSPECTOR_INPUT}
+                              />
+                            </div>
+                            <div>
+                              <label htmlFor="online-cv-hero-title" className="block text-[10.5px] text-[#50575e] mb-0.5">
+                                Titre / Métier
+                              </label>
+                              <input
+                                id="online-cv-hero-title"
+                                type="text"
+                                value={selectedCv.personal.title || ''}
+                                onChange={(e) =>
+                                  onCvChange((prev) => ({
+                                    ...prev,
+                                    personal: { ...prev.personal, title: e.target.value },
+                                  }))
+                                }
+                                placeholder="ex: Designer Produit Senior"
+                                className={INSPECTOR_INPUT}
+                              />
+                            </div>
+                            <div>
+                              <label htmlFor="online-cv-hero-location" className="block text-[10.5px] text-[#50575e] mb-0.5">
+                                Ville / Localisation
+                              </label>
+                              <input
+                                id="online-cv-hero-location"
+                                type="text"
+                                value={selectedCv.personal.location || ''}
+                                onChange={(e) =>
+                                  onCvChange((prev) => ({
+                                    ...prev,
+                                    personal: { ...prev.personal, location: e.target.value },
+                                  }))
+                                }
+                                placeholder="ex: Cotonou, Bénin"
+                                className={INSPECTOR_INPUT}
+                              />
+                            </div>
+                            <div>
+                              <label htmlFor="online-cv-hero-summary" className="block text-[10.5px] text-[#50575e] mb-0.5">
+                                Résumé du profil
+                              </label>
+                              <textarea
+                                id="online-cv-hero-summary"
+                                rows={3}
+                                value={selectedCv.personal.summary || ''}
+                                onChange={(e) =>
+                                  onCvChange((prev) => ({
+                                    ...prev,
+                                    personal: { ...prev.personal, summary: e.target.value },
+                                  }))
+                                }
+                                placeholder="Décrivez brièvement votre profil…"
+                                className="w-full px-2.5 py-2 rounded-[2px] border border-[#dcdcde] bg-white text-[12px] text-[#1e1e1e] leading-relaxed focus:outline-none focus:border-[#3858e9]"
+                              />
+                            </div>
+                          </div>
+
                           <PortfolioContentEditor
                             cv={selectedCv}
                             themeId={themeId}
@@ -1948,6 +2027,7 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
                             if (id) setSelectedBlockId(id);
                           }}
                           onChangeData={onPortfolioChange}
+                          onUploadImage={onUploadImage}
                           onNotify={onNotify}
                           onJumpToCoreTab={(t) => {
                             if (t === 'presentation') {

@@ -154,7 +154,9 @@ export function PortfolioContentEditor({
       const targetType =
         key === 'experts' ? 'team' : key;
       const syncedSections = (next.sections || []).map((sec) =>
-        sec.type === targetType ? { ...sec, data: { ...sec.data, items: value } } : sec
+        sec.type === targetType
+          ? { ...sec, data: { ...sec.data, items: value, managed: true } }
+          : sec
       );
       next.sections = syncedSections;
     }
@@ -1005,21 +1007,19 @@ export function PortfolioContentEditor({
                 <span className="text-xs font-bold text-[#0057B8] font-mono">
                   Service 0{idx + 1}
                 </span>
-                {data.services.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateField(
-                        'services',
-                        data.services.filter((s) => s.id !== srv.id)
-                      )
-                    }
-                    className="text-xs text-red-600 hover:underline inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <Trash2 size={12} />
-                    <span>Retirer</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateField(
+                      'services',
+                      data.services.filter((s) => s.id !== srv.id)
+                    )
+                  }
+                  className="text-xs text-red-600 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Trash2 size={12} />
+                  <span>Retirer</span>
+                </button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <input

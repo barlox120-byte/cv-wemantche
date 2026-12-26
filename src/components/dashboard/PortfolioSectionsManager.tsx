@@ -31,6 +31,12 @@ import {
   updateSectionInList,
 } from '../../utils/portfolioSchema';
 import { makePortfolioId } from '../../utils/portfolioHelpers';
+import {
+  buildManagedItemsPatch,
+  getEffectiveSectionItems,
+  parseMultilineList,
+} from '../../utils/portfolioSectionEditors';
+import { PortfolioSectionContentEditors } from './PortfolioSectionContentEditors';
 
 interface PortfolioSectionsManagerProps {
   cv: CVDocument;
@@ -38,6 +44,7 @@ interface PortfolioSectionsManagerProps {
   selectedSectionId: string | null;
   onSelectSection: (id: string | null) => void;
   onChangeData: (next: PortfolioData) => void;
+  onUploadImage?: (dataUrl: string) => Promise<{ url: string; storage: 'inline' | 'upload' }>;
   onNotify: (msg: string, type?: 'success' | 'error' | 'info') => void;
   autoOpenAddSignal?: number;
   onJumpToCoreTab?: (type: 'presentation' | 'services' | 'stats' | 'projects' | 'social-proof') => void;
@@ -53,18 +60,28 @@ const TEXTAREA_CLS =
 
 const ADDABLE_TYPES: PortfolioSectionType[] = [
   'custom',
+  'about',
+  'experience',
+  'skills',
+  'education',
+  'projects',
+  'services',
+  'stats',
+  'metrics',
+  'highlights',
+  'timeline',
+  'process',
+  'comparison',
   'faq',
   'awards',
   'pricing',
-  'education',
-  'about',
-  'stats',
-  'services',
-  'projects',
-  'experience',
-  'skills',
   'team',
   'testimonials',
+  'quote',
+  'cta',
+  'gallery',
+  'marquee',
+  'video',
 ];
 
 type ManualSectionStyle = 'custom' | 'faq' | 'awards' | 'pricing' | 'education';
@@ -96,6 +113,7 @@ export function PortfolioSectionsManager({
   selectedSectionId,
   onSelectSection,
   onChangeData,
+  onUploadImage,
   onNotify,
   autoOpenAddSignal = 0,
   onJumpToCoreTab,
@@ -184,12 +202,10 @@ export function PortfolioSectionsManager({
   };
 
   const getItems = (): Array<Record<string, unknown>> =>
-    activeSection && Array.isArray(activeSection.data?.items)
-      ? (activeSection.data.items as Array<Record<string, unknown>>)
-      : [];
+    getEffectiveSectionItems(activeSection, cv, data);
 
   const setItems = (nextItems: Array<Record<string, unknown>>) => {
-    updateSectionData({ items: nextItems });
+    updateSectionData(buildManagedItemsPatch(nextItems));
   };
 
   const coreTabForType = (
@@ -205,30 +221,32 @@ export function PortfolioSectionsManager({
 
   return (
     <div className="space-y-5">
-      {/* Top Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-0.5">
-          <div className="text-xs font-bold text-[#0B1F33]">
-            Organisation des sections ({sections.length})
+      {/* Top Action Bar (compact in embedded inspector) */}
+      {!embedded && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <div className="text-xs font-bold text-[#0B1F33]">
+              Organisation des sections ({sections.length})
+            </div>
+            <p className="text-[11px] text-[#64748B]">
+              Ajoutez de nouvelles sections, modifiez leur contenu, changez leur ordre ou masquez celles que vous ne souhaitez pas afficher.
+            </p>
           </div>
-          <p className="text-[11px] text-[#64748B]">
-            Ajoutez de nouvelles sections, modifiez leur contenu, changez leur ordre ou masquez celles que vous ne souhaitez pas afficher.
-          </p>
-        </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setShowAddPanel((v) => !v);
-            setAddMode('manual');
-          }}
-          aria-label={showAddPanel ? 'Fermer' : 'Ajouter une section'}
-          className={`h-9 px-4 rounded-lg bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0 ${FOCUS_RING}`}
-        >
-          {showAddPanel ? <X size={14} /> : <Plus size={14} />}
-          <span>{showAddPanel ? 'Fermer' : 'Section'}</span>
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={() => {
+              setShowAddPanel((v) => !v);
+              setAddMode('manual');
+            }}
+            aria-label={showAddPanel ? 'Fermer' : 'Ajouter une section'}
+            className={`h-9 px-4 rounded-lg bg-[#0057B8] hover:bg-[#063B73] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0 ${FOCUS_RING}`}
+          >
+            {showAddPanel ? <X size={14} /> : <Plus size={14} />}
+            <span>{showAddPanel ? 'Fermer' : 'Section'}</span>
+          </button>
+        </div>
+      )}
 
       {/* + Section Creation Panel (Manual builder or Quick Catalog) */}
       {showAddPanel && (
@@ -408,7 +426,8 @@ export function PortfolioSectionsManager({
 
       {/* Split Sections List + Visual Form Editor */}
       <div className={embedded ? 'grid grid-cols-1 gap-4 items-start' : 'grid grid-cols-1 lg:grid-cols-12 gap-4 items-start'}>
-        <div className={embedded ? 'space-y-1.5' : 'lg:col-span-5 space-y-1.5'}>
+        {!embedded && (
+        <div className="lg:col-span-5 space-y-1.5">
           {sections.map((sec, idx) => {
             const isSelected = activeSection?.id === sec.id;
             const meta = PORTFOLIO_SECTION_CATALOG[sec.type];
@@ -513,9 +532,10 @@ export function PortfolioSectionsManager({
             <span>Section</span>
           </button>
         </div>
+        )}
 
         {/* Right: Friendly Visual Editor for the selected section */}
-        <div className={embedded ? 'p-3.5 rounded-xl border border-[#DCE7F0] bg-[#FAFCFF] space-y-4' : 'lg:col-span-7 p-4 rounded-xl border border-[#DCE7F0] bg-[#FAFCFF] space-y-4'}>
+        <div className={embedded ? 'space-y-3.5' : 'lg:col-span-7 p-4 rounded-xl border border-[#DCE7F0] bg-[#FAFCFF] space-y-4'}>
           {!activeSection ? (
             <div className="py-8 text-center space-y-2">
               <p className="text-xs text-[#64748B]">
@@ -1139,12 +1159,33 @@ export function PortfolioSectionsManager({
                       />
                     </label>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <label className="space-y-1 block">
+                      <span className="text-[11px] font-semibold text-[#334155]">
+                        Mots-clés / Étiquettes (un par ligne, optionnel)
+                      </span>
+                      <textarea
+                        rows={2}
+                        value={
+                          Array.isArray(activeSection.data.badges)
+                            ? (activeSection.data.badges as string[]).join('\n')
+                            : ''
+                        }
+                        onChange={(e) =>
+                          updateSectionData({
+                            badges: parseMultilineList(e.target.value),
+                          })
+                        }
+                        placeholder={'Stratégie\nProduit\nDesign'}
+                        className={TEXTAREA_CLS}
+                      />
+                    </label>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <label className="space-y-1">
-                        <span className="text-[11px] font-semibold text-[#334155]">Image (optionnel)</span>
+                        <span className="text-[11px] font-semibold text-[#334155]">Image (galerie)</span>
                         <select
                           value={String(activeSection.data.imageId || '')}
-                          onChange={(e) => updateSectionData({ imageId: e.target.value })}
+                          onChange={(e) => updateSectionData({ imageId: e.target.value, imageUrl: '' })}
                           className={INPUT_CLS}
                         >
                           <option value="">Aucune image</option>
@@ -1154,6 +1195,16 @@ export function PortfolioSectionsManager({
                             </option>
                           ))}
                         </select>
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-[11px] font-semibold text-[#334155]">Ou lien image</span>
+                        <input
+                          type="url"
+                          value={String(activeSection.data.imageUrl || '')}
+                          onChange={(e) => updateSectionData({ imageUrl: e.target.value })}
+                          placeholder="https://..."
+                          className={INPUT_CLS}
+                        />
                       </label>
                       <label className="space-y-1">
                         <span className="text-[11px] font-semibold text-[#334155]">Bouton (optionnel)</span>
@@ -1168,10 +1219,10 @@ export function PortfolioSectionsManager({
                       <label className="space-y-1">
                         <span className="text-[11px] font-semibold text-[#334155]">Lien du bouton</span>
                         <input
-                          type="url"
+                          type="text"
                           value={String(activeSection.data.ctaUrl || '')}
                           onChange={(e) => updateSectionData({ ctaUrl: e.target.value })}
-                          placeholder="https://..."
+                          placeholder="#pf-contact ou https://..."
                           className={INPUT_CLS}
                         />
                       </label>
@@ -1257,6 +1308,15 @@ export function PortfolioSectionsManager({
                   </div>
                 );
               })()}
+              {/* Complete visual CRUD editors for every remaining section type */}
+              <PortfolioSectionContentEditors
+                section={activeSection}
+                cv={cv}
+                data={data}
+                onUpdateSectionData={updateSectionData}
+                onUploadImage={onUploadImage}
+                onNotify={onNotify}
+              />
             </>
           )}
         </div>
