@@ -1,6 +1,8 @@
 import React, { useContext } from 'react';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import { findPrimaryScrollTarget, getUnifiedProjects } from '../../utils/portfolioUnified';
+import { resolveHeroVariant } from '../../data/portfolioHeroes';
+import { AdaptivePortfolioHero } from './AdaptivePortfolioHero';
 import { HeroPhotoUploadOverlay } from './HeroPhotoUploadOverlay';
 import { InlineEditableText } from './InlineEditableText';
 import {
@@ -65,6 +67,7 @@ export function UiUxSunnyPortfolio({
 
   const featuredProject = getUnifiedProjects(data, doc)[0] || null;
   const heroStats = (data.stats || []).slice(0, 2);
+  const customHeroVariant = resolveHeroVariant(data.heroVariant);
   const ribbonItems =
     hero.tickerItems.length > 0
       ? hero.tickerItems
@@ -87,6 +90,21 @@ export function UiUxSunnyPortfolio({
       />
 
       {/* Bold Poster Studio Hero + Bento Showcase Strip (inspired by CarlDev / Carlos Djanato) */}
+      {customHeroVariant !== 'theme-default' ? (
+        <AdaptivePortfolioHero
+          variant={customHeroVariant}
+          doc={doc}
+          data={data}
+          hero={hero}
+          contact={contact}
+          containerClass={containerClass}
+          primaryTargetId={primaryTargetId}
+          isDark={tokens.isDark}
+          editMode={editMode}
+          onUploadHeroFile={onUploadHeroFile}
+          heroUploading={heroUploading}
+        />
+      ) : (
       <section
         id="pf-hero"
         className="relative overflow-hidden"
@@ -409,6 +427,7 @@ export function UiUxSunnyPortfolio({
           </div>
         </div>
       </section>
+      )}
 
       {ribbonItems.length > 0 && (
         <div

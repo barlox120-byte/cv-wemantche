@@ -11,6 +11,7 @@ import {
   PortfolioThemeId,
 } from '../types/wemantche';
 import { resolvePortfolioTheme } from '../data/portfolioTemplates';
+import { resolveHeroVariant } from '../data/portfolioHeroes';
 import {
   buildDefaultSectionsFromPortfolio,
   getDefaultStyleForTheme,
@@ -390,6 +391,7 @@ export function normalizePortfolioData(
   const baseMerged: PortfolioData = {
     schemaVersion: PORTFOLIO_SCHEMA_VERSION,
     themeId: resolvedThemeId,
+    ...(existing.heroVariant ? { heroVariant: resolveHeroVariant(existing.heroVariant) } : {}),
     availabilityText: existing.availabilityText ?? defaults.availabilityText,
     headline: existing.headline ?? defaults.headline,
     subheadline: existing.subheadline ?? defaults.subheadline,

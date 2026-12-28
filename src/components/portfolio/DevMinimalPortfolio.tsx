@@ -1,6 +1,8 @@
 import React, { useContext } from 'react';
 import { ArrowRight, Mail } from 'lucide-react';
 import { findPrimaryScrollTarget, getUnifiedProjects } from '../../utils/portfolioUnified';
+import { resolveHeroVariant } from '../../data/portfolioHeroes';
+import { AdaptivePortfolioHero } from './AdaptivePortfolioHero';
 import { HeroPhotoUploadOverlay } from './HeroPhotoUploadOverlay';
 import { InlineEditableText } from './InlineEditableText';
 import {
@@ -44,6 +46,7 @@ export function DevMinimalPortfolio({
   const topSkills = (doc.skills || []).slice(0, 6).map((s) => s.name).filter(Boolean);
   const stackRibbon = hero.tickerItems.length > 0 ? hero.tickerItems : topSkills;
   const heroStats = (data.stats || []).slice(0, 4);
+  const customHeroVariant = resolveHeroVariant(data.heroVariant);
 
   return (
     <div
@@ -62,6 +65,21 @@ export function DevMinimalPortfolio({
       />
 
       {/* High-Authority Engineering Portfolio Hero (inspired by Simon Avosse & Elton Hounnou) */}
+      {customHeroVariant !== 'theme-default' ? (
+        <AdaptivePortfolioHero
+          variant={customHeroVariant}
+          doc={doc}
+          data={data}
+          hero={hero}
+          contact={contact}
+          containerClass={containerClass}
+          primaryTargetId={primaryTargetId}
+          isDark={tokens.isDark}
+          editMode={editMode}
+          onUploadHeroFile={onUploadHeroFile}
+          heroUploading={heroUploading}
+        />
+      ) : (
       <section
         id="pf-hero"
         className="relative overflow-hidden"
@@ -340,6 +358,7 @@ export function DevMinimalPortfolio({
           )}
         </div>
       </section>
+      )}
 
       {stackRibbon.length > 0 && (
         <div

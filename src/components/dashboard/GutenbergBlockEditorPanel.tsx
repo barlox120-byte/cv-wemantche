@@ -59,6 +59,7 @@ import {
   PortfolioThemeId,
 } from '../../types/wemantche';
 import { PORTFOLIO_TEMPLATES, getPortfolioTemplateMeta } from '../../data/portfolioTemplates';
+import { HeroVariantPicker } from './HeroVariantPicker';
 import { buildThemeJsonForPortfolioTheme } from '../../data/gutenbergThemeJson';
 import {
   addSectionToList,
@@ -1839,6 +1840,14 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
                         )
                       ) : selectedBlockId === '__hero__' ? (
                         <div className="space-y-3">
+                          <HeroVariantPicker
+                            themeId={themeId}
+                            value={data.heroVariant}
+                            onChange={(nextVariant) =>
+                              onPortfolioChange({ ...data, heroVariant: nextVariant })
+                            }
+                          />
+
                           <button
                             type="button"
                             disabled={heroUploading}

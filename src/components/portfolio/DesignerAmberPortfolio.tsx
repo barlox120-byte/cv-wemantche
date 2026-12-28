@@ -1,6 +1,8 @@
 import React, { useContext } from 'react';
 import { ArrowDownRight } from 'lucide-react';
 import { findPrimaryScrollTarget } from '../../utils/portfolioUnified';
+import { resolveHeroVariant } from '../../data/portfolioHeroes';
+import { AdaptivePortfolioHero } from './AdaptivePortfolioHero';
 import { HeroPhotoUploadOverlay } from './HeroPhotoUploadOverlay';
 import { InlineEditableText } from './InlineEditableText';
 import {
@@ -52,6 +54,7 @@ export function DesignerAmberPortfolio({
   const containerClass = getContainerClass('designer-amber');
   const primaryTargetId = findPrimaryScrollTarget(orderedSections, ['projects', 'services', 'about']);
   const year = new Date().getFullYear();
+  const customHeroVariant = resolveHeroVariant(data.heroVariant);
 
   const ribbonItems =
     hero.tickerItems.length > 0
@@ -75,6 +78,21 @@ export function DesignerAmberPortfolio({
       />
 
       {/* Editorial Monograph Cover Hero (inspired by Cyprien Mevi) */}
+      {customHeroVariant !== 'theme-default' ? (
+        <AdaptivePortfolioHero
+          variant={customHeroVariant}
+          doc={doc}
+          data={data}
+          hero={hero}
+          contact={contact}
+          containerClass={containerClass}
+          primaryTargetId={primaryTargetId}
+          isDark={tokens.isDark}
+          editMode={editMode}
+          onUploadHeroFile={onUploadHeroFile}
+          heroUploading={heroUploading}
+        />
+      ) : (
       <section id="pf-hero" className={containerClass} style={{ paddingTop: '2.5rem', paddingBottom: 'clamp(3rem, 6vw, 5.5rem)' }}>
         {/* Razor-sharp magazine masthead index line */}
         <div
@@ -281,6 +299,7 @@ export function DesignerAmberPortfolio({
           </TiltedCard>
         </div>
       </section>
+      )}
 
       {ribbonItems.length > 0 && (
         <div

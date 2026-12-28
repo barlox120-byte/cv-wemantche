@@ -406,9 +406,17 @@ export interface PortfolioFooterConfig {
   formSecurityNote?: string;
 }
 
+export type PortfolioHeroVariant =
+  | 'theme-default'
+  | 'centered-arch'
+  | 'editorial-glow'
+  | 'geometric-circle'
+  | 'glass-showcase';
+
 export interface PortfolioData {
   schemaVersion?: number;
   themeId: PortfolioThemeId;
+  heroVariant?: PortfolioHeroVariant;
   availabilityText: string;
   headline: string;
   subheadline: string;

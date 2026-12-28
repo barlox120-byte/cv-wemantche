@@ -1,6 +1,8 @@
 import React, { useContext } from 'react';
 import { ArrowRight, ArrowUpRight, MapPin } from 'lucide-react';
 import { findPrimaryScrollTarget } from '../../utils/portfolioUnified';
+import { resolveHeroVariant } from '../../data/portfolioHeroes';
+import { AdaptivePortfolioHero } from './AdaptivePortfolioHero';
 import { HeroPhotoUploadOverlay } from './HeroPhotoUploadOverlay';
 import { InlineEditableText } from './InlineEditableText';
 import {
@@ -54,6 +56,7 @@ export function AgencyYellowPortfolio({
   const primaryTargetId = findPrimaryScrollTarget(orderedSections, ['projects', 'services', 'about']);
 
   const heroStats = (data.stats || []).slice(0, 4);
+  const customHeroVariant = resolveHeroVariant(data.heroVariant);
   const ribbonItems =
     hero.tickerItems.length > 0
       ? hero.tickerItems
@@ -76,6 +79,21 @@ export function AgencyYellowPortfolio({
       />
 
       {/* Dramatic Dark Studio Founder Hero (inspired by Simon-Marie Fafolahan) */}
+      {customHeroVariant !== 'theme-default' ? (
+        <AdaptivePortfolioHero
+          variant={customHeroVariant}
+          doc={doc}
+          data={data}
+          hero={hero}
+          contact={contact}
+          containerClass={containerClass}
+          primaryTargetId={primaryTargetId}
+          isDark={tokens.isDark}
+          editMode={editMode}
+          onUploadHeroFile={onUploadHeroFile}
+          heroUploading={heroUploading}
+        />
+      ) : (
       <section
         id="pf-hero"
         className="relative overflow-hidden"
@@ -349,6 +367,7 @@ export function AgencyYellowPortfolio({
           )}
         </div>
       </section>
+      )}
 
       {ribbonItems.length > 0 && (
         <div
