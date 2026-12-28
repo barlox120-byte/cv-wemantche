@@ -1443,7 +1443,19 @@ function buildPublicTalentProfilePhp(array $row): array
         ?? 'Professionnel';
     $location = sanitizeTalentOptionalTextPhp($personal['location'] ?? null, 100) ?? '';
     $summary = sanitizeTalentOptionalTextPhp($personal['summary'] ?? null, 420) ?? '';
-    $rawPhoto = $personal['photoDataUrl'] ?? null;
+    $heroGalleryPhoto = null;
+    $portfolioData = is_array($snap['portfolioData'] ?? null) ? $snap['portfolioData'] : [];
+    $galleryImages = is_array($portfolioData['galleryImages'] ?? null) ? $portfolioData['galleryImages'] : [];
+    foreach ($galleryImages as $img) {
+        if (!is_array($img)) {
+            continue;
+        }
+        if (($img['slot'] ?? '') === 'hero' && isSafeTalentImageUrlPhp($img['url'] ?? null)) {
+            $heroGalleryPhoto = trim((string) $img['url']);
+            break;
+        }
+    }
+    $rawPhoto = $heroGalleryPhoto ?? ($personal['photoDataUrl'] ?? null);
     $photoDataUrl = isSafeTalentImageUrlPhp($rawPhoto) ? trim((string) $rawPhoto) : null;
 
     $skills = [];

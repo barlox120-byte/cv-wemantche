@@ -164,7 +164,12 @@ export function buildPublicTalentProfile(row: TalentDirectoryRowInput): PublicTa
   const title = sanitizeOptionalText(personal?.title, 140) || sanitizeOptionalText(row.title, 140) || 'Professionnel';
   const location = sanitizeOptionalText(personal?.location, 100) || '';
   const summary = sanitizeOptionalText(personal?.summary, 420) || '';
-  const rawPhoto = personal?.photoDataUrl;
+  const heroGalleryImage = Array.isArray(snap?.portfolioData?.galleryImages)
+    ? snap.portfolioData.galleryImages.find(
+        (img) => img && img.slot === 'hero' && isSafeImageUrl(img.url)
+      )?.url
+    : undefined;
+  const rawPhoto = heroGalleryImage || personal?.photoDataUrl;
   const photoDataUrl = isSafeImageUrl(rawPhoto) ? rawPhoto : undefined;
 
   const skills = Array.isArray(snap?.skills)

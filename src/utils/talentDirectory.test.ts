@@ -163,3 +163,85 @@ test('sortTalentProfiles orders by experience, views, and recency', () => {
     ['a', 'b']
   );
 });
+
+test('buildPublicTalentProfile prefers hero gallery image over personal.photoDataUrl', () => {
+  const cvWithHero = {
+    ...baseCv,
+    personal: {
+      ...baseCv.personal,
+      photoDataUrl: 'https://cdn.example.com/old-avatar.jpg',
+    },
+    portfolioData: {
+      galleryImages: [
+        {
+          id: 'img-other',
+          label: 'Autre',
+          url: 'https://cdn.example.com/other.jpg',
+          storage: 'upload' as const,
+          slot: 'about' as const,
+        },
+        {
+          id: 'img-hero',
+          label: 'Portrait Hero',
+          url: 'https://cdn.example.com/hero-portrait.webp',
+          storage: 'upload' as const,
+          slot: 'hero' as const,
+        },
+      ],
+    },
+  } as CVDocument;
+
+  const profileWithHero = buildPublicTalentProfile({
+    slug: 'hero-user',
+    title: 'Hero User',
+    showContact: true,
+    allowPdfDownload: true,
+    availabilityStatus: 'immediate',
+    preferredWorkModes: [],
+    experienceYears: 4,
+    targetSector: null,
+    salaryExpectation: null,
+    viewsCount: 1,
+    updatedAt: '2026-12-22T10:00:00.000Z',
+    snapshot: cvWithHero,
+  });
+
+  assert.equal(profileWithHero.photoDataUrl, 'https://cdn.example.com/hero-portrait.webp');
+
+  const cvFallback = {
+    ...baseCv,
+    personal: {
+      ...baseCv.personal,
+      photoDataUrl: 'https://cdn.example.com/fallback.jpg',
+    },
+    portfolioData: {
+      galleryImages: [
+        {
+          id: 'img-bad-hero',
+          label: 'Bad Hero',
+          url: 'javascript:alert(1)',
+          storage: 'upload' as const,
+          slot: 'hero' as const,
+        },
+      ],
+    },
+  } as CVDocument;
+
+  const profileFallback = buildPublicTalentProfile({
+    slug: 'fallback-user',
+    title: 'Fallback User',
+    showContact: true,
+    allowPdfDownload: true,
+    availabilityStatus: 'immediate',
+    preferredWorkModes: [],
+    experienceYears: 4,
+    targetSector: null,
+    salaryExpectation: null,
+    viewsCount: 1,
+    updatedAt: '2026-12-22T10:00:00.000Z',
+    snapshot: cvFallback,
+  });
+
+  assert.equal(profileFallback.photoDataUrl, 'https://cdn.example.com/fallback.jpg');
+});
+

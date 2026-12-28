@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   Clock,
   ExternalLink,
-  Eye,
   GraduationCap,
   Languages,
   Loader2,
@@ -84,6 +83,9 @@ function TalentAvatar({
   size?: 'md' | 'lg';
 }) {
   const [imgFailed, setImgFailed] = useState(false);
+  useEffect(() => {
+    setImgFailed(false);
+  }, [photoDataUrl]);
   const sizeClass = size === 'lg' ? 'w-16 h-16 text-lg rounded-2xl' : 'w-12 h-12 text-sm rounded-xl';
 
   if (photoDataUrl && !imgFailed) {
@@ -731,31 +733,32 @@ export function TalentsDirectoryView() {
               }
               if (profile.targetSector) metaParts.push(profile.targetSector);
 
+              const profileUrl = `/?cv=${encodeURIComponent(profile.slug)}&src=directory`;
+
               return (
                 <article
                   key={profile.slug}
-                  className="bg-white border border-[#E1EAF8] hover:border-[#BFD4F5] rounded-2xl p-5 flex flex-col gap-3.5 transition-colors"
+                  className="bg-white border border-[#E1EAF8] hover:border-[#0B56A4]/50 hover:shadow-sm rounded-2xl p-5 flex flex-col gap-3.5 transition-all"
                 >
-                  {/* Header: Avatar + Name/Title + Bookmark */}
+                  {/* Header: Clickable Avatar + Name/Title -> direct Online CV link + Bookmark */}
                   <div className="flex items-start gap-3.5">
-                    <TalentAvatar
-                      fullName={profile.fullName}
-                      photoDataUrl={profile.photoDataUrl}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <button
-                        type="button"
-                        onClick={() => setPreviewProfile(profile)}
-                        className="text-left group cursor-pointer w-full"
-                      >
+                    <a
+                      href={profileUrl}
+                      className={`flex items-start gap-3.5 min-w-0 flex-1 group rounded-xl ${FOCUS_RING}`}
+                    >
+                      <TalentAvatar
+                        fullName={profile.fullName}
+                        photoDataUrl={profile.photoDataUrl}
+                      />
+                      <div className="min-w-0 flex-1">
                         <h2 className="font-display text-[15.5px] font-bold text-[#050A38] group-hover:text-[#0B56A4] truncate transition-colors">
                           {profile.fullName}
                         </h2>
-                      </button>
-                      <p className="text-[13px] font-medium text-[#475569] line-clamp-1 mt-0.5">
-                        {profile.title}
-                      </p>
-                    </div>
+                        <p className="text-[13px] font-medium text-[#475569] line-clamp-1 mt-0.5">
+                          {profile.title}
+                        </p>
+                      </div>
+                    </a>
                     <button
                       type="button"
                       onClick={() => toggleShortlist(profile.slug)}
@@ -775,79 +778,84 @@ export function TalentsDirectoryView() {
                     </button>
                   </div>
 
-                  {/* Clean Unboxed Metadata Line */}
-                  {metaParts.length > 0 && (
-                    <p className="text-xs text-[#64748B] line-clamp-1 tabular-nums">
-                      {metaParts.join(' · ')}
-                    </p>
-                  )}
-
-                  {/* Availability + Work Modes (plain readable text with icon, zero pill clutter) */}
-                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
-                    <span
-                      className={`inline-flex items-center gap-1.5 font-semibold ${
-                        profile.availabilityStatus === 'immediate'
-                          ? 'text-[#047857]'
-                          : 'text-[#0B56A4]'
-                      }`}
-                    >
-                      {profile.availabilityStatus === 'immediate' ? (
-                        <CheckCircle2 size={13} />
-                      ) : (
-                        <Clock size={13} />
-                      )}
-                      <span>{getAvailabilityShortLabel(profile.availabilityStatus)}</span>
-                    </span>
-                    {profile.preferredWorkModes.length > 0 && (
-                      <>
-                        <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
-                        <span className="text-[#475569]">
-                          {profile.preferredWorkModes.map(getWorkModeLabel).join(', ')}
-                        </span>
-                      </>
+                  {/* Clickable Card Body -> direct Online CV link */}
+                  <a
+                    href={profileUrl}
+                    className={`flex flex-col gap-3 flex-1 group rounded-xl ${FOCUS_RING}`}
+                  >
+                    {/* Clean Unboxed Metadata Line */}
+                    {metaParts.length > 0 && (
+                      <p className="text-xs text-[#64748B] line-clamp-1 tabular-nums">
+                        {metaParts.join(' · ')}
+                      </p>
                     )}
-                  </div>
 
-                  {/* Summary */}
-                  <p className="text-[13px] text-[#475569] leading-relaxed line-clamp-2 min-h-[40px]">
-                    {profile.summary ||
-                      (profile.experiences[0]
-                        ? `${profile.experiences[0].role}${profile.experiences[0].company ? ` chez ${profile.experiences[0].company}` : ''}.`
-                        : 'Profil détaillé disponible dans le CV complet.')}
-                  </p>
+                    {/* Availability + Work Modes (plain readable text with icon, zero pill clutter) */}
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+                      <span
+                        className={`inline-flex items-center gap-1.5 font-semibold ${
+                          profile.availabilityStatus === 'immediate'
+                            ? 'text-[#047857]'
+                            : 'text-[#0B56A4]'
+                        }`}
+                      >
+                        {profile.availabilityStatus === 'immediate' ? (
+                          <CheckCircle2 size={13} />
+                        ) : (
+                          <Clock size={13} />
+                        )}
+                        <span>{getAvailabilityShortLabel(profile.availabilityStatus)}</span>
+                      </span>
+                      {profile.preferredWorkModes.length > 0 && (
+                        <>
+                          <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
+                          <span className="text-[#475569]">
+                            {profile.preferredWorkModes.map(getWorkModeLabel).join(', ')}
+                          </span>
+                        </>
+                      )}
+                    </div>
 
-                  {/* Skills as unboxed inline text */}
-                  {profile.skills.length > 0 && (
-                    <p className="text-xs text-[#334155] line-clamp-1">
-                      <span className="font-semibold text-[#050A38]">Compétences : </span>
-                      {profile.skills.slice(0, 5).join(' · ')}
-                      {profile.skills.length > 5 ? ` · +${profile.skills.length - 5}` : ''}
+                    {/* Summary */}
+                    <p className="text-[13px] text-[#475569] leading-relaxed line-clamp-2 min-h-[40px]">
+                      {profile.summary ||
+                        (profile.experiences[0]
+                          ? `${profile.experiences[0].role}${profile.experiences[0].company ? ` chez ${profile.experiences[0].company}` : ''}.`
+                          : 'Profil détaillé disponible dans le CV complet.')}
                     </p>
-                  )}
 
-                  {profile.salaryExpectation && (
-                    <p className="text-xs text-[#64748B] font-mono tabular-nums truncate">
-                      Attente : {profile.salaryExpectation}
-                    </p>
-                  )}
+                    {/* Skills as unboxed inline text */}
+                    {profile.skills.length > 0 && (
+                      <p className="text-xs text-[#334155] line-clamp-1">
+                        <span className="font-semibold text-[#050A38]">Compétences : </span>
+                        {profile.skills.slice(0, 5).join(' · ')}
+                        {profile.skills.length > 5 ? ` · +${profile.skills.length - 5}` : ''}
+                      </p>
+                    )}
+
+                    {profile.salaryExpectation && (
+                      <p className="text-xs text-[#64748B] font-mono tabular-nums truncate">
+                        Attente : {profile.salaryExpectation}
+                      </p>
+                    )}
+                  </a>
 
                   {/* Footer Actions */}
                   <div className="pt-3.5 mt-auto border-t border-[#E1EAF8] flex items-center gap-2">
+                    <a
+                      href={profileUrl}
+                      className={`flex-1 h-10 px-3.5 rounded-xl bg-[#050A38] hover:bg-[#0B56A4] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+                    >
+                      <ExternalLink size={13} />
+                      <span>Voir le CV</span>
+                    </a>
                     <button
                       type="button"
                       onClick={() => setContactProfile(profile)}
-                      className={`flex-1 h-10 px-3.5 rounded-xl bg-[#050A38] hover:bg-[#0B56A4] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
-                    >
-                      <Mail size={13} />
-                      <span>Contacter</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPreviewProfile(profile)}
                       className={`h-10 px-3.5 rounded-xl border border-[#DCE7F0] bg-white hover:bg-[#F4F8FF] text-[#050A38] text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
                     >
-                      <Eye size={13} className="text-[#0B56A4]" />
-                      <span>Aperçu</span>
+                      <Mail size={13} className="text-[#0B56A4]" />
+                      <span>Contacter</span>
                     </button>
                   </div>
                 </article>
