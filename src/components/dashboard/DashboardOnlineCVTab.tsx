@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Loader2, Trash2, X } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
 import {
+  CVDocument,
   CVTemplate,
   OnlineCVRecord,
   PortfolioData,
@@ -60,6 +62,7 @@ export function DashboardOnlineCVTab() {
     activeCv,
     selectCv,
     createNewCv,
+    deleteCv,
     updateCvById,
     templatePrices,
     unlockedTemplateIds,
@@ -102,6 +105,10 @@ export function DashboardOnlineCVTab() {
   const [unlockThemeTarget, setUnlockThemeTarget] = useState<{
     meta: PortfolioTemplateMeta;
     virtualTemplate: CVTemplate;
+  } | null>(null);
+  const [deleteModalTarget, setDeleteModalTarget] = useState<{
+    doc: CVDocument;
+    record: OnlineCVRecord | null;
   } | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [historyPast, setHistoryPast] = useState<PortfolioData[]>([]);
@@ -610,7 +617,14 @@ export function DashboardOnlineCVTab() {
     try {
       await deleteOnlineCv(record.id);
       setOnlineCvs((prev) => prev.filter((item) => item.id !== record.id));
-      notify('CV en ligne retiré.', 'info');
+      setSavedFingerprints((prev) => {
+        if (!(record.cvId in prev)) return prev;
+        const next = { ...prev };
+        delete next[record.cvId];
+        return next;
+      });
+      setDeleteModalTarget(null);
+      notify('Lien public retiré. Votre brouillon est conservé.', 'info');
     } catch (err: unknown) {
       notify(
         formatApiErrorMessage(err, 'Impossible de retirer ce CV en ligne.'),
@@ -620,6 +634,66 @@ export function DashboardOnlineCVTab() {
       setDeletingId(null);
     }
   };
+
+  const handleConfirmPermanentDelete = async (
+    doc: CVDocument,
+    record: OnlineCVRecord | null
+  ) => {
+    const busyKey = record?.id || doc.id;
+    setDeletingId(busyKey);
+    try {
+      if (record) {
+        await deleteOnlineCv(record.id);
+        setOnlineCvs((prev) => prev.filter((item) => item.id !== record.id));
+      }
+      setSavedFingerprints((prev) => {
+        if (!(doc.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[doc.id];
+        return next;
+      });
+
+      const remaining = cvList.filter((item) => item.id !== doc.id);
+      if (remaining.length > 0) {
+        deleteCv(doc.id);
+        if (selectedCvId === doc.id) {
+          setSelectedCvId(remaining[0].id);
+          setEditorOpen(false);
+        }
+      } else {
+        updateCvById(doc.id, (prev) => ({
+          ...prev,
+          portfolioTheme: undefined,
+          portfolioData: undefined,
+        }));
+        setSelectedTheme('agency-yellow');
+        setEditorOpen(false);
+        notify(
+          'Version en ligne supprimée et modèle libéré (votre dernier document CV est conservé).',
+          'info'
+        );
+      }
+      setDeleteModalTarget(null);
+    } catch (err: unknown) {
+      notify(
+        formatApiErrorMessage(err, 'Impossible de supprimer ce CV en ligne.'),
+        'error'
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  useEffect(() => {
+    if (!deleteModalTarget) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !deletingId) {
+        setDeleteModalTarget(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [deleteModalTarget, deletingId]);
 
   const previewDoc = useMemo(
     () =>
@@ -661,7 +735,7 @@ export function DashboardOnlineCVTab() {
           }}
           onCreateNewCv={() => setCreateOnlineModalOpen(true)}
           onCopySlug={(slug) => void handleCopy(slug)}
-          onDeleteOnlineCv={(rec) => void handleDelete(rec)}
+          onRequestDeleteCv={(doc, rec) => setDeleteModalTarget({ doc, record: rec })}
           onGoToStats={() => setDashboardTab('online-cv-stats')}
           onGoToMessages={() => setDashboardTab('online-cv-messages')}
           onGoToTalents={() => {
@@ -715,7 +789,14 @@ export function DashboardOnlineCVTab() {
         copiedSlug={copiedSlug}
         onCopySlug={(slug) => void handleCopy(slug)}
         deletingId={deletingId}
-        onDeleteOnlineCv={(rec) => void handleDelete(rec)}
+        onDeleteOnlineCv={(rec) => {
+          const targetDoc = cvList.find((c) => c.id === rec.cvId) || selectedCv;
+          if (targetDoc) {
+            setDeleteModalTarget({ doc: targetDoc, record: rec });
+          } else {
+            void handleDelete(rec);
+          }
+        }}
         statusLabel={statusLabel}
         hasActiveSubscription={hasActiveOnlineCvSubscription}
         subscriptionExpiresAt={subscriptionEntitlements.onlineCvExpiresAt}
@@ -808,6 +889,114 @@ export function DashboardOnlineCVTab() {
           applyThemeToSelectedCv(targetThemeId);
         }}
       />
+
+      {deleteModalTarget &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[135] bg-[#050A38]/55 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => !deletingId && setDeleteModalTarget(null)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="delete-online-cv-title"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md bg-white border border-[#DCE7F0] rounded-2xl shadow-2xl p-6 space-y-4"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
+                    <Trash2 size={17} />
+                  </div>
+                  <div className="min-w-0">
+                    <h2
+                      id="delete-online-cv-title"
+                      className="text-base font-bold text-[#050A38] truncate"
+                    >
+                      {deleteModalTarget.record
+                        ? 'Supprimer ce CV en ligne ?'
+                        : 'Supprimer ce brouillon ?'}
+                    </h2>
+                    <p className="text-xs text-[#64748B] truncate">
+                      {deleteModalTarget.doc.docTitle ||
+                        deleteModalTarget.doc.personal?.fullName ||
+                        'CV sans titre'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={Boolean(deletingId)}
+                  onClick={() => setDeleteModalTarget(null)}
+                  aria-label="Fermer"
+                  className="p-1.5 rounded-lg text-[#64748B] hover:text-[#050A38] hover:bg-[#F4F8FF] cursor-pointer disabled:opacity-50"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <p className="text-xs sm:text-[13px] text-[#334155] leading-relaxed">
+                {deleteModalTarget.record ? (
+                  <>
+                    Vous pouvez uniquement <strong>retirer le lien public</strong> (le brouillon reste dans votre compte) ou <strong>supprimer définitivement</strong> ce CV en ligne afin de libérer le modèle.
+                    {cvList.length <= 1 &&
+                      ' Comme c’est votre dernier CV, seule la version en ligne sera supprimée et le modèle sera libéré.'}
+                  </>
+                ) : cvList.length > 1 ? (
+                  'Ce brouillon sera supprimé définitivement et son modèle redeviendra disponible.'
+                ) : (
+                  'Comme c’est votre dernier CV, la configuration CV en ligne sera réinitialisée pour libérer le modèle sans perdre votre document.'
+                )}
+              </p>
+
+              <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={Boolean(deletingId)}
+                  onClick={() => setDeleteModalTarget(null)}
+                  className={`h-9 px-4 rounded-lg border border-[#DCE7F0] bg-white hover:bg-[#F4F8FF] text-xs font-semibold text-[#050A38] cursor-pointer disabled:opacity-50 ${FOCUS_RING}`}
+                >
+                  Annuler
+                </button>
+
+                {deleteModalTarget.record && (
+                  <button
+                    type="button"
+                    disabled={Boolean(deletingId)}
+                    onClick={() => void handleDelete(deleteModalTarget.record!)}
+                    className={`h-9 px-3.5 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-xs font-semibold text-amber-800 inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${FOCUS_RING}`}
+                  >
+                    {deletingId === deleteModalTarget.record.id && (
+                      <Loader2 size={13} className="animate-spin" />
+                    )}
+                    <span>Dépublier seulement</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  disabled={Boolean(deletingId)}
+                  onClick={() =>
+                    void handleConfirmPermanentDelete(
+                      deleteModalTarget.doc,
+                      deleteModalTarget.record
+                    )
+                  }
+                  className={`h-9 px-4 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${FOCUS_RING}`}
+                >
+                  {deletingId && <Loader2 size={13} className="animate-spin" />}
+                  <span>
+                    {cvList.length > 1
+                      ? 'Supprimer définitivement'
+                      : 'Libérer le modèle'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* Fullscreen Preview Modal */}
       {previewOpen && previewDoc && (

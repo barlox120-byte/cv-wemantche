@@ -224,7 +224,7 @@ function OnlineCvDocumentCard({
   deletingId,
   onOpen,
   onCopySlug,
-  onDeleteOnlineCv,
+  onRequestDeleteCv,
 }: {
   doc: CVDocument;
   record: OnlineCVRecord | null;
@@ -233,9 +233,8 @@ function OnlineCvDocumentCard({
   deletingId: string | null;
   onOpen: () => void;
   onCopySlug: (slug: string) => void;
-  onDeleteOnlineCv: (record: OnlineCVRecord) => void;
+  onRequestDeleteCv: (doc: CVDocument, record: OnlineCVRecord | null) => void;
 }) {
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const themeId = resolvePortfolioTheme(doc);
   const themeMeta =
     PORTFOLIO_TEMPLATES.find((t) => t.id === themeId) || PORTFOLIO_TEMPLATES[0];
@@ -250,6 +249,7 @@ function OnlineCvDocumentCard({
   const statusText = !isPublished ? 'Brouillon' : isPublic ? 'Public' : 'Privé';
   const dateLabel = formatShortDate(record?.updatedAt || doc.updatedAt);
   const liveHref = record?.slug ? `/?cv=${encodeURIComponent(record.slug)}` : '';
+  const isDeleting = Boolean(deletingId && (deletingId === record?.id || deletingId === doc.id));
 
   return (
     <article
@@ -358,39 +358,16 @@ function OnlineCvDocumentCard({
               </a>
             )}
 
-            {record &&
-              (confirmDelete ? (
-                <div className="inline-flex items-center gap-1 ml-1">
-                  <button
-                    type="button"
-                    disabled={deletingId === record.id}
-                    onClick={() => {
-                      onDeleteOnlineCv(record);
-                      setConfirmDelete(false);
-                    }}
-                    className={`h-7 px-2 text-[10.5px] font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 rounded-md cursor-pointer ${FOCUS_RING}`}
-                  >
-                    Oui
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDelete(false)}
-                    className={`h-7 px-2 text-[10.5px] font-semibold text-[#64748B] hover:bg-[#F4F8FF] rounded-md cursor-pointer ${FOCUS_RING}`}
-                  >
-                    Non
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(true)}
-                  title="Retirer ce CV en ligne"
-                  aria-label="Retirer ce CV en ligne"
-                  className={`w-7 h-7 rounded-md text-[#64748B] hover:text-red-600 hover:bg-red-50 flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
-                >
-                  <Trash2 size={13} />
-                </button>
-              ))}
+            <button
+              type="button"
+              disabled={isDeleting}
+              onClick={() => onRequestDeleteCv(doc, record)}
+              title={record ? 'Supprimer ce CV en ligne' : 'Supprimer ce brouillon'}
+              aria-label={record ? 'Supprimer ce CV en ligne' : 'Supprimer ce brouillon'}
+              className={`w-7 h-7 rounded-md text-[#64748B] hover:text-red-600 hover:bg-red-50 disabled:opacity-50 flex items-center justify-center cursor-pointer transition-colors ${FOCUS_RING}`}
+            >
+              <Trash2 size={13} />
+            </button>
           </div>
         </div>
       </div>
@@ -408,7 +385,7 @@ export function OnlineCvDocumentsHub({
   onOpenEditorForCv,
   onCreateNewCv,
   onCopySlug,
-  onDeleteOnlineCv,
+  onRequestDeleteCv,
   onGoToStats,
   onGoToMessages,
   onGoToTalents,
@@ -422,7 +399,7 @@ export function OnlineCvDocumentsHub({
   onOpenEditorForCv: (cvId: string) => void;
   onCreateNewCv: () => void;
   onCopySlug: (slug: string) => void;
-  onDeleteOnlineCv: (record: OnlineCVRecord) => void;
+  onRequestDeleteCv: (doc: CVDocument, record: OnlineCVRecord | null) => void;
   onGoToStats: () => void;
   onGoToMessages: () => void;
   onGoToTalents: () => void;
@@ -631,7 +608,7 @@ export function OnlineCvDocumentsHub({
               deletingId={deletingId}
               onOpen={() => onOpenEditorForCv(doc.id)}
               onCopySlug={onCopySlug}
-              onDeleteOnlineCv={onDeleteOnlineCv}
+              onRequestDeleteCv={onRequestDeleteCv}
             />
           ))}
         </div>
