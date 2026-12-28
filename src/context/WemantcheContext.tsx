@@ -17,6 +17,7 @@ import {
   OnlineCvMessageRecord,
   PortfolioRevisionDetailRecord,
   PortfolioRevisionRecord,
+  PortfolioThemeId,
   StudioSubTab,
   TalentAvailabilityStatus,
   TalentWorkMode,
@@ -371,8 +372,13 @@ interface WemantcheContextValue {
   selectCv: (id: string) => void;
   createNewCv: (
     templateId?: string,
-    opts?: { allowLockedPreview?: boolean; bypassGate?: boolean }
-  ) => void;
+    opts?: {
+      allowLockedPreview?: boolean;
+      bypassGate?: boolean;
+      portfolioTheme?: PortfolioThemeId;
+      openTarget?: 'studio' | 'online-cv';
+    }
+  ) => string | null;
   importStructuredCv: (
     payload: ImportedStructuredCvPayload,
     templateId?: string,
@@ -1924,13 +1930,20 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
 
   const createNewCv = (
     templateId = DEFAULT_TEMPLATE_ID,
-    opts?: { allowLockedPreview?: boolean; bypassGate?: boolean }
-  ) => {
-    if (!opts?.bypassGate && userRef.current && !hasAnyPaidAccess) {
+    opts?: {
+      allowLockedPreview?: boolean;
+      bypassGate?: boolean;
+      portfolioTheme?: PortfolioThemeId;
+      openTarget?: 'studio' | 'online-cv';
+    }
+  ): string | null => {
+    const isOnlineTarget = opts?.openTarget === 'online-cv';
+    if (!isOnlineTarget && !opts?.bypassGate && userRef.current && !hasAnyPaidAccess) {
       setPurchaseGateTarget('cv');
-      return;
+      return null;
     }
     const resolvedTemplateId =
+      !isOnlineTarget &&
       !opts?.allowLockedPreview &&
       user &&
       user.role !== 'administrateur' &&
@@ -1940,7 +1953,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
           subscriptionEntitlements.passIncludedTemplateIds[0] ||
           templateId
         : templateId;
-    if (!opts?.allowLockedPreview && userRef.current?.role !== 'administrateur') {
+    if (!isOnlineTarget && !opts?.allowLockedPreview && userRef.current?.role !== 'administrateur') {
       const quotaCheck = canDownloadWithQuota({
         templateId: resolvedTemplateId,
         quotas: cvDownloadQuotas,
@@ -1955,7 +1968,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
               : `Limite atteinte pour ce modèle (${MAX_DOWNLOADS_PER_TEMPLATE}/${MAX_DOWNLOADS_PER_TEMPLATE} utilisations). Choisissez un autre modèle.`,
           'error'
         );
-        return;
+        return null;
       }
       const existingUsesCount = cvList.filter(
         (doc) => doc.templateId === resolvedTemplateId
@@ -1965,14 +1978,17 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
           `Vous utilisez déjà ce modèle sur ${MAX_DOWNLOADS_PER_TEMPLATE} CV (maximum autorisé par modèle). Choisissez un autre modèle.`,
           'error'
         );
-        return;
+        return null;
       }
     }
     const newDoc: CVDocument = user
       ? {
           id: `cv_${Date.now().toString(36)}`,
-          docTitle: `Nouveau CV ${cvList.length + 1}`,
+          docTitle: isOnlineTarget
+            ? `CV en ligne ${cvList.length + 1}`
+            : `Nouveau CV ${cvList.length + 1}`,
           templateId: resolvedTemplateId,
+          ...(opts?.portfolioTheme ? { portfolioTheme: opts.portfolioTheme } : {}),
           updatedAt: new Date().toISOString(),
           personal: {
             fullName: user.fullName || '',
@@ -2002,23 +2018,33 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       : {
           ...INITIAL_CV_DOCUMENT,
           id: `cv_${Date.now().toString(36)}`,
-          docTitle: `Nouveau CV ${cvList.length + 1}`,
+          docTitle: isOnlineTarget
+            ? `CV en ligne ${cvList.length + 1}`
+            : `Nouveau CV ${cvList.length + 1}`,
           templateId: resolvedTemplateId,
+          ...(opts?.portfolioTheme ? { portfolioTheme: opts.portfolioTheme } : {}),
           updatedAt: new Date().toISOString(),
         };
     setCvList((prev) => [newDoc, ...prev]);
     setActiveCvId(newDoc.id);
-    setCvEditorOpen(true);
-    setStudioSubTab('editor');
-    setDashboardTab('studio');
-    setRoute('workspace');
-    notify('Nouveau document CV créé dans le Studio.', 'success');
+    if (isOnlineTarget) {
+      setDashboardTab('online-cv');
+      setRoute('workspace');
+      notify('Nouveau CV en ligne créé ! Personnalisez-le et publiez-le.', 'success');
+    } else {
+      setCvEditorOpen(true);
+      setStudioSubTab('editor');
+      setDashboardTab('studio');
+      setRoute('workspace');
+      notify('Nouveau document CV créé dans le Studio.', 'success');
+    }
     if (sessionToken) {
       void dbFetch(`/api/db/cvs/${encodeURIComponent(newDoc.id)}`, {
         method: 'PUT',
         body: JSON.stringify({ cv: newDoc }),
       }).catch(() => {});
     }
+    return newDoc.id;
   };
 
   const openImportModal = () => {

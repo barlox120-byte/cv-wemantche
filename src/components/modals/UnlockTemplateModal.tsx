@@ -16,6 +16,7 @@ interface UnlockTemplateModalProps {
   onClose: () => void;
   onUnlocked: (templateId: string) => void;
   onPreviewOnly?: (template: CVTemplate) => void;
+  mode?: 'cv' | 'online-cv';
 }
 
 export function UnlockTemplateModal({
@@ -23,6 +24,7 @@ export function UnlockTemplateModal({
   onClose,
   onUnlocked,
   onPreviewOnly,
+  mode = 'cv',
 }: UnlockTemplateModalProps) {
   const {
     user,
@@ -164,7 +166,9 @@ export function UnlockTemplateModal({
                   </h2>
                 </div>
                 <p className="text-xs text-[#5B7083] leading-relaxed">
-                  Ce modèle n’est pas encore débloqué. Payez en crédits pour l’acheter définitivement (1 modèle de lettre inclus) ou activez un Pass.
+                  {mode === 'online-cv'
+                    ? 'Ce modèle de CV en ligne n’est pas encore débloqué. Payez en crédits pour l’acheter (utilisable 1 fois sur un CV en ligne) ou activez un Pass Portfolio.'
+                    : 'Ce modèle n’est pas encore débloqué. Payez en crédits pour l’acheter définitivement (1 modèle de lettre inclus) ou activez un Pass.'}
                 </p>
               </div>
               <button
@@ -253,7 +257,9 @@ export function UnlockTemplateModal({
                   })}
                 </div>
                 <p className="text-[11px] text-[#5B7083] leading-relaxed">
-                  Après paiement, « {template.name} » sera débloqué et appliqué automatiquement à votre CV.
+                  {mode === 'online-cv'
+                    ? `Après paiement, « ${template.name} » sera débloqué et prêt pour votre nouveau CV en ligne.`
+                    : `Après paiement, « ${template.name} » sera débloqué et appliqué automatiquement à votre CV.`}
                 </p>
               </div>
             )}
@@ -338,7 +344,11 @@ export function UnlockTemplateModal({
                   className="font-semibold text-[#0057B8] hover:underline inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                 >
                   <Crown size={12} />
-                  <span>Voir les Pass (5 ou 13 modèles inclus)</span>
+                  <span>
+                    {mode === 'online-cv'
+                      ? 'Voir les Pass Portfolio'
+                      : 'Voir les Pass (5 ou 13 modèles inclus)'}
+                  </span>
                 </button>
                 <button
                   type="button"

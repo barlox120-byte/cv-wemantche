@@ -2,14 +2,24 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { X } from 'lucide-react';
 import { useWemantche } from '../../context/WemantcheContext';
 import {
+  CVTemplate,
   OnlineCVRecord,
   PortfolioData,
   PortfolioThemeId,
 } from '../../types/wemantche';
 import {
   PORTFOLIO_TEMPLATES,
+  PortfolioTemplateMeta,
+  getPortfolioTemplateMeta,
   resolvePortfolioTheme,
 } from '../../data/portfolioTemplates';
+import { DEFAULT_CV_TEMPLATE } from '../../data/cvTemplates';
+import {
+  canUseOnlineTheme,
+  getOnlineThemePriceCredits,
+  isOnlineThemeUnlockedForUser,
+  toUnlockableOnlineTemplate,
+} from '../../utils/onlineCvTemplates';
 import {
   compressPortfolioImage,
   normalizePortfolioData,
@@ -22,7 +32,8 @@ import {
 } from '../../utils/portfolioUnified';
 import { GutenbergBlockEditorPanel } from './GutenbergBlockEditorPanel';
 import { OnlineCvDocumentsHub } from './OnlineCvDocumentsHub';
-import { CreateCvTemplateModal } from '../modals/CreateCvTemplateModal';
+import { CreateOnlineCvModal } from '../modals/CreateOnlineCvModal';
+import { UnlockTemplateModal } from '../modals/UnlockTemplateModal';
 import { PortfolioRenderer } from '../portfolio/PortfolioRenderer';
 import { ClassicA4ProjectsShowcase } from '../portfolio/sharedPortfolio';
 import { CVRenderer } from '../renderers/CVRenderer';
@@ -48,11 +59,10 @@ export function DashboardOnlineCVTab() {
     cvList,
     activeCv,
     selectCv,
-    openCreateCvPicker,
-    isCreateCvPickerOpen,
-    closeCreateCvPicker,
     createNewCv,
     updateCvById,
+    templatePrices,
+    unlockedTemplateIds,
     listOnlineCvs,
     saveOnlineCv,
     deleteOnlineCv,
@@ -88,6 +98,11 @@ export function DashboardOnlineCVTab() {
   const [allowPdfDownload, setAllowPdfDownload] = useState<boolean>(true);
 
   const [editorOpen, setEditorOpen] = useState(false);
+  const [createOnlineModalOpen, setCreateOnlineModalOpen] = useState(false);
+  const [unlockThemeTarget, setUnlockThemeTarget] = useState<{
+    meta: PortfolioTemplateMeta;
+    virtualTemplate: CVTemplate;
+  } | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [historyPast, setHistoryPast] = useState<PortfolioData[]>([]);
   const [historyFuture, setHistoryFuture] = useState<PortfolioData[]>([]);
@@ -219,7 +234,9 @@ export function DashboardOnlineCVTab() {
     setHistoryFuture([]);
   };
 
-  const handleChooseTheme = (themeId: PortfolioThemeId) => {
+  const isAdmin = user?.role === 'administrateur';
+
+  const applyThemeToSelectedCv = (themeId: PortfolioThemeId) => {
     setSelectedTheme(themeId);
     if (selectedCv) {
       if (portfolioData) {
@@ -240,6 +257,77 @@ export function DashboardOnlineCVTab() {
         };
       });
     }
+  };
+
+  const handleChooseTheme = (themeId: PortfolioThemeId) => {
+    const usageCheck = canUseOnlineTheme({
+      themeId,
+      cvList,
+      onlineByCvId,
+      isAdmin,
+      excludeCvId: selectedCv?.id,
+    });
+    if (!usageCheck.ok) {
+      const meta = getPortfolioTemplateMeta(themeId);
+      notify(
+        `Le modèle « ${meta.name} » est déjà utilisé sur « ${usageCheck.usedBy[0]?.docTitle || 'un autre CV en ligne'} » (1 utilisation max. par modèle).`,
+        'error'
+      );
+      return;
+    }
+
+    const priceCredits = getOnlineThemePriceCredits(themeId, templatePrices);
+    const unlocked = isOnlineThemeUnlockedForUser({
+      themeId,
+      priceCredits,
+      unlockedIds: unlockedTemplateIds,
+      isAdmin,
+      hasActiveOnlineCvPass: hasActiveOnlineCvSubscription,
+    });
+    if (!unlocked) {
+      const meta = getPortfolioTemplateMeta(themeId);
+      setUnlockThemeTarget({
+        meta,
+        virtualTemplate: toUnlockableOnlineTemplate(meta, priceCredits),
+      });
+      return;
+    }
+
+    applyThemeToSelectedCv(themeId);
+  };
+
+  const handleCreateOnlineCvWithTheme = (themeId: PortfolioThemeId) => {
+    const usageCheck = canUseOnlineTheme({
+      themeId,
+      cvList,
+      onlineByCvId,
+      isAdmin,
+    });
+    if (!usageCheck.ok) {
+      const meta = getPortfolioTemplateMeta(themeId);
+      notify(
+        `Le modèle « ${meta.name} » est déjà utilisé sur « ${usageCheck.usedBy[0]?.docTitle || 'un CV en ligne'} » (1 utilisation max. par modèle).`,
+        'error'
+      );
+      return;
+    }
+
+    const newCvId = createNewCv(selectedCv?.templateId || DEFAULT_CV_TEMPLATE.id, {
+      portfolioTheme: themeId,
+      openTarget: 'online-cv',
+      bypassGate: true,
+    });
+    if (!newCvId) return;
+    setSelectedCvId(newCvId);
+    setSelectedTheme(themeId);
+    setSlugInput(sanitizeOnlineCvSlug(user?.fullName || `cv-en-ligne-${cvList.length + 1}`));
+    setIsPublic(true);
+    setShowContact(true);
+    setAllowPdfDownload(true);
+    setHistoryPast([]);
+    setHistoryFuture([]);
+    setEditorOpen(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const portfolioData = useMemo(
@@ -423,6 +511,21 @@ export function DashboardOnlineCVTab() {
       setDashboardTab('credits');
       return false;
     }
+    const usageCheck = canUseOnlineTheme({
+      themeId: selectedTheme,
+      cvList,
+      onlineByCvId,
+      isAdmin,
+      excludeCvId: selectedCv.id,
+    });
+    if (!usageCheck.ok) {
+      const meta = getPortfolioTemplateMeta(selectedTheme);
+      notify(
+        `Le modèle « ${meta.name} » est déjà utilisé sur « ${usageCheck.usedBy[0]?.docTitle || 'un autre CV en ligne'} » (1 utilisation max. par modèle).`,
+        'error'
+      );
+      return false;
+    }
     setSaving(true);
     try {
       const snapshotWithPortfolio = {
@@ -541,45 +644,42 @@ export function DashboardOnlineCVTab() {
 
   const onlinePlan = subscriptionPlans.find((p) => p.planKey === 'online_cv_monthly');
 
-  if (!editorOpen) {
-    return (
-      <OnlineCvDocumentsHub
-        cvList={cvList}
-        selectedCvId={selectedCv?.id || ''}
-        onlineByCvId={onlineByCvId}
-        unreadMessagesCount={unreadMessagesCount}
-        copiedSlug={copiedSlug}
-        deletingId={deletingId}
-        onOpenEditorForCv={(cvId) => {
-          handleSelectCv(cvId);
-          setEditorOpen(true);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-        onCreateNewCv={openCreateCvPicker}
-        onCopySlug={(slug) => void handleCopy(slug)}
-        onDeleteOnlineCv={(rec) => void handleDelete(rec)}
-        onGoToStats={() => setDashboardTab('online-cv-stats')}
-        onGoToMessages={() => setDashboardTab('online-cv-messages')}
-        onGoToTalents={() => {
-          setRoute('talents');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-      />
-    );
-  }
-
   return (
     <>
-      <GutenbergBlockEditorPanel
-        cvList={cvList}
-        selectedCv={selectedCv}
-        selectedCvId={selectedCv?.id || ''}
-        onSelectCvId={handleSelectCv}
-        onOpenCreateCv={openCreateCvPicker}
-        onBackToHub={() => {
-          setEditorOpen(false);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
+      {!editorOpen ? (
+        <OnlineCvDocumentsHub
+          cvList={cvList}
+          selectedCvId={selectedCv?.id || ''}
+          onlineByCvId={onlineByCvId}
+          unreadMessagesCount={unreadMessagesCount}
+          copiedSlug={copiedSlug}
+          deletingId={deletingId}
+          onOpenEditorForCv={(cvId) => {
+            handleSelectCv(cvId);
+            setEditorOpen(true);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onCreateNewCv={() => setCreateOnlineModalOpen(true)}
+          onCopySlug={(slug) => void handleCopy(slug)}
+          onDeleteOnlineCv={(rec) => void handleDelete(rec)}
+          onGoToStats={() => setDashboardTab('online-cv-stats')}
+          onGoToMessages={() => setDashboardTab('online-cv-messages')}
+          onGoToTalents={() => {
+            setRoute('talents');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+      ) : (
+        <GutenbergBlockEditorPanel
+          cvList={cvList}
+          selectedCv={selectedCv}
+          selectedCvId={selectedCv?.id || ''}
+          onSelectCvId={handleSelectCv}
+          onOpenCreateCv={() => setCreateOnlineModalOpen(true)}
+          onBackToHub={() => {
+            setEditorOpen(false);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
         themeId={selectedTheme}
         onChooseTheme={handleChooseTheme}
         data={portfolioData}
@@ -681,19 +781,31 @@ export function DashboardOnlineCVTab() {
             }));
           }
         }}
+        />
+      )}
+
+      <CreateOnlineCvModal
+        open={createOnlineModalOpen}
+        onClose={() => setCreateOnlineModalOpen(false)}
+        cvList={cvList}
+        onlineByCvId={onlineByCvId}
+        onSelectTheme={handleCreateOnlineCvWithTheme}
+        onOpenExistingCv={(cvId) => {
+          handleSelectCv(cvId);
+          setEditorOpen(true);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
       />
 
-      <CreateCvTemplateModal
-        open={isCreateCvPickerOpen}
-        onClose={closeCreateCvPicker}
-        onSelectTemplate={(templateId, opts) => {
-          closeCreateCvPicker();
-          createNewCv(templateId, opts);
-          // Ouvre l'éditeur du nouveau CV fraîchement créé
-          setTimeout(() => {
-            setEditorOpen(true);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }, 100);
+      <UnlockTemplateModal
+        mode="online-cv"
+        template={unlockThemeTarget?.virtualTemplate || null}
+        onClose={() => setUnlockThemeTarget(null)}
+        onUnlocked={() => {
+          const targetThemeId = unlockThemeTarget?.meta.id;
+          setUnlockThemeTarget(null);
+          if (!targetThemeId) return;
+          applyThemeToSelectedCv(targetThemeId);
         }}
       />
 
