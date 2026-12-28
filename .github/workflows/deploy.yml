@@ -1,0 +1,150 @@
+name: Déploiement automatique vers LWS (FTP / FTPS)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-lws-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    name: Build Vite & Déploiement LWS
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Configurer Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Configurer Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Mettre en cache les dépendances Bun
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
+      - name: Installer les dépendances
+        run: bun install --frozen-lockfile
+
+      - name: Vérifier les types TypeScript
+        run: npm run lint
+
+      - name: Compiler le projet avec Vite
+        run: npm run build
+
+      - name: Vérifier le dossier dist/
+        run: |
+          if [ ! -f "dist/index.html" ]; then
+            echo "Erreur : dist/index.html introuvable après la compilation Vite."
+            exit 1
+          fi
+          ls -lh dist/
+
+      - name: Vérifier les secrets GitHub requis pour LWS
+        env:
+          LWS_HOST: ${{ secrets.LWS_HOST }}
+          LWS_USERNAME: ${{ secrets.LWS_USERNAME }}
+          LWS_PASSWORD: ${{ secrets.LWS_PASSWORD }}
+          LWS_PORT: ${{ secrets.LWS_PORT }}
+          LWS_REMOTE_PATH: ${{ secrets.LWS_REMOTE_PATH }}
+        run: |
+          missing=""
+          [ -z "$LWS_HOST" ] && missing="$missing LWS_HOST"
+          [ -z "$LWS_USERNAME" ] && missing="$missing LWS_USERNAME"
+          [ -z "$LWS_PASSWORD" ] && missing="$missing LWS_PASSWORD"
+          [ -z "$LWS_PORT" ] && missing="$missing LWS_PORT"
+          [ -z "$LWS_REMOTE_PATH" ] && missing="$missing LWS_REMOTE_PATH"
+          if [ -n "$missing" ]; then
+            echo "Déploiement LWS en attente : secret(s) GitHub manquant(s) ->$missing"
+            echo "Ajoutez ces secrets dans Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+      - name: Installer le client FTP (lftp)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+
+      - name: Transférer dist/ vers LWS via FTP/FTPS
+        env:
+          LWS_HOST: ${{ secrets.LWS_HOST }}
+          LWS_USERNAME: ${{ secrets.LWS_USERNAME }}
+          LFTP_PASSWORD: ${{ secrets.LWS_PASSWORD }}
+          LWS_PORT: ${{ secrets.LWS_PORT }}
+          LWS_REMOTE_PATH: ${{ secrets.LWS_REMOTE_PATH }}
+        run: |
+          set -euo pipefail
+          clean_val() {
+            printf '%s' "$1" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^["'\'']//' -e 's/["'\'']$//'
+          }
+          host="$(clean_val "$LWS_HOST")"
+          user="$(clean_val "$LWS_USERNAME")"
+          port="$(clean_val "$LWS_PORT")"
+          raw_path="$(clean_val "$LWS_REMOTE_PATH")"
+          [ -z "$port" ] && port="21"
+          remote_dir="${raw_path%/}/"
+          if [ "$remote_dir" = "//" ]; then
+            remote_dir="/"
+          fi
+          if ! [[ "$port" =~ ^[0-9]+$ ]]; then
+            echo "Erreur : le secret LWS_PORT doit être un numéro de port valide."
+            exit 1
+          fi
+
+          proto="ftp"
+          banner=""
+          if banner="$(timeout 6 bash -c 'exec 3<>"/dev/tcp/$1/$2" && IFS= read -r -t 5 -n 4 line <&3 && printf "%s" "$line"' _ "$host" "$port" 2>/dev/null || true)"; then
+            :
+          fi
+          if [[ "$banner" == SSH-* ]] || [ "$port" = "22" ]; then
+            proto="sftp"
+            echo "Protocole SFTP détecté sur le port configuré."
+          else
+            echo "Protocole FTP (explicite sur TLS si disponible) sélectionné sur le port $port."
+          fi
+
+          script_file="$(mktemp)"
+          chmod 600 "$script_file"
+          trap 'rm -f "$script_file"' EXIT
+          {
+            printf 'set cmd:fail-exit yes\n'
+            printf 'set net:timeout 25\n'
+            printf 'set net:max-retries 2\n'
+            printf 'set net:reconnect-interval-base 3\n'
+            if [ "$proto" = "ftp" ]; then
+              printf 'set ftp:ssl-allow true\n'
+              printf 'set ftp:ssl-protect-data true\n'
+              printf 'set ssl:verify-certificate no\n'
+            else
+              printf 'set sftp:auto-confirm yes\n'
+              printf 'set sftp:connect-program "ssh -a -x -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=15"\n'
+            fi
+            printf 'open --env-password -u "%s" -p "%s" "%s://%s"\n' "$user" "$port" "$proto" "$host"
+            printf 'mirror --reverse --verbose=1 --overwrite --no-perms --no-umask --parallel=2 ./dist/ "%s"\n' "$remote_dir"
+            printf 'quit\n'
+          } > "$script_file"
+          timeout 240 lftp -f "$script_file"
+
+      - name: Vérifier la disponibilité du site cv.wemantche.com
+        run: |
+          status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 https://cv.wemantche.com || echo '000')"
+          echo "Statut HTTP https://cv.wemantche.com : $status"
+          if [ "$status" != "200" ] && [ "$status" != "301" ] && [ "$status" != "302" ]; then
+            echo "Avertissement : le site a renvoyé le code HTTP $status après déploiement."
+            exit 1
+          fi
