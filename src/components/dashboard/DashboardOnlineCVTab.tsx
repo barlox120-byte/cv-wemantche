@@ -22,6 +22,7 @@ import {
 } from '../../utils/portfolioUnified';
 import { GutenbergBlockEditorPanel } from './GutenbergBlockEditorPanel';
 import { OnlineCvDocumentsHub } from './OnlineCvDocumentsHub';
+import { CreateCvTemplateModal } from '../modals/CreateCvTemplateModal';
 import { PortfolioRenderer } from '../portfolio/PortfolioRenderer';
 import { ClassicA4ProjectsShowcase } from '../portfolio/sharedPortfolio';
 import { CVRenderer } from '../renderers/CVRenderer';
@@ -48,6 +49,9 @@ export function DashboardOnlineCVTab() {
     activeCv,
     selectCv,
     openCreateCvPicker,
+    isCreateCvPickerOpen,
+    closeCreateCvPicker,
+    createNewCv,
     updateCvById,
     listOnlineCvs,
     saveOnlineCv,
@@ -676,6 +680,20 @@ export function DashboardOnlineCVTab() {
               }),
             }));
           }
+        }}
+      />
+
+      <CreateCvTemplateModal
+        open={isCreateCvPickerOpen}
+        onClose={closeCreateCvPicker}
+        onSelectTemplate={(templateId, opts) => {
+          closeCreateCvPicker();
+          createNewCv(templateId, opts);
+          // Ouvre l'éditeur du nouveau CV fraîchement créé
+          setTimeout(() => {
+            setEditorOpen(true);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }, 100);
         }}
       />
 
