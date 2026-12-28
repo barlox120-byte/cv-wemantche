@@ -156,7 +156,7 @@ export function LegalView({ initialTab = 'mentions' }: { initialTab?: LegalTabId
               2. Propriété intellectuelle
             </h2>
             <p>
-              L’ensemble des 20 modèles de CV A4, des 20 papiers à en-tête assortis, des
+              L’ensemble des 27 modèles de CV A4, des 20 papiers à en-tête assortis, des
               textes, de l’interface et de la marque Wemantche demeurent la propriété
               exclusive de l’Agence Wemantche. L’utilisateur conserve l’entière propriété
               des données et contenus personnels qu’il saisit dans ses CV et lettres.

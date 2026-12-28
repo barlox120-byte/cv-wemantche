@@ -98,6 +98,13 @@ function getMcpCvTemplateCatalogPhp(): array
         'baxter-cyan' => 'Cadre Cyan',
         'saleh-slate' => 'Ligne Ardoise',
         'morgan-royal' => 'Exécutif Royal',
+        'espresso-editorial' => 'Expresso Éditorial',
+        'terracotta-wave' => 'Onde Terracotta',
+        'solar-studio' => 'Studio Solaire',
+        'forest-split' => 'Forêt Bicolore',
+        'architect-yellow' => 'Architecte Jaune',
+        'berry-editorial' => 'Éditorial Framboise',
+        'slate-executive' => 'Ardoise Exécutif',
     ];
 }
 
@@ -643,7 +650,7 @@ function getSuiteMcpToolDefinitionsPhp(): array
 function getMcpResourcesPhp(): array
 {
     return [
-        ['uri' => 'wemantche://catalog/cv-templates', 'name' => 'Catalogue des 20 modèles CV A4', 'description' => 'Liste des modèles de CV A4 disponibles.', 'mimeType' => 'application/json'],
+        ['uri' => 'wemantche://catalog/cv-templates', 'name' => 'Catalogue des 27 modèles CV A4', 'description' => 'Liste des modèles de CV A4 disponibles.', 'mimeType' => 'application/json'],
         ['uri' => 'wemantche://catalog/letter-layouts', 'name' => 'Catalogue des 12 en-têtes de lettres', 'description' => 'Liste des 12 mises en page de lettres de motivation.', 'mimeType' => 'application/json'],
         ['uri' => 'wemantche://account/entitlements', 'name' => 'Droits et crédits du compte', 'description' => 'Solde, Pass actifs, modèles débloqués et accès ChatGPT.', 'mimeType' => 'application/json'],
         ['uri' => 'wemantche://cvs', 'name' => 'Mes CV A4', 'description' => 'Liste des CV A4 du compte connecté.', 'mimeType' => 'application/json'],

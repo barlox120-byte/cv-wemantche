@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowDown,
+  ArrowLeft,
   ArrowUp,
   BarChart3,
   Check,
@@ -124,6 +125,7 @@ export interface GutenbergBlockEditorPanelProps {
   selectedCvId: string;
   onSelectCvId: (id: string) => void;
   onOpenCreateCv: () => void;
+  onBackToHub?: () => void;
   themeId: PortfolioThemeId;
   onChooseTheme: (themeId: PortfolioThemeId) => void;
   data: PortfolioData | null;
@@ -204,6 +206,7 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
     selectedCvId,
     onSelectCvId,
     onOpenCreateCv,
+    onBackToHub,
     themeId,
     onChooseTheme,
     data,
@@ -744,8 +747,20 @@ export function GutenbergBlockEditorPanel(props: GutenbergBlockEditorPanelProps)
       {/* ════════ WORDPRESS GUTENBERG TOP TOOLBAR ════════ */}
       <header className="shrink-0 bg-white border-b border-[#e0e0e0] z-30">
         <div className="h-[52px] px-2 sm:px-3 flex items-center justify-between gap-1.5 sm:gap-2">
-        {/* Left: Add section + Structure + Undo/Redo + CV Selector */}
+        {/* Left: Back to Hub + Add section + Structure + Undo/Redo + CV Selector */}
         <div className="flex items-center gap-1 sm:gap-1.5 min-w-0 flex-1 md:flex-initial">
+          {onBackToHub && (
+            <button
+              type="button"
+              onClick={onBackToHub}
+              title="Retour à Mes CV en ligne"
+              aria-label="Retour à Mes CV en ligne"
+              className="h-8 px-2 shrink-0 rounded-[4px] bg-white hover:bg-[#f0f0f0] border border-[#dcdcde] text-[#1e1e1e] text-[12px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
+            >
+              <ArrowLeft size={14} />
+              <span className="hidden sm:inline">Mes CV en ligne</span>
+            </button>
+          )}
           <button
             type="button"
             title="Ajouter une section"

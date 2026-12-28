@@ -21,6 +21,7 @@ import {
   mapOnlineCvsByCvId,
 } from '../../utils/portfolioUnified';
 import { GutenbergBlockEditorPanel } from './GutenbergBlockEditorPanel';
+import { OnlineCvDocumentsHub } from './OnlineCvDocumentsHub';
 import { PortfolioRenderer } from '../portfolio/PortfolioRenderer';
 import { ClassicA4ProjectsShowcase } from '../portfolio/sharedPortfolio';
 import { CVRenderer } from '../renderers/CVRenderer';
@@ -82,6 +83,7 @@ export function DashboardOnlineCVTab() {
   const [showContact, setShowContact] = useState<boolean>(true);
   const [allowPdfDownload, setAllowPdfDownload] = useState<boolean>(true);
 
+  const [editorOpen, setEditorOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [historyPast, setHistoryPast] = useState<PortfolioData[]>([]);
   const [historyFuture, setHistoryFuture] = useState<PortfolioData[]>([]);
@@ -535,6 +537,33 @@ export function DashboardOnlineCVTab() {
 
   const onlinePlan = subscriptionPlans.find((p) => p.planKey === 'online_cv_monthly');
 
+  if (!editorOpen) {
+    return (
+      <OnlineCvDocumentsHub
+        cvList={cvList}
+        selectedCvId={selectedCv?.id || ''}
+        onlineByCvId={onlineByCvId}
+        unreadMessagesCount={unreadMessagesCount}
+        copiedSlug={copiedSlug}
+        deletingId={deletingId}
+        onOpenEditorForCv={(cvId) => {
+          handleSelectCv(cvId);
+          setEditorOpen(true);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        onCreateNewCv={openCreateCvPicker}
+        onCopySlug={(slug) => void handleCopy(slug)}
+        onDeleteOnlineCv={(rec) => void handleDelete(rec)}
+        onGoToStats={() => setDashboardTab('online-cv-stats')}
+        onGoToMessages={() => setDashboardTab('online-cv-messages')}
+        onGoToTalents={() => {
+          setRoute('talents');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
+    );
+  }
+
   return (
     <>
       <GutenbergBlockEditorPanel
@@ -543,6 +572,10 @@ export function DashboardOnlineCVTab() {
         selectedCvId={selectedCv?.id || ''}
         onSelectCvId={handleSelectCv}
         onOpenCreateCv={openCreateCvPicker}
+        onBackToHub={() => {
+          setEditorOpen(false);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
         themeId={selectedTheme}
         onChooseTheme={handleChooseTheme}
         data={portfolioData}

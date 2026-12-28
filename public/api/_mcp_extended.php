@@ -22,6 +22,13 @@ const MCP_VALID_CV_TEMPLATE_IDS = [
     'baxter-cyan',
     'saleh-slate',
     'morgan-royal',
+    'espresso-editorial',
+    'terracotta-wave',
+    'solar-studio',
+    'forest-split',
+    'architect-yellow',
+    'berry-editorial',
+    'slate-executive',
 ];
 
 const MCP_EXT_STRING_LIST_KEYS = ['publications', 'achievements', 'interests', 'valuesTicker'];

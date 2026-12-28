@@ -113,7 +113,7 @@ const TESTIMONIAL_PAGES = [
       name: 'Nadine Hounnou',
       role: 'Architecte UX · Porto-Novo',
       quote:
-        'Les 20 modèles de CV et leurs lettres assorties couvrent aussi bien les profils créatifs que les candidatures très corporate compatibles ATS.',
+        'Les 27 modèles de CV et leurs lettres assorties couvrent aussi bien les profils créatifs que les candidatures très corporate compatibles ATS.',
       avatar: AVATAR_3,
       stars: 5,
     },
@@ -783,7 +783,7 @@ export function HomeView() {
               }}
               className="h-11 pl-5 sm:pl-6 pr-2 rounded-full bg-gradient-to-r from-[#0B56A4] to-[#1D4ED8] hover:from-[#1D4ED8] hover:to-[#082A73] text-white text-[13px] sm:text-[13.5px] font-semibold inline-flex items-center gap-2.5 sm:gap-3 max-w-full shadow-[0_12px_28px_rgba(11,86,164,0.28)] hover:-translate-y-0.5 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
             >
-              <span>Explorer les 20 modèles</span>
+              <span>Explorer les 27 modèles</span>
               <span className="w-7.5 h-7.5 rounded-full bg-white text-[#0B56A4] flex items-center justify-center shrink-0">
                 <ArrowRight size={14} strokeWidth={2.5} />
               </span>

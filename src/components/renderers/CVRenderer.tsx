@@ -24,6 +24,7 @@ import {
 import { renderClassicAndDarkTemplate } from './templates/classicAndDark';
 import { renderCreativeAndBentoTemplate } from './templates/creativeAndBento';
 import { renderNewCollectionTemplate } from './templates/newCollections';
+import { renderEditorialAndModernTemplate } from './templates/editorialAndModern';
 
 interface CVRendererProps {
   doc: CVDocument;
@@ -492,7 +493,8 @@ export function CVRenderer({
     return (
       renderClassicAndDarkTemplate(sharedProps) ??
       renderCreativeAndBentoTemplate(sharedProps) ??
-      renderNewCollectionTemplate(sharedProps)
+      renderNewCollectionTemplate(sharedProps) ??
+      renderEditorialAndModernTemplate(sharedProps)
     );
   };
 

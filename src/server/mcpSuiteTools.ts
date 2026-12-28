@@ -606,7 +606,7 @@ export const MCP_SUITE_TOOL_DEFINITIONS: McpToolDefinition[] = [
 export const MCP_RESOURCES = [
   {
     uri: 'wemantche://catalog/cv-templates',
-    name: 'Catalogue des 20 modèles CV A4',
+    name: 'Catalogue des 27 modèles CV A4',
     description: 'Liste des modèles de CV A4 disponibles dans Wemantche.',
     mimeType: 'application/json',
   },
