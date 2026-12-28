@@ -221,7 +221,7 @@ export function DashboardOnlineCVTab() {
 
   const handleSelectCv = (id: string) => {
     setSelectedCvId(id);
-    selectCv(id);
+    selectCv(id, { openTarget: 'online-cv' });
     const doc = cvList.find((c) => c.id === id);
     const match = onlineByCvId.get(id);
     if (match) {

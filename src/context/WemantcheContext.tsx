@@ -369,7 +369,7 @@ interface WemantcheContextValue {
     id: string,
     updater: CVDocument | ((prev: CVDocument) => CVDocument)
   ) => void;
-  selectCv: (id: string) => void;
+  selectCv: (id: string, opts?: { openTarget?: 'studio' | 'online-cv' }) => void;
   createNewCv: (
     templateId?: string,
     opts?: {
@@ -1920,8 +1920,11 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     updateCvById(activeCv.id, updater);
   };
 
-  const selectCv = (id: string) => {
+  const selectCv = (id: string, opts?: { openTarget?: 'studio' | 'online-cv' }) => {
     setActiveCvId(id);
+    if (opts?.openTarget === 'online-cv') {
+      return;
+    }
     setCvEditorOpen(true);
     setStudioSubTab('editor');
     setDashboardTab('studio');
