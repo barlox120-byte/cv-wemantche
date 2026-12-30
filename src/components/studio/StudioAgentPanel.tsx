@@ -1189,9 +1189,7 @@ export function StudioAgentPanel({
                         <FormattedProse content={msg.content} />
                       )}
 
-                      {msg.toolTrace && msg.toolTrace.length > 0 && (
-                        <TraceList trace={msg.toolTrace} />
-                      )}
+
 
                       {msg.touched &&
                         (msg.touched.cvIds.length > 0 ||
