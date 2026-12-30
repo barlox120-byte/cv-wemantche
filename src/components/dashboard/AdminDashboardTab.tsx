@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowUpRight,
+  BarChart3,
   CalendarCheck,
   Coins,
   CreditCard,
@@ -27,6 +28,7 @@ import { AdminUsersPanel } from './admin/AdminUsersPanel';
 import { AdminPricingPanel } from './admin/AdminPricingPanel';
 import { AdminAiPricingPanel } from './admin/AdminAiPricingPanel';
 import { AdminSubscriptionsPanel } from './admin/AdminSubscriptionsPanel';
+import { AdminAnalyticsPanel } from './admin/AdminAnalyticsPanel';
 import { GrantCreditsModal } from './admin/GrantCreditsModal';
 import {
   AdminAuditPanel,
@@ -37,6 +39,7 @@ import {
 
 type AdminSection =
   | 'overview'
+  | 'analytics'
   | 'users'
   | 'subscriptions'
   | 'pricing'
@@ -56,6 +59,10 @@ const SECTION_META: Record<AdminSection, { label: string; subtitle: string }> = 
   overview: {
     label: 'Vue d’ensemble',
     subtitle: 'Indicateurs clés, activité de la plateforme et dernières opérations.',
+  },
+  analytics: {
+    label: 'Analytique & Prédictions',
+    subtitle: 'Pays de visite, trafic, clics et CTR par modèle CV, entonnoir, heatmap, anomalies et prévisions.',
   },
   users: {
     label: 'Utilisateurs',
@@ -177,6 +184,7 @@ export function AdminDashboardTab() {
       title: 'Pilotage',
       items: [
         { id: 'overview', label: 'Vue d’ensemble', icon: LayoutDashboard },
+        { id: 'analytics', label: 'Analytique & Prédictions', icon: BarChart3 },
         { id: 'users', label: 'Utilisateurs', icon: Users, count: overview?.stats.totalUsers },
       ],
     },
@@ -529,6 +537,27 @@ export function AdminDashboardTab() {
                 stats &&
                 overview && (
                   <>
+                    {/* Quick Link to Full Analytics & Predictions */}
+                    <div className="bg-[#0F172A] text-white rounded-xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="space-y-0.5">
+                        <div className="text-sm font-bold flex items-center gap-2">
+                          <BarChart3 size={16} className="text-[#60A5FA]" />
+                          <span>Analytique avancée, pays, CTR des modèles & prédictions</span>
+                        </div>
+                        <p className="text-xs text-[#94A3B8]">
+                          Explorez plus de 25 indicateurs en direct : trafic par pays, classement CTR des 27 modèles, heatmap, entonnoir et prévisions +14j/+30j.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSection('analytics')}
+                        className="h-9 px-4 rounded-lg bg-[#1D4ED8] hover:bg-[#2563EB] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+                      >
+                        <span>Ouvrir l’analytique</span>
+                        <ArrowUpRight size={14} />
+                      </button>
+                    </div>
+
                     {/* 4-Column Flat Enterprise KPI Strip */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                       <button
@@ -841,6 +870,7 @@ export function AdminDashboardTab() {
             </div>
           )}
 
+          {section === 'analytics' && <AdminAnalyticsPanel />}
           {section === 'users' && (
             <AdminUsersPanel refreshKey={usersRefreshKey} onChanged={() => void loadOverview()} />
           )}

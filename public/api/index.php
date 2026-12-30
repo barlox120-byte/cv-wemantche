@@ -14,6 +14,7 @@ require_once __DIR__ . '/_uploads.php';
 require_once __DIR__ . '/_mcp.php';
 require_once __DIR__ . '/_studio_agent.php';
 require_once __DIR__ . '/_admin.php';
+require_once __DIR__ . '/_analytics.php';
 require_once __DIR__ . '/_cv_sql_extract.php';
 
 applyCorsHeaders();
@@ -228,6 +229,9 @@ try {
     }
     if ($method === 'GET' && preg_match('#^public/cv/([^/]+)$#', $route, $m)) {
         handleGetPublicOnlineCv(rawurldecode($m[1]));
+    }
+    if ($method === 'POST' && $route === 'analytics/event') {
+        handleRecordAnalyticsEventsPhp(requireDatabase());
     }
     if ($method === 'GET' && $route === 'public/template-prices') {
         handleGetPublicTemplatePricesPhp(requireDatabase());
@@ -1107,6 +1111,9 @@ try {
     }
     if ($method === 'POST' && preg_match('#^admin/subscriptions/([^/]+)/revoke$#', $route, $m)) {
         handleAdminRevokeUserSubscriptionPhp(requireDatabase(), rawurldecode($m[1]));
+    }
+    if ($method === 'GET' && $route === 'admin/analytics') {
+        handleAdminAnalyticsPhp(requireDatabase());
     }
 
     sendJson(404, ['error' => 'Route API introuvable.']);

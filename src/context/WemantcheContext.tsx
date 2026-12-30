@@ -30,6 +30,7 @@ import {
   AdminUserDetailPayload,
   AdminUserRow,
 } from '../types/wemantche';
+import type { AdminAnalyticsPayload, AnalyticsRangeKey } from '../utils/adminAnalytics';
 import {
   INITIAL_APPLICATIONS,
   INITIAL_COVER_LETTER_DOCUMENT,
@@ -218,6 +219,7 @@ interface WemantcheContextValue {
   deleteOnlineCvMessage: (onlineCvId: string, messageId: string) => Promise<void>;
   // Admin Console
   getAdminOverview: () => Promise<AdminOverviewPayload>;
+  getAdminAnalytics: (range?: AnalyticsRangeKey) => Promise<AdminAnalyticsPayload>;
   listAdminUsers: (filters?: {
     search?: string;
     role?: string;
@@ -2809,6 +2811,13 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
   const getAdminOverview = async () =>
     adminRequest<AdminOverviewPayload>('/api/admin/overview', undefined, 'Impossible de charger la vue administrateur.');
 
+  const getAdminAnalytics = async (range: AnalyticsRangeKey = '30d') =>
+    adminRequest<AdminAnalyticsPayload>(
+      `/api/admin/analytics?range=${encodeURIComponent(range)}`,
+      undefined,
+      'Impossible de charger les analytiques administrateur.'
+    );
+
   const listAdminUsers = async (filters?: { search?: string; role?: string; status?: string }) => {
     const params = new URLSearchParams();
     if (filters?.search?.trim()) params.set('search', filters.search.trim());
@@ -3447,6 +3456,7 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         updateOnlineCvMessageRead,
         deleteOnlineCvMessage,
         getAdminOverview,
+        getAdminAnalytics,
         listAdminUsers,
         getAdminUserDetails,
         createAdminUser,

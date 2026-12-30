@@ -72,8 +72,24 @@ import {
   signSessionToken,
   verifyOtpHash,
   verifyPassword,
+  verifySessionToken,
   type AuthenticatedRequest,
 } from './src/lib/auth.ts';
+import {
+  getAdminAnalyticsDb,
+  recordAnalyticsEventsDb,
+  type RawAnalyticsEventInput,
+} from './src/db/adminAnalyticsQueries.ts';
+import {
+  detectBrowser,
+  detectDeviceType,
+  detectOs,
+  extractCountryFromAcceptLanguage,
+  extractReferrerHost,
+  isValidAnalyticsEventType,
+  normalizeCountryCode,
+  sanitizeAnalyticsPath,
+} from './src/utils/adminAnalytics.ts';
 import {
   isSmtpConfigured,
   sendCreditPurchaseEmail,
@@ -4248,6 +4264,115 @@ app.post('/api/admin/subscriptions/:id/revoke', requireAdmin, async (req: Authen
     }
     console.error('Admin revoke subscription error:', error);
     return res.status(500).json({ error: 'Impossible de révoquer cet abonnement.' });
+  }
+});
+
+// -----------------------------------------------------------------------------
+// Analytics Ingestion (public, privacy-friendly) & Admin Analytics Report
+// -----------------------------------------------------------------------------
+app.post('/api/analytics/event', async (req, res) => {
+  const pool = getPool();
+  if (!pool) return res.json({ ok: true, recorded: 0 });
+  try {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const rawList = Array.isArray(body.events)
+      ? body.events
+      : body.eventType
+        ? [body]
+        : [];
+    if (rawList.length === 0) return res.json({ ok: true, recorded: 0 });
+
+    const authHeader = String(req.headers.authorization || '');
+    let sessionUserId: string | null = null;
+    if (authHeader.startsWith('Bearer ')) {
+      const payload = verifySessionToken(authHeader.slice(7).trim());
+      if (payload?.uid) sessionUserId = payload.uid;
+    }
+
+    const headerCountry =
+      req.headers['cf-ipcountry'] ||
+      req.headers['x-vercel-ip-country'] ||
+      req.headers['x-country-code'] ||
+      req.headers['geoip-country-code'] ||
+      req.headers['cloudfront-viewer-country'];
+    const headerRegion =
+      req.headers['x-vercel-ip-country-region'] ||
+      req.headers['cf-region'] ||
+      req.headers['x-region'] ||
+      '';
+    const headerCity =
+      req.headers['x-vercel-ip-city'] ||
+      req.headers['cf-ipcity'] ||
+      req.headers['x-city'] ||
+      '';
+
+    const ua = String(req.headers['user-agent'] || '');
+    const acceptLang = String(req.headers['accept-language'] || '');
+    const ownHost = String(req.headers.host || '');
+    const normalizedHeaderCountry = normalizeCountryCode(
+      Array.isArray(headerCountry) ? headerCountry[0] : headerCountry
+    );
+    const region = String(Array.isArray(headerRegion) ? headerRegion[0] : headerRegion).slice(0, 64);
+    const city = String(Array.isArray(headerCity) ? headerCity[0] : headerCity).slice(0, 64);
+    const deviceType = detectDeviceType(ua);
+    const browser = detectBrowser(ua);
+    const os = detectOs(ua);
+
+    const events: RawAnalyticsEventInput[] = [];
+    for (const item of rawList.slice(0, 50)) {
+      if (!item || typeof item !== 'object') continue;
+      const e = item as Record<string, unknown>;
+      if (!isValidAnalyticsEventType(e.eventType)) continue;
+      const hintCountry = normalizeCountryCode(e.countryHint);
+      const langCountry = extractCountryFromAcceptLanguage(acceptLang);
+      const countryCode =
+        normalizedHeaderCountry !== 'XX'
+          ? normalizedHeaderCountry
+          : hintCountry !== 'XX'
+            ? hintCountry
+            : langCountry;
+
+      events.push({
+        eventType: e.eventType,
+        visitorId: typeof e.visitorId === 'string' ? e.visitorId : '',
+        sessionId: typeof e.sessionId === 'string' ? e.sessionId : '',
+        userId: sessionUserId,
+        path: sanitizeAnalyticsPath(e.path),
+        referrerHost: extractReferrerHost(e.referrer, ownHost),
+        utmSource: typeof e.utmSource === 'string' ? e.utmSource : '',
+        utmCampaign: typeof e.utmCampaign === 'string' ? e.utmCampaign : '',
+        countryCode,
+        region,
+        city,
+        deviceType,
+        browser,
+        os,
+        templateId: typeof e.templateId === 'string' ? e.templateId : null,
+        templateGroup: typeof e.templateGroup === 'string' ? e.templateGroup : null,
+        meta:
+          e.meta && typeof e.meta === 'object' && !Array.isArray(e.meta)
+            ? (e.meta as Record<string, unknown>)
+            : {},
+      });
+    }
+
+    const recorded = await recordAnalyticsEventsDb(pool, events);
+    return res.json({ ok: true, recorded });
+  } catch (error) {
+    console.warn('Analytics event ingest warning:', error instanceof Error ? error.message : error);
+    return res.json({ ok: true, recorded: 0 });
+  }
+});
+
+app.get('/api/admin/analytics', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const analytics = await getAdminAnalyticsDb(pool, req.query.range);
+    return res.json(analytics);
+  } catch (error) {
+    console.error('Admin analytics error:', error);
+    return res.status(500).json({ error: 'Impossible de charger les analytiques administrateur.' });
   }
 });
 

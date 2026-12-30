@@ -1,4 +1,4 @@
-import React, { Suspense } from 'react';
+import React, { Suspense, useEffect, useRef } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { WemantcheProvider, useWemantche } from './context/WemantcheContext';
 import { Navbar } from './components/Navbar';
@@ -9,6 +9,7 @@ import { HomeView } from './components/views/HomeView';
 import { PurchaseGateModal } from './components/modals/PurchaseGateModal';
 import { SeoHead } from './components/SeoHead';
 import { lazyWithRetry } from './components/SilentErrorBoundary';
+import { trackAnalyticsEvent } from './utils/analyticsTracker';
 
 const TemplatesGalleryView = lazyWithRetry(() =>
   import('./components/views/TemplatesGalleryView').then((m) => ({
@@ -61,6 +62,34 @@ function AppShell() {
       ? (new URLSearchParams(window.location.search).get('cv') || '').trim()
       : '';
 
+  const effectiveRoute =
+    !user && (route === 'workspace' || route === 'studio') ? 'login' : route;
+  const isStandaloneView =
+    effectiveRoute === 'login' ||
+    effectiveRoute === 'workspace' ||
+    effectiveRoute === 'studio';
+
+  const lastTrackedKeyRef = useRef<string>('');
+  useEffect(() => {
+    const key = publicCvSlug ? `cv:${publicCvSlug}` : `route:${effectiveRoute}`;
+    if (lastTrackedKeyRef.current === key) return;
+    lastTrackedKeyRef.current = key;
+    if (publicCvSlug) {
+      trackAnalyticsEvent('online_cv_view', {
+        path: `/cv/${publicCvSlug}`,
+        meta: { slug: publicCvSlug },
+      });
+      trackAnalyticsEvent('page_view', {
+        path: `/cv/${publicCvSlug}`,
+      });
+    } else {
+      trackAnalyticsEvent('page_view', {
+        path: effectiveRoute === 'home' ? '/' : `/${effectiveRoute}`,
+        meta: { route: effectiveRoute },
+      });
+    }
+  }, [effectiveRoute, publicCvSlug]);
+
   if (publicCvSlug) {
     return (
       <Suspense fallback={<RouteFallback />}>
@@ -68,13 +97,6 @@ function AppShell() {
       </Suspense>
     );
   }
-
-  const effectiveRoute =
-    !user && (route === 'workspace' || route === 'studio') ? 'login' : route;
-  const isStandaloneView =
-    effectiveRoute === 'login' ||
-    effectiveRoute === 'workspace' ||
-    effectiveRoute === 'studio';
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F4F8FF] text-[#050A38]">

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Check, Eye, Heart, Lock, Sparkles, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useWemantche } from '../../context/WemantcheContext';
@@ -14,6 +14,7 @@ import {
   PASS_RESEARCH_TEMPLATE_IDS,
   PASS_SPRINT_TEMPLATE_IDS,
 } from '../../utils/subscriptions';
+import { trackAnalyticsEvent } from '../../utils/analyticsTracker';
 import { CVRenderer } from '../renderers/CVRenderer';
 import { UnlockTemplateModal } from '../modals/UnlockTemplateModal';
 
@@ -75,9 +76,62 @@ export function TemplatesGalleryView() {
     return { priceCredits, unlocked, ownedPaid, unlockedByPass, inSprintPass, inResearchPass };
   };
 
+  const trackedImpressionsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const scope = `${selectedGroup}:${onlyFavorites ? 'fav' : 'all'}`;
+    filteredTemplates.forEach((tpl) => {
+      const key = `${scope}:${tpl.id}`;
+      if (trackedImpressionsRef.current.has(key)) return;
+      trackedImpressionsRef.current.add(key);
+      trackAnalyticsEvent('template_impression', {
+        path: '/templates',
+        templateId: tpl.id,
+        templateGroup: tpl.group,
+      });
+    });
+  }, [filteredTemplates, selectedGroup, onlyFavorites]);
+
+  const openTemplatePreview = (tpl: CVTemplate) => {
+    trackAnalyticsEvent('template_preview', {
+      path: '/templates',
+      templateId: tpl.id,
+      templateGroup: tpl.group,
+    });
+    trackAnalyticsEvent('template_click', {
+      path: '/templates',
+      templateId: tpl.id,
+      templateGroup: tpl.group,
+      meta: { action: 'preview' },
+    });
+    setModalTemplate(tpl);
+  };
+
+  const handleToggleFavorite = (tpl: CVTemplate) => {
+    const alreadyFav = favoriteTemplateIds.includes(tpl.id);
+    if (!alreadyFav) {
+      trackAnalyticsEvent('template_favorite', {
+        path: '/templates',
+        templateId: tpl.id,
+        templateGroup: tpl.group,
+      });
+    }
+    toggleFavoriteTemplate(tpl.id);
+  };
+
   const handleUseTemplate = (tpl: CVTemplate) => {
     const { priceCredits, unlocked } = getTemplateAccess(tpl);
+    trackAnalyticsEvent('template_click', {
+      path: '/templates',
+      templateId: tpl.id,
+      templateGroup: tpl.group,
+      meta: { action: unlocked ? 'use' : 'unlock' },
+    });
     if (unlocked) {
+      trackAnalyticsEvent('template_select', {
+        path: '/templates',
+        templateId: tpl.id,
+        templateGroup: tpl.group,
+      });
       openTemplateInStudio(tpl.id);
       return;
     }
@@ -90,6 +144,11 @@ export function TemplatesGalleryView() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
+    trackAnalyticsEvent('template_unlock_open', {
+      path: '/templates',
+      templateId: tpl.id,
+      templateGroup: tpl.group,
+    });
     setUnlockTarget(tpl);
   };
 
@@ -249,7 +308,7 @@ export function TemplatesGalleryView() {
                   <div className="absolute top-3 right-3 flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => toggleFavoriteTemplate(tpl.id)}
+                      onClick={() => handleToggleFavorite(tpl)}
                       aria-label={
                         isFav ? 'Retirer des favoris' : 'Ajouter aux favoris'
                       }
@@ -262,7 +321,7 @@ export function TemplatesGalleryView() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setModalTemplate(tpl)}
+                      onClick={() => openTemplatePreview(tpl)}
                       aria-label={`Agrandir ${tpl.name}`}
                       className="w-8 h-8 rounded-full bg-white/95 border border-[#DCE7F0] flex items-center justify-center text-[#0B1F33] hover:text-[#0057B8] shadow-xs cursor-pointer transition-colors"
                     >
@@ -339,7 +398,7 @@ export function TemplatesGalleryView() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setModalTemplate(tpl)}
+                      onClick={() => openTemplatePreview(tpl)}
                       className="py-2.5 px-3 bg-[#F4F8FC] hover:bg-[#EAF2F8] text-[#0B1F33] border border-[#DCE7F0] text-xs font-semibold rounded-xl whitespace-nowrap cursor-pointer transition-colors"
                     >
                       Aperçu
