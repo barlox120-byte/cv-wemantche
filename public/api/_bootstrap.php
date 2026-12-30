@@ -100,6 +100,9 @@ function getAppConfig(): array
         'GROQ_API',
         'GROQ_MODEL',
         'GEMINI_API_KEY',
+        'GEMINI_API_KEY_2',
+        'GEMINI_API_KEY_3',
+        'GEMINI_MODEL',
     ];
     foreach ($keys as $key) {
         $envVal = getenv($key);
@@ -168,7 +171,7 @@ function applyCorsHeaders(): void
         header('Access-Control-Allow-Origin: ' . $origin);
         header('Vary: Origin');
         header('Access-Control-Allow-Methods: GET,POST,PUT,PATCH,DELETE,OPTIONS');
-        header('Access-Control-Allow-Headers: Content-Type,Authorization,X-Groq-Api-Key,X-MCP-API-Key,Mcp-Session-Id,MCP-Protocol-Version,Accept');
+        header('Access-Control-Allow-Headers: Content-Type,Authorization,X-Groq-Api-Key,X-Gemini-Api-Keys,X-AI-Model,X-MCP-API-Key,Mcp-Session-Id,MCP-Protocol-Version,Accept');
         header('Access-Control-Expose-Headers: Mcp-Session-Id,MCP-Protocol-Version');
     }
 }

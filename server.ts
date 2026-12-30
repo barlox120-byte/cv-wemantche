@@ -184,7 +184,7 @@ app.use('/api', (req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Groq-Api-Key');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Groq-Api-Key,X-Gemini-Api-Keys,X-AI-Model');
   }
   if (req.method === 'OPTIONS') {
     res.status(204).end();
@@ -261,6 +261,205 @@ function parseJsonFromModelText(raw: string): any {
   }
 }
 
+const FREE_GEMINI_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-helium',
+  'gemini-4-hydrogen',
+] as const;
+type FreeGeminiModel = (typeof FREE_GEMINI_MODELS)[number];
+const DEFAULT_GEMINI_MODEL: FreeGeminiModel = 'gemini-3.5-flash-lite';
+
+function isFreeGeminiModel(value: string): value is FreeGeminiModel {
+  return (FREE_GEMINI_MODELS as readonly string[]).includes(value);
+}
+
+function getDefaultGeminiModel(): FreeGeminiModel {
+  const configured = (process.env.GEMINI_MODEL || '').trim();
+  return isFreeGeminiModel(configured) ? configured : DEFAULT_GEMINI_MODEL;
+}
+
+function getRequestedAiModelPreference(req?: express.Request): string {
+  const raw =
+    typeof req?.header('x-ai-model') === 'string'
+      ? req.header('x-ai-model')!.trim()
+      : '';
+  if (raw === 'groq' || isFreeGeminiModel(raw)) {
+    return raw;
+  }
+  return '';
+}
+
+function parseUserGeminiKeysHeader(req?: express.Request): string[] {
+  const raw =
+    typeof req?.header('x-gemini-api-keys') === 'string'
+      ? req.header('x-gemini-api-keys')!.trim()
+      : '';
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  let candidates: unknown[] = [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      candidates = parsed;
+    }
+  } catch {
+    candidates = raw.split(',');
+  }
+  for (const item of candidates) {
+    const key = typeof item === 'string' ? item.trim() : '';
+    if (key.length >= 16 && !seen.has(key)) {
+      seen.add(key);
+      out.push(key);
+      if (out.length >= 3) break;
+    }
+  }
+  return out;
+}
+
+function getServerGeminiKeys(): string[] {
+  const envVals = [
+    process.env.GEMINI_API_KEY,
+    process.env.GEMINI_API_KEY_2,
+    process.env.GEMINI_API_KEY_3,
+  ];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of envVals) {
+    const key = (raw || '').trim();
+    if (key.length >= 16 && !seen.has(key)) {
+      seen.add(key);
+      out.push(key);
+      if (out.length >= 3) break;
+    }
+  }
+  return out;
+}
+
+function getGeminiApiKeysForRequest(req?: express.Request): string[] {
+  const userKeys = parseUserGeminiKeysHeader(req);
+  if (userKeys.length > 0) return userKeys;
+  return getServerGeminiKeys();
+}
+
+let geminiKeyCursor = 0;
+
+function extractGeminiErrorInfo(err: unknown): { status: number; message: string; retryable: boolean } {
+  const rawMsg = err instanceof Error ? err.message : String(err || '');
+  const statusMatch =
+    (typeof (err as { status?: number })?.status === 'number'
+      ? (err as { status: number }).status
+      : 0) ||
+    (rawMsg.includes('429') || rawMsg.includes('RESOURCE_EXHAUSTED')
+      ? 429
+      : rawMsg.includes('403') || rawMsg.includes('PERMISSION_DENIED')
+        ? 403
+        : rawMsg.includes('400') || rawMsg.includes('API_KEY_INVALID')
+          ? 400
+          : rawMsg.includes('404') || rawMsg.includes('NOT_FOUND')
+            ? 404
+            : 502);
+
+  if (statusMatch === 400 || statusMatch === 403) {
+    return {
+      status: statusMatch,
+      message:
+        'Clé Gemini invalide ou non autorisée. Vérifiez vos clés Gemini dans le Studio AI ou dans Paramètres.',
+      retryable: true,
+    };
+  }
+  if (statusMatch === 429) {
+    return {
+      status: 429,
+      message:
+        'Quota gratuit Gemini atteint sur toutes les clés configurées (HTTP 429). Ajoutez jusqu’à 3 clés Gemini ou réessayez plus tard.',
+      retryable: true,
+    };
+  }
+  if (statusMatch === 404) {
+    return {
+      status: 404,
+      message: 'Modèle Gemini introuvable. Sélectionnez gemini-3.5-flash-lite, gemini-helium ou gemini-4-hydrogen.',
+      retryable: false,
+    };
+  }
+  return {
+    status: statusMatch >= 400 && statusMatch < 600 ? statusMatch : 502,
+    message: rawMsg || 'Erreur Gemini API côté serveur.',
+    retryable: statusMatch >= 500 || statusMatch === 429,
+  };
+}
+
+function createGeminiClientForKey(apiKey: string): GoogleGenAI {
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
+async function callGeminiFreeJson(params: {
+  req?: express.Request;
+  model?: FreeGeminiModel;
+  systemInstruction: string;
+  prompt: string;
+}): Promise<any> {
+  const keys = getGeminiApiKeysForRequest(params.req);
+  if (keys.length === 0) {
+    throw new AiConfigError(
+      'Aucune clé API Gemini renseignée. Ajoutez jusqu’à 3 clés Gemini (aistudio.google.com/app/apikey) dans le Studio AI ou dans Paramètres.',
+      503
+    );
+  }
+
+  const model =
+    params.model && isFreeGeminiModel(params.model)
+      ? params.model
+      : getDefaultGeminiModel();
+
+  const startIdx = geminiKeyCursor % keys.length;
+  geminiKeyCursor = (geminiKeyCursor + 1) % 100000;
+
+  let lastInfo: { status: number; message: string } = {
+    status: 502,
+    message: 'Erreur Gemini API.',
+  };
+
+  for (let offset = 0; offset < keys.length; offset++) {
+    const key = keys[(startIdx + offset) % keys.length];
+    try {
+      const client = createGeminiClientForKey(key);
+      const interaction = await client.interactions.create({
+        model,
+        store: false,
+        system_instruction: `${params.systemInstruction}\n\nIMPORTANT : Réponds uniquement avec un objet JSON valide, sans texte avant ou après, sans bloc markdown.`,
+        input: params.prompt,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+        },
+      });
+      const text = interaction.output_text?.trim();
+      if (!text) {
+        throw new Error(`Le modèle Gemini (${model}) n’a renvoyé aucun contenu JSON exploitable.`);
+      }
+      return parseJsonFromModelText(text);
+    } catch (err) {
+      const info = extractGeminiErrorInfo(err);
+      lastInfo = info;
+      if (!info.retryable || offset === keys.length - 1) {
+        break;
+      }
+      console.warn(`Gemini key #${((startIdx + offset) % keys.length) + 1} failed (${info.status}), rotating to next key...`);
+    }
+  }
+
+  throw new AiConfigError(lastInfo.message, lastInfo.status);
+}
+
 async function callGroqJson(params: {
   req?: express.Request;
   systemInstruction: string;
@@ -268,10 +467,50 @@ async function callGroqJson(params: {
   temperature?: number;
   maxTokens?: number;
 }): Promise<any> {
+  const preference = getRequestedAiModelPreference(params.req);
+  const userGeminiKeys = parseUserGeminiKeysHeader(params.req);
+  const serverGeminiKeys = getServerGeminiKeys();
+  const hasGemini = userGeminiKeys.length > 0 || serverGeminiKeys.length > 0;
+  const userGroqHeader =
+    typeof params.req?.header('x-groq-api-key') === 'string' &&
+    params.req.header('x-groq-api-key')!.trim().length >= 16;
   const apiKey = getGroqApiKey(params.req);
+
+  // Explicit free Gemini model requested
+  if (isFreeGeminiModel(preference)) {
+    return callGeminiFreeJson({
+      req: params.req,
+      model: preference,
+      systemInstruction: params.systemInstruction,
+      prompt: params.prompt,
+    });
+  }
+
+  // Auto mode: prefer user Gemini keys first, then user Groq key, then server Gemini (Flash Lite), then server Groq
+  if (preference !== 'groq') {
+    if (userGeminiKeys.length > 0) {
+      return callGeminiFreeJson({
+        req: params.req,
+        model: getDefaultGeminiModel(),
+        systemInstruction: params.systemInstruction,
+        prompt: params.prompt,
+      });
+    }
+    if (!userGroqHeader && hasGemini) {
+      return callGeminiFreeJson({
+        req: params.req,
+        model: getDefaultGeminiModel(),
+        systemInstruction: params.systemInstruction,
+        prompt: params.prompt,
+      });
+    }
+  }
+
   if (!apiKey) {
     throw new AiConfigError(
-      'Aucune clé API Groq renseignée. Ajoutez votre clé Groq (console.groq.com/keys) dans le Studio AI ou dans Paramètres.',
+      preference === 'groq'
+        ? 'Aucune clé API Groq renseignée. Ajoutez une clé Groq ou sélectionnez Gemini 3.5 Flash Lite (gratuit).'
+        : 'Aucune clé API IA configurée. Ajoutez jusqu’à 3 clés Gemini gratuites (aistudio.google.com/app/apikey) ou une clé Groq dans le Studio AI ou Paramètres.',
       503
     );
   }
@@ -320,17 +559,27 @@ async function callGroqJson(params: {
   return parseJsonFromModelText(content);
 }
 
-// Optional Gemini client used solely for binary PDF OCR when GEMINI_API_KEY is configured
+// Optional Gemini client configured strictly server-side via GEMINI_API_KEY (used for PDF OCR)
 const geminiPdfClient = process.env.GEMINI_API_KEY?.trim()
-  ? new GoogleGenAI({
-      apiKey: process.env.GEMINI_API_KEY.trim(),
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        },
-      },
-    })
+  ? createGeminiClientForKey(process.env.GEMINI_API_KEY.trim())
   : null;
+
+// Read-only AI model availability (never exposes any secret key)
+app.get('/api/ai/models', (req, res) => {
+  const geminiKeys = getGeminiApiKeysForRequest(req);
+  return res.json({
+    geminiConfigured: geminiKeys.length > 0,
+    geminiKeyCount: geminiKeys.length,
+    groqConfigured: Boolean(getGroqApiKey(req)),
+    defaultGeminiModel: getDefaultGeminiModel(),
+    freeGeminiModels: [
+      { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite (gratuit)', recommended: true },
+      { id: 'gemini-helium', label: 'Gemini Helium (gratuit)' },
+      { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen (raisonnement / OCR)' },
+    ],
+    groqModel: getGroqModel(),
+  });
+});
 
 // AI API Endpoints
 app.post('/api/ai/enhance-bullet', async (req, res) => {

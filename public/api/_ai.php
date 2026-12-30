@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 const GROQ_API_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
 const DEFAULT_GROQ_MODEL = 'qwen/qwen3.8-27b';
+const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const FREE_GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-helium', 'gemini-4-hydrogen'];
 const MAX_CV_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 class AiConfigException extends RuntimeException
@@ -44,6 +46,82 @@ function getGroqApiKeyFromRequest(): string
 function getGroqModelName(): string
 {
     return cfg('GROQ_MODEL', DEFAULT_GROQ_MODEL);
+}
+
+function getDefaultGeminiModelName(): string
+{
+    $configured = trim(cfg('GEMINI_MODEL', DEFAULT_GEMINI_MODEL));
+    return in_array($configured, FREE_GEMINI_MODELS, true) ? $configured : DEFAULT_GEMINI_MODEL;
+}
+
+function getRequestHeaderCaseInsensitive(string $target): string
+{
+    $serverKey = 'HTTP_' . strtoupper(str_replace('-', '_', $target));
+    if (isset($_SERVER[$serverKey]) && is_string($_SERVER[$serverKey])) {
+        return trim($_SERVER[$serverKey]);
+    }
+    if (function_exists('getallheaders')) {
+        foreach (getallheaders() as $name => $val) {
+            if (strtolower((string) $name) === strtolower($target)) {
+                return trim((string) $val);
+            }
+        }
+    }
+    return '';
+}
+
+function getRequestedAiModelPreference(): string
+{
+    $raw = getRequestHeaderCaseInsensitive('x-ai-model');
+    if ($raw === 'groq' || in_array($raw, FREE_GEMINI_MODELS, true)) {
+        return $raw;
+    }
+    return '';
+}
+
+function getUserGeminiKeysFromRequest(): array
+{
+    $raw = getRequestHeaderCaseInsensitive('x-gemini-api-keys');
+    if ($raw === '') {
+        return [];
+    }
+    $decoded = json_decode($raw, true);
+    $candidates = is_array($decoded) ? $decoded : explode(',', $raw);
+    $out = [];
+    foreach ($candidates as $item) {
+        if (!is_string($item)) {
+            continue;
+        }
+        $key = trim($item);
+        if (strlen($key) >= 16 && !in_array($key, $out, true)) {
+            $out[] = $key;
+            if (count($out) >= 3) {
+                break;
+            }
+        }
+    }
+    return $out;
+}
+
+function getServerGeminiKeys(): array
+{
+    $out = [];
+    foreach (['GEMINI_API_KEY', 'GEMINI_API_KEY_2', 'GEMINI_API_KEY_3'] as $envName) {
+        $key = trim(cfg($envName));
+        if (strlen($key) >= 16 && !in_array($key, $out, true)) {
+            $out[] = $key;
+            if (count($out) >= 3) {
+                break;
+            }
+        }
+    }
+    return $out;
+}
+
+function getGeminiKeysForRequest(): array
+{
+    $userKeys = getUserGeminiKeysFromRequest();
+    return count($userKeys) > 0 ? $userKeys : getServerGeminiKeys();
 }
 
 function parseJsonFromModelText(string $raw): array
@@ -116,12 +194,133 @@ function httpPostJson(string $url, array $headers, array $body, int $timeoutSeco
     ];
 }
 
+function callGeminiFreeJson(string $systemInstruction, string $prompt, ?string $preferredModel = null): array
+{
+    $keys = getGeminiKeysForRequest();
+    if (count($keys) === 0) {
+        throw new AiConfigException(
+            'Aucune clé API Gemini renseignée. Ajoutez jusqu’à 3 clés Gemini (aistudio.google.com/app/apikey) dans le Studio AI ou dans Paramètres.',
+            503
+        );
+    }
+
+    $model = ($preferredModel !== null && in_array($preferredModel, FREE_GEMINI_MODELS, true))
+        ? $preferredModel
+        : getDefaultGeminiModelName();
+    $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode($model) . ':generateContent';
+
+    // Rotate starting key across requests
+    $startIdx = count($keys) > 1 ? random_int(0, count($keys) - 1) : 0;
+    $lastStatus = 502;
+    $lastMsg = 'Erreur Gemini API.';
+
+    for ($offset = 0; $offset < count($keys); $offset++) {
+        $geminiKey = $keys[($startIdx + $offset) % count($keys)];
+        $res = httpPostJson(
+            $url . '?key=' . rawurlencode($geminiKey),
+            ['Content-Type: application/json'],
+            [
+                'systemInstruction' => [
+                    'parts' => [
+                        [
+                            'text' => $systemInstruction . "\n\nIMPORTANT : Réponds uniquement avec un objet JSON valide, sans texte avant ou après, sans bloc markdown.",
+                        ],
+                    ],
+                ],
+                'contents' => [
+                    [
+                        'parts' => [
+                            ['text' => $prompt],
+                        ],
+                    ],
+                ],
+                'generationConfig' => [
+                    'responseMimeType' => 'application/json',
+                ],
+            ],
+            65
+        );
+
+        $status = $res['status'];
+        $payload = $res['body'];
+
+        if ($status >= 200 && $status < 300) {
+            $textParts = [];
+            $parts = $payload['candidates'][0]['content']['parts'] ?? [];
+            if (is_array($parts)) {
+                foreach ($parts as $part) {
+                    if (is_array($part) && isset($part['text']) && is_string($part['text'])) {
+                        $textParts[] = $part['text'];
+                    }
+                }
+            }
+            $content = trim(implode("\n", $textParts));
+            if ($content === '') {
+                throw new RuntimeException("Le modèle Gemini ({$model}) n’a renvoyé aucun contenu JSON exploitable.");
+            }
+            return parseJsonFromModelText($content);
+        }
+
+        $lastStatus = ($status >= 400 && $status < 600) ? $status : 502;
+        if ($status === 400 || $status === 403) {
+            $lastMsg = 'Clé Gemini invalide ou non autorisée. Vérifiez vos clés Gemini dans le Studio AI ou dans Paramètres.';
+        } elseif ($status === 429) {
+            $lastMsg = 'Quota gratuit Gemini atteint sur toutes les clés configurées (HTTP 429). Ajoutez jusqu’à 3 clés Gemini ou réessayez plus tard.';
+        } else {
+            $lastMsg = is_string($payload['error']['message'] ?? null)
+                ? $payload['error']['message']
+                : "Erreur Gemini API (HTTP {$status}) sur le modèle {$model}.";
+        }
+
+        $retryable = ($status === 400 || $status === 403 || $status === 429 || $status >= 500);
+        if (!$retryable || $offset === count($keys) - 1) {
+            break;
+        }
+    }
+
+    throw new AiConfigException($lastMsg, $lastStatus);
+}
+
+function handleAiModels(): void
+{
+    $geminiKeys = getGeminiKeysForRequest();
+    sendJson(200, [
+        'geminiConfigured' => count($geminiKeys) > 0,
+        'geminiKeyCount' => count($geminiKeys),
+        'groqConfigured' => getGroqApiKeyFromRequest() !== '',
+        'defaultGeminiModel' => getDefaultGeminiModelName(),
+        'freeGeminiModels' => [
+            ['id' => 'gemini-3.5-flash-lite', 'label' => 'Gemini 3.5 Flash Lite (gratuit)', 'recommended' => true],
+            ['id' => 'gemini-helium', 'label' => 'Gemini Helium (gratuit)'],
+            ['id' => 'gemini-4-hydrogen', 'label' => 'Gemini 4 Hydrogen (raisonnement / OCR)'],
+        ],
+        'groqModel' => getGroqModelName(),
+    ]);
+}
+
 function callGroqJson(string $systemInstruction, string $prompt, float $temperature = 0.3, int $maxTokens = 4096): array
 {
+    $preference = getRequestedAiModelPreference();
+    $userGeminiKeys = getUserGeminiKeysFromRequest();
+    $hasGemini = count($userGeminiKeys) > 0 || count(getServerGeminiKeys()) > 0;
+    $userGroqHeader = strlen(getRequestHeaderCaseInsensitive('x-groq-api-key')) >= 16;
     $apiKey = getGroqApiKeyFromRequest();
+
+    if ($preference !== '' && in_array($preference, FREE_GEMINI_MODELS, true)) {
+        return callGeminiFreeJson($systemInstruction, $prompt, $preference);
+    }
+
+    if ($preference !== 'groq') {
+        if (count($userGeminiKeys) > 0 || (!$userGroqHeader && $hasGemini)) {
+            return callGeminiFreeJson($systemInstruction, $prompt, getDefaultGeminiModelName());
+        }
+    }
+
     if ($apiKey === '') {
         throw new AiConfigException(
-            'Aucune clé API Groq renseignée. Ajoutez votre clé Groq (console.groq.com/keys) dans le Studio AI ou dans Paramètres.',
+            $preference === 'groq'
+                ? 'Aucune clé API Groq renseignée. Ajoutez une clé Groq ou sélectionnez Gemini 3.5 Flash Lite (gratuit).'
+                : 'Aucune clé API IA configurée. Ajoutez jusqu’à 3 clés Gemini gratuites (aistudio.google.com/app/apikey) ou une clé Groq dans le Studio AI ou Paramètres.',
             503
         );
     }

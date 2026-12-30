@@ -43,9 +43,12 @@ import {
 } from '../../utils/cvJsonHelpers';
 import {
   apiUrl,
+  clearUserGeminiApiKeys,
   clearUserGroqApiKey,
+  getUserGeminiApiKeys,
   getUserGroqApiKey,
   parseApiJson,
+  setUserGeminiApiKeys,
   setUserGroqApiKey,
   withUserGroqHeaders,
 } from '../../utils/api';
@@ -101,9 +104,16 @@ export function StudioAIView() {
   const [isDragging, setIsDragging] = useState(false);
 
   const [apiKeyModalOpen, setApiKeyModalOpen] = useState(false);
+  const [apiKeyTab, setApiKeyTab] = useState<'gemini' | 'groq'>('gemini');
   const [groqKeyDraft, setGroqKeyDraft] = useState(() => getUserGroqApiKey());
   const [hasSavedKey, setHasSavedKey] = useState(() => Boolean(getUserGroqApiKey()));
   const [showGroqKey, setShowGroqKey] = useState(false);
+  const [geminiKeysDraft, setGeminiKeysDraft] = useState<string[]>(() => {
+    const saved = getUserGeminiApiKeys();
+    return [saved[0] || '', saved[1] || '', saved[2] || ''];
+  });
+  const [geminiKeysCount, setGeminiKeysCount] = useState(() => getUserGeminiApiKeys().length);
+  const [showGeminiKeys, setShowGeminiKeys] = useState<boolean[]>([false, false, false]);
 
   // Live A4 preview desk state (opened from assistant reply actions)
   const [resultCv, setResultCv] = useState<CVDocument | null>(null);
@@ -437,8 +447,13 @@ export function StudioAIView() {
               selectedPortfolioId={agentPortfolioId}
               onSelectPortfolioId={setAgentPortfolioId}
               hasSavedGroqKey={hasSavedKey}
+              geminiKeysCount={geminiKeysCount}
               onOpenGroqKeyModal={() => {
                 setGroqKeyDraft(getUserGroqApiKey());
+                const savedGemini = getUserGeminiApiKeys();
+                setGeminiKeysDraft([savedGemini[0] || '', savedGemini[1] || '', savedGemini[2] || '']);
+                setGeminiKeysCount(savedGemini.length);
+                setApiKeyTab('gemini');
                 setApiKeyModalOpen(true);
               }}
               userDisplayName={user?.fullName?.trim() || firstName}
@@ -820,10 +835,10 @@ export function StudioAIView() {
                     className="font-display text-base font-bold text-[#050A38] flex items-center gap-2"
                   >
                     <KeyRound size={16} className="text-[#0B56A4]" />
-                    <span>Clé API Groq personnelle (optionnel)</span>
+                    <span>Clés API IA (Gemini gratuit / Groq)</span>
                   </h3>
                   <p className="text-xs text-[#64748B] leading-relaxed">
-                    Si vous souhaitez utiliser votre propre clé pour l’assistance IA, elle reste stockée uniquement dans votre navigateur.
+                    Ajoutez jusqu’à 3 clés Gemini pour profiter de <strong>Gemini 3.5 Flash Lite</strong> (modèle gratuit) avec rotation automatique, ou votre clé Groq. Stockées uniquement dans ce navigateur.
                   </p>
                 </div>
                 <button
@@ -836,92 +851,230 @@ export function StudioAIView() {
                 </button>
               </div>
 
-              <div className="space-y-2">
-                <div className="relative">
-                  <input
-                    type={showGroqKey ? 'text' : 'password'}
-                    value={groqKeyDraft}
-                    onChange={(e) => setGroqKeyDraft(e.target.value)}
-                    placeholder="gsk_…"
-                    autoComplete="off"
-                    spellCheck={false}
-                    aria-label="Clé API Groq"
-                    className={`w-full h-11 pl-3.5 pr-10 rounded-xl bg-[#F8FAFC] border border-[#E1EAF8] text-sm font-mono text-[#050A38] placeholder:text-[#94A3B8] focus:bg-white focus:border-[#0B56A4] ${FOCUS_RING}`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowGroqKey((v) => !v)}
-                    aria-label={showGroqKey ? 'Masquer la clé' : 'Afficher la clé'}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#050A38] cursor-pointer"
-                  >
-                    {showGroqKey ? <EyeOff size={15} /> : <Eye size={15} />}
-                  </button>
-                </div>
-
-                <a
-                  href="https://console.groq.com/keys"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0B56A4] hover:underline"
+              <div role="tablist" aria-label="Fournisseur IA" className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#F4F8FF] border border-[#E1EAF8]">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={apiKeyTab === 'gemini'}
+                  onClick={() => setApiKeyTab('gemini')}
+                  className={`h-8 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                    apiKeyTab === 'gemini'
+                      ? 'bg-white text-emerald-700 shadow-xs border border-[#E1EAF8]'
+                      : 'text-[#64748B] hover:text-[#050A38]'
+                  }`}
                 >
-                  <span>Créer une clé gratuite sur console.groq.com</span>
-                  <ExternalLink size={12} />
-                </a>
+                  Gemini gratuit ({geminiKeysCount}/3)
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={apiKeyTab === 'groq'}
+                  onClick={() => setApiKeyTab('groq')}
+                  className={`h-8 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                    apiKeyTab === 'groq'
+                      ? 'bg-white text-[#0B56A4] shadow-xs border border-[#E1EAF8]'
+                      : 'text-[#64748B] hover:text-[#050A38]'
+                  }`}
+                >
+                  Groq {hasSavedKey ? '(active)' : ''}
+                </button>
               </div>
 
-              <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#E1EAF8]">
-                {hasSavedKey ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      clearUserGroqApiKey();
-                      setGroqKeyDraft('');
-                      setHasSavedKey(false);
-                      setApiKeyModalOpen(false);
-                      notify('Clé API Groq retirée de ce navigateur.', 'info');
-                    }}
-                    className="h-9 px-3 rounded-lg text-xs font-medium text-red-700 hover:bg-red-50 cursor-pointer"
-                  >
-                    Effacer
-                  </button>
-                ) : (
-                  <span className="text-[11px] text-[#64748B]">Stockée localement uniquement</span>
-                )}
+              {apiKeyTab === 'gemini' ? (
+                <>
+                  <div className="space-y-2.5">
+                    {[0, 1, 2].map((idx) => (
+                      <div key={idx} className="space-y-1">
+                        <label className="text-[11px] font-semibold text-[#334155]">
+                          Clé Gemini #{idx + 1} {idx === 0 ? '(principale)' : '(rotation, optionnelle)'}
+                        </label>
+                        <div className="relative">
+                          <input
+                            type={showGeminiKeys[idx] ? 'text' : 'password'}
+                            value={geminiKeysDraft[idx] || ''}
+                            onChange={(e) => {
+                              const next = [...geminiKeysDraft];
+                              next[idx] = e.target.value;
+                              setGeminiKeysDraft(next);
+                            }}
+                            placeholder={`AIzaSy… (clé ${idx + 1})`}
+                            autoComplete="off"
+                            spellCheck={false}
+                            aria-label={`Clé API Gemini numéro ${idx + 1}`}
+                            className={`w-full h-10 pl-3 pr-10 rounded-xl bg-[#F8FAFC] border border-[#E1EAF8] text-sm font-mono text-[#050A38] placeholder:text-[#94A3B8] focus:bg-white focus:border-emerald-600 ${FOCUS_RING}`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = [...showGeminiKeys];
+                              next[idx] = !next[idx];
+                              setShowGeminiKeys(next);
+                            }}
+                            aria-label={showGeminiKeys[idx] ? 'Masquer la clé' : 'Afficher la clé'}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#050A38] cursor-pointer"
+                          >
+                            {showGeminiKeys[idx] ? <EyeOff size={15} /> : <Eye size={15} />}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
 
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setApiKeyModalOpen(false)}
-                    className="h-9 px-3.5 rounded-lg bg-[#F4F8FF] hover:bg-[#E7F0FF] text-xs font-medium text-[#050A38] cursor-pointer"
-                  >
-                    Annuler
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const clean = groqKeyDraft.trim();
-                      if (!clean) {
-                        clearUserGroqApiKey();
-                        setHasSavedKey(false);
-                        setApiKeyModalOpen(false);
-                        notify('Clé API Groq retirée.', 'info');
-                        return;
-                      }
-                      if (clean.length < 16) {
-                        notify('Clé Groq trop courte. Vérifiez votre copier-coller.', 'error');
-                        return;
-                      }
-                      setUserGroqApiKey(clean);
-                      setHasSavedKey(true);
-                      setApiKeyModalOpen(false);
-                      notify('Clé API Groq enregistrée dans votre navigateur.', 'success');
-                    }}
-                    className={`h-9 px-4 rounded-lg bg-[#0B56A4] hover:bg-[#082A73] text-xs font-semibold text-white cursor-pointer transition-colors ${FOCUS_RING}`}
-                  >
-                    Enregistrer
-                  </button>
-                </div>
-              </div>
+                    <a
+                      href="https://aistudio.google.com/app/apikey"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 hover:underline pt-1"
+                    >
+                      <span>Créer des clés gratuites sur Google AI Studio</span>
+                      <ExternalLink size={12} />
+                    </a>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#E1EAF8]">
+                    {geminiKeysCount > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          clearUserGeminiApiKeys();
+                          setGeminiKeysDraft(['', '', '']);
+                          setGeminiKeysCount(0);
+                          setApiKeyModalOpen(false);
+                          notify('Clés API Gemini retirées de ce navigateur.', 'info');
+                        }}
+                        className="h-9 px-3 rounded-lg text-xs font-medium text-red-700 hover:bg-red-50 cursor-pointer"
+                      >
+                        Effacer
+                      </button>
+                    ) : (
+                      <span className="text-[11px] text-[#64748B]">Modèle : Flash Lite gratuit</span>
+                    )}
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setApiKeyModalOpen(false)}
+                        className="h-9 px-3.5 rounded-lg bg-[#F4F8FF] hover:bg-[#E7F0FF] text-xs font-medium text-[#050A38] cursor-pointer"
+                      >
+                        Annuler
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const clean = geminiKeysDraft.map((k) => k.trim()).filter(Boolean);
+                          const invalid = clean.find((k) => k.length < 16);
+                          if (invalid) {
+                            notify('Une clé Gemini semble trop courte. Vérifiez votre copier-coller.', 'error');
+                            return;
+                          }
+                          setUserGeminiApiKeys(clean);
+                          setGeminiKeysCount(clean.length);
+                          setApiKeyModalOpen(false);
+                          if (clean.length > 0) {
+                            notify(
+                              `${clean.length} clé${clean.length > 1 ? 's' : ''} Gemini enregistrée${clean.length > 1 ? 's' : ''} (Gemini 3.5 Flash Lite en rotation).`,
+                              'success'
+                            );
+                          } else {
+                            notify('Clés API Gemini retirées.', 'info');
+                          }
+                        }}
+                        className={`h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold text-white cursor-pointer transition-colors ${FOCUS_RING}`}
+                      >
+                        Enregistrer
+                      </button>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="space-y-2">
+                    <div className="relative">
+                      <input
+                        type={showGroqKey ? 'text' : 'password'}
+                        value={groqKeyDraft}
+                        onChange={(e) => setGroqKeyDraft(e.target.value)}
+                        placeholder="gsk_…"
+                        autoComplete="off"
+                        spellCheck={false}
+                        aria-label="Clé API Groq"
+                        className={`w-full h-11 pl-3.5 pr-10 rounded-xl bg-[#F8FAFC] border border-[#E1EAF8] text-sm font-mono text-[#050A38] placeholder:text-[#94A3B8] focus:bg-white focus:border-[#0B56A4] ${FOCUS_RING}`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowGroqKey((v) => !v)}
+                        aria-label={showGroqKey ? 'Masquer la clé' : 'Afficher la clé'}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#050A38] cursor-pointer"
+                      >
+                        {showGroqKey ? <EyeOff size={15} /> : <Eye size={15} />}
+                      </button>
+                    </div>
+
+                    <a
+                      href="https://console.groq.com/keys"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0B56A4] hover:underline"
+                    >
+                      <span>Créer une clé gratuite sur console.groq.com</span>
+                      <ExternalLink size={12} />
+                    </a>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#E1EAF8]">
+                    {hasSavedKey ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          clearUserGroqApiKey();
+                          setGroqKeyDraft('');
+                          setHasSavedKey(false);
+                          setApiKeyModalOpen(false);
+                          notify('Clé API Groq retirée de ce navigateur.', 'info');
+                        }}
+                        className="h-9 px-3 rounded-lg text-xs font-medium text-red-700 hover:bg-red-50 cursor-pointer"
+                      >
+                        Effacer
+                      </button>
+                    ) : (
+                      <span className="text-[11px] text-[#64748B]">Stockée localement uniquement</span>
+                    )}
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setApiKeyModalOpen(false)}
+                        className="h-9 px-3.5 rounded-lg bg-[#F4F8FF] hover:bg-[#E7F0FF] text-xs font-medium text-[#050A38] cursor-pointer"
+                      >
+                        Annuler
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const clean = groqKeyDraft.trim();
+                          if (!clean) {
+                            clearUserGroqApiKey();
+                            setHasSavedKey(false);
+                            setApiKeyModalOpen(false);
+                            notify('Clé API Groq retirée.', 'info');
+                            return;
+                          }
+                          if (clean.length < 16) {
+                            notify('Clé Groq trop courte. Vérifiez votre copier-coller.', 'error');
+                            return;
+                          }
+                          setUserGroqApiKey(clean);
+                          setHasSavedKey(true);
+                          setApiKeyModalOpen(false);
+                          notify('Clé API Groq enregistrée dans votre navigateur.', 'success');
+                        }}
+                        className={`h-9 px-4 rounded-lg bg-[#0B56A4] hover:bg-[#082A73] text-xs font-semibold text-white cursor-pointer transition-colors ${FOCUS_RING}`}
+                      >
+                        Enregistrer
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
             </motion.div>
           </motion.div>
         )}

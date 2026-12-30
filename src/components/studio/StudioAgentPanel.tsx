@@ -21,13 +21,22 @@ import {
   Plus,
   RefreshCw,
   SlidersHorizontal,
+  Sparkles,
   SquarePen,
   Target,
   Undo2,
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { apiUrl, parseApiJson, withUserGroqHeaders } from '../../utils/api';
+import {
+  AI_MODEL_OPTIONS,
+  apiUrl,
+  getPreferredAiModel,
+  parseApiJson,
+  setPreferredAiModel,
+  withUserGroqHeaders,
+  type PreferredAiModel,
+} from '../../utils/api';
 
 export interface AgentTraceStep {
   tool: string;
@@ -406,6 +415,9 @@ export function StudioAgentPanel({
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [selectedAiModel, setSelectedAiModel] = useState<PreferredAiModel>(() =>
+    getPreferredAiModel()
+  );
 
   const hasThread = messages.length > 0;
   const hasAnyTargets =
@@ -826,6 +838,30 @@ export function StudioAgentPanel({
             <Paperclip size={13} className="text-[#64748B]" />
             <span>PDF / Word</span>
           </button>
+
+          <label
+            className="inline-flex h-8 px-2.5 rounded-full bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#E1EAF8] text-xs font-medium text-[#334155] items-center gap-1.5 cursor-pointer transition-colors"
+            title="Choisir le modèle IA (Gemini 3.5 Flash Lite gratuit par défaut)"
+          >
+            <Sparkles size={12} className="text-emerald-600 shrink-0" />
+            <select
+              aria-label="Modèle IA"
+              value={selectedAiModel}
+              disabled={sending}
+              onChange={(e) => {
+                const next = e.target.value as PreferredAiModel;
+                setSelectedAiModel(next);
+                setPreferredAiModel(next);
+              }}
+              className="bg-transparent text-[11.5px] font-medium text-[#050A38] focus:outline-none cursor-pointer max-w-[145px] sm:max-w-[190px]"
+            >
+              {AI_MODEL_OPTIONS.map((opt) => (
+                <option key={opt.id || 'auto'} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
 
         <button

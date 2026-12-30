@@ -137,6 +137,9 @@ try {
     // -------------------------------------------------------------------------
     // AI Endpoints (Groq Qwen 3.8 27B + BYOK X-Groq-Api-Key + CV import)
     // -------------------------------------------------------------------------
+    if ($method === 'GET' && $route === 'ai/models') {
+        handleAiModels();
+    }
     if ($method === 'POST' && $route === 'ai/enhance-bullet') {
         handleAiEnhanceBullet();
     }

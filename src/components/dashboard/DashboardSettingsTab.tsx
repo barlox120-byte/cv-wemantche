@@ -3,7 +3,9 @@ import { Download, Eye, EyeOff, KeyRound, Loader2, LogOut, Save, Shield, Trash2,
 import { useWemantche } from '../../context/WemantcheContext';
 import {
   clearUserGroqApiKey,
+  getUserGeminiApiKeys,
   getUserGroqApiKey,
+  setUserGeminiApiKeys,
   setUserGroqApiKey,
 } from '../../utils/api';
 import { ChatGptMcpSettingsCard } from './ChatGptMcpSettingsCard';
@@ -35,6 +37,13 @@ export function DashboardSettingsTab() {
   const [groqKeyInput, setGroqKeyInput] = useState(() => getUserGroqApiKey());
   const [hasSavedGroqKey, setHasSavedGroqKey] = useState(() => Boolean(getUserGroqApiKey()));
   const [showGroqKey, setShowGroqKey] = useState(false);
+
+  const [geminiKeysInputs, setGeminiKeysInputs] = useState<string[]>(() => {
+    const saved = getUserGeminiApiKeys();
+    return [saved[0] || '', saved[1] || '', saved[2] || ''];
+  });
+  const [showGeminiKey, setShowGeminiKey] = useState<boolean[]>([false, false, false]);
+  const [hasSavedGeminiKeys, setHasSavedGeminiKeys] = useState(() => getUserGeminiApiKeys().length > 0);
   const backupInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -86,6 +95,25 @@ export function DashboardSettingsTab() {
     setGroqKeyInput('');
     setHasSavedGroqKey(false);
     notify('Clé API Groq supprimée de ce navigateur.', 'info');
+  };
+
+  const handleSaveGeminiKeys = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = geminiKeysInputs.map((k) => k.trim()).filter(Boolean);
+    setUserGeminiApiKeys(clean);
+    setHasSavedGeminiKeys(clean.length > 0);
+    if (clean.length > 0) {
+      notify(`${clean.length} clé(s) API Gemini enregistrée(s) avec rotation automatique.`, 'success');
+    } else {
+      notify('Toutes les clés Gemini personnelles ont été supprimées.', 'info');
+    }
+  };
+
+  const handleClearGeminiKeys = () => {
+    setUserGeminiApiKeys([]);
+    setGeminiKeysInputs(['', '', '']);
+    setHasSavedGeminiKeys(false);
+    notify('Clés Gemini personnelles supprimées de ce navigateur.', 'info');
   };
 
   const handleExportWorkspaceBackup = () => {
@@ -417,6 +445,105 @@ export function DashboardSettingsTab() {
             {hasSavedGroqKey
               ? 'Clé active dans ce navigateur uniquement (non stockée sur nos serveurs). Évitez les appareils partagés et cliquez sur « Effacer » après usage.'
               : 'Aucune clé personnelle enregistrée : ce n’est pas nécessaire si vous disposez d’un Pass actif. Toute clé saisie reste stockée dans votre navigateur et est supprimée par « Effacer le cache local ».'}
+          </p>
+        </form>
+      </section>
+
+      {/* Personal Gemini API Keys (Up to 3 keys with rotation / Flash Lite) */}
+      <section
+        aria-labelledby="settings-gemini-heading"
+        className="lg:col-span-12 bg-white p-5 sm:p-6 rounded-2xl border border-[#E1EAF8] space-y-4"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E1EAF8]">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <KeyRound size={18} />
+            </div>
+            <div className="min-w-0">
+              <h2
+                id="settings-gemini-heading"
+                className="text-sm font-bold text-[#050A38]"
+              >
+                Clés API Gemini personnelles (jusqu’à 3 clés gratuites / Flash Lite)
+              </h2>
+              <p className="text-xs text-[#64748B]">
+                Ajoutez jusqu’à 3 clés API Gemini différentes (aistudio.google.com). Le système effectue une rotation et bascule automatiquement sur les modèles gratuits (Gemini Flash Lite / Helium) pour multiplier votre quota.
+              </p>
+            </div>
+          </div>
+          <a
+            href="https://aistudio.google.com/app/apikey"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-xs font-semibold text-[#0B56A4] hover:underline whitespace-nowrap shrink-0"
+          >
+            Obtenir des clés sur Google AI Studio
+          </a>
+        </div>
+
+        <form onSubmit={handleSaveGeminiKeys} className="space-y-3">
+          <div className="space-y-2.5">
+            {[0, 1, 2].map((idx) => (
+              <div key={idx} className="flex flex-col sm:flex-row gap-2.5 items-center">
+                <span className="text-xs font-semibold text-[#5B7083] sm:w-20 shrink-0">
+                  Clé Gemini #{idx + 1}
+                </span>
+                <div className="relative flex-1 w-full min-w-0">
+                  <input
+                    type={showGeminiKey[idx] ? 'text' : 'password'}
+                    value={geminiKeysInputs[idx] || ''}
+                    onChange={(e) => {
+                      const next = [...geminiKeysInputs];
+                      next[idx] = e.target.value;
+                      setGeminiKeysInputs(next);
+                    }}
+                    placeholder={`AIzaSy… (Clé Gemini ${idx + 1}, facultatif)`}
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-label={`Clé Gemini numéro ${idx + 1}`}
+                    className={`w-full h-10 pl-3 pr-10 text-sm font-mono bg-white border border-[#E1EAF8] rounded-lg text-[#050A38] focus:border-[#0B56A4] ${FOCUS_RING}`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextShow = [...showGeminiKey];
+                      nextShow[idx] = !nextShow[idx];
+                      setShowGeminiKey(nextShow);
+                    }}
+                    aria-label={showGeminiKey[idx] ? 'Masquer la clé' : 'Afficher la clé'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#050A38] cursor-pointer"
+                  >
+                    {showGeminiKey[idx] ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2 pt-2">
+            <button
+              type="submit"
+              className={`h-10 px-4 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+            >
+              <Save size={14} />
+              <span>Enregistrer les clés Gemini</span>
+            </button>
+            {hasSavedGeminiKeys && (
+              <button
+                type="button"
+                onClick={handleClearGeminiKeys}
+                className={`h-10 px-3.5 text-xs font-semibold text-red-700 border border-red-200 rounded-lg hover:bg-red-50 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${FOCUS_RING}`}
+              >
+                <Trash2 size={14} />
+                <span>Effacer toutes les clés Gemini</span>
+              </button>
+            )}
+          </div>
+
+          <p className="text-[11px] text-[#64748B]">
+            {hasSavedGeminiKeys
+              ? 'Clés Gemini actives pour les requêtes IA avec basculement automatique sur le modèle gratuit Gemini Flash Lite en cas de quota atteint.'
+              : 'Aucune clé Gemini personnelle enregistrée : le Studio AI utilise par défaut les modèles Gemini gratuits configurés sur le serveur.'}
           </p>
         </form>
       </section>

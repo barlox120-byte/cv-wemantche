@@ -39,6 +39,7 @@ interface StudioHistorySidebarProps {
   selectedPortfolioId: string;
   onSelectPortfolioId: (id: string) => void;
   hasSavedGroqKey: boolean;
+  geminiKeysCount?: number;
   onOpenGroqKeyModal: () => void;
   userDisplayName: string;
   userEmail?: string;
@@ -69,6 +70,7 @@ export function StudioHistorySidebar({
   selectedPortfolioId,
   onSelectPortfolioId,
   hasSavedGroqKey,
+  geminiKeysCount = 0,
   onOpenGroqKeyModal,
   userDisplayName,
   userEmail,
@@ -459,13 +461,17 @@ export function StudioHistorySidebar({
             if (isMobileDrawer) onCloseMobile();
           }}
           className={`w-full h-8 px-2.5 rounded-lg hover:bg-[#EEF4FC] text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${FOCUS_RING} ${
-            hasSavedGroqKey ? 'text-emerald-800' : 'text-amber-800'
+            geminiKeysCount > 0 || hasSavedGroqKey ? 'text-emerald-800' : 'text-amber-800'
           }`}
         >
           <span className="inline-flex items-center gap-2 min-w-0">
             <KeyRound size={13} className="shrink-0" />
             <span className="truncate">
-              {hasSavedGroqKey ? 'Clé Groq active' : 'Configurer clé Groq'}
+              {geminiKeysCount > 0
+                ? `${geminiKeysCount}/3 clé${geminiKeysCount > 1 ? 's' : ''} Gemini active${geminiKeysCount > 1 ? 's' : ''}`
+                : hasSavedGroqKey
+                  ? 'Clé Groq active'
+                  : 'Configurer clés Gemini / Groq'}
             </span>
           </span>
         </button>

@@ -8,6 +8,87 @@ import {
 
 const RAW_API_BASE = (import.meta.env?.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
 const USER_GROQ_KEY_STORAGE = 'wmcv.user_groq_api_key';
+const USER_GEMINI_KEYS_STORAGE = 'wmcv.user_gemini_api_keys';
+const PREFERRED_AI_MODEL_STORAGE = 'wmcv.preferred_ai_model';
+
+export type PreferredAiModel =
+  | ''
+  | 'gemini-helium'
+  | 'gemini-3.5-flash-lite'
+  | 'gemini-4-hydrogen'
+  | 'groq';
+
+export const AI_MODEL_OPTIONS: ReadonlyArray<{
+  id: PreferredAiModel;
+  label: string;
+  shortLabel: string;
+}> = [
+  { id: '', label: 'Auto (Gemini Flash Lite)', shortLabel: 'Auto' },
+  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite (gratuit)', shortLabel: 'Flash Lite' },
+  { id: 'gemini-helium', label: 'Gemini Helium (gratuit)', shortLabel: 'Gemini Helium' },
+  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen (gratuit)', shortLabel: 'Gemini Hydrogen' },
+  { id: 'groq', label: 'Groq Qwen 3.8 27B', shortLabel: 'Groq Qwen' },
+];
+
+const VALID_PREFERRED_AI_MODELS = new Set<string>(
+  AI_MODEL_OPTIONS.map((opt) => opt.id).filter(Boolean)
+);
+
+export function getPreferredAiModel(): PreferredAiModel {
+  if (typeof window === 'undefined') return '';
+  try {
+    const raw = (window.localStorage.getItem(PREFERRED_AI_MODEL_STORAGE) || '').trim();
+    return VALID_PREFERRED_AI_MODELS.has(raw) ? (raw as PreferredAiModel) : '';
+  } catch {
+    return '';
+  }
+}
+
+export function setPreferredAiModel(model: PreferredAiModel): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (model && VALID_PREFERRED_AI_MODELS.has(model)) {
+      window.localStorage.setItem(PREFERRED_AI_MODEL_STORAGE, model);
+    } else {
+      window.localStorage.removeItem(PREFERRED_AI_MODEL_STORAGE);
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function getUserGeminiApiKeys(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(USER_GEMINI_KEYS_STORAGE);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed.map((k) => String(k || '').trim()).filter(Boolean).slice(0, 3);
+    }
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+export function setUserGeminiApiKeys(keys: string[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const clean = keys.map((k) => String(k || '').trim()).filter(Boolean).slice(0, 3);
+    if (clean.length > 0) {
+      window.localStorage.setItem(USER_GEMINI_KEYS_STORAGE, JSON.stringify(clean));
+    } else {
+      window.localStorage.removeItem(USER_GEMINI_KEYS_STORAGE);
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function clearUserGeminiApiKeys(): void {
+  setUserGeminiApiKeys([]);
+}
 
 export class SilentApiError extends Error {
   readonly silent = true;
@@ -54,6 +135,14 @@ export function withUserGroqHeaders(
   const userKey = getUserGroqApiKey();
   if (userKey) {
     headers.set('X-Groq-Api-Key', userKey);
+  }
+  const geminiKeys = getUserGeminiApiKeys();
+  if (geminiKeys.length > 0) {
+    headers.set('X-Gemini-Api-Keys', JSON.stringify(geminiKeys));
+  }
+  const modelPref = getPreferredAiModel();
+  if (modelPref) {
+    headers.set('X-AI-Model', modelPref);
   }
   return headers;
 }
