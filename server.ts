@@ -141,6 +141,8 @@ import {
   listAdminUserSubscriptionsDb,
   listUserSubscriptionsDb,
   revokeUserSubscriptionAdminDb,
+  createAdminSubscriptionPlanDb,
+  deleteAdminSubscriptionPlanDb,
   upsertAdminSubscriptionPlanDb,
 } from './src/db/adminQueries.ts';
 import { isValidAiActionKey } from './src/utils/aiCreditPricing.ts';
@@ -4122,6 +4124,35 @@ app.get('/api/admin/subscriptions/plans', requireAdmin, async (_req: Authenticat
   }
 });
 
+app.post('/api/admin/subscriptions/plans', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const result = await createAdminSubscriptionPlanDb(pool, req.session!.uid, {
+      planKey: req.body?.planKey,
+      name: req.body?.name,
+      description: req.body?.description,
+      priceXof: req.body?.priceXof,
+      durationDays: req.body?.durationDays,
+      includesAi: req.body?.includesAi,
+      includesOnlineCv: req.body?.includesOnlineCv,
+      isActive: req.body?.isActive,
+      features: req.body?.features,
+      includedTemplateIds: req.body?.includedTemplateIds,
+      badge: req.body?.badge,
+      isHighlighted: req.body?.isHighlighted,
+      sortOrder: req.body?.sortOrder,
+    });
+    return res.status(201).json(result);
+  } catch (error) {
+    if (error instanceof AdminGuardError) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Admin create subscription plan error:', error);
+    return res.status(500).json({ error: 'Impossible de créer cette formule.' });
+  }
+});
+
 app.put('/api/admin/subscriptions/plans/:planKey', requireAdmin, async (req: AuthenticatedRequest, res) => {
   const pool = getPool();
   if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
@@ -4131,7 +4162,14 @@ app.put('/api/admin/subscriptions/plans/:planKey', requireAdmin, async (req: Aut
       description: req.body?.description,
       priceXof: req.body?.priceXof,
       durationDays: req.body?.durationDays,
+      includesAi: req.body?.includesAi,
+      includesOnlineCv: req.body?.includesOnlineCv,
       isActive: req.body?.isActive,
+      features: req.body?.features,
+      includedTemplateIds: req.body?.includedTemplateIds,
+      badge: req.body?.badge,
+      isHighlighted: req.body?.isHighlighted,
+      sortOrder: req.body?.sortOrder,
     });
     return res.json({ plans });
   } catch (error) {
@@ -4140,6 +4178,21 @@ app.put('/api/admin/subscriptions/plans/:planKey', requireAdmin, async (req: Aut
     }
     console.error('Admin update subscription plan error:', error);
     return res.status(500).json({ error: 'Impossible de mettre à jour cette formule.' });
+  }
+});
+
+app.delete('/api/admin/subscriptions/plans/:planKey', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  const pool = getPool();
+  if (!pool) return res.status(503).json({ error: 'Base PostgreSQL non configurée.' });
+  try {
+    const plans = await deleteAdminSubscriptionPlanDb(pool, req.session!.uid, req.params.planKey);
+    return res.json({ plans });
+  } catch (error) {
+    if (error instanceof AdminGuardError) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Admin delete subscription plan error:', error);
+    return res.status(500).json({ error: 'Impossible de supprimer cette formule.' });
   }
 });
 

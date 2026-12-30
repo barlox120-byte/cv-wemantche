@@ -323,6 +323,21 @@ interface WemantcheContextValue {
   refreshSubscriptions: () => Promise<void>;
   startSubscriptionCheckout: (planKey: SubscriptionPlanKey) => Promise<void>;
   listAdminSubscriptionPlans: () => Promise<SubscriptionPlan[]>;
+  createAdminSubscriptionPlan: (input: {
+    planKey?: string;
+    name: string;
+    description?: string;
+    priceXof: number;
+    durationDays: number;
+    includesAi?: boolean;
+    includesOnlineCv?: boolean;
+    isActive: boolean;
+    features?: string[];
+    includedTemplateIds?: string[];
+    badge?: string;
+    isHighlighted?: boolean;
+    sortOrder?: number;
+  }) => Promise<{ planKey: string; plans: SubscriptionPlan[] }>;
   updateAdminSubscriptionPlan: (
     planKey: SubscriptionPlanKey,
     input: {
@@ -330,9 +345,17 @@ interface WemantcheContextValue {
       description?: string;
       priceXof: number;
       durationDays: number;
+      includesAi?: boolean;
+      includesOnlineCv?: boolean;
       isActive: boolean;
+      features?: string[];
+      includedTemplateIds?: string[];
+      badge?: string;
+      isHighlighted?: boolean;
+      sortOrder?: number;
     }
   ) => Promise<SubscriptionPlan[]>;
+  deleteAdminSubscriptionPlan: (planKey: SubscriptionPlanKey) => Promise<SubscriptionPlan[]>;
   listAdminUserSubscriptions: (opts?: {
     q?: string;
     status?: string;
@@ -3115,6 +3138,31 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     return merged;
   };
 
+  const createAdminSubscriptionPlan = async (input: {
+    planKey?: string;
+    name: string;
+    description?: string;
+    priceXof: number;
+    durationDays: number;
+    includesAi?: boolean;
+    includesOnlineCv?: boolean;
+    isActive: boolean;
+    features?: string[];
+    includedTemplateIds?: string[];
+    badge?: string;
+    isHighlighted?: boolean;
+    sortOrder?: number;
+  }): Promise<{ planKey: string; plans: SubscriptionPlan[] }> => {
+    const data = await adminRequest<{ planKey: string; plans: SubscriptionPlan[] }>(
+      '/api/admin/subscriptions/plans',
+      { method: 'POST', body: JSON.stringify(input) },
+      'Impossible de créer cette formule.'
+    );
+    const merged = mergeSubscriptionPlans(data.plans);
+    setSubscriptionPlans(merged);
+    return { planKey: data.planKey, plans: merged };
+  };
+
   const updateAdminSubscriptionPlan = async (
     planKey: SubscriptionPlanKey,
     input: {
@@ -3122,13 +3170,33 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       description?: string;
       priceXof: number;
       durationDays: number;
+      includesAi?: boolean;
+      includesOnlineCv?: boolean;
       isActive: boolean;
+      features?: string[];
+      includedTemplateIds?: string[];
+      badge?: string;
+      isHighlighted?: boolean;
+      sortOrder?: number;
     }
   ): Promise<SubscriptionPlan[]> => {
     const data = await adminRequest<{ plans: SubscriptionPlan[] }>(
       `/api/admin/subscriptions/plans/${encodeURIComponent(planKey)}`,
       { method: 'PUT', body: JSON.stringify(input) },
       'Impossible de mettre à jour cette formule.'
+    );
+    const merged = mergeSubscriptionPlans(data.plans);
+    setSubscriptionPlans(merged);
+    return merged;
+  };
+
+  const deleteAdminSubscriptionPlan = async (
+    planKey: SubscriptionPlanKey
+  ): Promise<SubscriptionPlan[]> => {
+    const data = await adminRequest<{ plans: SubscriptionPlan[] }>(
+      `/api/admin/subscriptions/plans/${encodeURIComponent(planKey)}`,
+      { method: 'DELETE' },
+      'Impossible de supprimer cette formule.'
     );
     const merged = mergeSubscriptionPlans(data.plans);
     setSubscriptionPlans(merged);
@@ -3428,7 +3496,9 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         refreshSubscriptions,
         startSubscriptionCheckout,
         listAdminSubscriptionPlans,
+        createAdminSubscriptionPlan,
         updateAdminSubscriptionPlan,
+        deleteAdminSubscriptionPlan,
         listAdminUserSubscriptions,
         grantAdminSubscription,
         revokeAdminSubscription,

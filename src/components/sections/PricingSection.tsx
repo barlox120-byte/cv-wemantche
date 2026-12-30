@@ -8,6 +8,7 @@ import { getEffectiveTemplatePriceCredits } from '../../utils/templatePricing';
 import {
   PASS_RESEARCH_TEMPLATE_COUNT,
   PASS_SPRINT_TEMPLATE_COUNT,
+  isCoreSubscriptionPlanKey,
 } from '../../utils/subscriptions';
 
 const PRO_EASE = [0.16, 1, 0.3, 1] as const;
@@ -89,8 +90,16 @@ export function PricingSection() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const cards = useMemo<PricingCardData[]>(
-    () => [
+  const extraCustomPlans = useMemo(
+    () =>
+      subscriptionPlans.filter(
+        (p) => p.isActive && !isCoreSubscriptionPlanKey(p.planKey)
+      ),
+    [subscriptionPlans]
+  );
+
+  const cards = useMemo<PricingCardData[]>(() => {
+    const out: PricingCardData[] = [
       {
         id: 'template-unit',
         kicker: 'Achat unique',
@@ -112,29 +121,58 @@ export function PricingSection() {
         tier: 'subtle',
         onSelect: goToTemplates,
       },
-      {
+    ];
+
+    if (!sprintPlan || sprintPlan.isActive) {
+      const sprintTplCount =
+        sprintPlan && Array.isArray(sprintPlan.includedTemplateIds)
+          ? sprintPlan.includedTemplateIds.length
+          : PASS_SPRINT_TEMPLATE_COUNT;
+      const sprintFeatures =
+        sprintPlan && Array.isArray(sprintPlan.features) && sprintPlan.features.length > 0
+          ? sprintPlan.features
+          : [
+              `${sprintTplCount} modèles de CV & 12 en-têtes de lettres`,
+              'Exports PDF A4 sans filigrane (4/modèle, 16 au total)',
+              'Rédaction & import IA inclus (PDF, Word)',
+              'Analyseur ATS ciblé par offre d’emploi',
+              'Coach de simulation d’entretien IA',
+            ];
+      out.push({
         id: 'pass-sprint',
-        kicker: `Accès intensif · ${sprintDays} jours`,
+        kicker: sprintPlan?.badge || `Accès intensif · ${sprintDays} jours`,
         title: sprintPlan?.name || 'Pass Sprint 30j',
         priceLabel: formatXof(sprintPrice),
         periodLabel: formatPeriodSuffix(sprintDays),
         metaNote: 'Paiement unique · sans prélèvement auto',
         description:
-          `Pour une campagne intensive : ${PASS_SPRINT_TEMPLATE_COUNT} modèles de CV, exports PDF inclus et suite IA complète.`,
-        features: [
-          `${PASS_SPRINT_TEMPLATE_COUNT} modèles de CV & 12 en-têtes de lettres`,
-          'Exports PDF A4 sans filigrane (4/modèle, 16 au total)',
-          'Rédaction & import IA inclus (PDF, Word)',
-          'Analyseur ATS ciblé par offre d’emploi',
-          'Coach de simulation d’entretien IA',
-        ],
+          sprintPlan?.description ||
+          `Pour une campagne intensive : ${sprintTplCount} modèles de CV, exports PDF inclus et suite IA complète.`,
+        features: sprintFeatures,
         ctaLabel: 'Activer ce Pass',
-        tier: 'standard',
+        tier: sprintPlan?.isHighlighted ? 'highlighted' : 'standard',
         onSelect: () => openDashboardTab('credits'),
-      },
-      {
+      });
+    }
+
+    if (!researchPlan || researchPlan.isActive) {
+      const researchTplCount =
+        researchPlan && Array.isArray(researchPlan.includedTemplateIds)
+          ? researchPlan.includedTemplateIds.length
+          : PASS_RESEARCH_TEMPLATE_COUNT;
+      const researchFeatures =
+        researchPlan && Array.isArray(researchPlan.features) && researchPlan.features.length > 0
+          ? researchPlan.features
+          : [
+              `${researchTplCount} modèles de CV & 12 en-têtes de lettres`,
+              'Exports PDF A4 sans filigrane (4/modèle, 16 au total)',
+              'Suite IA incluse (ATS, lettres & entretien)',
+              'CV en ligne public hébergé 24/7',
+              'Lien personnalisé, contact recruteur & stats',
+            ];
+      out.push({
         id: 'pass-research',
-        kicker: 'Recommandé · Tout inclus',
+        kicker: researchPlan?.badge || 'Recommandé · Tout inclus',
         title: researchPlan?.name || 'Pass Recherche 90j',
         priceLabel: formatXof(researchPrice),
         periodLabel: formatPeriodSuffix(researchDays),
@@ -143,33 +181,28 @@ export function PricingSection() {
             ? `Économisez ${formatXof(researchSavings)}${researchSavingsPct > 0 ? ` (−${researchSavingsPct} %)` : ''} · paiement unique`
             : 'Paiement unique · sans prélèvement auto',
         description:
+          researchPlan?.description ||
           'La formule la plus complète pour décrocher un poste avec CV, IA et portfolio public.',
-        features: [
-          `${PASS_RESEARCH_TEMPLATE_COUNT} modèles de CV & 12 en-têtes de lettres`,
-          'Exports PDF A4 sans filigrane (4/modèle, 16 au total)',
-          'Suite IA incluse (ATS, lettres & entretien)',
-          'CV en ligne public hébergé 24/7',
-          'Lien personnalisé, contact recruteur & stats',
-        ],
+        features: researchFeatures,
         ctaLabel: 'Choisir ce Pass',
-        tier: 'highlighted',
+        tier: researchPlan?.isHighlighted === false ? 'standard' : 'highlighted',
         onSelect: () => openDashboardTab('credits'),
-      },
-    ],
-    [
-      templateCount,
-      unitPricesVary,
-      minUnitPriceXof,
-      sprintPlan?.name,
-      sprintPrice,
-      sprintDays,
-      researchPlan?.name,
-      researchPrice,
-      researchDays,
-      researchSavings,
-      researchSavingsPct,
-    ]
-  );
+      });
+    }
+
+    return out;
+  }, [
+    unitPricesVary,
+    minUnitPriceXof,
+    sprintPlan,
+    sprintPrice,
+    sprintDays,
+    researchPlan,
+    researchPrice,
+    researchDays,
+    researchSavings,
+    researchSavingsPct,
+  ]);
 
   const getCardClasses = (tier: CardTier): string => {
     if (tier === 'highlighted') {
@@ -419,53 +452,137 @@ export function PricingSection() {
           ))}
         </div>
 
-        {/* Standalone Portfolio 30j Option Strip (always visible) */}
-        <motion.div
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={REVEAL_VIEWPORT}
-          transition={{ duration: 0.36, delay: 0.12, ease: PRO_EASE }}
-          className="rounded-[24px] border border-[#DCE9FD] bg-white/82 backdrop-blur-xl px-6 py-5 sm:px-7 sm:py-5 shadow-[0_14px_34px_-22px_rgba(11,86,164,0.18),inset_0_1px_0_rgba(255,255,255,0.92)] flex flex-col md:flex-row md:items-center justify-between gap-5"
-        >
-          <div className="flex items-start gap-4 min-w-0">
-            <div
-              aria-hidden="true"
-              className="w-10 h-10 rounded-xl bg-[#EFF6FF] border border-[#CFE1FD] text-[#0B56A4] flex items-center justify-center shrink-0 mt-0.5"
-            >
-              <Globe size={18} />
-            </div>
-            <div className="space-y-1 min-w-0">
-              <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-                <h3 className="text-[15.5px] font-bold tracking-[-0.01em] text-[#050A38]">
-                  {portfolioPlan?.name || 'Portfolio 30j'}
-                </h3>
-                <span aria-hidden="true" className="text-[#CBD5E1]">
-                  ·
-                </span>
-                <span className="font-display text-[17px] font-extrabold text-[#050A38] tabular-nums">
-                  {formatXof(portfolioPrice)}
-                </span>
-                <span className="text-[13px] font-medium text-[#64748B] tabular-nums">
-                  {formatPeriodSuffix(portfolioDays)}
-                </span>
-              </div>
-              <p className="text-[13px] text-[#475569] leading-snug">
-                Besoin uniquement d’un lien web ? Hébergez votre CV en ligne public 24/7
-                avec adresse personnalisée, formulaire de contact recruteur et statistiques
-                de vues.
-              </p>
-            </div>
+        {/* Extra Custom Plans Created by Admin */}
+        {extraCustomPlans.length > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 lg:gap-6 items-stretch">
+            {extraCustomPlans.map((plan) => {
+              const tier: CardTier = plan.isHighlighted ? 'highlighted' : 'standard';
+              const tplCount = Array.isArray(plan.includedTemplateIds)
+                ? plan.includedTemplateIds.length
+                : 0;
+              const fallbackPerks = [
+                tplCount > 0 ? `${tplCount} modèle${tplCount > 1 ? 's' : ''} de CV` : null,
+                plan.includesAi ? 'Suite IA incluse' : null,
+                plan.includesOnlineCv ? 'CV en ligne public' : null,
+              ].filter((x): x is string => Boolean(x));
+              const featList =
+                Array.isArray(plan.features) && plan.features.length > 0
+                  ? plan.features
+                  : fallbackPerks;
+              return (
+                <article key={plan.planKey} className={getCardClasses(tier)}>
+                  <div className="relative z-10 space-y-5">
+                    <div className="space-y-2">
+                      {plan.badge && (
+                        <p className="text-[12px] font-semibold text-[#0B56A4]">
+                          {plan.badge}
+                        </p>
+                      )}
+                      <h3 className="text-[17px] font-bold tracking-[-0.015em] text-[#050A38]">
+                        {plan.name}
+                      </h3>
+                      <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
+                        <span className="font-display text-[2rem] font-extrabold tracking-[-0.03em] leading-none text-[#050A38] tabular-nums">
+                          {formatXof(plan.priceXof)}
+                        </span>
+                        <span className="text-[14px] font-medium text-[#64748B] tabular-nums">
+                          {formatPeriodSuffix(plan.durationDays)}
+                        </span>
+                      </div>
+                      <p className="text-[12px] font-semibold text-[#0B56A4]">
+                        Paiement unique · sans prélèvement auto
+                      </p>
+                      {plan.description && (
+                        <p className="text-[13px] leading-[1.55] text-[#475569]">
+                          {plan.description}
+                        </p>
+                      )}
+                    </div>
+                    {featList.length > 0 && (
+                      <ul className="space-y-2.5 text-[13px] text-[#1E293B]">
+                        {featList.map((feat) => (
+                          <li key={feat} className="flex items-start gap-2.5">
+                            <span
+                              aria-hidden="true"
+                              className={`mt-0.5 w-5 h-5 rounded-full flex items-center justify-center shrink-0 border ${
+                                tier === 'highlighted'
+                                  ? 'bg-[#0B56A4] border-[#0B56A4] text-white'
+                                  : 'bg-[#EFF6FF] border-[#CFE1FD] text-[#0B56A4]'
+                              }`}
+                            >
+                              <Check size={11} strokeWidth={2.75} />
+                            </span>
+                            <span className="leading-snug">{feat}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openDashboardTab('credits')}
+                    className={`relative z-10 h-11 w-full rounded-full text-[13.5px] font-bold transition-[background-color,transform] duration-150 active:scale-[0.98] cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B56A4] ${
+                      tier === 'highlighted'
+                        ? 'bg-gradient-to-r from-[#0B56A4] to-[#1D4ED8] hover:from-[#1D4ED8] hover:to-[#082A73] text-white shadow-[0_12px_28px_-10px_rgba(11,86,164,0.42)]'
+                        : 'bg-[#050A38] hover:bg-[#0B56A4] text-white shadow-[0_10px_24px_-10px_rgba(5,10,56,0.32)]'
+                    }`}
+                  >
+                    Activer ce Pass
+                  </button>
+                </article>
+              );
+            })}
           </div>
+        )}
 
-          <button
-            type="button"
-            onClick={() => openDashboardTab('credits')}
-            className="h-10 px-5 rounded-full bg-white hover:bg-[#EFF6FF] border border-[#0B56A4]/35 text-[#0B56A4] text-[13px] font-bold transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B56A4]"
+        {/* Standalone Portfolio 30j Option Strip (only when active) */}
+        {(!portfolioPlan || portfolioPlan.isActive) && (
+          <motion.div
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={REVEAL_VIEWPORT}
+            transition={{ duration: 0.36, delay: 0.12, ease: PRO_EASE }}
+            className="rounded-[24px] border border-[#DCE9FD] bg-white/82 backdrop-blur-xl px-6 py-5 sm:px-7 sm:py-5 shadow-[0_14px_34px_-22px_rgba(11,86,164,0.18),inset_0_1px_0_rgba(255,255,255,0.92)] flex flex-col md:flex-row md:items-center justify-between gap-5"
           >
-            <span>Activer mon portfolio</span>
-            <ArrowRight size={14} />
-          </button>
-        </motion.div>
+            <div className="flex items-start gap-4 min-w-0">
+              <div
+                aria-hidden="true"
+                className="w-10 h-10 rounded-xl bg-[#EFF6FF] border border-[#CFE1FD] text-[#0B56A4] flex items-center justify-center shrink-0 mt-0.5"
+              >
+                <Globe size={18} />
+              </div>
+              <div className="space-y-1 min-w-0">
+                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                  <h3 className="text-[15.5px] font-bold tracking-[-0.01em] text-[#050A38]">
+                    {portfolioPlan?.name || 'Portfolio 30j'}
+                  </h3>
+                  <span aria-hidden="true" className="text-[#CBD5E1]">
+                    ·
+                  </span>
+                  <span className="font-display text-[17px] font-extrabold text-[#050A38] tabular-nums">
+                    {formatXof(portfolioPrice)}
+                  </span>
+                  <span className="text-[13px] font-medium text-[#64748B] tabular-nums">
+                    {formatPeriodSuffix(portfolioDays)}
+                  </span>
+                </div>
+                <p className="text-[13px] text-[#475569] leading-snug">
+                  {portfolioPlan?.description ||
+                    'Besoin uniquement d’un lien web ? Hébergez votre CV en ligne public 24/7 avec adresse personnalisée, formulaire de contact recruteur et statistiques de vues.'}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => openDashboardTab('credits')}
+              className="h-10 px-5 rounded-full bg-white hover:bg-[#EFF6FF] border border-[#0B56A4]/35 text-[#0B56A4] text-[13px] font-bold transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B56A4]"
+            >
+              <span>Activer mon portfolio</span>
+              <ArrowRight size={14} />
+            </button>
+          </motion.div>
+        )}
 
         {/* Bottom Quiet Trust Line */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 text-[12.5px] text-[#475569]">

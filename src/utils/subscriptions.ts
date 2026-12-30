@@ -1,10 +1,13 @@
-export const SUBSCRIPTION_PLAN_KEYS = [
+export const CORE_SUBSCRIPTION_PLAN_KEYS = [
   'ai_monthly',
   'online_cv_monthly',
   'pro_bundle_monthly',
 ] as const;
 
-export type SubscriptionPlanKey = (typeof SUBSCRIPTION_PLAN_KEYS)[number];
+export const SUBSCRIPTION_PLAN_KEYS = CORE_SUBSCRIPTION_PLAN_KEYS;
+
+export type CoreSubscriptionPlanKey = (typeof CORE_SUBSCRIPTION_PLAN_KEYS)[number];
+export type SubscriptionPlanKey = string;
 
 export type SubscriptionStatus = 'active' | 'expired' | 'revoked';
 
@@ -12,6 +15,10 @@ export const SUBSCRIPTION_PACK_PREFIX = 'sub:';
 export const MAX_SUBSCRIPTION_PRICE_XOF = 10_000_000;
 export const MIN_SUBSCRIPTION_DURATION_DAYS = 1;
 export const MAX_SUBSCRIPTION_DURATION_DAYS = 365;
+export const MAX_SUBSCRIPTION_FEATURES = 20;
+export const MAX_SUBSCRIPTION_FEATURE_LENGTH = 160;
+export const MAX_SUBSCRIPTION_TEMPLATES = 100;
+export const SUBSCRIPTION_PLAN_KEY_REGEX = /^[a-z][a-z0-9_]{1,47}$/;
 
 export interface SubscriptionPlan {
   planKey: SubscriptionPlanKey;
@@ -22,6 +29,16 @@ export interface SubscriptionPlan {
   includesAi: boolean;
   includesOnlineCv: boolean;
   isActive: boolean;
+  /** Ordered offer/condition bullets shown to users. */
+  features: string[];
+  /** Explicit CV template IDs unlocked while this Pass is active. */
+  includedTemplateIds: string[];
+  /** Optional short label/badge (e.g. "Recommandé", "Nouveau"). */
+  badge: string;
+  /** Visually emphasize this plan card. */
+  isHighlighted: boolean;
+  /** Display sort order (ascending). */
+  sortOrder: number;
   updatedAt?: string | null;
 }
 
@@ -36,6 +53,8 @@ export interface UserSubscriptionRecord {
   expiresAt: string;
   includesAi: boolean;
   includesOnlineCv: boolean;
+  /** Included template IDs resolved from subscription_plans. NULL/undefined falls back to core defaults. */
+  includedTemplateIds?: string[] | null;
   fedapayTxId?: string | null;
   grantedBy?: string | null;
   createdAt?: string | null;
@@ -43,8 +62,8 @@ export interface UserSubscriptionRecord {
 }
 
 /**
- * Modèles de CV inclus dans chaque Pass (les 5 du Pass Sprint 30j sont un sous-ensemble
- * des 13 du Pass Recherche 90j). Les achats à l'unité s'ajoutent à vie par-dessus.
+ * Modèles de CV inclus par défaut dans chaque Pass historique (les 5 du Pass Sprint 30j sont un sous-ensemble
+ * des 13 du Pass Recherche 90j). L’admin peut modifier librement la liste sur chaque formule.
  */
 export const PASS_SPRINT_TEMPLATE_IDS = [
   'mathew-gold',
@@ -108,6 +127,17 @@ export const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     includesAi: true,
     includesOnlineCv: false,
     isActive: true,
+    features: [
+      '5 modèles de CV & 12 en-têtes de lettres',
+      'Exports PDF A4 sans filigrane (4/modèle, 16 au total)',
+      'Rédaction & import IA inclus (PDF, Word)',
+      'Analyseur ATS ciblé par offre d’emploi',
+      'Coach de simulation d’entretien IA',
+    ],
+    includedTemplateIds: [...PASS_SPRINT_TEMPLATE_IDS],
+    badge: 'Accès intensif',
+    isHighlighted: false,
+    sortOrder: 10,
     updatedAt: null,
   },
   {
@@ -120,6 +150,16 @@ export const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     includesAi: false,
     includesOnlineCv: true,
     isActive: true,
+    features: [
+      'CV en ligne public hébergé 24/7',
+      'Lien personnalisé partageable',
+      'Formulaire de contact recruteur intégré',
+      'Statistiques de vues et clics en temps réel',
+    ],
+    includedTemplateIds: [],
+    badge: 'Web & Portfolio',
+    isHighlighted: false,
+    sortOrder: 30,
     updatedAt: null,
   },
   {
@@ -132,14 +172,77 @@ export const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     includesAi: true,
     includesOnlineCv: true,
     isActive: true,
+    features: [
+      '13 modèles de CV & 12 en-têtes de lettres',
+      'Exports PDF A4 sans filigrane (4/modèle, 16 au total)',
+      'Suite IA incluse (ATS, lettres & entretien)',
+      'CV en ligne public hébergé 24/7',
+      'Lien personnalisé, contact recruteur & stats',
+    ],
+    includedTemplateIds: [...PASS_RESEARCH_TEMPLATE_IDS],
+    badge: 'Recommandé · Tout inclus',
+    isHighlighted: true,
+    sortOrder: 20,
     updatedAt: null,
   },
 ];
 
-const VALID_PLAN_KEYS = new Set<string>(SUBSCRIPTION_PLAN_KEYS);
+const CORE_PLAN_KEYS_SET = new Set<string>(CORE_SUBSCRIPTION_PLAN_KEYS);
+
+export function isCoreSubscriptionPlanKey(value: unknown): value is CoreSubscriptionPlanKey {
+  return typeof value === 'string' && CORE_PLAN_KEYS_SET.has(value);
+}
 
 export function isValidSubscriptionPlanKey(value: unknown): value is SubscriptionPlanKey {
-  return typeof value === 'string' && VALID_PLAN_KEYS.has(value);
+  return typeof value === 'string' && SUBSCRIPTION_PLAN_KEY_REGEX.test(value.trim());
+}
+
+/**
+ * Generates a safe snake_case plan key slug from a human-readable plan title.
+ */
+export function slugifyPlanKey(name: string): string {
+  const ascii = (name || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 40);
+  if (!ascii) return 'pass_perso';
+  return /^[a-z]/.test(ascii) ? ascii : `pass_${ascii}`;
+}
+
+export function sanitizeSubscriptionFeatures(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const cleaned = item.replace(/\s+/g, ' ').trim().slice(0, MAX_SUBSCRIPTION_FEATURE_LENGTH);
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(cleaned);
+    if (out.length >= MAX_SUBSCRIPTION_FEATURES) break;
+  }
+  return out;
+}
+
+export function sanitizeTemplateIds(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const cleaned = item.trim();
+    if (!/^[a-z0-9][a-z0-9_-]{1,63}$/i.test(cleaned)) continue;
+    if (seen.has(cleaned)) continue;
+    seen.add(cleaned);
+    out.push(cleaned);
+    if (out.length >= MAX_SUBSCRIPTION_TEMPLATES) break;
+  }
+  return out;
 }
 
 export function buildSubscriptionPackId(planKey: SubscriptionPlanKey): string {
@@ -159,49 +262,85 @@ export function getDefaultSubscriptionPlan(planKey: SubscriptionPlanKey): Subscr
   );
 }
 
+function normalizePlan(
+  item: Partial<SubscriptionPlan> & { planKey: string },
+  fallback?: SubscriptionPlan
+): SubscriptionPlan {
+  const priceRaw = Number(item.priceXof);
+  const durationRaw = Number(item.durationDays);
+  const sortRaw = Number(item.sortOrder);
+  const baseFeatures = fallback ? fallback.features : [];
+  const baseTemplates = fallback ? fallback.includedTemplateIds : [];
+
+  const hasExplicitFeatures = Array.isArray(item.features);
+  const hasExplicitTemplates = Array.isArray(item.includedTemplateIds);
+
+  return {
+    planKey: item.planKey.trim(),
+    name:
+      typeof item.name === 'string' && item.name.trim()
+        ? item.name.trim().slice(0, 80)
+        : (fallback?.name ?? item.planKey),
+    description:
+      typeof item.description === 'string'
+        ? item.description.trim().slice(0, 500)
+        : (fallback?.description ?? ''),
+    priceXof:
+      Number.isFinite(priceRaw) && priceRaw >= 0
+        ? Math.min(MAX_SUBSCRIPTION_PRICE_XOF, Math.floor(priceRaw))
+        : (fallback?.priceXof ?? 0),
+    durationDays:
+      Number.isFinite(durationRaw) && durationRaw >= MIN_SUBSCRIPTION_DURATION_DAYS
+        ? Math.min(MAX_SUBSCRIPTION_DURATION_DAYS, Math.floor(durationRaw))
+        : (fallback?.durationDays ?? 30),
+    includesAi:
+      typeof item.includesAi === 'boolean' ? item.includesAi : (fallback?.includesAi ?? false),
+    includesOnlineCv:
+      typeof item.includesOnlineCv === 'boolean'
+        ? item.includesOnlineCv
+        : (fallback?.includesOnlineCv ?? false),
+    isActive: typeof item.isActive === 'boolean' ? item.isActive : (fallback?.isActive ?? true),
+    features: hasExplicitFeatures ? sanitizeSubscriptionFeatures(item.features) : [...baseFeatures],
+    includedTemplateIds: hasExplicitTemplates
+      ? sanitizeTemplateIds(item.includedTemplateIds)
+      : [...baseTemplates],
+    badge:
+      typeof item.badge === 'string'
+        ? item.badge.trim().slice(0, 40)
+        : (fallback?.badge ?? ''),
+    isHighlighted:
+      typeof item.isHighlighted === 'boolean'
+        ? item.isHighlighted
+        : (fallback?.isHighlighted ?? false),
+    sortOrder:
+      Number.isFinite(sortRaw) ? Math.max(0, Math.min(9999, Math.floor(sortRaw))) : (fallback?.sortOrder ?? 100),
+    updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : (fallback?.updatedAt ?? null),
+  };
+}
+
 export function mergeSubscriptionPlans(
   rawPlans: Array<Partial<SubscriptionPlan> & { planKey?: string }> | null | undefined
 ): SubscriptionPlan[] {
   const byKey = new Map<SubscriptionPlanKey, SubscriptionPlan>();
   for (const def of DEFAULT_SUBSCRIPTION_PLANS) {
-    byKey.set(def.planKey, { ...def });
+    byKey.set(def.planKey, {
+      ...def,
+      features: [...def.features],
+      includedTemplateIds: [...def.includedTemplateIds],
+    });
   }
   if (Array.isArray(rawPlans)) {
     for (const item of rawPlans) {
       if (!item || !isValidSubscriptionPlanKey(item.planKey)) continue;
-      const base = byKey.get(item.planKey)!;
-      const priceRaw = Number(item.priceXof);
-      const durationRaw = Number(item.durationDays);
-      byKey.set(item.planKey, {
-        planKey: item.planKey,
-        name:
-          typeof item.name === 'string' && item.name.trim()
-            ? item.name.trim().slice(0, 80)
-            : base.name,
-        description:
-          typeof item.description === 'string'
-            ? item.description.trim().slice(0, 320)
-            : base.description,
-        priceXof:
-          Number.isFinite(priceRaw) && priceRaw >= 0
-            ? Math.min(MAX_SUBSCRIPTION_PRICE_XOF, Math.floor(priceRaw))
-            : base.priceXof,
-        durationDays:
-          Number.isFinite(durationRaw) && durationRaw >= MIN_SUBSCRIPTION_DURATION_DAYS
-            ? Math.min(MAX_SUBSCRIPTION_DURATION_DAYS, Math.floor(durationRaw))
-            : base.durationDays,
-        includesAi:
-          typeof item.includesAi === 'boolean' ? item.includesAi : base.includesAi,
-        includesOnlineCv:
-          typeof item.includesOnlineCv === 'boolean'
-            ? item.includesOnlineCv
-            : base.includesOnlineCv,
-        isActive: typeof item.isActive === 'boolean' ? item.isActive : base.isActive,
-        updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : base.updatedAt,
-      });
+      const cleanKey = item.planKey.trim();
+      const base = byKey.get(cleanKey);
+      byKey.set(cleanKey, normalizePlan({ ...item, planKey: cleanKey }, base));
     }
   }
-  return SUBSCRIPTION_PLAN_KEYS.map((k) => byKey.get(k)!);
+  return Array.from(byKey.values()).sort((a, b) => {
+    if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+    return a.name.localeCompare(b.name, 'fr');
+  });
 }
 
 export function isSubscriptionRecordActive(
@@ -211,6 +350,15 @@ export function isSubscriptionRecordActive(
   if (sub.status !== 'active') return false;
   const exp = new Date(sub.expiresAt).getTime();
   return Number.isFinite(exp) && exp > nowMs;
+}
+
+export function resolveSubscriptionTemplateIds(
+  sub: Pick<UserSubscriptionRecord, 'planKey' | 'includedTemplateIds'>
+): string[] {
+  if (Array.isArray(sub.includedTemplateIds)) {
+    return sanitizeTemplateIds(sub.includedTemplateIds);
+  }
+  return getPassIncludedTemplateIds(sub.planKey);
 }
 
 export function computeSubscriptionEntitlements(
@@ -227,9 +375,9 @@ export function computeSubscriptionEntitlements(
     const exp = new Date(sub.expiresAt).getTime();
     if (isValidSubscriptionPlanKey(sub.planKey)) {
       activePlanKeySet.add(sub.planKey);
-      for (const tplId of getPassIncludedTemplateIds(sub.planKey)) {
-        includedSet.add(tplId);
-      }
+    }
+    for (const tplId of resolveSubscriptionTemplateIds(sub)) {
+      includedSet.add(tplId);
     }
     if (sub.includesAi && exp > aiExpiryMs) {
       aiExpiryMs = exp;
@@ -320,12 +468,6 @@ export interface ActiveSubscriptionsSummary {
   perks: string[];
 }
 
-const PLAN_DISPLAY_PRIORITY: Record<SubscriptionPlanKey, number> = {
-  pro_bundle_monthly: 3,
-  ai_monthly: 2,
-  online_cv_monthly: 1,
-};
-
 export function summarizeActiveSubscriptions(
   subscriptions: UserSubscriptionRecord[],
   plans: SubscriptionPlan[] = DEFAULT_SUBSCRIPTION_PLANS,
@@ -353,14 +495,22 @@ export function summarizeActiveSubscriptions(
 
   const items: ActiveSubscriptionItem[] = Array.from(bestByPlanKey.values())
     .sort((a, b) => {
-      const prioDiff =
-        (PLAN_DISPLAY_PRIORITY[b.planKey] || 0) - (PLAN_DISPLAY_PRIORITY[a.planKey] || 0);
-      if (prioDiff !== 0) return prioDiff;
+      const score = (sub: UserSubscriptionRecord) => {
+        const tplCount = resolveSubscriptionTemplateIds(sub).length;
+        return (sub.includesAi ? 200 : 0) + (sub.includesOnlineCv ? 100 : 0) + tplCount;
+      };
+      const diff = score(b) - score(a);
+      if (diff !== 0) return diff;
       return new Date(b.expiresAt).getTime() - new Date(a.expiresAt).getTime();
     })
     .map((sub) => {
-      const matchedPlan = planByKey.get(sub.planKey) ?? getDefaultSubscriptionPlan(sub.planKey);
+      const matchedPlan = planByKey.get(sub.planKey);
       const name = (matchedPlan?.name || sub.planName || sub.planKey).trim();
+      const tplCount = Array.isArray(sub.includedTemplateIds)
+        ? resolveSubscriptionTemplateIds(sub).length
+        : matchedPlan
+          ? matchedPlan.includedTemplateIds.length
+          : getPassTemplateLimit(sub.planKey);
       return {
         id: sub.id,
         planKey: sub.planKey,
@@ -370,7 +520,7 @@ export function summarizeActiveSubscriptions(
         expiryDateLabel: formatExpiryDateFr(sub.expiresAt),
         includesAi: sub.includesAi,
         includesOnlineCv: sub.includesOnlineCv,
-        templateCount: getPassTemplateLimit(sub.planKey),
+        templateCount: tplCount,
       };
     });
 
@@ -396,29 +546,42 @@ export function summarizeActiveSubscriptions(
   };
 }
 
+export interface SubscriptionPlanValidatedInput {
+  name?: string;
+  description?: string;
+  priceXof: number;
+  durationDays: number;
+  includesAi?: boolean;
+  includesOnlineCv?: boolean;
+  isActive: boolean;
+  features?: string[];
+  includedTemplateIds?: string[];
+  badge?: string;
+  isHighlighted?: boolean;
+  sortOrder?: number;
+}
+
 export function validateSubscriptionPlanInput(input: {
   name?: unknown;
   description?: unknown;
   priceXof?: unknown;
   durationDays?: unknown;
+  includesAi?: unknown;
+  includesOnlineCv?: unknown;
   isActive?: unknown;
+  features?: unknown;
+  includedTemplateIds?: unknown;
+  badge?: unknown;
+  isHighlighted?: unknown;
+  sortOrder?: unknown;
 }):
-  | {
-      ok: true;
-      value: {
-        name?: string;
-        description?: string;
-        priceXof: number;
-        durationDays: number;
-        isActive: boolean;
-      };
-    }
+  | { ok: true; value: SubscriptionPlanValidatedInput }
   | { ok: false; error: string } {
   const price = Number(input.priceXof);
   if (!Number.isInteger(price) || price < 0 || price > MAX_SUBSCRIPTION_PRICE_XOF) {
     return {
       ok: false,
-      error: `Le prix mensuel doit être un entier entre 0 et ${MAX_SUBSCRIPTION_PRICE_XOF.toLocaleString('fr-FR')} FCFA.`,
+      error: `Le prix doit être un entier entre 0 et ${MAX_SUBSCRIPTION_PRICE_XOF.toLocaleString('fr-FR')} FCFA.`,
     };
   }
   const duration = Number(input.durationDays ?? 30);
@@ -433,13 +596,7 @@ export function validateSubscriptionPlanInput(input: {
     };
   }
 
-  const out: {
-    name?: string;
-    description?: string;
-    priceXof: number;
-    durationDays: number;
-    isActive: boolean;
-  } = {
+  const out: SubscriptionPlanValidatedInput = {
     priceXof: price,
     durationDays: duration,
     isActive: input.isActive !== undefined ? Boolean(input.isActive) : true,
@@ -453,7 +610,32 @@ export function validateSubscriptionPlanInput(input: {
     out.name = trimmed;
   }
   if (typeof input.description === 'string') {
-    out.description = input.description.trim().slice(0, 320);
+    out.description = input.description.trim().slice(0, 500);
+  }
+  if (typeof input.includesAi === 'boolean') {
+    out.includesAi = input.includesAi;
+  }
+  if (typeof input.includesOnlineCv === 'boolean') {
+    out.includesOnlineCv = input.includesOnlineCv;
+  }
+  if (Array.isArray(input.features)) {
+    out.features = sanitizeSubscriptionFeatures(input.features);
+  }
+  if (Array.isArray(input.includedTemplateIds)) {
+    out.includedTemplateIds = sanitizeTemplateIds(input.includedTemplateIds);
+  }
+  if (typeof input.badge === 'string') {
+    out.badge = input.badge.trim().slice(0, 40);
+  }
+  if (typeof input.isHighlighted === 'boolean') {
+    out.isHighlighted = input.isHighlighted;
+  }
+  if (input.sortOrder !== undefined) {
+    const sortNum = Number(input.sortOrder);
+    if (!Number.isInteger(sortNum) || sortNum < 0 || sortNum > 9999) {
+      return { ok: false, error: 'L’ordre d’affichage doit être un entier entre 0 et 9999.' };
+    }
+    out.sortOrder = sortNum;
   }
 
   return { ok: true, value: out };

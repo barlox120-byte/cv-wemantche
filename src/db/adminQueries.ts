@@ -25,9 +25,13 @@ import {
 import {
   DEFAULT_SUBSCRIPTION_PLANS,
   computeSubscriptionEntitlements,
-  getPassIncludedTemplateIds,
+  isCoreSubscriptionPlanKey,
   isValidSubscriptionPlanKey,
   mergeSubscriptionPlans,
+  resolveSubscriptionTemplateIds,
+  sanitizeSubscriptionFeatures,
+  sanitizeTemplateIds,
+  slugifyPlanKey,
   validateSubscriptionPlanInput,
   type SubscriptionEntitlements,
   type SubscriptionPlan,
@@ -251,10 +255,20 @@ export async function ensureAdminSchemaDb(pool: Pool): Promise<void> {
         includes_ai BOOLEAN NOT NULL DEFAULT false,
         includes_online_cv BOOLEAN NOT NULL DEFAULT false,
         is_active BOOLEAN NOT NULL DEFAULT true,
+        features JSONB,
+        included_template_ids JSONB,
+        badge TEXT NOT NULL DEFAULT '',
+        is_highlighted BOOLEAN NOT NULL DEFAULT false,
+        sort_order INTEGER NOT NULL DEFAULT 100,
         updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
         updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )
     `);
+    await pool.query(`ALTER TABLE subscription_plans ADD COLUMN IF NOT EXISTS features JSONB`);
+    await pool.query(`ALTER TABLE subscription_plans ADD COLUMN IF NOT EXISTS included_template_ids JSONB`);
+    await pool.query(`ALTER TABLE subscription_plans ADD COLUMN IF NOT EXISTS badge TEXT NOT NULL DEFAULT ''`);
+    await pool.query(`ALTER TABLE subscription_plans ADD COLUMN IF NOT EXISTS is_highlighted BOOLEAN NOT NULL DEFAULT false`);
+    await pool.query(`ALTER TABLE subscription_plans ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 100`);
     await pool.query(`
       CREATE TABLE IF NOT EXISTS user_subscriptions (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -282,10 +296,15 @@ export async function ensureAdminSchemaDb(pool: Pool): Promise<void> {
     for (const plan of DEFAULT_SUBSCRIPTION_PLANS) {
       await pool.query(
         `INSERT INTO subscription_plans (
-           plan_key, name, description, price_xof, duration_days, includes_ai, includes_online_cv, is_active
+           plan_key, name, description, price_xof, duration_days, includes_ai, includes_online_cv, is_active,
+           features, included_template_ids, badge, is_highlighted, sort_order
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         ON CONFLICT (plan_key) DO NOTHING`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11, $12, $13)
+         ON CONFLICT (plan_key) DO UPDATE SET
+           features = COALESCE(subscription_plans.features, EXCLUDED.features),
+           included_template_ids = COALESCE(subscription_plans.included_template_ids, EXCLUDED.included_template_ids),
+           badge = CASE WHEN subscription_plans.badge = '' THEN EXCLUDED.badge ELSE subscription_plans.badge END,
+           sort_order = CASE WHEN subscription_plans.sort_order = 100 THEN EXCLUDED.sort_order ELSE subscription_plans.sort_order END`,
         [
           plan.planKey,
           plan.name,
@@ -295,6 +314,11 @@ export async function ensureAdminSchemaDb(pool: Pool): Promise<void> {
           plan.includesAi,
           plan.includesOnlineCv,
           plan.isActive,
+          JSON.stringify(plan.features),
+          JSON.stringify(plan.includedTemplateIds),
+          plan.badge,
+          plan.isHighlighted,
+          plan.sortOrder,
         ]
       );
     }
@@ -1399,8 +1423,9 @@ export async function unlockTemplateForUserDb(
   let includedByActivePass = false;
   try {
     const passRes = await pool.query(
-      `SELECT us.plan_key
+      `SELECT us.plan_key, sp.included_template_ids
        FROM user_subscriptions us
+       LEFT JOIN subscription_plans sp ON sp.plan_key = us.plan_key
        WHERE us.user_id = $1
          AND us.status = 'active'
          AND us.expires_at > now()`,
@@ -1408,7 +1433,12 @@ export async function unlockTemplateForUserDb(
     );
     for (const row of passRes.rows) {
       const pk = String(row.plan_key || '');
-      if (isValidSubscriptionPlanKey(pk) && getPassIncludedTemplateIds(pk).includes(cleanId)) {
+      const rawTpls = parseJsonArraySafe(row.included_template_ids);
+      const ids = resolveSubscriptionTemplateIds({
+        planKey: pk,
+        includedTemplateIds: rawTpls,
+      });
+      if (ids.includes(cleanId)) {
         includedByActivePass = true;
         break;
       }
@@ -1621,9 +1651,27 @@ export interface AdminUserSubscriptionRow extends UserSubscriptionRecord {
   userName: string;
 }
 
+function parseJsonArraySafe(raw: unknown): string[] | null {
+  if (raw === null || raw === undefined) return null;
+  if (Array.isArray(raw)) return raw.filter((x): x is string => typeof x === 'string');
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 function mapSubscriptionPlanRow(row: Record<string, any>): SubscriptionPlan {
+  const rawFeatures = parseJsonArraySafe(row.features);
+  const rawTemplates = parseJsonArraySafe(row.included_template_ids);
+  const planKey = String(row.plan_key || '') as SubscriptionPlanKey;
+  const fallback = DEFAULT_SUBSCRIPTION_PLANS.find((d) => d.planKey === planKey);
   return {
-    planKey: String(row.plan_key) as SubscriptionPlanKey,
+    planKey,
     name: String(row.name || ''),
     description: String(row.description || ''),
     priceXof: Math.max(0, Math.floor(Number(row.price_xof) || 0)),
@@ -1631,6 +1679,27 @@ function mapSubscriptionPlanRow(row: Record<string, any>): SubscriptionPlan {
     includesAi: Boolean(row.includes_ai),
     includesOnlineCv: Boolean(row.includes_online_cv),
     isActive: row.is_active !== false,
+    features:
+      rawFeatures !== null
+        ? sanitizeSubscriptionFeatures(rawFeatures)
+        : fallback
+          ? [...fallback.features]
+          : [],
+    includedTemplateIds:
+      rawTemplates !== null
+        ? sanitizeTemplateIds(rawTemplates)
+        : fallback
+          ? [...fallback.includedTemplateIds]
+          : [],
+    badge: typeof row.badge === 'string' ? row.badge.trim().slice(0, 40) : (fallback?.badge ?? ''),
+    isHighlighted:
+      row.is_highlighted !== undefined && row.is_highlighted !== null
+        ? Boolean(row.is_highlighted)
+        : (fallback?.isHighlighted ?? false),
+    sortOrder:
+      row.sort_order !== undefined && row.sort_order !== null && Number.isFinite(Number(row.sort_order))
+        ? Math.max(0, Math.min(9999, Math.floor(Number(row.sort_order))))
+        : (fallback?.sortOrder ?? 100),
     updatedAt: toIsoOrNull(row.updated_at),
   };
 }
@@ -1639,6 +1708,7 @@ function mapUserSubscriptionRow(row: Record<string, any>): UserSubscriptionRecor
   const statusRaw = String(row.status || 'active');
   const status: SubscriptionStatus =
     statusRaw === 'revoked' ? 'revoked' : statusRaw === 'expired' ? 'expired' : 'active';
+  const rawTemplates = parseJsonArraySafe(row.included_template_ids);
   return {
     id: String(row.id),
     userId: String(row.user_id),
@@ -1650,6 +1720,7 @@ function mapUserSubscriptionRow(row: Record<string, any>): UserSubscriptionRecor
     expiresAt: toIsoOrNull(row.expires_at) || new Date().toISOString(),
     includesAi: Boolean(row.includes_ai),
     includesOnlineCv: Boolean(row.includes_online_cv),
+    includedTemplateIds: rawTemplates !== null ? sanitizeTemplateIds(rawTemplates) : null,
     fedapayTxId: row.fedapay_tx_id ? String(row.fedapay_tx_id) : null,
     grantedBy: row.granted_by ? String(row.granted_by) : null,
     createdAt: toIsoOrNull(row.created_at),
@@ -1661,15 +1732,21 @@ export async function getPublicSubscriptionPlansDb(pool: Pool): Promise<Subscrip
   await ensureAdminSchemaDb(pool);
   try {
     const res = await pool.query(
-      `SELECT plan_key, name, description, price_xof, duration_days, includes_ai, includes_online_cv, is_active, updated_at
-       FROM subscription_plans`
+      `SELECT plan_key, name, description, price_xof, duration_days, includes_ai, includes_online_cv, is_active,
+              features, included_template_ids, badge, is_highlighted, sort_order, updated_at
+       FROM subscription_plans
+       ORDER BY sort_order ASC, name ASC`
     );
     const rows = res.rows
       .filter((r) => isValidSubscriptionPlanKey(String(r.plan_key || '')))
       .map(mapSubscriptionPlanRow);
     return mergeSubscriptionPlans(rows);
   } catch {
-    return DEFAULT_SUBSCRIPTION_PLANS.map((p) => ({ ...p }));
+    return DEFAULT_SUBSCRIPTION_PLANS.map((p) => ({
+      ...p,
+      features: [...p.features],
+      includedTemplateIds: [...p.includedTemplateIds],
+    }));
   }
 }
 
@@ -1694,7 +1771,7 @@ export async function listUserSubscriptionsDb(
     const res = await pool.query(
       `SELECT us.id, us.user_id, us.plan_key, us.status, us.price_xof, us.starts_at, us.expires_at,
               us.fedapay_tx_id, us.granted_by, us.created_at, us.updated_at,
-              sp.name AS plan_name, sp.includes_ai, sp.includes_online_cv
+              sp.name AS plan_name, sp.includes_ai, sp.includes_online_cv, sp.included_template_ids
        FROM user_subscriptions us
        JOIN subscription_plans sp ON sp.plan_key = us.plan_key
        WHERE us.user_id = $1
@@ -1740,7 +1817,7 @@ export async function activateOrExtendSubscriptionDb(
       const existingTx = await client.query(
         `SELECT us.id, us.user_id, us.plan_key, us.status, us.price_xof, us.starts_at, us.expires_at,
                 us.fedapay_tx_id, us.granted_by, us.created_at, us.updated_at,
-                sp.name AS plan_name, sp.includes_ai, sp.includes_online_cv
+                sp.name AS plan_name, sp.includes_ai, sp.includes_online_cv, sp.included_template_ids
          FROM user_subscriptions us
          JOIN subscription_plans sp ON sp.plan_key = us.plan_key
          WHERE us.fedapay_tx_id = $1
@@ -1797,7 +1874,7 @@ export async function activateOrExtendSubscriptionDb(
     const insertedRes = await client.query(
       `SELECT us.id, us.user_id, us.plan_key, us.status, us.price_xof, us.starts_at, us.expires_at,
               us.fedapay_tx_id, us.granted_by, us.created_at, us.updated_at,
-              sp.name AS plan_name, sp.includes_ai, sp.includes_online_cv
+              sp.name AS plan_name, sp.includes_ai, sp.includes_online_cv, sp.included_template_ids
        FROM user_subscriptions us
        JOIN subscription_plans sp ON sp.plan_key = us.plan_key
        WHERE us.id = $1
@@ -1820,6 +1897,107 @@ export async function activateOrExtendSubscriptionDb(
   }
 }
 
+export async function createAdminSubscriptionPlanDb(
+  pool: Pool,
+  actorId: string,
+  input: {
+    planKey?: unknown;
+    name?: unknown;
+    description?: unknown;
+    priceXof?: unknown;
+    durationDays?: unknown;
+    includesAi?: unknown;
+    includesOnlineCv?: unknown;
+    isActive?: unknown;
+    features?: unknown;
+    includedTemplateIds?: unknown;
+    badge?: unknown;
+    isHighlighted?: unknown;
+    sortOrder?: unknown;
+  }
+): Promise<{ plan: SubscriptionPlan; plans: SubscriptionPlan[] }> {
+  const rawName = typeof input.name === 'string' ? input.name.trim() : '';
+  if (rawName.length < 2 || rawName.length > 80) {
+    throw new AdminGuardError('Le nom de la formule doit contenir entre 2 et 80 caractères.', 400);
+  }
+  const rawKey =
+    typeof input.planKey === 'string' && input.planKey.trim()
+      ? input.planKey.trim().toLowerCase()
+      : slugifyPlanKey(rawName);
+  if (!isValidSubscriptionPlanKey(rawKey)) {
+    throw new AdminGuardError(
+      'Identifiant de formule invalide (lettres minuscules, chiffres et underscore uniquement, 2 à 48 caractères).',
+      400
+    );
+  }
+  const validation = validateSubscriptionPlanInput({ ...input, name: rawName });
+  if (!validation.ok) {
+    throw new AdminGuardError(validation.error, 400);
+  }
+  await ensureAdminSchemaDb(pool);
+
+  const dup = await pool.query(`SELECT 1 FROM subscription_plans WHERE plan_key = $1 LIMIT 1`, [
+    rawKey,
+  ]);
+  if (dup.rows[0]) {
+    throw new AdminGuardError(`Une formule avec l’identifiant « ${rawKey} » existe déjà.`, 409);
+  }
+
+  const nextFeatures = validation.value.features ?? [];
+  const nextTemplates = validation.value.includedTemplateIds ?? [];
+  const nextAi = validation.value.includesAi ?? false;
+  const nextOnline = validation.value.includesOnlineCv ?? false;
+  const nextBadge = validation.value.badge ?? '';
+  const nextHighlighted = validation.value.isHighlighted ?? false;
+  const nextSort = validation.value.sortOrder ?? 100;
+
+  await pool.query(
+    `INSERT INTO subscription_plans (
+       plan_key, name, description, price_xof, duration_days, includes_ai, includes_online_cv, is_active,
+       features, included_template_ids, badge, is_highlighted, sort_order, updated_by, updated_at
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11, $12, $13, $14, now())`,
+    [
+      rawKey,
+      validation.value.name ?? rawName,
+      validation.value.description ?? '',
+      validation.value.priceXof,
+      validation.value.durationDays,
+      nextAi,
+      nextOnline,
+      validation.value.isActive,
+      JSON.stringify(nextFeatures),
+      JSON.stringify(nextTemplates),
+      nextBadge,
+      nextHighlighted,
+      nextSort,
+      actorId,
+    ]
+  );
+
+  await logAdminAuditDb(pool, {
+    adminUserId: actorId,
+    action: 'subscription_plan.create',
+    targetType: 'subscription_plan',
+    targetId: rawKey,
+    details: {
+      planKey: rawKey,
+      name: validation.value.name ?? rawName,
+      priceXof: validation.value.priceXof,
+      durationDays: validation.value.durationDays,
+      includesAi: nextAi,
+      includesOnlineCv: nextOnline,
+      featuresCount: nextFeatures.length,
+      templatesCount: nextTemplates.length,
+      isActive: validation.value.isActive,
+    },
+  });
+
+  const plans = await listAdminSubscriptionPlansDb(pool);
+  const created = plans.find((p) => p.planKey === rawKey) ?? plans[plans.length - 1];
+  return { plan: created, plans };
+}
+
 export async function upsertAdminSubscriptionPlanDb(
   pool: Pool,
   actorId: string,
@@ -1829,7 +2007,14 @@ export async function upsertAdminSubscriptionPlanDb(
     description?: unknown;
     priceXof?: unknown;
     durationDays?: unknown;
+    includesAi?: unknown;
+    includesOnlineCv?: unknown;
     isActive?: unknown;
+    features?: unknown;
+    includedTemplateIds?: unknown;
+    badge?: unknown;
+    isHighlighted?: unknown;
+    sortOrder?: unknown;
   }
 ): Promise<SubscriptionPlan[]> {
   if (!isValidSubscriptionPlanKey(planKey)) {
@@ -1850,18 +2035,46 @@ export async function upsertAdminSubscriptionPlanDb(
     validation.value.description !== undefined
       ? validation.value.description
       : existing.description;
+  const nextAi =
+    validation.value.includesAi !== undefined ? validation.value.includesAi : existing.includesAi;
+  const nextOnline =
+    validation.value.includesOnlineCv !== undefined
+      ? validation.value.includesOnlineCv
+      : existing.includesOnlineCv;
+  const nextFeatures =
+    validation.value.features !== undefined ? validation.value.features : existing.features;
+  const nextTemplates =
+    validation.value.includedTemplateIds !== undefined
+      ? validation.value.includedTemplateIds
+      : existing.includedTemplateIds;
+  const nextBadge =
+    validation.value.badge !== undefined ? validation.value.badge : existing.badge;
+  const nextHighlighted =
+    validation.value.isHighlighted !== undefined
+      ? validation.value.isHighlighted
+      : existing.isHighlighted;
+  const nextSort =
+    validation.value.sortOrder !== undefined ? validation.value.sortOrder : existing.sortOrder;
 
   await pool.query(
     `INSERT INTO subscription_plans (
-       plan_key, name, description, price_xof, duration_days, includes_ai, includes_online_cv, is_active, updated_by, updated_at
+       plan_key, name, description, price_xof, duration_days, includes_ai, includes_online_cv, is_active,
+       features, included_template_ids, badge, is_highlighted, sort_order, updated_by, updated_at
      )
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11, $12, $13, $14, now())
      ON CONFLICT (plan_key) DO UPDATE SET
        name = EXCLUDED.name,
        description = EXCLUDED.description,
        price_xof = EXCLUDED.price_xof,
        duration_days = EXCLUDED.duration_days,
+       includes_ai = EXCLUDED.includes_ai,
+       includes_online_cv = EXCLUDED.includes_online_cv,
        is_active = EXCLUDED.is_active,
+       features = EXCLUDED.features,
+       included_template_ids = EXCLUDED.included_template_ids,
+       badge = EXCLUDED.badge,
+       is_highlighted = EXCLUDED.is_highlighted,
+       sort_order = EXCLUDED.sort_order,
        updated_by = EXCLUDED.updated_by,
        updated_at = now()`,
     [
@@ -1870,9 +2083,14 @@ export async function upsertAdminSubscriptionPlanDb(
       nextDescription,
       validation.value.priceXof,
       validation.value.durationDays,
-      existing.includesAi,
-      existing.includesOnlineCv,
+      nextAi,
+      nextOnline,
       validation.value.isActive,
+      JSON.stringify(nextFeatures),
+      JSON.stringify(nextTemplates),
+      nextBadge,
+      nextHighlighted,
+      nextSort,
       actorId,
     ]
   );
@@ -1887,8 +2105,59 @@ export async function upsertAdminSubscriptionPlanDb(
       name: nextName,
       priceXof: validation.value.priceXof,
       durationDays: validation.value.durationDays,
+      includesAi: nextAi,
+      includesOnlineCv: nextOnline,
+      featuresCount: nextFeatures.length,
+      templatesCount: nextTemplates.length,
       isActive: validation.value.isActive,
+      isHighlighted: nextHighlighted,
+      sortOrder: nextSort,
     },
+  });
+
+  return listAdminSubscriptionPlansDb(pool);
+}
+
+export async function deleteAdminSubscriptionPlanDb(
+  pool: Pool,
+  actorId: string,
+  planKey: string
+): Promise<SubscriptionPlan[]> {
+  if (!isValidSubscriptionPlanKey(planKey)) {
+    throw new AdminGuardError('Identifiant de formule invalide.', 400);
+  }
+  if (isCoreSubscriptionPlanKey(planKey)) {
+    throw new AdminGuardError(
+      'Les 3 formules principales ne peuvent pas être supprimées : désactivez-les plutôt.',
+      400
+    );
+  }
+  await ensureAdminSchemaDb(pool);
+  const existing = await pool.query(`SELECT plan_key, name FROM subscription_plans WHERE plan_key = $1 LIMIT 1`, [
+    planKey,
+  ]);
+  if (!existing.rows[0]) {
+    throw new AdminGuardError('Formule introuvable.', 404);
+  }
+  const usage = await pool.query(
+    `SELECT COUNT(*)::int AS cnt FROM user_subscriptions WHERE plan_key = $1`,
+    [planKey]
+  );
+  const usageCount = Number(usage.rows[0]?.cnt || 0);
+  if (usageCount > 0) {
+    throw new AdminGuardError(
+      `Impossible de supprimer cette formule car ${usageCount} abonnement(s) utilisateur y sont rattachés. Désactivez-la plutôt.`,
+      409
+    );
+  }
+
+  await pool.query(`DELETE FROM subscription_plans WHERE plan_key = $1`, [planKey]);
+  await logAdminAuditDb(pool, {
+    adminUserId: actorId,
+    action: 'subscription_plan.delete',
+    targetType: 'subscription_plan',
+    targetId: planKey,
+    details: { planKey, name: String(existing.rows[0].name || '') },
   });
 
   return listAdminSubscriptionPlansDb(pool);
@@ -1926,7 +2195,7 @@ export async function listAdminUserSubscriptionsDb(
     const res = await pool.query(
       `SELECT us.id, us.user_id, us.plan_key, us.status, us.price_xof, us.starts_at, us.expires_at,
               us.fedapay_tx_id, us.granted_by, us.created_at, us.updated_at,
-              sp.name AS plan_name, sp.includes_ai, sp.includes_online_cv,
+              sp.name AS plan_name, sp.includes_ai, sp.includes_online_cv, sp.included_template_ids,
               u.email AS user_email, u.full_name AS user_name
        FROM user_subscriptions us
        JOIN subscription_plans sp ON sp.plan_key = us.plan_key

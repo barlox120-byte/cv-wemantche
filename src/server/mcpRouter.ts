@@ -63,8 +63,7 @@ import { CV_TEMPLATES } from '../data/cvTemplates.ts';
 import { LETTER_LAYOUT_CONFIGS } from '../data/letterheads.ts';
 import {
   computeRemainingDays,
-  getPassIncludedTemplateIds,
-  isValidSubscriptionPlanKey,
+  resolveSubscriptionTemplateIds,
 } from '../utils/subscriptions.ts';
 
 const CV_TEMPLATE_NAME_BY_ID = new Map(CV_TEMPLATES.map((t) => [t.id, t.name]));
@@ -143,7 +142,7 @@ async function getUserMcpEntitlementsDb(userId: string): Promise<McpEntitlements
     pool
       .query(
         `SELECT us.plan_key, us.status, us.price_xof, us.starts_at, us.expires_at,
-                sp.name, sp.includes_ai, sp.includes_online_cv
+                sp.name, sp.includes_ai, sp.includes_online_cv, sp.included_template_ids
          FROM user_subscriptions us
          LEFT JOIN subscription_plans sp ON sp.plan_key = us.plan_key
          WHERE us.user_id = $1
@@ -161,6 +160,7 @@ async function getUserMcpEntitlementsDb(userId: string): Promise<McpEntitlements
           name?: string;
           includes_ai?: boolean;
           includes_online_cv?: boolean;
+          included_template_ids?: unknown;
         }>,
       })),
   ]);
@@ -179,9 +179,24 @@ async function getUserMcpEntitlementsDb(userId: string): Promise<McpEntitlements
     const expiresAt = r.expires_at instanceof Date ? r.expires_at.toISOString() : String(r.expires_at);
     const expMs = new Date(expiresAt).getTime();
     const isRunning = status === 'active' && Number.isFinite(expMs) && expMs > nowMs;
-    const includedIds = isValidSubscriptionPlanKey(planKey)
-      ? getPassIncludedTemplateIds(planKey)
-      : [];
+    const rawIncluded = r.included_template_ids;
+    let parsedIncluded: string[] | null = null;
+    if (Array.isArray(rawIncluded)) {
+      parsedIncluded = rawIncluded.filter((x): x is string => typeof x === 'string');
+    } else if (typeof rawIncluded === 'string' && rawIncluded.trim()) {
+      try {
+        const decoded = JSON.parse(rawIncluded);
+        if (Array.isArray(decoded)) {
+          parsedIncluded = decoded.filter((x): x is string => typeof x === 'string');
+        }
+      } catch {
+        parsedIncluded = null;
+      }
+    }
+    const includedIds = resolveSubscriptionTemplateIds({
+      planKey,
+      includedTemplateIds: parsedIncluded,
+    });
 
     if (isRunning) {
       activePlans.push({

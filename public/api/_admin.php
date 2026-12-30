@@ -1136,9 +1136,11 @@ function handleUnlockTemplatePhp(PDO $pdo, string $templateId): never
 
     $includedByActivePass = false;
     try {
+        ensureSubscriptionsSchemaPhp($pdo);
         $passStmt = $pdo->prepare(
-            "SELECT us.plan_key
+            "SELECT us.plan_key, sp.included_template_ids
              FROM user_subscriptions us
+             LEFT JOIN subscription_plans sp ON sp.plan_key = us.plan_key
              WHERE us.user_id = :uid
                AND us.status = 'active'
                AND us.expires_at > now()"
@@ -1146,7 +1148,9 @@ function handleUnlockTemplatePhp(PDO $pdo, string $templateId): never
         $passStmt->execute([':uid' => $userId]);
         foreach ($passStmt->fetchAll() as $pRow) {
             $pk = (string) ($pRow['plan_key'] ?? '');
-            if (in_array($cleanId, getPassIncludedTemplateIdsPhp($pk), true)) {
+            $parsedIds = parseJsonStringArrayPhp($pRow['included_template_ids'] ?? null);
+            $effectiveIds = $parsedIds !== null ? $parsedIds : getPassIncludedTemplateIdsPhp($pk);
+            if (in_array($cleanId, $effectiveIds, true)) {
                 $includedByActivePass = true;
                 break;
             }
@@ -1564,6 +1568,126 @@ function getPassIncludedTemplateIdsPhp(string $planKey): array
     return [];
 }
 
+function coreSubscriptionPlanKeysPhp(): array
+{
+    return ['ai_monthly', 'online_cv_monthly', 'pro_bundle_monthly'];
+}
+
+function isCoreSubscriptionPlanKeyPhp(mixed $value): bool
+{
+    return is_string($value) && in_array($value, coreSubscriptionPlanKeysPhp(), true);
+}
+
+function isValidSubscriptionPlanKeyPhp(mixed $value): bool
+{
+    return is_string($value) && preg_match('/^[a-z][a-z0-9_]{1,47}$/', trim($value)) === 1;
+}
+
+function slugifyPlanKeyPhp(string $name): string
+{
+    $clean = trim($name);
+    if (function_exists('iconv')) {
+        $converted = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $clean);
+        if (is_string($converted)) {
+            $clean = $converted;
+        }
+    }
+    $slug = strtolower($clean);
+    $slug = preg_replace('/[^a-z0-9]+/', '_', $slug) ?? '';
+    $slug = trim($slug, '_');
+    $slug = substr($slug, 0, 40);
+    if ($slug === '') {
+        return 'pass_perso';
+    }
+    return preg_match('/^[a-z]/', $slug) === 1 ? $slug : ('pass_' . $slug);
+}
+
+function parseJsonStringArrayPhp(mixed $raw): ?array
+{
+    if ($raw === null) {
+        return null;
+    }
+    if (is_array($raw)) {
+        $out = [];
+        foreach ($raw as $item) {
+            if (is_string($item)) {
+                $out[] = $item;
+            }
+        }
+        return $out;
+    }
+    if (!is_string($raw) || trim($raw) === '') {
+        return null;
+    }
+    $decoded = json_decode($raw, true);
+    if (!is_array($decoded)) {
+        return null;
+    }
+    $out = [];
+    foreach ($decoded as $item) {
+        if (is_string($item)) {
+            $out[] = $item;
+        }
+    }
+    return $out;
+}
+
+function sanitizeSubscriptionFeaturesPhp(mixed $raw): array
+{
+    if (!is_array($raw)) {
+        return [];
+    }
+    $seen = [];
+    $out = [];
+    foreach ($raw as $item) {
+        if (!is_string($item)) {
+            continue;
+        }
+        $cleaned = preg_replace('/\s+/', ' ', trim($item)) ?? '';
+        $cleaned = mb_substr($cleaned, 0, 160);
+        if ($cleaned === '') {
+            continue;
+        }
+        $key = mb_strtolower($cleaned);
+        if (isset($seen[$key])) {
+            continue;
+        }
+        $seen[$key] = true;
+        $out[] = $cleaned;
+        if (count($out) >= 20) {
+            break;
+        }
+    }
+    return $out;
+}
+
+function sanitizeTemplateIdsPhp(mixed $raw): array
+{
+    if (!is_array($raw)) {
+        return [];
+    }
+    $seen = [];
+    $out = [];
+    foreach ($raw as $item) {
+        if (!is_string($item)) {
+            continue;
+        }
+        $cleaned = trim($item);
+        if (preg_match('/^[a-z0-9][a-z0-9_-]{1,63}$/i', $cleaned) !== 1) {
+            continue;
+        }
+        if (isset($seen[$cleaned])) {
+            continue;
+        }
+        $seen[$cleaned] = true;
+        $out[] = $cleaned;
+        if (count($out) >= 100) {
+            break;
+        }
+    }
+    return $out;
+}
+
 function defaultSubscriptionPlansPhp(): array
 {
     return [
@@ -1576,17 +1700,17 @@ function defaultSubscriptionPlansPhp(): array
             'includesAi' => true,
             'includesOnlineCv' => false,
             'isActive' => true,
-            'updatedAt' => null,
-        ],
-        [
-            'planKey' => 'online_cv_monthly',
-            'name' => 'Portfolio 30j',
-            'description' => 'Publication et mise à jour de votre CV en ligne public (lien personnalisé, formulaire recruteur, statistiques) pendant 30 jours. Paiement unique.',
-            'priceXof' => 1000,
-            'durationDays' => 30,
-            'includesAi' => false,
-            'includesOnlineCv' => true,
-            'isActive' => true,
+            'features' => [
+                '5 modèles de CV & 12 en-têtes de lettres',
+                'Exports PDF A4 sans filigrane (4/modèle, 16 au total)',
+                'Rédaction & import IA inclus (PDF, Word)',
+                'Analyseur ATS ciblé par offre d’emploi',
+                'Coach de simulation d’entretien IA',
+            ],
+            'includedTemplateIds' => getPassSprintTemplateIdsPhp(),
+            'badge' => 'Accès intensif',
+            'isHighlighted' => false,
+            'sortOrder' => 10,
             'updatedAt' => null,
         ],
         [
@@ -1598,14 +1722,41 @@ function defaultSubscriptionPlansPhp(): array
             'includesAi' => true,
             'includesOnlineCv' => true,
             'isActive' => true,
+            'features' => [
+                '13 modèles de CV & 12 en-têtes de lettres',
+                'Exports PDF A4 sans filigrane (4/modèle, 16 au total)',
+                'Suite IA incluse (ATS, lettres & entretien)',
+                'CV en ligne public hébergé 24/7',
+                'Lien personnalisé, contact recruteur & stats',
+            ],
+            'includedTemplateIds' => getPassResearchTemplateIdsPhp(),
+            'badge' => 'Recommandé · Tout inclus',
+            'isHighlighted' => true,
+            'sortOrder' => 20,
+            'updatedAt' => null,
+        ],
+        [
+            'planKey' => 'online_cv_monthly',
+            'name' => 'Portfolio 30j',
+            'description' => 'Publication et mise à jour de votre CV en ligne public (lien personnalisé, formulaire recruteur, statistiques) pendant 30 jours. Paiement unique.',
+            'priceXof' => 1000,
+            'durationDays' => 30,
+            'includesAi' => false,
+            'includesOnlineCv' => true,
+            'isActive' => true,
+            'features' => [
+                'CV en ligne public hébergé 24/7',
+                'Lien personnalisé partageable',
+                'Formulaire de contact recruteur intégré',
+                'Statistiques de vues et clics en temps réel',
+            ],
+            'includedTemplateIds' => [],
+            'badge' => 'Web & Portfolio',
+            'isHighlighted' => false,
+            'sortOrder' => 30,
             'updatedAt' => null,
         ],
     ];
-}
-
-function isValidSubscriptionPlanKeyPhp(mixed $value): bool
-{
-    return is_string($value) && in_array($value, ['ai_monthly', 'online_cv_monthly', 'pro_bundle_monthly'], true);
 }
 
 function parseSubscriptionPlanKeyFromPackIdPhp(string $packId): ?string
@@ -1636,10 +1787,21 @@ function ensureSubscriptionsSchemaPhp(PDO $pdo): void
                 includes_ai BOOLEAN NOT NULL DEFAULT false,
                 includes_online_cv BOOLEAN NOT NULL DEFAULT false,
                 is_active BOOLEAN NOT NULL DEFAULT true,
+                features JSONB,
+                included_template_ids JSONB,
+                badge TEXT NOT NULL DEFAULT \'\',
+                is_highlighted BOOLEAN NOT NULL DEFAULT false,
+                sort_order INTEGER NOT NULL DEFAULT 100,
                 updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
             )'
         );
+        $pdo->exec('ALTER TABLE subscription_plans ADD COLUMN IF NOT EXISTS features JSONB');
+        $pdo->exec('ALTER TABLE subscription_plans ADD COLUMN IF NOT EXISTS included_template_ids JSONB');
+        $pdo->exec('ALTER TABLE subscription_plans ADD COLUMN IF NOT EXISTS badge TEXT NOT NULL DEFAULT \'\'');
+        $pdo->exec('ALTER TABLE subscription_plans ADD COLUMN IF NOT EXISTS is_highlighted BOOLEAN NOT NULL DEFAULT false');
+        $pdo->exec('ALTER TABLE subscription_plans ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 100');
+
         $pdo->exec(
             'CREATE TABLE IF NOT EXISTS user_subscriptions (
                 id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1661,11 +1823,24 @@ function ensureSubscriptionsSchemaPhp(PDO $pdo): void
 
         $seedStmt = $pdo->prepare(
             'INSERT INTO subscription_plans (
-                plan_key, name, description, price_xof, duration_days, includes_ai, includes_online_cv, is_active
-            ) VALUES (:key, :name, :desc, :price, :days, :ai, :online, :active)
+                plan_key, name, description, price_xof, duration_days, includes_ai, includes_online_cv, is_active,
+                features, included_template_ids, badge, is_highlighted, sort_order
+            ) VALUES (:key, :name, :desc, :price, :days, :ai, :online, :active, CAST(:features AS jsonb), CAST(:templates AS jsonb), :badge, :highlighted, :sort_order)
             ON CONFLICT (plan_key) DO NOTHING'
         );
+        $backfillStmt = $pdo->prepare(
+            'UPDATE subscription_plans
+             SET features = COALESCE(features, CAST(:features AS jsonb)),
+                 included_template_ids = COALESCE(included_template_ids, CAST(:templates AS jsonb)),
+                 badge = CASE WHEN badge IS NULL OR badge = \'\' THEN :badge ELSE badge END,
+                 is_highlighted = CASE WHEN :plan_key_hi = \'pro_bundle_monthly\' AND sort_order = 100 THEN true ELSE is_highlighted END,
+                 sort_order = CASE WHEN sort_order = 100 THEN :sort_order ELSE sort_order END
+             WHERE plan_key = :plan_key
+               AND (features IS NULL OR included_template_ids IS NULL)'
+        );
         foreach (defaultSubscriptionPlansPhp() as $plan) {
+            $featuresJson = json_encode($plan['features'], JSON_UNESCAPED_UNICODE);
+            $templatesJson = json_encode($plan['includedTemplateIds'], JSON_UNESCAPED_UNICODE);
             $seedStmt->execute([
                 ':key' => $plan['planKey'],
                 ':name' => $plan['name'],
@@ -1675,6 +1850,19 @@ function ensureSubscriptionsSchemaPhp(PDO $pdo): void
                 ':ai' => $plan['includesAi'] ? 'true' : 'false',
                 ':online' => $plan['includesOnlineCv'] ? 'true' : 'false',
                 ':active' => $plan['isActive'] ? 'true' : 'false',
+                ':features' => $featuresJson,
+                ':templates' => $templatesJson,
+                ':badge' => (string) $plan['badge'],
+                ':highlighted' => $plan['isHighlighted'] ? 'true' : 'false',
+                ':sort_order' => (int) $plan['sortOrder'],
+            ]);
+            $backfillStmt->execute([
+                ':plan_key' => $plan['planKey'],
+                ':plan_key_hi' => $plan['planKey'],
+                ':features' => $featuresJson,
+                ':templates' => $templatesJson,
+                ':badge' => (string) $plan['badge'],
+                ':sort_order' => (int) $plan['sortOrder'],
             ]);
         }
     } catch (Throwable $e) {
@@ -1686,6 +1874,9 @@ function mapUserSubscriptionRowPhp(array $row): array
 {
     $statusRaw = (string) ($row['status'] ?? 'active');
     $status = in_array($statusRaw, ['active', 'expired', 'revoked'], true) ? $statusRaw : 'active';
+    $parsedTemplates = array_key_exists('included_template_ids', $row)
+        ? parseJsonStringArrayPhp($row['included_template_ids'])
+        : null;
     return [
         'id' => (string) $row['id'],
         'userId' => (string) $row['user_id'],
@@ -1697,6 +1888,7 @@ function mapUserSubscriptionRowPhp(array $row): array
         'expiresAt' => !empty($row['expires_at']) ? toIsoString($row['expires_at']) : gmdate('c'),
         'includesAi' => filter_var($row['includes_ai'] ?? false, FILTER_VALIDATE_BOOLEAN),
         'includesOnlineCv' => filter_var($row['includes_online_cv'] ?? false, FILTER_VALIDATE_BOOLEAN),
+        'includedTemplateIds' => $parsedTemplates !== null ? sanitizeTemplateIdsPhp($parsedTemplates) : null,
         'fedapayTxId' => !empty($row['fedapay_tx_id']) ? (string) $row['fedapay_tx_id'] : null,
         'grantedBy' => !empty($row['granted_by']) ? (string) $row['granted_by'] : null,
         'createdAt' => !empty($row['created_at']) ? toIsoString($row['created_at']) : null,
@@ -1714,34 +1906,49 @@ function fetchSubscriptionPlansPhp(PDO $pdo): array
     }
     try {
         $rows = $pdo->query(
-            'SELECT plan_key, name, description, price_xof, duration_days, includes_ai, includes_online_cv, is_active, updated_at
-             FROM subscription_plans'
+            'SELECT plan_key, name, description, price_xof, duration_days, includes_ai, includes_online_cv, is_active,
+                    features, included_template_ids, badge, is_highlighted, sort_order, updated_at
+             FROM subscription_plans
+             ORDER BY sort_order ASC, name ASC'
         )->fetchAll();
         foreach ($rows as $row) {
             $k = trim((string) ($row['plan_key'] ?? ''));
             if (!isValidSubscriptionPlanKeyPhp($k)) {
                 continue;
             }
-            $base = $byKey[$k];
+            $base = $byKey[$k] ?? null;
+            $parsedFeatures = parseJsonStringArrayPhp($row['features'] ?? null);
+            $parsedTemplates = parseJsonStringArrayPhp($row['included_template_ids'] ?? null);
             $byKey[$k] = [
                 'planKey' => $k,
-                'name' => trim((string) ($row['name'] ?? '')) !== '' ? trim((string) $row['name']) : $base['name'],
-                'description' => (string) ($row['description'] ?? $base['description']),
-                'priceXof' => max(0, (int) ($row['price_xof'] ?? $base['priceXof'])),
-                'durationDays' => max(1, (int) ($row['duration_days'] ?? $base['durationDays'])),
-                'includesAi' => filter_var($row['includes_ai'] ?? $base['includesAi'], FILTER_VALIDATE_BOOLEAN),
-                'includesOnlineCv' => filter_var($row['includes_online_cv'] ?? $base['includesOnlineCv'], FILTER_VALIDATE_BOOLEAN),
-                'isActive' => filter_var($row['is_active'] ?? true, FILTER_VALIDATE_BOOLEAN),
+                'name' => trim((string) ($row['name'] ?? '')) !== '' ? trim((string) $row['name']) : ($base['name'] ?? $k),
+                'description' => isset($row['description']) ? (string) $row['description'] : ($base['description'] ?? ''),
+                'priceXof' => max(0, (int) ($row['price_xof'] ?? ($base['priceXof'] ?? 0))),
+                'durationDays' => max(1, (int) ($row['duration_days'] ?? ($base['durationDays'] ?? 30))),
+                'includesAi' => filter_var($row['includes_ai'] ?? ($base['includesAi'] ?? false), FILTER_VALIDATE_BOOLEAN),
+                'includesOnlineCv' => filter_var($row['includes_online_cv'] ?? ($base['includesOnlineCv'] ?? false), FILTER_VALIDATE_BOOLEAN),
+                'isActive' => filter_var($row['is_active'] ?? ($base['isActive'] ?? true), FILTER_VALIDATE_BOOLEAN),
+                'features' => $parsedFeatures !== null ? sanitizeSubscriptionFeaturesPhp($parsedFeatures) : ($base['features'] ?? []),
+                'includedTemplateIds' => $parsedTemplates !== null ? sanitizeTemplateIdsPhp($parsedTemplates) : ($base['includedTemplateIds'] ?? []),
+                'badge' => isset($row['badge']) ? mb_substr(trim((string) $row['badge']), 0, 40) : ($base['badge'] ?? ''),
+                'isHighlighted' => array_key_exists('is_highlighted', $row) && $row['is_highlighted'] !== null
+                    ? filter_var($row['is_highlighted'], FILTER_VALIDATE_BOOLEAN)
+                    : ($base['isHighlighted'] ?? false),
+                'sortOrder' => isset($row['sort_order']) ? max(0, min(9999, (int) $row['sort_order'])) : ($base['sortOrder'] ?? 100),
                 'updatedAt' => !empty($row['updated_at']) ? toIsoString($row['updated_at']) : null,
             ];
         }
     } catch (Throwable) {}
 
-    return [
-        $byKey['ai_monthly'],
-        $byKey['online_cv_monthly'],
-        $byKey['pro_bundle_monthly'],
-    ];
+    $list = array_values($byKey);
+    usort($list, static function (array $a, array $b): int {
+        $diff = ((int) ($a['sortOrder'] ?? 100)) <=> ((int) ($b['sortOrder'] ?? 100));
+        if ($diff !== 0) {
+            return $diff;
+        }
+        return strcasecmp((string) ($a['name'] ?? ''), (string) ($b['name'] ?? ''));
+    });
+    return $list;
 }
 
 function findSubscriptionPlanPhp(PDO $pdo, string $planKey): ?array
@@ -1761,7 +1968,7 @@ function listUserSubscriptionsPhp(PDO $pdo, string $userId): array
         $stmt = $pdo->prepare(
             'SELECT us.id, us.user_id, us.plan_key, us.status, us.price_xof, us.starts_at, us.expires_at,
                     us.fedapay_tx_id, us.granted_by, us.created_at, us.updated_at,
-                    sp.name AS plan_name, sp.includes_ai, sp.includes_online_cv
+                    sp.name AS plan_name, sp.includes_ai, sp.includes_online_cv, sp.included_template_ids
              FROM user_subscriptions us
              JOIN subscription_plans sp ON sp.plan_key = us.plan_key
              WHERE us.user_id = :uid
@@ -1793,7 +2000,10 @@ function computeEntitlementsPhp(array $subscriptions): array
         $pk = (string) ($sub['planKey'] ?? '');
         if ($pk !== '' && isValidSubscriptionPlanKeyPhp($pk)) {
             $activePlanKeys[$pk] = true;
-            foreach (getPassIncludedTemplateIdsPhp($pk) as $tid) {
+            $explicitIds = array_key_exists('includedTemplateIds', $sub) && is_array($sub['includedTemplateIds'])
+                ? sanitizeTemplateIdsPhp($sub['includedTemplateIds'])
+                : getPassIncludedTemplateIdsPhp($pk);
+            foreach ($explicitIds as $tid) {
                 $includedMap[$tid] = true;
             }
         }
@@ -1837,7 +2047,7 @@ function activateOrExtendSubscriptionPhp(
             $existingStmt = $pdo->prepare(
                 'SELECT us.id, us.user_id, us.plan_key, us.status, us.price_xof, us.starts_at, us.expires_at,
                         us.fedapay_tx_id, us.granted_by, us.created_at, us.updated_at,
-                        sp.name AS plan_name, sp.includes_ai, sp.includes_online_cv
+                        sp.name AS plan_name, sp.includes_ai, sp.includes_online_cv, sp.included_template_ids
                  FROM user_subscriptions us
                  JOIN subscription_plans sp ON sp.plan_key = us.plan_key
                  WHERE us.fedapay_tx_id = :tx
@@ -1896,7 +2106,7 @@ function activateOrExtendSubscriptionPhp(
         $fetchStmt = $pdo->prepare(
             'SELECT us.id, us.user_id, us.plan_key, us.status, us.price_xof, us.starts_at, us.expires_at,
                     us.fedapay_tx_id, us.granted_by, us.created_at, us.updated_at,
-                    sp.name AS plan_name, sp.includes_ai, sp.includes_online_cv
+                    sp.name AS plan_name, sp.includes_ai, sp.includes_online_cv, sp.included_template_ids
              FROM user_subscriptions us
              JOIN subscription_plans sp ON sp.plan_key = us.plan_key
              WHERE us.id = :id
@@ -1940,21 +2150,17 @@ function handleAdminListSubscriptionPlansPhp(PDO $pdo): never
     sendJson(200, ['plans' => fetchSubscriptionPlansPhp($pdo)]);
 }
 
-function handleAdminUpdateSubscriptionPlanPhp(PDO $pdo, string $planKey): never
+function validateAdminSubscriptionPlanBodyPhp(array $body, bool $requireName = false): array
 {
-    $session = requireAdminPhp($pdo);
-    if (!isValidSubscriptionPlanKeyPhp($planKey)) {
-        sendJson(400, ['error' => 'Formule d’abonnement inconnue.']);
-    }
-    $body = readJsonBody();
     $rawPrice = $body['priceXof'] ?? null;
     if (!is_numeric($rawPrice) || (float) $rawPrice !== (float) (int) $rawPrice) {
-        sendJson(400, ['error' => 'Le prix mensuel doit être un nombre entier en FCFA.']);
+        sendJson(400, ['error' => 'Le prix doit être un nombre entier en FCFA.']);
     }
     $price = (int) $rawPrice;
     if ($price < 0 || $price > 10000000) {
-        sendJson(400, ['error' => 'Le prix mensuel doit être compris entre 0 et 10 000 000 FCFA.']);
+        sendJson(400, ['error' => 'Le prix doit être compris entre 0 et 10 000 000 FCFA.']);
     }
+
     $rawDays = $body['durationDays'] ?? 30;
     if (!is_numeric($rawDays) || (float) $rawDays !== (float) (int) $rawDays) {
         sendJson(400, ['error' => 'La durée doit être un entier en jours.']);
@@ -1964,29 +2170,161 @@ function handleAdminUpdateSubscriptionPlanPhp(PDO $pdo, string $planKey): never
         sendJson(400, ['error' => 'La durée doit être comprise entre 1 et 365 jours.']);
     }
 
+    $name = null;
+    if (isset($body['name']) && is_string($body['name'])) {
+        $trimmed = trim($body['name']);
+        if (mb_strlen($trimmed) < 2 || mb_strlen($trimmed) > 80) {
+            sendJson(400, ['error' => 'Le nom de la formule doit contenir entre 2 et 80 caractères.']);
+        }
+        $name = $trimmed;
+    } elseif ($requireName) {
+        sendJson(400, ['error' => 'Le nom de la formule est requis (2 à 80 caractères).']);
+    }
+
+    $sortOrder = null;
+    if (array_key_exists('sortOrder', $body) && $body['sortOrder'] !== null && $body['sortOrder'] !== '') {
+        if (!is_numeric($body['sortOrder']) || (float) $body['sortOrder'] !== (float) (int) $body['sortOrder']) {
+            sendJson(400, ['error' => 'L’ordre d’affichage doit être un entier entre 0 et 9999.']);
+        }
+        $so = (int) $body['sortOrder'];
+        if ($so < 0 || $so > 9999) {
+            sendJson(400, ['error' => 'L’ordre d’affichage doit être un entier entre 0 et 9999.']);
+        }
+        $sortOrder = $so;
+    }
+
+    return [
+        'name' => $name,
+        'description' => isset($body['description']) && is_string($body['description'])
+            ? mb_substr(trim($body['description']), 0, 500)
+            : null,
+        'priceXof' => $price,
+        'durationDays' => $days,
+        'includesAi' => array_key_exists('includesAi', $body) ? (bool) $body['includesAi'] : null,
+        'includesOnlineCv' => array_key_exists('includesOnlineCv', $body) ? (bool) $body['includesOnlineCv'] : null,
+        'isActive' => array_key_exists('isActive', $body) ? (bool) $body['isActive'] : true,
+        'features' => array_key_exists('features', $body) && is_array($body['features'])
+            ? sanitizeSubscriptionFeaturesPhp($body['features'])
+            : null,
+        'includedTemplateIds' => array_key_exists('includedTemplateIds', $body) && is_array($body['includedTemplateIds'])
+            ? sanitizeTemplateIdsPhp($body['includedTemplateIds'])
+            : null,
+        'badge' => array_key_exists('badge', $body) && is_string($body['badge'])
+            ? mb_substr(trim($body['badge']), 0, 40)
+            : null,
+        'isHighlighted' => array_key_exists('isHighlighted', $body) ? (bool) $body['isHighlighted'] : null,
+        'sortOrder' => $sortOrder,
+    ];
+}
+
+function handleAdminCreateSubscriptionPlanPhp(PDO $pdo): never
+{
+    $session = requireAdminPhp($pdo);
+    $body = readJsonBody();
+    $validated = validateAdminSubscriptionPlanBodyPhp($body, true);
+
+    $rawKey = isset($body['planKey']) && is_string($body['planKey']) ? trim($body['planKey']) : '';
+    $planKey = $rawKey !== '' ? slugifyPlanKeyPhp($rawKey) : slugifyPlanKeyPhp((string) $validated['name']);
+    if (!isValidSubscriptionPlanKeyPhp($planKey)) {
+        sendJson(400, ['error' => 'Identifiant de formule invalide (lettres minuscules, chiffres et _ uniquement).']);
+    }
+
+    ensureSubscriptionsSchemaPhp($pdo);
+    $existsStmt = $pdo->prepare('SELECT plan_key FROM subscription_plans WHERE plan_key = :key LIMIT 1');
+    $existsStmt->execute([':key' => $planKey]);
+    if ($existsStmt->fetch()) {
+        sendJson(409, ['error' => "Une formule avec l’identifiant « {$planKey} » existe déjà."]);
+    }
+
+    $features = $validated['features'] ?? [];
+    $templates = $validated['includedTemplateIds'] ?? [];
+    $stmt = $pdo->prepare(
+        'INSERT INTO subscription_plans (
+            plan_key, name, description, price_xof, duration_days, includes_ai, includes_online_cv, is_active,
+            features, included_template_ids, badge, is_highlighted, sort_order, updated_by, updated_at
+        ) VALUES (
+            :key, :name, :desc, :price, :days, :ai, :online, :active,
+            CAST(:features AS jsonb), CAST(:templates AS jsonb), :badge, :highlighted, :sort_order, :uid, now()
+        )'
+    );
+    $stmt->execute([
+        ':key' => $planKey,
+        ':name' => (string) $validated['name'],
+        ':desc' => $validated['description'] ?? '',
+        ':price' => $validated['priceXof'],
+        ':days' => $validated['durationDays'],
+        ':ai' => ($validated['includesAi'] ?? false) ? 'true' : 'false',
+        ':online' => ($validated['includesOnlineCv'] ?? false) ? 'true' : 'false',
+        ':active' => $validated['isActive'] ? 'true' : 'false',
+        ':features' => json_encode($features, JSON_UNESCAPED_UNICODE),
+        ':templates' => json_encode($templates, JSON_UNESCAPED_UNICODE),
+        ':badge' => $validated['badge'] ?? '',
+        ':highlighted' => ($validated['isHighlighted'] ?? false) ? 'true' : 'false',
+        ':sort_order' => $validated['sortOrder'] ?? 100,
+        ':uid' => (string) $session['uid'],
+    ]);
+
+    logAdminAuditPhp($pdo, (string) $session['uid'], 'subscription_plan.create', 'subscription_plan', $planKey, [
+        'planKey' => $planKey,
+        'name' => $validated['name'],
+        'priceXof' => $validated['priceXof'],
+        'durationDays' => $validated['durationDays'],
+        'includesAi' => (bool) ($validated['includesAi'] ?? false),
+        'includesOnlineCv' => (bool) ($validated['includesOnlineCv'] ?? false),
+        'featuresCount' => count($features),
+        'templatesCount' => count($templates),
+    ]);
+
+    sendJson(201, ['planKey' => $planKey, 'plans' => fetchSubscriptionPlansPhp($pdo)]);
+}
+
+function handleAdminUpdateSubscriptionPlanPhp(PDO $pdo, string $planKey): never
+{
+    $session = requireAdminPhp($pdo);
+    if (!isValidSubscriptionPlanKeyPhp($planKey)) {
+        sendJson(400, ['error' => 'Formule d’abonnement inconnue.']);
+    }
+    $body = readJsonBody();
+    $validated = validateAdminSubscriptionPlanBodyPhp($body, false);
+
     $existing = findSubscriptionPlanPhp($pdo, $planKey);
     if (!$existing) {
         sendJson(404, ['error' => 'Formule introuvable.']);
     }
-    $name = isset($body['name']) && is_string($body['name']) && trim($body['name']) !== ''
-        ? mb_substr(trim($body['name']), 0, 80)
-        : $existing['name'];
-    $description = isset($body['description']) && is_string($body['description'])
-        ? mb_substr(trim($body['description']), 0, 320)
-        : $existing['description'];
-    $isActive = isset($body['isActive']) ? (bool) $body['isActive'] : (bool) $existing['isActive'];
+
+    $name = $validated['name'] ?? $existing['name'];
+    $description = $validated['description'] ?? $existing['description'];
+    $includesAi = $validated['includesAi'] ?? (bool) $existing['includesAi'];
+    $includesOnlineCv = $validated['includesOnlineCv'] ?? (bool) $existing['includesOnlineCv'];
+    $isActive = array_key_exists('isActive', $body) ? $validated['isActive'] : (bool) $existing['isActive'];
+    $features = $validated['features'] ?? ($existing['features'] ?? []);
+    $templates = $validated['includedTemplateIds'] ?? ($existing['includedTemplateIds'] ?? []);
+    $badge = $validated['badge'] ?? ($existing['badge'] ?? '');
+    $isHighlighted = $validated['isHighlighted'] ?? (bool) ($existing['isHighlighted'] ?? false);
+    $sortOrder = $validated['sortOrder'] ?? (int) ($existing['sortOrder'] ?? 100);
 
     ensureSubscriptionsSchemaPhp($pdo);
     $stmt = $pdo->prepare(
         'INSERT INTO subscription_plans (
-            plan_key, name, description, price_xof, duration_days, includes_ai, includes_online_cv, is_active, updated_by, updated_at
-        ) VALUES (:key, :name, :desc, :price, :days, :ai, :online, :active, :uid, now())
+            plan_key, name, description, price_xof, duration_days, includes_ai, includes_online_cv, is_active,
+            features, included_template_ids, badge, is_highlighted, sort_order, updated_by, updated_at
+        ) VALUES (
+            :key, :name, :desc, :price, :days, :ai, :online, :active,
+            CAST(:features AS jsonb), CAST(:templates AS jsonb), :badge, :highlighted, :sort_order, :uid, now()
+        )
         ON CONFLICT (plan_key) DO UPDATE SET
             name = EXCLUDED.name,
             description = EXCLUDED.description,
             price_xof = EXCLUDED.price_xof,
             duration_days = EXCLUDED.duration_days,
+            includes_ai = EXCLUDED.includes_ai,
+            includes_online_cv = EXCLUDED.includes_online_cv,
             is_active = EXCLUDED.is_active,
+            features = EXCLUDED.features,
+            included_template_ids = EXCLUDED.included_template_ids,
+            badge = EXCLUDED.badge,
+            is_highlighted = EXCLUDED.is_highlighted,
+            sort_order = EXCLUDED.sort_order,
             updated_by = EXCLUDED.updated_by,
             updated_at = now()'
     );
@@ -1994,20 +2332,63 @@ function handleAdminUpdateSubscriptionPlanPhp(PDO $pdo, string $planKey): never
         ':key' => $planKey,
         ':name' => $name,
         ':desc' => $description,
-        ':price' => $price,
-        ':days' => $days,
-        ':ai' => $existing['includesAi'] ? 'true' : 'false',
-        ':online' => $existing['includesOnlineCv'] ? 'true' : 'false',
+        ':price' => $validated['priceXof'],
+        ':days' => $validated['durationDays'],
+        ':ai' => $includesAi ? 'true' : 'false',
+        ':online' => $includesOnlineCv ? 'true' : 'false',
         ':active' => $isActive ? 'true' : 'false',
+        ':features' => json_encode($features, JSON_UNESCAPED_UNICODE),
+        ':templates' => json_encode($templates, JSON_UNESCAPED_UNICODE),
+        ':badge' => $badge,
+        ':highlighted' => $isHighlighted ? 'true' : 'false',
+        ':sort_order' => $sortOrder,
         ':uid' => (string) $session['uid'],
     ]);
 
     logAdminAuditPhp($pdo, (string) $session['uid'], 'subscription_plan.update', 'subscription_plan', $planKey, [
         'planKey' => $planKey,
         'name' => $name,
-        'priceXof' => $price,
-        'durationDays' => $days,
+        'priceXof' => $validated['priceXof'],
+        'durationDays' => $validated['durationDays'],
+        'includesAi' => $includesAi,
+        'includesOnlineCv' => $includesOnlineCv,
         'isActive' => $isActive,
+        'featuresCount' => count($features),
+        'templatesCount' => count($templates),
+        'badge' => $badge,
+        'isHighlighted' => $isHighlighted,
+        'sortOrder' => $sortOrder,
+    ]);
+
+    sendJson(200, ['plans' => fetchSubscriptionPlansPhp($pdo)]);
+}
+
+function handleAdminDeleteSubscriptionPlanPhp(PDO $pdo, string $planKey): never
+{
+    $session = requireAdminPhp($pdo);
+    if (!isValidSubscriptionPlanKeyPhp($planKey)) {
+        sendJson(400, ['error' => 'Identifiant de formule invalide.']);
+    }
+    if (isCoreSubscriptionPlanKeyPhp($planKey)) {
+        sendJson(400, ['error' => 'Les formules principales ne peuvent pas être supprimées. Vous pouvez les désactiver.']);
+    }
+
+    ensureSubscriptionsSchemaPhp($pdo);
+    $usageStmt = $pdo->prepare('SELECT COUNT(*)::int AS cnt FROM user_subscriptions WHERE plan_key = :key');
+    $usageStmt->execute([':key' => $planKey]);
+    $usageCount = (int) (($usageStmt->fetch() ?: [])['cnt'] ?? 0);
+    if ($usageCount > 0) {
+        sendJson(409, ['error' => "Cette formule possède {$usageCount} abonnement(s) dans l’historique : désactivez-la plutôt que de la supprimer."]);
+    }
+
+    $delStmt = $pdo->prepare('DELETE FROM subscription_plans WHERE plan_key = :key RETURNING plan_key');
+    $delStmt->execute([':key' => $planKey]);
+    if (!$delStmt->fetch()) {
+        sendJson(404, ['error' => 'Formule introuvable.']);
+    }
+
+    logAdminAuditPhp($pdo, (string) $session['uid'], 'subscription_plan.delete', 'subscription_plan', $planKey, [
+        'planKey' => $planKey,
     ]);
 
     sendJson(200, ['plans' => fetchSubscriptionPlansPhp($pdo)]);
@@ -2039,7 +2420,7 @@ function handleAdminListUserSubscriptionsPhp(PDO $pdo): never
         $stmt = $pdo->prepare(
             "SELECT us.id, us.user_id, us.plan_key, us.status, us.price_xof, us.starts_at, us.expires_at,
                     us.fedapay_tx_id, us.granted_by, us.created_at, us.updated_at,
-                    sp.name AS plan_name, sp.includes_ai, sp.includes_online_cv,
+                    sp.name AS plan_name, sp.includes_ai, sp.includes_online_cv, sp.included_template_ids,
                     u.email AS user_email, u.full_name AS user_name
              FROM user_subscriptions us
              JOIN subscription_plans sp ON sp.plan_key = us.plan_key
@@ -2124,7 +2505,7 @@ function handleAdminRevokeUserSubscriptionPhp(PDO $pdo, string $subscriptionId):
     $fetchStmt = $pdo->prepare(
         'SELECT us.id, us.user_id, us.plan_key, us.status, us.price_xof, us.starts_at, us.expires_at,
                 us.fedapay_tx_id, us.granted_by, us.created_at, us.updated_at,
-                sp.name AS plan_name, sp.includes_ai, sp.includes_online_cv
+                sp.name AS plan_name, sp.includes_ai, sp.includes_online_cv, sp.included_template_ids
          FROM user_subscriptions us
          JOIN subscription_plans sp ON sp.plan_key = us.plan_key
          WHERE us.id = :id

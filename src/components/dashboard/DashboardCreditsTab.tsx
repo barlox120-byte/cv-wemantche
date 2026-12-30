@@ -347,7 +347,7 @@ export function DashboardCreditsTab() {
               <span>Pass &amp; Formules (paiement unique)</span>
             </h2>
             <p className="text-xs text-[#64748B]">
-              Aucun prélèvement automatique. Activez un Pass pour débloquer 5 ou 13 modèles de CV, l’export PDF, l’IA et votre CV en ligne.
+              Aucun prélèvement automatique. Activez un Pass selon vos besoins : modèles de CV inclus, outils IA et CV en ligne.
             </p>
           </div>
           {user?.role === 'administrateur' && (
@@ -357,13 +357,25 @@ export function DashboardCreditsTab() {
           )}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
           {subscriptionPlans
             .filter((p) => p.isActive)
             .map((plan) => {
               const isAiPlan = plan.includesAi && !plan.includesOnlineCv;
               const isOnlinePlan = plan.includesOnlineCv && !plan.includesAi;
-              const isBundle = plan.includesAi && plan.includesOnlineCv;
+              const isHighlighted = Boolean(plan.isHighlighted);
+              const tplCount = Array.isArray(plan.includedTemplateIds)
+                ? plan.includedTemplateIds.length
+                : 0;
+              const fallbackSummaryParts = [
+                tplCount > 0 ? `${tplCount} modèle${tplCount > 1 ? 's' : ''} de CV` : null,
+                plan.includesAi ? 'Suite IA incluse' : null,
+                plan.includesOnlineCv ? 'CV en ligne public' : null,
+              ].filter(Boolean);
+              const featureList =
+                Array.isArray(plan.features) && plan.features.length > 0
+                  ? plan.features
+                  : fallbackSummaryParts;
               const exactActiveRecords = userSubscriptions.filter(
                 (s) => s.planKey === plan.planKey && isSubscriptionRecordActive(s)
               );
@@ -388,7 +400,7 @@ export function DashboardCreditsTab() {
                   className={`rounded-xl border p-4 flex flex-col justify-between gap-4 transition-shadow ${
                     isFocused ? 'ring-2 ring-[#0B56A4] ring-offset-2' : ''
                   } ${
-                    isBundle
+                    isHighlighted
                       ? 'bg-gradient-to-b from-[#0B56A4] to-[#082A73] border-[#082A73] text-white'
                       : isActive
                         ? 'bg-[#F4F8FF] border-[#0B56A4]/40 text-[#050A38]'
@@ -396,21 +408,33 @@ export function DashboardCreditsTab() {
                   }`}
                 >
                   <div className="space-y-2.5">
+                    {plan.badge && (
+                      <div
+                        className={`text-[10.5px] font-bold uppercase tracking-[0.04em] ${
+                          isHighlighted ? 'text-[#BAE6FD]' : 'text-[#0B56A4]'
+                        }`}
+                      >
+                        {plan.badge}
+                      </div>
+                    )}
+
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-2 text-sm font-bold">
                         {isAiPlan && (
-                          <Sparkles size={15} className={isBundle ? 'text-white' : 'text-[#0B56A4]'} />
+                          <Sparkles size={15} className={isHighlighted ? 'text-white' : 'text-[#0B56A4]'} />
                         )}
                         {isOnlinePlan && (
-                          <Globe size={15} className={isBundle ? 'text-white' : 'text-[#0B56A4]'} />
+                          <Globe size={15} className={isHighlighted ? 'text-white' : 'text-[#0B56A4]'} />
                         )}
-                        {isBundle && <Layers size={15} className="text-white" />}
+                        {!isAiPlan && !isOnlinePlan && (
+                          <Layers size={15} className={isHighlighted ? 'text-white' : 'text-[#0B56A4]'} />
+                        )}
                         <span>{plan.name}</span>
                       </span>
                       {isActive && (
                         <span
                           className={`text-[10.5px] font-bold px-2 py-0.5 rounded-md whitespace-nowrap ${
-                            isBundle ? 'bg-white text-[#0B56A4]' : 'bg-[#E7F0FF] text-[#0B56A4]'
+                            isHighlighted ? 'bg-white text-[#0B56A4]' : 'bg-[#E7F0FF] text-[#0B56A4]'
                           }`}
                         >
                           Actif
@@ -422,30 +446,40 @@ export function DashboardCreditsTab() {
                       {formatSubscriptionPriceLabel(plan.priceXof, plan.durationDays)}
                     </div>
 
-                    <p
-                      className={`text-xs leading-relaxed ${
-                        isBundle ? 'text-white/85' : 'text-[#64748B]'
-                      }`}
-                    >
-                      {plan.description}
-                    </p>
+                    {plan.description && (
+                      <p
+                        className={`text-xs leading-relaxed ${
+                          isHighlighted ? 'text-white/85' : 'text-[#64748B]'
+                        }`}
+                      >
+                        {plan.description}
+                      </p>
+                    )}
 
-                    <div
-                      className={`text-[11px] font-semibold ${
-                        isBundle ? 'text-white/95' : 'text-[#050A38]'
-                      }`}
-                    >
-                      {plan.planKey === 'ai_monthly'
-                        ? '5 modèles de CV · 12 en-têtes · 4 PDF/modèle (16 max.) · Suite IA'
-                        : plan.planKey === 'pro_bundle_monthly'
-                          ? '13 modèles de CV · 12 en-têtes · 4 PDF/modèle (16 max.) · Suite IA · CV en ligne'
-                          : 'CV en ligne public · Formulaire recruteur · Statistiques'}
-                    </div>
+                    {featureList.length > 0 && (
+                      <ul
+                        className={`space-y-1.5 pt-1 text-[11.5px] ${
+                          isHighlighted ? 'text-white/95' : 'text-[#0F172A]'
+                        }`}
+                      >
+                        {featureList.map((feat, i) => (
+                          <li key={i} className="flex items-start gap-1.5 leading-snug">
+                            <CheckCircle2
+                              size={13}
+                              className={`shrink-0 mt-0.5 ${
+                                isHighlighted ? 'text-[#BAE6FD]' : 'text-[#0B56A4]'
+                              }`}
+                            />
+                            <span>{feat}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
 
                     {isActive && expiry && (
                       <div
-                        className={`text-[11px] font-medium ${
-                          isBundle ? 'text-white/90' : 'text-[#0B56A4]'
+                        className={`text-[11px] font-medium pt-1 ${
+                          isHighlighted ? 'text-white/90' : 'text-[#0B56A4]'
                         }`}
                       >
                         Valide jusqu’au {formatExpiryDateFr(expiry)} ({remainingDays} j restant{remainingDays > 1 ? 's' : ''})
@@ -458,7 +492,7 @@ export function DashboardCreditsTab() {
                     disabled={isFree || Boolean(loadingPlanKey)}
                     onClick={() => void handleSubscribePlan(plan.planKey)}
                     className={`w-full h-9 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 transition-colors ${FOCUS_RING} ${
-                      isBundle
+                      isHighlighted
                         ? 'bg-white hover:bg-[#F4F8FF] text-[#0B56A4]'
                         : 'bg-[#0B56A4] hover:bg-[#082A73] text-white'
                     }`}

@@ -1090,8 +1090,14 @@ try {
     if ($method === 'GET' && $route === 'admin/subscriptions/plans') {
         handleAdminListSubscriptionPlansPhp(requireDatabase());
     }
+    if ($method === 'POST' && $route === 'admin/subscriptions/plans') {
+        handleAdminCreateSubscriptionPlanPhp(requireDatabase());
+    }
     if ($method === 'PUT' && preg_match('#^admin/subscriptions/plans/([^/]+)$#', $route, $m)) {
         handleAdminUpdateSubscriptionPlanPhp(requireDatabase(), rawurldecode($m[1]));
+    }
+    if ($method === 'DELETE' && preg_match('#^admin/subscriptions/plans/([^/]+)$#', $route, $m)) {
+        handleAdminDeleteSubscriptionPlanPhp(requireDatabase(), rawurldecode($m[1]));
     }
     if ($method === 'GET' && $route === 'admin/subscriptions/users') {
         handleAdminListUserSubscriptionsPhp(requireDatabase());

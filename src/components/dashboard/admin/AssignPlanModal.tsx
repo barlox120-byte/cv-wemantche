@@ -27,10 +27,10 @@ const FOCUS_RING =
 
 const DURATION_PRESETS = [7, 30, 90, 365];
 
-function getPlanIcon(planKey: SubscriptionPlanKey) {
-  if (planKey === 'ai_monthly') return <Sparkles size={15} className="text-[#1D4ED8]" />;
-  if (planKey === 'online_cv_monthly') return <Globe size={15} className="text-[#1D4ED8]" />;
-  return <Layers size={15} className="text-[#1D4ED8]" />;
+function getPlanIcon(plan: Pick<SubscriptionPlan, 'includesAi' | 'includesOnlineCv'>) {
+  if (plan.includesAi && plan.includesOnlineCv) return <Layers size={15} className="text-[#1D4ED8]" />;
+  if (plan.includesOnlineCv) return <Globe size={15} className="text-[#1D4ED8]" />;
+  return <Sparkles size={15} className="text-[#1D4ED8]" />;
 }
 
 interface AssignPlanModalProps {
@@ -251,13 +251,13 @@ export function AssignPlanModal({ targetUser, onClose, onSuccess }: AssignPlanMo
               <div className="grid grid-cols-1 gap-2">
                 {plans.map((plan) => {
                   const selected = selectedPlanKey === plan.planKey;
+                  const tplCount = Array.isArray(plan.includedTemplateIds)
+                    ? plan.includedTemplateIds.length
+                    : 0;
                   const perks = [
-                    plan.includesAi
-                      ? plan.planKey === 'pro_bundle_monthly'
-                        ? '13 modèles + IA'
-                        : '5 modèles + IA'
-                      : null,
-                    plan.includesOnlineCv ? 'CV en ligne + Portfolio' : null,
+                    tplCount > 0 ? `${tplCount} modèle${tplCount > 1 ? 's' : ''}` : null,
+                    plan.includesAi ? 'IA' : null,
+                    plan.includesOnlineCv ? 'CV en ligne' : null,
                   ]
                     .filter(Boolean)
                     .join(' · ');
@@ -274,11 +274,11 @@ export function AssignPlanModal({ targetUser, onClose, onSuccess }: AssignPlanMo
                     >
                       <div className="flex items-start gap-2.5 min-w-0">
                         <div className="w-8 h-8 rounded-lg bg-[#EFF6FF] flex items-center justify-center shrink-0 mt-0.5">
-                          {getPlanIcon(plan.planKey)}
+                          {getPlanIcon(plan)}
                         </div>
                         <div className="min-w-0">
                           <div className="text-xs font-bold text-[#0F172A] truncate">
-                            {plan.name}
+                            {plan.name}{plan.isActive ? '' : ' (inactive)'}
                           </div>
                           <div className="text-[11px] text-[#64748B] truncate">
                             {perks || plan.description}
