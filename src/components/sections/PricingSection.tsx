@@ -107,7 +107,6 @@ export function PricingSection() {
           'En-têtes vectoriels propres, prêts à envoyer',
           'Modifications manuelles libres dans le Studio',
           'Export PDF A4 (4/modèle, 16 au total) & Word (.docx) sans filigrane',
-          'Connecteur MCP (3 compte + 17 suite CV/lettres/ATS = 20 outils)',
         ],
         ctaLabel: 'Choisir un modèle',
         tier: 'subtle',
@@ -128,7 +127,6 @@ export function PricingSection() {
           'Rédaction & import IA inclus (PDF, Word)',
           'Analyseur ATS ciblé par offre d’emploi',
           'Coach de simulation d’entretien IA',
-          'Connecteur MCP (3 compte + 17 suite CV/lettres/ATS = 20 outils)',
         ],
         ctaLabel: 'Activer ce Pass',
         tier: 'standard',
@@ -152,7 +150,6 @@ export function PricingSection() {
           'Suite IA incluse (ATS, lettres & entretien)',
           'CV en ligne public hébergé 24/7',
           'Lien personnalisé, contact recruteur & stats',
-          'Connecteur MCP complet — 87 outils (3 compte + 17 suite + 67 portfolio)',
         ],
         ctaLabel: 'Choisir ce Pass',
         tier: 'highlighted',
@@ -454,8 +451,8 @@ export function PricingSection() {
               </div>
               <p className="text-[13px] text-[#475569] leading-snug">
                 Besoin uniquement d’un lien web ? Hébergez votre CV en ligne public 24/7
-                avec adresse personnalisée, formulaire de contact recruteur, statistiques
-                de vues et connecteur MCP CV en ligne (3 compte + 67 portfolio = 70 outils).
+                avec adresse personnalisée, formulaire de contact recruteur et statistiques
+                de vues.
               </p>
             </div>
           </div>

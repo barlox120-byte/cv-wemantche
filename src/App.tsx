@@ -7,6 +7,7 @@ import { ToastStack } from './components/ToastStack';
 import { OfflineBanner } from './components/OfflineBanner';
 import { HomeView } from './components/views/HomeView';
 import { PurchaseGateModal } from './components/modals/PurchaseGateModal';
+import { SeoHead } from './components/SeoHead';
 import { lazyWithRetry } from './components/SilentErrorBoundary';
 
 const TemplatesGalleryView = lazyWithRetry(() =>
@@ -77,6 +78,7 @@ function AppShell() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F4F8FF] text-[#050A38]">
+      <SeoHead route={effectiveRoute} />
       {!isStandaloneView && <Navbar />}
 
       <main

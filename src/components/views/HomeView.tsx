@@ -20,7 +20,6 @@ import { useWemantche } from '../../context/WemantcheContext';
 import { CV_TEMPLATES } from '../../data/cvTemplates';
 import { INITIAL_CV_DOCUMENT } from '../../data/defaultData';
 import { CVRenderer } from '../renderers/CVRenderer';
-import { McpEcosystemSection } from '../sections/McpEcosystemSection';
 import { PricingSection } from '../sections/PricingSection';
 import type { CVDocument, CVTemplate } from '../../types/wemantche';
 
@@ -929,9 +928,6 @@ export function HomeView() {
           </div>
         </div>
       </section>
-
-      {/* 3.5. MCP & AI ASSISTANTS ECOSYSTEM SECTION */}
-      <McpEcosystemSection />
 
       {/* 4. REAL A4 TEMPLATES SHOWCASE CAROUSEL */}
       <section

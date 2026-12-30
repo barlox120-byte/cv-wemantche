@@ -84,12 +84,7 @@ import {
 } from './src/lib/mailer.ts';
 import { ALLOWED_ONLINE_CV_EVENT_TYPES } from './src/utils/portfolioNavbar.ts';
 import type { OnlineCvEventType } from './src/types/wemantche.ts';
-import {
-  createDbToolStore,
-  createMcpAdminRouter,
-  createMcpEndpointRouter,
-} from './src/server/mcpRouter.ts';
-import { createMcpOAuthRouter } from './src/server/mcpOAuthRouter.ts';
+import { createDbToolStore } from './src/server/mcpRouter.ts';
 import { McpToolError } from './src/server/mcpPortfolioService.ts';
 import {
   executeStudioAgentTool,
@@ -206,11 +201,6 @@ app.use(
     },
   })
 );
-
-// Real-time MCP server for ChatGPT & external AI clients (OAuth 2.1 + API-token authenticated)
-app.use(createMcpOAuthRouter());
-app.use('/mcp', createMcpEndpointRouter(allowedOrigins));
-app.use('/api/mcp', createMcpAdminRouter());
 
 const cvUpload = multer({
   storage: multer.memoryStorage(),

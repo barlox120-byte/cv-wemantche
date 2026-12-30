@@ -11,12 +11,10 @@ import {
   ImportedStructuredCvPayload,
   JobApplication,
   JobApplicationStatus,
-  McpTokenRecord,
   OnlineCVRecord,
   OnlineCvAnalytics,
   OnlineCvMessageRecord,
   PortfolioRevisionDetailRecord,
-  PortfolioRevisionRecord,
   PortfolioThemeId,
   StudioSubTab,
   TalentAvailabilityStatus,
@@ -197,20 +195,6 @@ interface WemantcheContextValue {
   uploadPortfolioImage: (
     dataUrl: string
   ) => Promise<{ url: string; storage: 'upload' | 'inline' }>;
-  getMcpInfo: () => Promise<{ endpointUrl: string; dbConfigured: boolean; toolsCount: number } | null>;
-  listMcpTokens: () => Promise<McpTokenRecord[]>;
-  createMcpToken: (params: {
-    name: string;
-    mode: 'read' | 'read_write';
-    expiresInDays?: number | null;
-  }) => Promise<{ token: McpTokenRecord; rawToken: string; endpointUrl: string }>;
-  revokeMcpToken: (tokenId: string) => Promise<void>;
-  listPortfolioRevisions: () => Promise<PortfolioRevisionRecord[]>;
-  rollbackPortfolioRevision: (revisionId: string) => Promise<{
-    slug?: string;
-    slugConflict?: boolean;
-    warning?: string;
-  }>;
   listOnlineCvRevisions: (onlineCvId: string) => Promise<PortfolioRevisionDetailRecord[]>;
   rollbackOnlineCvRevision: (
     onlineCvId: string,
@@ -2676,93 +2660,6 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const getMcpInfo = async (): Promise<{
-    endpointUrl: string;
-    dbConfigured: boolean;
-    toolsCount: number;
-  } | null> => {
-    const res = await dbFetch('/api/mcp/info');
-    if (!res) return null;
-    return parseApiJson<{ endpointUrl: string; dbConfigured: boolean; toolsCount: number } | null>(
-      res,
-      'Impossible de récupérer les informations de connexion ChatGPT.',
-      { silentFallback: null }
-    );
-  };
-
-  const listMcpTokens = async (): Promise<McpTokenRecord[]> => {
-    const res = await dbFetch('/api/mcp/tokens');
-    if (!res) return [];
-    const data = await parseApiJson<{ tokens: McpTokenRecord[] }>(
-      res,
-      'Impossible de charger vos clés d’accès ChatGPT.',
-      { silentFallback: { tokens: [] } }
-    );
-    return Array.isArray(data.tokens) ? data.tokens : [];
-  };
-
-  const createMcpToken = async (params: {
-    name: string;
-    mode: 'read' | 'read_write';
-    expiresInDays?: number | null;
-  }): Promise<{ token: McpTokenRecord; rawToken: string; endpointUrl: string }> => {
-    if (!sessionToken) {
-      throw new Error('Connectez-vous à votre compte pour générer une clé ChatGPT.');
-    }
-    const res = await dbFetch('/api/mcp/tokens', {
-      method: 'POST',
-      body: JSON.stringify(params),
-    });
-    if (!res) {
-      throw new Error('Session expirée. Veuillez vous reconnecter.');
-    }
-    return parseApiJson<{ token: McpTokenRecord; rawToken: string; endpointUrl: string }>(
-      res,
-      'Impossible de créer cette clé d’accès ChatGPT.'
-    );
-  };
-
-  const revokeMcpToken = async (tokenId: string): Promise<void> => {
-    const res = await dbFetch(`/api/mcp/tokens/${encodeURIComponent(tokenId)}`, {
-      method: 'DELETE',
-    });
-    if (!res) {
-      throw new Error('Session expirée. Veuillez vous reconnecter.');
-    }
-    await parseApiJson(res, 'Impossible de révoquer cette clé.');
-  };
-
-  const listPortfolioRevisions = async (): Promise<PortfolioRevisionRecord[]> => {
-    const res = await dbFetch('/api/mcp/revisions');
-    if (!res) return [];
-    const data = await parseApiJson<{ revisions: PortfolioRevisionRecord[] }>(
-      res,
-      'Impossible de charger l’historique des modifications.'
-    );
-    return Array.isArray(data.revisions) ? data.revisions : [];
-  };
-
-  const rollbackPortfolioRevision = async (
-    revisionId: string
-  ): Promise<{ slug?: string; slugConflict?: boolean; warning?: string }> => {
-    const res = await dbFetch(`/api/mcp/revisions/${encodeURIComponent(revisionId)}/rollback`, {
-      method: 'POST',
-    });
-    if (!res) {
-      throw new Error('Session expirée. Veuillez vous reconnecter.');
-    }
-    const data = await parseApiJson<{
-      slug?: string;
-      slugConflict?: boolean;
-      warning?: string;
-    }>(res, 'Impossible de restaurer cette version du portfolio.');
-    return {
-      slug: data.slug,
-      slugConflict: Boolean(data.slugConflict),
-      warning: data.warning,
-    };
-  };
-
   const listOnlineCvRevisions = async (
     onlineCvId: string
   ): Promise<PortfolioRevisionDetailRecord[]> => {
@@ -3463,12 +3360,6 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
         saveOnlineCv,
         deleteOnlineCv,
         uploadPortfolioImage,
-        getMcpInfo,
-        listMcpTokens,
-        createMcpToken,
-        revokeMcpToken,
-        listPortfolioRevisions,
-        rollbackPortfolioRevision,
         listOnlineCvRevisions,
         rollbackOnlineCvRevision,
         getOnlineCvAnalytics,

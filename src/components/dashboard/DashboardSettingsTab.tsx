@@ -8,7 +8,6 @@ import {
   setUserGeminiApiKeys,
   setUserGroqApiKey,
 } from '../../utils/api';
-import { ChatGptMcpSettingsCard } from './ChatGptMcpSettingsCard';
 import { TalentDirectorySettingsCard } from './TalentDirectorySettingsCard';
 
 const FOCUS_RING =
@@ -547,9 +546,6 @@ export function DashboardSettingsTab() {
           </p>
         </form>
       </section>
-
-      {/* Real-time ChatGPT MCP Integration */}
-      <ChatGptMcpSettingsCard />
     </div>
   );
 }

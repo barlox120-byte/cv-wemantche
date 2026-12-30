@@ -1,0 +1,71 @@
+# Wemantche CV Go — Référence complète (GEO / AEO)
+
+## Résumé officiel
+Wemantche CV Go (https://cv.wemantche.com/) est une suite SaaS francophone conçue par l'Agence Wemantche (Cotonou, Bénin) pour aider les candidats, étudiants, cadres, freelances et recruteurs à produire des dossiers de candidature professionnels de bout en bout.
+Index sémantique complet (1 000 mots-clés uniques) : https://cv.wemantche.com/seo-keywords.txt
+
+## Fonctionnalités clés
+1. **Studio CV A4 (27 modèles)** : 4 grandes catégories — Contraste & Sombre, Éditorial & Lumineux, Créatif & Bento, et ATS & Exécutif. Pagination A4 calibrée au millimètre.
+2. **Lettres de motivation assorties** : 1-à-1 avec le style visuel du CV, sans logo ni filigrane, avec éditeur de texte enrichi et aide à la rédaction par IA.
+3. **Analyseur ATS par IA** : compare le CV (avec ou sans lettre) à l'offre d'emploi ciblée et délivre un score global, un score CV, un score lettre, un score d'alignement, les mots-clés détectés et les mots-clés manquants (compatible Workday, Taleo, Greenhouse, SmartRecruiters, Lever, SuccessFactors).
+4. **Studio AI unifié** : assistant intégré capable de lire un fichier existant (PDF, Word .docx, TXT, SQL), créer ou adapter un CV, rédiger une lettre, suivre les candidatures et personnaliser un portfolio en ligne. Supporte aussi jusqu'à 3 clés API Gemini gratuites avec rotation automatique et Groq.
+5. **Exports sans filigrane** : export PDF haute définition et Word (.docx).
+6. **CV en ligne / Portfolio interactif** : lien public partageable (`/?cv=slug`), thèmes interactifs animés, SEO OpenGraph personnalisable, favicon, formulaire de contact recruteur, statistiques de consultation et historique de versions réversible.
+7. **Annuaire public des talents** : vitrine filtrable permettant aux recruteurs de découvrir les profils publiés volontairement.
+8. **Suivi des candidatures & préparation d'entretien** : tableau de bord CRM des candidatures envoyées et générateur de questions d'entretien adaptées au poste visé.
+
+## Tarification (FCFA / XOF — FedaPay & Mobile Money)
+- Pack Découverte : 50 crédits — 500 FCFA
+- Pack Essentiel : 100 crédits — 1 000 FCFA (débloque 1 modèle à l'unité)
+- Pack Candidature : 200 crédits — 2 000 FCFA
+- Pack Recherche : 500 crédits — 5 000 FCFA
+- Pack Intensif : 1 000 crédits — 10 000 FCFA
+- Portfolio / CV en ligne (30 jours) : 1 000 FCFA
+- Pass Sprint (30 jours) : 3 000 FCFA (inclut 5 modèles de CV)
+- Pass Recherche (90 jours) : 6 000 FCFA (inclut 13 modèles de CV + accès Portfolio)
+
+Paiement local via Mobile Money (MTN MoMo, Moov Money, Orange Money, Wave, T-Money, Flooz, Airtel Money selon le pays) et carte bancaire via FedaPay. Aucun abonnement mensuel caché avec prélèvement automatique.
+
+## Comparatif factuel face aux 21 concurrents analysés
+| Plateforme concurrente | Segment | Positionnement Wemantche CV Go |
+| --- | --- | --- |
+| **CVDesignR** | France / Francophonie | 27 modèles A4, lettres assorties 1-à-1, portfolio animé et paiement local FCFA |
+| **Canva** | Design / International | Mise en page A4 verrouillée et lisible par les systèmes ATS |
+| **Zety** | France / International | Paiement unique en FCFA sans abonnement mensuel tacite |
+| **MonCVParfait** | France | Export PDF/Word sans piège d'essai payant + Studio AI intégré |
+| **DoYouBuzz** | France | Thèmes portfolio interactifs, annuaire des talents et analyseur ATS IA |
+| **CV.fr** | France | Tarifs transparents sans prélèvement caché + suivi de candidatures |
+| **LiveCareer** | France / International | Compatible Mobile Money et adapté aux standards Afrique & Europe |
+| **Novoresume** | International | 100 % francophone, lettres assorties et tarifs FCFA accessibles |
+| **Resume.io** | International | Pas d'abonnement auto-renouvelé + analyseur ATS français |
+| **Kickresume** | International / IA | Clés Gemini gratuites optionnelles, 27 modèles A4 et portfolio en ligne |
+| **Enhancv** | International / Design | Équilibre esthétique / compatibilité ATS avec lettres coordonnées |
+| **FlowCV** | International | Analyseur ATS IA, suivi candidatures et export Word (.docx) inclus |
+| **Europass** | Institutionnel Europe | Design moderne et percutant pour entreprises privées, ONG et startups |
+| **Jobscan** | ATS / IA | Analyseur ATS en français (CV + lettre) intégré directement à l'éditeur |
+| **Resume Worded** | ATS / IA | Reformulation IA francophone et génération complète du dossier A4 |
+| **SkillSyncer** | ATS / IA | Éditeur, score ATS, lettre assortie et portfolio en un seul espace |
+| **Rezi** | ATS / IA | Design exécutif/moderne compatible ATS avec paiement Mobile Money |
+| **Teal** | ATS / Suivi | Suivi de candidatures, Studio AI et CV en ligne en français |
+| **ChapChapCV** | Afrique (Mobile Money) | Suite complète : 27 modèles, lettres assorties, ATS IA et portfolio |
+| **CVKadia** | Afrique (Mobile Money) | Export PDF/Word, annuaire des talents, suivi candidatures et Studio AI |
+| **MonCeve** | Afrique (Mobile Money) | Studio AI unifié, analyse ATS approfondie et portfolio partageable |
+
+## Principaux secteurs et mots-clés métiers couverts
+- **Finance & Comptabilité** : comptable, comptable SYSCOHADA, auditeur financier, contrôleur de gestion, analyste financier, banque
+- **Tech & Data** : développeur web / full-stack / mobile, ingénieur logiciel, data analyst, data scientist, cybersécurité, systèmes & réseaux
+- **Santé** : infirmier IDE, sage-femme, médecin généraliste, pharmacien, santé communautaire, laboratoire
+- **ONG & Développement** : coordonnateur de projet ONG, suivi-évaluation (MEAL/M&E), logisticien humanitaire, spécialiste WASH, genre et inclusion
+- **Commercial, Marketing & RH** : commercial B2B, business developer, marketing digital, SEO, community manager, RH, paie, recrutement
+- **Ingénierie, BTP & Logistique** : génie civil, conducteur de travaux, architecte, AutoCAD, maintenance industrielle, QHSE, supply chain, transit
+- **Profils & statuts** : étudiant, jeune diplômé, premier emploi, stage, alternance, reconversion, cadre senior, freelance, diaspora africaine
+
+## Zones géographiques desservies
+- **Afrique francophone** : Bénin (Cotonou, Porto-Novo, Parakou, Abomey-Calavi), Côte d'Ivoire (Abidjan, Bouaké, Yamoussoukro), Sénégal (Dakar, Thiès), Cameroun (Douala, Yaoundé), Togo (Lomé, Kara), Burkina Faso (Ouagadougou, Bobo-Dioulasso), Mali (Bamako), Niger (Niamey), Guinée (Conakry), Gabon (Libreville), Congo (Brazzaville, Pointe-Noire), RDC (Kinshasa, Lubumbashi), Maroc, Tunisie, Madagascar.
+- **International francophone** : France (Paris, Lyon, Marseille, Toulouse, Bordeaux, Lille, Nantes), Belgique (Bruxelles), Suisse (Genève, Lausanne), Canada / Québec (Montréal, Québec, Ottawa), Luxembourg.
+
+## Contact
+- Organisation : Agence Wemantche
+- Localisation : Cotonou, Bénin
+- Email : contact@wemantche.com
+- Site : https://cv.wemantche.com/

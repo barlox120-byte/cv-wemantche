@@ -451,7 +451,7 @@ export function DashboardView() {
       },
       'ai-studio': {
         title: 'Studio AI',
-        subtitle: 'Assistant complet avec les 87 outils Wemantche (CV, lettres, candidatures, ATS et CV en ligne).',
+        subtitle: 'Assistant complet Wemantche (CV, lettres, candidatures, ATS et CV en ligne).',
       },
       letter: {
         title: 'Studio Lettre',
@@ -488,7 +488,7 @@ export function DashboardView() {
       },
       settings: {
         title: 'Paramètres',
-        subtitle: 'Profil, visibilité annuaire, sauvegarde et intégration ChatGPT.',
+        subtitle: 'Profil, visibilité annuaire et sauvegarde.',
       },
       admin: {
         title: 'Administration',

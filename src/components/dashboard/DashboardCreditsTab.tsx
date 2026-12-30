@@ -436,10 +436,10 @@ export function DashboardCreditsTab() {
                       }`}
                     >
                       {plan.planKey === 'ai_monthly'
-                        ? '5 modèles de CV · 12 en-têtes · 4 PDF/modèle (16 max.) · MCP 20 outils'
+                        ? '5 modèles de CV · 12 en-têtes · 4 PDF/modèle (16 max.) · Suite IA'
                         : plan.planKey === 'pro_bundle_monthly'
-                          ? '13 modèles de CV · 12 en-têtes · 4 PDF/modèle (16 max.) · MCP 87 outils'
-                          : 'CV en ligne public · MCP 70 outils'}
+                          ? '13 modèles de CV · 12 en-têtes · 4 PDF/modèle (16 max.) · Suite IA · CV en ligne'
+                          : 'CV en ligne public · Formulaire recruteur · Statistiques'}
                     </div>
 
                     {isActive && expiry && (
@@ -582,8 +582,8 @@ export function DashboardCreditsTab() {
               <CheckCircle2 size={13} className="text-[#0B56A4] shrink-0 mt-0.5" />
               <span>
                 {hasActiveOnlineCvSubscription
-                  ? 'Votre CV en ligne public et les 87 outils MCP sont détaillés ci-dessous : 3 compte & catalogue + 17 suite CV/lettres/candidatures/ATS + 67 CV en ligne.'
-                  : 'Détail des 87 outils MCP : 3 compte & catalogue + 17 suite CV/lettres/candidatures/ATS (dès 1 modèle acheté ou Pass Sprint 30j) + 67 CV en ligne (Portfolio 30j ou Pass Recherche 90j).'}
+                  ? 'Votre CV en ligne public et le Studio AI sont inclus pour créer, adapter et publier vos documents.'
+                  : 'Le Studio AI est disponible directement dans votre tableau de bord pour vos CV, lettres, candidatures et analyses ATS.'}
               </span>
             </div>
           </section>

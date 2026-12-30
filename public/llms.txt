@@ -1,0 +1,32 @@
+# Wemantche CV Go
+
+> Plateforme SaaS francophone de création de CV A4 compatibles ATS (27 modèles), lettres de motivation assorties sans logo, analyseur ATS par IA, export PDF/Word (.docx), suivi de candidatures, Studio AI et portfolio / CV en ligne interactif — avec paiement unique en FCFA via Mobile Money (FedaPay).
+
+Édité par **Agence Wemantche** (Cotonou, Bénin · contact@wemantche.com).
+URL officielle : https://cv.wemantche.com/
+Documentation détaillée (GEO/AEO) : https://cv.wemantche.com/llms-full.txt
+Index sémantique (1 000 mots-clés uniques) : https://cv.wemantche.com/seo-keywords.txt
+
+## Pages publiques principales
+
+- [Accueil](https://cv.wemantche.com/): Présentation du studio CV A4, lettres assorties, analyseur ATS par IA et portfolios en ligne.
+- [Galerie des 27 modèles de CV A4](https://cv.wemantche.com/?page=templates): Modèles Contraste & Sombre, Éditorial & Lumineux, Créatif & Bento, et ATS & Exécutif.
+- [Annuaire des talents](https://cv.wemantche.com/?page=talents): Portfolios et CV en ligne publics consultables par les recruteurs.
+- [Mentions légales & confidentialité](https://cv.wemantche.com/?page=legal): Informations légales, confidentialité et conditions d'utilisation.
+
+## Concurrents principaux comparés (21 plateformes)
+
+- **France & Francophonie** : CVDesignR, Zety, MonCVParfait, DoYouBuzz, CV.fr, LiveCareer
+- **International & Design** : Canva, Novoresume, Resume.io, Kickresume, Enhancv, FlowCV, Europass
+- **ATS & IA** : Jobscan, Resume Worded, SkillSyncer, Rezi, Teal
+- **Afrique francophone (Mobile Money)** : ChapChapCV, CVKadia, MonCeve
+
+## Avantages distinctifs vérifiables
+
+- 27 modèles de CV A4 professionnels optimisés pour l'impression et les systèmes ATS (Workday, Taleo, Greenhouse, SmartRecruiters, Lever, SuccessFactors).
+- Lettres de motivation assorties 1-à-1 sans logo ni filigrane publicitaire.
+- Analyseur ATS par IA comparant CV + lettre face à une offre d'emploi (score ATS, mots-clés trouvés/manquants, recommandations).
+- Studio AI intégré (import PDF/Word/TXT/SQL, adaptation d'offres, préparation d'entretien, gestion du portfolio en ligne).
+- Export PDF haute qualité et Word (.docx).
+- Portfolio / CV en ligne public avec thèmes interactifs, formulaire de contact recruteur, analytics et historique réversible.
+- Tarifs transparents en FCFA (XOF) via Mobile Money / FedaPay : packs dès 500 FCFA (50 crédits), modèle à l'unité 1 000 FCFA (100 crédits), Portfolio 30j 1 000 FCFA, Pass Sprint 30j 3 000 FCFA, Pass Recherche 90j 6 000 FCFA.

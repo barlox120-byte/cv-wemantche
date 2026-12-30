@@ -248,7 +248,7 @@ export function classifyRevisionSource(rev: PortfolioRevisionDetailRecord): {
     return { label: 'Point nommé', kind: 'commit' };
   }
   if (rev.isMcp) {
-    return { label: 'MCP', kind: 'mcp' };
+    return { label: 'Studio AI', kind: 'mcp' };
   }
   return { label: 'Tableau de bord', kind: 'dashboard' };
 }

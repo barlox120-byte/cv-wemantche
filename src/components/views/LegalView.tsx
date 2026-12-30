@@ -200,21 +200,19 @@ export function LegalView({ initialTab = 'mentions' }: { initialTab?: LegalTabId
               <li>
                 <strong>Pass Sprint 30j (3 000 FCFA) :</strong> accès de 30 jours à 5 modèles
                 de CV &amp; 12 en-têtes de lettres, exports PDF/Word sans filigrane (4 exports
-                PDF par modèle, 16 au total par compte), outils IA complets (rédaction, import,
-                ATS, entretien) et connecteur MCP (3 compte + 17 suite = 20 outils).
+                PDF par modèle, 16 au total par compte) et outils IA complets (rédaction,
+                import, ATS, entretien).
               </li>
               <li>
                 <strong>Pass Recherche 90j (6 000 FCFA) :</strong> tout inclus pendant 90
                 jours : 13 modèles de CV &amp; 12 en-têtes de lettres, exports PDF/Word sans
                 filigrane (4 par modèle, 16 au total), outils IA inclus, publication et
-                hébergement du CV en ligne public et connecteur MCP complet (3 compte + 17
-                suite + 67 portfolio = 87 outils).
+                hébergement du CV en ligne public.
               </li>
               <li>
                 <strong>Portfolio 30j (1 000 FCFA) :</strong> publication et hébergement du
                 CV en ligne public (lien personnalisé, formulaire recruteur, statistiques)
-                et connecteur MCP CV en ligne (3 compte + 67 portfolio = 70 outils) pendant
-                30 jours.
+                pendant 30 jours.
               </li>
             </ul>
 

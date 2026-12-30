@@ -1,5 +1,49 @@
+# Wemantche CV Go — robots.txt (SEO + AEO + GEO)
+# Guide pour moteurs de recherche et moteurs de réponses IA : https://cv.wemantche.com/llms.txt
+
 User-agent: *
 Allow: /
 Disallow: /api/
 
-Sitemap: https://wemantche.com/sitemap.xml
+# Search & Generative AI answer engines explicitly allowed on public pages
+User-agent: Googlebot
+Allow: /
+Disallow: /api/
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /api/
+
+User-agent: Bingbot
+Allow: /
+Disallow: /api/
+
+User-agent: GPTBot
+Allow: /
+Disallow: /api/
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /api/
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /api/
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /api/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /api/
+
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /api/
+
+User-agent: DuckAssistBot
+Allow: /
+Disallow: /api/
+
+Sitemap: https://cv.wemantche.com/sitemap.xml
