@@ -327,7 +327,7 @@ export function Footer() {
               rel="noopener noreferrer"
               className="px-4 py-1.5 rounded-full bg-white/20 hover:bg-white/30 border border-white/30 text-white text-[11px] font-bold transition-colors inline-flex items-center gap-1.5"
             >
-              <span>Site créé avec MEVI Cyprien par collaboration avec WEMANTCHE</span>
+              <span>Site créé par MEVI Cyprien en collaboration avec WEMANTCHE</span>
             </a>
             <div className="px-4 py-1.5 rounded-full bg-[#050A38] text-white text-[11px] font-semibold text-center max-w-full sm:whitespace-nowrap">
               © {new Date().getFullYear()} Agence WEMANTCHE. Tous droits réservés.

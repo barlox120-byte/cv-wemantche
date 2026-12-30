@@ -33,7 +33,13 @@ export function TemplatesGalleryView() {
     notify,
   } = useWemantche();
 
-  const [selectedGroup, setSelectedGroup] = useState<string>('all');
+  const [selectedGroup, setSelectedGroup] = useState<string>(() => {
+    if (typeof window === 'undefined') return 'all';
+    const rawGroup = (new URLSearchParams(window.location.search).get('group') || '')
+      .trim()
+      .toLowerCase();
+    return CV_GALLERY_GROUPS.some((g) => g.id === rawGroup) ? rawGroup : 'all';
+  });
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [previewSource, setPreviewSource] = useState<'active' | 'sample'>('sample');
   const [modalTemplate, setModalTemplate] = useState<CVTemplate | null>(null);

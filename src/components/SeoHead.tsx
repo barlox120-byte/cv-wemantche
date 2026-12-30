@@ -91,19 +91,84 @@ function setCanonical(href: string): void {
   el.setAttribute('href', href);
 }
 
+const TEMPLATE_GROUP_SEO: Record<string, { title: string; description: string }> = {
+  ats: {
+    title: 'Modèles de CV ATS & Exécutif — Wemantche CV Go',
+    description:
+      'Découvrez nos modèles de CV A4 optimisés pour les logiciels ATS (Workday, Taleo, Greenhouse, SmartRecruiters) et profils exécutifs.',
+  },
+  contraste: {
+    title: 'Modèles de CV Contraste & Sombre — Wemantche CV Go',
+    description:
+      'Parcourez nos modèles de CV A4 à fort contraste et colonne sombre avec lettres de motivation assorties et export PDF/Word.',
+  },
+  marine: {
+    title: 'Modèles de CV Éditorial & Lumineux — Wemantche CV Go',
+    description:
+      'Explorez nos modèles de CV A4 clairs, éditoriaux et élégants conçus pour une lecture fluide par les recruteurs et ATS.',
+  },
+  creatif: {
+    title: 'Modèles de CV Créatif & Bento — Wemantche CV Go',
+    description:
+      'Sélectionnez un modèle de CV A4 créatif ou Bento moderne avec mise en page calibrée et lettre de motivation assortie.',
+  },
+};
+
+const LEGAL_TAB_SEO: Record<string, { title: string; description: string }> = {
+  cgv: {
+    title: 'Conditions générales de vente (CGV) — Wemantche CV Go',
+    description:
+      'Consultez les conditions générales de vente, tarifs en FCFA, Pass, crédits et paiements Mobile Money FedaPay de Wemantche CV Go.',
+  },
+  cgu: {
+    title: 'Conditions générales d’utilisation (CGU) — Wemantche CV Go',
+    description:
+      'Consultez les conditions générales d’utilisation de la plateforme Wemantche CV Go, du Studio AI et des portfolios publics.',
+  },
+  confidentialite: {
+    title: 'Politique de confidentialité — Wemantche CV Go',
+    description:
+      'Découvrez comment Wemantche CV Go protège vos données personnelles, vos CV, lettres de motivation et informations de compte.',
+  },
+};
+
 export function SeoHead({ route }: { route: AppRoute }) {
   useEffect(() => {
-    const config = ROUTE_SEO[route] || ROUTE_SEO.home;
-    const url = `${BASE_URL}${config.canonicalPath}`;
-    document.title = config.title;
-    setMetaByName('description', config.description);
+    const baseConfig = ROUTE_SEO[route] || ROUTE_SEO.home;
+    const params =
+      typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    let title = baseConfig.title;
+    let description = baseConfig.description;
+    let canonicalPath = baseConfig.canonicalPath;
+
+    if (route === 'templates') {
+      const group = (params?.get('group') || '').trim().toLowerCase();
+      const groupSeo = TEMPLATE_GROUP_SEO[group];
+      if (groupSeo) {
+        title = groupSeo.title;
+        description = groupSeo.description;
+        canonicalPath = `/?page=templates&group=${group}`;
+      }
+    } else if (route === 'legal') {
+      const tab = (params?.get('tab') || '').trim().toLowerCase();
+      const tabSeo = LEGAL_TAB_SEO[tab];
+      if (tabSeo) {
+        title = tabSeo.title;
+        description = tabSeo.description;
+        canonicalPath = `/?page=legal&tab=${tab}`;
+      }
+    }
+
+    const url = `${BASE_URL}${canonicalPath}`;
+    document.title = title;
+    setMetaByName('description', description);
     setMetaByName('keywords', getRouteKeywords(route));
-    setMetaByName('robots', config.robots);
-    setMetaByProperty('og:title', config.title);
-    setMetaByProperty('og:description', config.description);
+    setMetaByName('robots', baseConfig.robots);
+    setMetaByProperty('og:title', title);
+    setMetaByProperty('og:description', description);
     setMetaByProperty('og:url', url);
-    setMetaByName('twitter:title', config.title);
-    setMetaByName('twitter:description', config.description);
+    setMetaByName('twitter:title', title);
+    setMetaByName('twitter:description', description);
     setMetaByName('twitter:url', url);
     setCanonical(url);
   }, [route]);

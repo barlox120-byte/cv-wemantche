@@ -24,9 +24,17 @@ const LEGAL_TABS: {
 export function LegalView({ initialTab = 'mentions' }: { initialTab?: LegalTabId }) {
   const { setRoute, dashboardTab, studioSubTab } = useWemantche();
   const [tab, setTab] = useState<LegalTabId>(() => {
-    const hashTab =
-      typeof window !== 'undefined' ? parseNavHash(window.location.hash)?.legalTab : undefined;
-    return hashTab ?? loadPersistedNav()?.legalTab ?? initialTab;
+    if (typeof window !== 'undefined') {
+      const rawTab = (new URLSearchParams(window.location.search).get('tab') || '')
+        .trim()
+        .toLowerCase();
+      if (LEGAL_TABS.some((item) => item.id === rawTab)) {
+        return rawTab as LegalTabId;
+      }
+      const hashTab = parseNavHash(window.location.hash)?.legalTab;
+      if (hashTab) return hashTab;
+    }
+    return loadPersistedNav()?.legalTab ?? initialTab;
   });
 
   useEffect(() => {

@@ -486,12 +486,24 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
     studioSubTab: StudioSubTab;
   } | null>(null);
   if (initialNavRef.current === null) {
+    const searchParams =
+      typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    const rawPageParam = (searchParams?.get('page') || '').trim().toLowerCase();
+    const queryRoute: AppRoute | null =
+      rawPageParam === 'home' ||
+      rawPageParam === 'templates' ||
+      rawPageParam === 'talents' ||
+      rawPageParam === 'legal' ||
+      rawPageParam === 'login'
+        ? (rawPageParam as AppRoute)
+        : null;
     const hashNav =
       typeof window !== 'undefined' ? parseNavHash(window.location.hash) : null;
     const storedNav = loadPersistedNav();
     const isAdminInitial = initialSession?.user?.role === 'administrateur';
 
     let resolvedRoute: AppRoute =
+      queryRoute ??
       hashNav?.route ??
       storedNav?.route ??
       (initialSession?.lastRoute && RESTORABLE_ROUTES.has(initialSession.lastRoute)
