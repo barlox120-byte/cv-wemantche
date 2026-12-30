@@ -105,17 +105,6 @@ export function Navbar() {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       },
     },
-    {
-      id: 'studio',
-      label: 'Studio CV',
-      active:
-        (route === 'workspace' || route === 'studio') &&
-        dashboardTab === 'studio',
-      action: () => {
-        setMobileOpen(false);
-        openStudioTab('editor');
-      },
-    },
   ];
 
   const handlePrimaryAction = () => {
