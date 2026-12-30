@@ -18,6 +18,73 @@ class AiConfigException extends RuntimeException
     }
 }
 
+function enforceAiRateLimitPhp(string $userId, string $bucket, int $maxRequests, int $windowSeconds = 60): void
+{
+    $safeActor = preg_replace('/[^a-zA-Z0-9_-]/', '_', $userId !== '' ? $userId : (string) ($_SERVER['REMOTE_ADDR'] ?? 'anon'));
+    $safeBucket = preg_replace('/[^a-zA-Z0-9_-]/', '_', $bucket);
+    $dir = rtrim(sys_get_temp_dir(), '/\\') . '/wmcv_ai_rl';
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0700, true);
+    }
+    $file = $dir . '/' . $safeBucket . '_' . hash('sha256', (string) $safeActor) . '.json';
+    $fp = @fopen($file, 'c+b');
+    if ($fp === false) {
+        return;
+    }
+    if (!@flock($fp, LOCK_EX)) {
+        @fclose($fp);
+        return;
+    }
+    $now = time();
+    $cutoff = $now - $windowSeconds;
+    $raw = stream_get_contents($fp);
+    $timestamps = is_string($raw) && $raw !== '' ? json_decode($raw, true) : [];
+    if (!is_array($timestamps)) {
+        $timestamps = [];
+    }
+    $recent = [];
+    foreach ($timestamps as $ts) {
+        if (is_int($ts) && $ts > $cutoff) {
+            $recent[] = $ts;
+        }
+    }
+    if (count($recent) >= $maxRequests) {
+        $retryAfter = max(1, ($recent[0] + $windowSeconds) - $now);
+        @flock($fp, LOCK_UN);
+        @fclose($fp);
+        header('Retry-After: ' . $retryAfter);
+        sendJson(429, ['error' => 'Trop de requêtes IA envoyées en peu de temps. Réessayez dans quelques instants.']);
+    }
+    $recent[] = $now;
+    ftruncate($fp, 0);
+    rewind($fp);
+    fwrite($fp, (string) json_encode($recent));
+    @flock($fp, LOCK_UN);
+    @fclose($fp);
+}
+
+function hasValidUploadSignaturePhp(string $filePath, string $kind): bool
+{
+    $fp = @fopen($filePath, 'rb');
+    if ($fp === false) {
+        return false;
+    }
+    $header = fread($fp, 512);
+    fclose($fp);
+    if (!is_string($header) || $header === '') {
+        return false;
+    }
+    if ($kind === 'pdf') {
+        return str_starts_with($header, '%PDF-');
+    }
+    if ($kind === 'docx') {
+        return str_starts_with($header, "PK\x03\x04")
+            || str_starts_with($header, "PK\x05\x06")
+            || str_starts_with($header, "PK\x07\x08");
+    }
+    return !str_contains($header, "\x00");
+}
+
 function getGroqApiKeyFromRequest(): string
 {
     $headerKey = '';
@@ -217,8 +284,11 @@ function callGeminiFreeJson(string $systemInstruction, string $prompt, ?string $
     for ($offset = 0; $offset < count($keys); $offset++) {
         $geminiKey = $keys[($startIdx + $offset) % count($keys)];
         $res = httpPostJson(
-            $url . '?key=' . rawurlencode($geminiKey),
-            ['Content-Type: application/json'],
+            $url,
+            [
+                'Content-Type: application/json',
+                'x-goog-api-key: ' . $geminiKey,
+            ],
             [
                 'systemInstruction' => [
                     'parts' => [
@@ -283,6 +353,7 @@ function callGeminiFreeJson(string $systemInstruction, string $prompt, ?string $
 
 function handleAiModels(): void
 {
+    requireSession();
     $geminiKeys = getGeminiKeysForRequest();
     sendJson(200, [
         'geminiConfigured' => count($geminiKeys) > 0,
@@ -681,11 +752,14 @@ function extractTextFromPdfWithGemini(string $filePath): string
     }
 
     $model = cfg('GEMINI_PDF_MODEL', 'gemini-4-hydrogen');
-    $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode($model) . ':generateContent?key=' . rawurlencode($geminiKey);
+    $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode($model) . ':generateContent';
 
     $res = httpPostJson(
         $url,
-        ['Content-Type: application/json'],
+        [
+            'Content-Type: application/json',
+            'x-goog-api-key: ' . $geminiKey,
+        ],
         [
             'systemInstruction' => [
                 'parts' => [
@@ -735,6 +809,8 @@ function extractTextFromPdfWithGemini(string $filePath): string
 
 function handleAiCvImportExtract(): never
 {
+    $session = requireSession();
+    enforceAiRateLimitPhp((string) ($session['uid'] ?? ''), 'ai-std', 30, 60);
     try {
         if (!isset($_FILES['file']) || !is_array($_FILES['file'])) {
             sendJson(400, ['error' => 'Aucun fichier reçu.']);
@@ -788,13 +864,22 @@ function handleAiCvImportExtract(): never
         $sourceFormat = 'Document';
 
         if ($isTxt) {
+            if (!hasValidUploadSignaturePhp($tmpPath, 'txt')) {
+                sendJson(415, ['error' => 'Fichier texte invalide ou contenu binaire non autorisé.']);
+            }
             $sourceFormat = 'Texte (.txt)';
             $raw = file_get_contents($tmpPath);
             $extractedText = is_string($raw) ? trim((string) preg_replace('/^\xEF\xBB\xBF/', '', $raw)) : '';
         } elseif ($isDocx) {
+            if (!hasValidUploadSignaturePhp($tmpPath, 'docx')) {
+                sendJson(415, ['error' => 'Le fichier envoyé n’est pas un document Word (.docx) valide.']);
+            }
             $sourceFormat = 'Word (.docx)';
             $extractedText = extractTextFromDocxFile($tmpPath);
         } else {
+            if (!hasValidUploadSignaturePhp($tmpPath, 'pdf')) {
+                sendJson(415, ['error' => 'Le fichier envoyé n’est pas un document PDF valide.']);
+            }
             $sourceFormat = 'PDF';
             $extractedText = extractTextFromPdfWithGemini($tmpPath);
         }
@@ -825,12 +910,14 @@ function handleAiCvImportExtract(): never
         sendJson($e->statusCode, ['error' => $e->getMessage()]);
     } catch (Throwable $e) {
         error_log('CV extract agent error: ' . $e->getMessage());
-        sendJson(500, ['error' => $e->getMessage() ?: "Erreur de l'Agent Extracteur lors de la lecture du document."]);
+        sendJson(500, ['error' => "Erreur interne de l'Agent Extracteur lors de la lecture du document."]);
     }
 }
 
 function handleAiCvImportFill(): never
 {
+    $session = requireSession();
+    enforceAiRateLimitPhp((string) ($session['uid'] ?? ''), 'ai-std', 30, 60);
     try {
         $body = readJsonBody();
         $rawText = safeStr($body['extractedText'] ?? '');
@@ -860,12 +947,14 @@ function handleAiCvImportFill(): never
         sendJson($e->statusCode, ['error' => $e->getMessage()]);
     } catch (Throwable $e) {
         error_log('CV fill agent error: ' . $e->getMessage());
-        sendJson(500, ['error' => $e->getMessage() ?: "Erreur de l'Agent Remplisseur JSON lors de la structuration du CV."]);
+        sendJson(500, ['error' => "Erreur interne de l'Agent Remplisseur JSON lors de la structuration du CV."]);
     }
 }
 
 function handleAiFillCvJson(): never
 {
+    $session = requireSession();
+    enforceAiRateLimitPhp((string) ($session['uid'] ?? ''), 'ai-std', 30, 60);
     try {
         $body = readJsonBody();
         $modeRaw = $body['mode'] ?? 'create';
@@ -918,12 +1007,14 @@ function handleAiFillCvJson(): never
         sendJson($e->statusCode, ['error' => $e->getMessage()]);
     } catch (Throwable $e) {
         error_log('Studio AI JSON error: ' . $e->getMessage());
-        sendJson(500, ['error' => $e->getMessage() ?: 'Erreur lors de la génération du JSON structuré par l’IA.']);
+        sendJson(500, ['error' => 'Erreur interne lors de la génération du JSON structuré par l’IA.']);
     }
 }
 
 function handleAiEnhanceBullet(): never
 {
+    $session = requireSession();
+    enforceAiRateLimitPhp((string) ($session['uid'] ?? ''), 'ai-std', 30, 60);
     try {
         $body = readJsonBody();
         $text = safeStr($body['text'] ?? '');
@@ -947,12 +1038,14 @@ function handleAiEnhanceBullet(): never
         sendJson($e->statusCode, ['error' => $e->getMessage()]);
     } catch (Throwable $e) {
         error_log('Enhance bullet error: ' . $e->getMessage());
-        sendJson(500, ['error' => $e->getMessage() ?: "Erreur lors de l'amélioration par IA"]);
+        sendJson(500, ['error' => "Erreur interne lors de l'amélioration par IA."]);
     }
 }
 
 function handleAiInterviewPrep(): never
 {
+    $session = requireSession();
+    enforceAiRateLimitPhp((string) ($session['uid'] ?? ''), 'ai-std', 30, 60);
     try {
         $body = readJsonBody();
         $targetJob = safeStr($body['targetJob'] ?? '');
@@ -971,12 +1064,14 @@ function handleAiInterviewPrep(): never
         sendJson($e->statusCode, ['error' => $e->getMessage()]);
     } catch (Throwable $e) {
         error_log('Interview prep error: ' . $e->getMessage());
-        sendJson(500, ['error' => $e->getMessage() ?: "Erreur lors de la préparation d'entretien"]);
+        sendJson(500, ['error' => "Erreur interne lors de la préparation d'entretien."]);
     }
 }
 
 function handleAiCoverLetter(): never
 {
+    $session = requireSession();
+    enforceAiRateLimitPhp((string) ($session['uid'] ?? ''), 'ai-std', 30, 60);
     try {
         $body = readJsonBody();
         $cvData = is_array($body['cvData'] ?? null) ? $body['cvData'] : [];
@@ -1017,12 +1112,14 @@ function handleAiCoverLetter(): never
         sendJson($e->statusCode, ['error' => $e->getMessage()]);
     } catch (Throwable $e) {
         error_log('Cover letter AI error: ' . $e->getMessage());
-        sendJson(500, ['error' => $e->getMessage() ?: 'Erreur lors de la rédaction de la lettre par IA.']);
+        sendJson(500, ['error' => 'Erreur interne lors de la rédaction de la lettre par IA.']);
     }
 }
 
 function handleAiAtsAnalysis(): never
 {
+    $session = requireSession();
+    enforceAiRateLimitPhp((string) ($session['uid'] ?? ''), 'ai-std', 30, 60);
     try {
         $body = readJsonBody();
         $cvData = is_array($body['cvData'] ?? null) ? $body['cvData'] : [];
@@ -1111,6 +1208,6 @@ function handleAiAtsAnalysis(): never
         sendJson($e->statusCode, ['error' => $e->getMessage()]);
     } catch (Throwable $e) {
         error_log('ATS Analysis error: ' . $e->getMessage());
-        sendJson(500, ['error' => $e->getMessage() ?: "Erreur lors de l'analyse ATS"]);
+        sendJson(500, ['error' => "Erreur interne lors de l'analyse ATS."]);
     }
 }

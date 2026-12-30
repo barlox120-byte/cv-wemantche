@@ -193,9 +193,14 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
+// Larger JSON limits only on routes that legitimately accept base64 image payloads
+const largeJsonParser = express.json({ limit: '6mb' });
+app.use('/api/ai/studio-agent', largeJsonParser);
+app.use('/api/uploads/portfolio-image', largeJsonParser);
+
 app.use(
   express.json({
-    limit: '12mb',
+    limit: '2mb',
     verify: (req: any, _res, buf) => {
       req.rawBody = buf.toString('utf8');
     },
@@ -564,8 +569,75 @@ const geminiPdfClient = process.env.GEMINI_API_KEY?.trim()
   ? createGeminiClientForKey(process.env.GEMINI_API_KEY.trim())
   : null;
 
-// Read-only AI model availability (never exposes any secret key)
-app.get('/api/ai/models', (req, res) => {
+// In-memory sliding-window rate limiter for AI endpoints (bounded map to prevent memory growth)
+const aiRateLimitBuckets = new Map<string, number[]>();
+
+function createAiRateLimiter(
+  bucket: string,
+  maxRequests: number,
+  windowMs = 60_000
+): express.RequestHandler {
+  return (req: AuthenticatedRequest, res, next) => {
+    const now = Date.now();
+    const actor = req.session?.uid || req.ip || 'anon';
+    const key = `${bucket}:${actor}`;
+    const cutoff = now - windowMs;
+    const prev = aiRateLimitBuckets.get(key) || [];
+    const recent = prev.filter((ts) => ts > cutoff);
+    if (recent.length >= maxRequests) {
+      const retryAfterSec = Math.max(1, Math.ceil((recent[0] + windowMs - now) / 1000));
+      res.setHeader('Retry-After', String(retryAfterSec));
+      return res.status(429).json({
+        error: 'Trop de requêtes IA envoyées en peu de temps. Réessayez dans quelques instants.',
+      });
+    }
+    recent.push(now);
+    aiRateLimitBuckets.set(key, recent);
+    if (aiRateLimitBuckets.size > 5000) {
+      for (const [k, list] of aiRateLimitBuckets.entries()) {
+        const filtered = list.filter((ts) => ts > cutoff);
+        if (filtered.length === 0) aiRateLimitBuckets.delete(k);
+        else aiRateLimitBuckets.set(k, filtered);
+      }
+    }
+    next();
+  };
+}
+
+function safeAiErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof AiConfigError || error instanceof McpToolError) {
+    return error.message || fallback;
+  }
+  return fallback;
+}
+
+function hasValidUploadSignature(
+  buffer: Buffer,
+  kind: 'pdf' | 'docx' | 'txt'
+): boolean {
+  if (kind === 'pdf') {
+    return buffer.length >= 5 && buffer.subarray(0, 5).toString('ascii') === '%PDF-';
+  }
+  if (kind === 'docx') {
+    return (
+      buffer.length >= 4 &&
+      buffer[0] === 0x50 &&
+      buffer[1] === 0x4b &&
+      ((buffer[2] === 0x03 && buffer[3] === 0x04) ||
+        (buffer[2] === 0x05 && buffer[3] === 0x06) ||
+        (buffer[2] === 0x07 && buffer[3] === 0x08))
+    );
+  }
+  const sample = buffer.subarray(0, Math.min(512, buffer.length));
+  return !sample.includes(0x00);
+}
+
+const aiStandardRateLimit = createAiRateLimiter('ai-std', 30, 60_000);
+const aiAgentRateLimit = createAiRateLimiter('ai-agent', 20, 60_000);
+const aiToolRateLimit = createAiRateLimiter('ai-tool', 40, 60_000);
+
+// Read-only AI model availability (authenticated; never exposes any secret key)
+app.get('/api/ai/models', requireSession, (req, res) => {
   const geminiKeys = getGeminiApiKeysForRequest(req);
   return res.json({
     geminiConfigured: geminiKeys.length > 0,
@@ -581,8 +653,8 @@ app.get('/api/ai/models', (req, res) => {
   });
 });
 
-// AI API Endpoints
-app.post('/api/ai/enhance-bullet', async (req, res) => {
+// AI API Endpoints (all require a valid session and rate limiting)
+app.post('/api/ai/enhance-bullet', requireSession, aiStandardRateLimit, async (req, res) => {
   try {
     const { text, role } = req.body;
     if (!text) {
@@ -612,11 +684,11 @@ Schéma JSON exact attendu :
   } catch (error: any) {
     console.error('Enhance bullet error:', error);
     const status = error instanceof AiConfigError ? error.statusCode : 500;
-    res.status(status).json({ error: error.message || "Erreur lors de l'amélioration par IA" });
+    res.status(status).json({ error: safeAiErrorMessage(error, "Erreur lors de l'amélioration par IA.") });
   }
 });
 
-app.post('/api/ai/ats-analysis', async (req, res) => {
+app.post('/api/ai/ats-analysis', requireSession, aiStandardRateLimit, async (req, res) => {
   try {
     const {
       cvData,
@@ -734,12 +806,12 @@ Schéma JSON exact attendu :
     console.error('ATS Analysis error:', error);
     const status = error instanceof AiConfigError ? error.statusCode : 500;
     return res.status(status).json({
-      error: error.message || "Erreur lors de l'analyse ATS",
+      error: safeAiErrorMessage(error, "Erreur lors de l'analyse ATS."),
     });
   }
 });
 
-app.post('/api/ai/interview-prep', async (req, res) => {
+app.post('/api/ai/interview-prep', requireSession, aiStandardRateLimit, async (req, res) => {
   try {
     const { targetJob, cvSummary } = req.body;
 
@@ -768,7 +840,7 @@ Schéma JSON exact attendu :
   } catch (error: any) {
     console.error('Interview prep error:', error);
     const status = error instanceof AiConfigError ? error.statusCode : 500;
-    res.status(status).json({ error: error.message || "Erreur lors de la préparation d'entretien" });
+    res.status(status).json({ error: safeAiErrorMessage(error, "Erreur lors de la préparation d'entretien.") });
   }
 });
 
@@ -823,7 +895,7 @@ async function callAiJsonWithFallback(params: {
   );
 }
 
-app.post('/api/ai/cover-letter', async (req, res) => {
+app.post('/api/ai/cover-letter', requireSession, aiStandardRateLimit, async (req, res) => {
   try {
     const {
       cvData,
@@ -906,12 +978,12 @@ Schéma JSON exact attendu :
     console.error('Cover letter AI error:', error);
     const status = error instanceof AiConfigError ? error.statusCode : 500;
     return res.status(status).json({
-      error: error?.message || 'Erreur lors de la rédaction de la lettre par IA.',
+      error: safeAiErrorMessage(error, 'Erreur lors de la rédaction de la lettre par IA.'),
     });
   }
 });
 
-app.post('/api/ai/cover-letter/rewrite', async (req, res) => {
+app.post('/api/ai/cover-letter/rewrite', requireSession, aiStandardRateLimit, async (req, res) => {
   try {
     const { text, sectionLabel, action, tone, targetRole, company, cvData } = req.body ?? {};
     const cleanText = typeof text === 'string' ? text.trim() : '';
@@ -979,7 +1051,7 @@ Réponds uniquement au format JSON : { "rewritten": "..." }`,
     console.error('Cover letter rewrite AI error:', error);
     const status = error instanceof AiConfigError ? error.statusCode : 500;
     return res.status(status).json({
-      error: error?.message || 'Erreur lors de la réécriture du paragraphe par IA.',
+      error: safeAiErrorMessage(error, 'Erreur lors de la réécriture du paragraphe par IA.'),
     });
   }
 });
@@ -1014,7 +1086,7 @@ async function runGeminiOcr(opts: {
 }
 
 // Agent 1: Extracteur OCR unifié depuis PDF / Word (.docx) / TXT
-app.post('/api/ai/cv-import/extract', (req, res) => {
+app.post('/api/ai/cv-import/extract', requireSession, aiStandardRateLimit, (req, res) => {
   cvUpload.single('file')(req, res, async (uploadErr: any) => {
     if (uploadErr) {
       if (uploadErr.code === 'LIMIT_FILE_SIZE') {
@@ -1065,11 +1137,17 @@ app.post('/api/ai/cv-import/extract', (req, res) => {
       let ocrImagesCount = 0;
 
       if (isTxt) {
+        if (!hasValidUploadSignature(file.buffer, 'txt')) {
+          return res.status(415).json({ error: 'Fichier texte invalide ou contenu binaire non autorisé.' });
+        }
         sourceFormat = 'Texte (.txt)';
         extractedText = file.buffer.toString('utf8').trim();
         ocrApplied = false;
         ocrMode = 'plain-text';
       } else if (isDocx) {
+        if (!hasValidUploadSignature(file.buffer, 'docx')) {
+          return res.status(415).json({ error: 'Le fichier envoyé n’est pas un document Word (.docx) valide.' });
+        }
         // 1. Extract native Word text
         const rawResult = await mammoth.extractRawText({ buffer: file.buffer });
         const baseText = (rawResult.value || '').trim();
@@ -1131,6 +1209,9 @@ app.post('/api/ai/cv-import/extract', (req, res) => {
           ocrMode = 'docx-text';
         }
       } else if (isPdf) {
+        if (!hasValidUploadSignature(file.buffer, 'pdf')) {
+          return res.status(415).json({ error: 'Le fichier envoyé n’est pas un document PDF valide.' });
+        }
         if (!geminiPdfClient) {
           return res.status(503).json({
             error:
@@ -1171,10 +1252,9 @@ app.post('/api/ai/cv-import/extract', (req, res) => {
       });
     } catch (error: any) {
       console.error('OCR extract agent error:', error);
-      return res.status(500).json({
-        error:
-          error?.message ||
-          "Erreur lors de l'extraction OCR du document.",
+      const status = error instanceof AiConfigError ? error.statusCode : 500;
+      return res.status(status).json({
+        error: safeAiErrorMessage(error, "Erreur lors de l'extraction OCR du document."),
       });
     }
   });
@@ -1448,7 +1528,7 @@ function sanitizeStructuredCvPayload(parsed: any, fallbackTitle = 'CV importé')
 }
 
 // Agent 2: Remplisseur JSON IA (strictement sans rien inventer ni ajouter)
-app.post('/api/ai/cv-import/fill', async (req, res) => {
+app.post('/api/ai/cv-import/fill', requireSession, aiStandardRateLimit, async (req, res) => {
   try {
     const rawText = typeof req.body?.extractedText === 'string'
       ? req.body.extractedText.trim()
@@ -1507,15 +1587,16 @@ ${boundedText}
     console.error('CV fill agent error:', error);
     const status = error instanceof AiConfigError ? error.statusCode : 500;
     return res.status(status).json({
-      error:
-        error?.message ||
-        "Erreur de l'Agent Remplisseur JSON lors de la structuration du CV.",
+      error: safeAiErrorMessage(
+        error,
+        "Erreur de l'Agent Remplisseur JSON lors de la structuration du CV."
+      ),
     });
   }
 });
 
 // Studio CV IA: Génère ou enrichit un CV complet au format JSON structuré Wemantche
-app.post('/api/ai/fill-cv-json', async (req, res) => {
+app.post('/api/ai/fill-cv-json', requireSession, aiStandardRateLimit, async (req, res) => {
   try {
     const modeRaw = req.body?.mode;
     const mode: 'create' | 'enrich' | 'tailor' =
@@ -1610,9 +1691,10 @@ Renvoie strictement ce schéma JSON :
     console.error('Studio AI JSON error:', error);
     const status = error instanceof AiConfigError ? error.statusCode : 500;
     return res.status(status).json({
-      error:
-        error?.message ||
-        'Erreur lors de la génération du JSON structuré par l’IA.',
+      error: safeAiErrorMessage(
+        error,
+        'Erreur lors de la génération du JSON structuré par l’IA.'
+      ),
     });
   }
 });
@@ -1643,7 +1725,7 @@ app.post('/api/ai/resources/read', requireSession, async (req: AuthenticatedRequ
   } catch (error: any) {
     console.error('Studio AI resource read error:', error);
     return res.status(500).json({
-      error: error?.message || 'Impossible de lire cette ressource MCP.',
+      error: 'Impossible de lire cette ressource pour le moment.',
     });
   }
 });
@@ -1669,7 +1751,7 @@ app.post('/api/ai/prompts/get', requireSession, (req: AuthenticatedRequest, res)
   return res.json({ ok: true, name, ...prompt });
 });
 
-app.post('/api/ai/tools/execute', requireSession, async (req: AuthenticatedRequest, res) => {
+app.post('/api/ai/tools/execute', requireSession, aiToolRateLimit, async (req: AuthenticatedRequest, res) => {
   try {
     const userId = req.session!.uid;
     const toolName = typeof req.body?.tool === 'string' ? req.body.tool.trim() : '';
@@ -1696,12 +1778,12 @@ app.post('/api/ai/tools/execute', requireSession, async (req: AuthenticatedReque
               : 400
         : 500;
     return res.status(status).json({
-      error: error?.message || 'Erreur lors de l’exécution de l’outil Wemantche.',
+      error: safeAiErrorMessage(error, 'Erreur interne lors de l’exécution de l’outil Wemantche.'),
     });
   }
 });
 
-app.post('/api/ai/studio-agent', requireSession, async (req: AuthenticatedRequest, res) => {
+app.post('/api/ai/studio-agent', requireSession, aiAgentRateLimit, async (req: AuthenticatedRequest, res) => {
   try {
     const userId = req.session!.uid;
     const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
@@ -1737,7 +1819,7 @@ app.post('/api/ai/studio-agent', requireSession, async (req: AuthenticatedReques
           ? 400
           : 500;
     return res.status(status).json({
-      error: error?.message || 'Erreur du Studio AI lors de l’exécution des outils.',
+      error: safeAiErrorMessage(error, 'Erreur interne du Studio AI lors du traitement de votre demande.'),
     });
   }
 });

@@ -11,6 +11,50 @@ const USER_GROQ_KEY_STORAGE = 'wmcv.user_groq_api_key';
 const USER_GEMINI_KEYS_STORAGE = 'wmcv.user_gemini_api_keys';
 const PREFERRED_AI_MODEL_STORAGE = 'wmcv.preferred_ai_model';
 
+let activeApiAuthToken: string | null = null;
+
+export function setApiAuthToken(token: string | null): void {
+  const clean = typeof token === 'string' ? token.trim() : '';
+  activeApiAuthToken = clean || null;
+}
+
+export function getApiAuthToken(): string | null {
+  return activeApiAuthToken;
+}
+
+function readSecretStorage(key: string): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    const sessionVal = window.sessionStorage.getItem(key);
+    if (sessionVal && sessionVal.trim()) return sessionVal.trim();
+    // One-time migration: move any legacy plaintext key out of localStorage into sessionStorage
+    const legacyVal = window.localStorage.getItem(key);
+    if (legacyVal && legacyVal.trim()) {
+      window.sessionStorage.setItem(key, legacyVal.trim());
+      window.localStorage.removeItem(key);
+      return legacyVal.trim();
+    }
+    return '';
+  } catch {
+    return '';
+  }
+}
+
+function writeSecretStorage(key: string, value: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    // Always purge legacy persistent copy
+    window.localStorage.removeItem(key);
+    if (value) {
+      window.sessionStorage.setItem(key, value);
+    } else {
+      window.sessionStorage.removeItem(key);
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 export type PreferredAiModel =
   | ''
   | 'gemini-helium'
@@ -58,9 +102,8 @@ export function setPreferredAiModel(model: PreferredAiModel): void {
 }
 
 export function getUserGeminiApiKeys(): string[] {
-  if (typeof window === 'undefined') return [];
   try {
-    const raw = window.localStorage.getItem(USER_GEMINI_KEYS_STORAGE);
+    const raw = readSecretStorage(USER_GEMINI_KEYS_STORAGE);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
@@ -73,17 +116,11 @@ export function getUserGeminiApiKeys(): string[] {
 }
 
 export function setUserGeminiApiKeys(keys: string[]): void {
-  if (typeof window === 'undefined') return;
-  try {
-    const clean = keys.map((k) => String(k || '').trim()).filter(Boolean).slice(0, 3);
-    if (clean.length > 0) {
-      window.localStorage.setItem(USER_GEMINI_KEYS_STORAGE, JSON.stringify(clean));
-    } else {
-      window.localStorage.removeItem(USER_GEMINI_KEYS_STORAGE);
-    }
-  } catch {
-    // ignore storage quota errors
-  }
+  const clean = keys.map((k) => String(k || '').trim()).filter(Boolean).slice(0, 3);
+  writeSecretStorage(
+    USER_GEMINI_KEYS_STORAGE,
+    clean.length > 0 ? JSON.stringify(clean) : ''
+  );
 }
 
 export function clearUserGeminiApiKeys(): void {
@@ -102,26 +139,11 @@ export class SilentApiError extends Error {
 }
 
 export function getUserGroqApiKey(): string {
-  if (typeof window === 'undefined') return '';
-  try {
-    return (window.localStorage.getItem(USER_GROQ_KEY_STORAGE) || '').trim();
-  } catch {
-    return '';
-  }
+  return readSecretStorage(USER_GROQ_KEY_STORAGE);
 }
 
 export function setUserGroqApiKey(key: string): void {
-  if (typeof window === 'undefined') return;
-  try {
-    const clean = key.trim();
-    if (clean) {
-      window.localStorage.setItem(USER_GROQ_KEY_STORAGE, clean);
-    } else {
-      window.localStorage.removeItem(USER_GROQ_KEY_STORAGE);
-    }
-  } catch {
-    // ignore storage quota errors
-  }
+  writeSecretStorage(USER_GROQ_KEY_STORAGE, key.trim());
 }
 
 export function clearUserGroqApiKey(): void {
@@ -132,6 +154,9 @@ export function withUserGroqHeaders(
   init?: HeadersInit
 ): Headers {
   const headers = new Headers(init);
+  if (!headers.has('Authorization') && activeApiAuthToken) {
+    headers.set('Authorization', `Bearer ${activeApiAuthToken}`);
+  }
   const userKey = getUserGroqApiKey();
   if (userKey) {
     headers.set('X-Groq-Api-Key', userKey);

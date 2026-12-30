@@ -45,6 +45,7 @@ import {
   fetchWithTimeout,
   isAbortTimeoutError,
   parseApiJson,
+  setApiAuthToken,
 } from '../utils/api';
 import {
   OFFLINE_MESSAGE,
@@ -692,6 +693,10 @@ export function WemantcheProvider({ children }: { children: React.ReactNode }) {
       // ignore storage quota
     }
   }, [cvList, activeCvId, coverLetters, activeLetterId, favoriteTemplateIds, applications]);
+
+  useEffect(() => {
+    setApiAuthToken(sessionToken);
+  }, [sessionToken]);
 
   useEffect(() => {
     if (!sessionToken || !user) return;

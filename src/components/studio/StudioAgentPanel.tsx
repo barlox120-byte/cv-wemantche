@@ -6,7 +6,6 @@ import {
   Briefcase,
   Check,
   CheckCircle2,
-  ChevronDown,
   Copy,
   Download,
   ExternalLink,
@@ -109,7 +108,7 @@ interface StudioAgentPanelProps {
   onConsumeDroppedFile?: () => void;
   onRefreshWorkspace: () => Promise<void>;
   onOpenCv: (cvId: string) => void;
-  onPreviewCv: (cvId: string) => void;
+  onPreviewCv?: (cvId: string) => void;
   onOpenLetter: (letterId: string) => void;
   onOpenDashboardTab: (tab: 'applications' | 'ats' | 'online-cv' | 'credits' | 'letter') => void;
   notify: (msg: string, kind?: 'info' | 'success' | 'error') => void;
@@ -163,6 +162,21 @@ function readFileAsDataUrl(file: File): Promise<string> {
     reader.onerror = () => reject(new Error('Impossible de lire le fichier image.'));
     reader.readAsDataURL(file);
   });
+}
+
+function safePublicHref(raw: string | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:'
+      ? parsed.toString()
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 function renderInlineFormatted(text: string): React.ReactNode[] {
@@ -294,77 +308,6 @@ function FormattedProse({ content }: { content: string }) {
   );
 }
 
-function TraceList({ trace }: { trace: AgentTraceStep[] }) {
-  const [openIdx, setOpenIdx] = useState<number | null>(null);
-  if (!trace || trace.length === 0) return null;
-
-  return (
-    <div className="pt-2 space-y-1.5">
-      <div className="text-[11px] font-medium text-[#64748B]">
-        Actions effectuées ({trace.length})
-      </div>
-      <div className="divide-y divide-[#E1EAF8]/80 rounded-xl border border-[#E1EAF8] bg-[#F8FAFC] overflow-hidden">
-        {trace.map((step, idx) => {
-          const isExpanded = openIdx === idx;
-          return (
-            <div key={`${step.tool}-${idx}`}>
-              <button
-                type="button"
-                onClick={() => setOpenIdx(isExpanded ? null : idx)}
-                className={`w-full px-3 py-2 text-left flex items-center justify-between gap-2 text-xs hover:bg-[#F4F8FF] transition-colors cursor-pointer ${FOCUS_RING}`}
-              >
-                <span className="inline-flex items-center gap-2 min-w-0">
-                  {step.ok ? (
-                    <CheckCircle2 size={13} className="shrink-0 text-emerald-600" />
-                  ) : (
-                    <AlertCircle size={13} className="shrink-0 text-red-600" />
-                  )}
-                  <code className="font-mono text-[11.5px] font-semibold text-[#050A38] truncate">
-                    {step.tool}
-                  </code>
-                  <span className="text-[#94A3B8] hidden sm:inline" aria-hidden="true">
-                    ·
-                  </span>
-                  <span className="text-[11px] text-[#64748B] truncate hidden sm:inline">
-                    {step.ok ? 'Réussi' : 'Échec'}
-                  </span>
-                </span>
-                <ChevronDown
-                  size={13}
-                  className={`text-[#94A3B8] shrink-0 transition-transform ${
-                    isExpanded ? 'rotate-180 text-[#0B56A4]' : ''
-                  }`}
-                />
-              </button>
-
-              {isExpanded && (
-                <div className="px-3 pb-3 pt-1.5 border-t border-[#E1EAF8]/70 space-y-2 bg-white">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11.5px] text-[#475569]">{step.summary}</span>
-                    {step.ok && step.result !== undefined && (
-                      <button
-                        type="button"
-                        onClick={() => downloadJson(`${step.tool}.json`, step.result)}
-                        className="h-6 px-2 rounded-md border border-[#E1EAF8] hover:bg-[#F4F8FF] text-[10.5px] font-medium text-[#050A38] inline-flex items-center gap-1 shrink-0 cursor-pointer"
-                      >
-                        <Download size={10} />
-                        <span>JSON</span>
-                      </button>
-                    )}
-                  </div>
-                  <pre className="max-h-44 overflow-auto rounded-lg bg-[#F8FAFC] border border-[#E1EAF8] p-2.5 text-[11px] font-mono text-[#334155] whitespace-pre-wrap break-all">
-                    {JSON.stringify(step.ok ? step.result : step.error, null, 2)}
-                  </pre>
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 export function StudioAgentPanel({
   firstName,
   activeThreadTitle,
@@ -392,7 +335,6 @@ export function StudioAgentPanel({
   onConsumeDroppedFile,
   onRefreshWorkspace,
   onOpenCv,
-  onPreviewCv,
   onOpenLetter,
   onOpenDashboardTab,
   notify,
@@ -558,6 +500,7 @@ export function StudioAgentPanel({
         formData.append('file', opts.fileToExtract);
         const extractRes = await fetch(apiUrl('/api/ai/cv-import/extract'), {
           method: 'POST',
+          headers: sessionToken ? { Authorization: `Bearer ${sessionToken}` } : undefined,
           body: formData,
         });
         const extracted = await parseApiJson<{
@@ -608,13 +551,19 @@ export function StudioAgentPanel({
         suggestedNextActions: string[];
       }>(res, 'Erreur du Studio AI.');
 
+      const exportOnlyTrace = Array.isArray(data.toolTrace)
+        ? data.toolTrace.filter(
+            (s) => s.tool === 'export_portfolio_json' && s.ok && s.result !== undefined
+          )
+        : [];
+
       onUpdateThreadMessages(opts.targetThreadId, (prev) => [
         ...prev,
         {
           id: `a_${Date.now()}`,
           role: 'assistant',
           content: data.reply,
-          toolTrace: data.toolTrace,
+          ...(exportOnlyTrace.length > 0 ? { toolTrace: exportOnlyTrace } : {}),
           touched: data.touched,
           suggestedNextActions: data.suggestedNextActions,
         },
@@ -1202,24 +1151,14 @@ export function StudioAgentPanel({
                           Boolean(exportStep)) && (
                           <div className="flex flex-wrap gap-2 pt-1">
                             {msg.touched.cvIds[0] && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => onPreviewCv(msg.touched!.cvIds[0])}
-                                  className={`h-8 px-3 rounded-lg bg-[#0B56A4] hover:bg-[#082A73] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
-                                >
-                                  <FileText size={12} />
-                                  <span>Aperçu A4</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => onOpenCv(msg.touched!.cvIds[0])}
-                                  className={`h-8 px-3 rounded-lg bg-white hover:bg-[#F4F8FF] border border-[#E1EAF8] text-[#050A38] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
-                                >
-                                  <FileEdit size={12} />
-                                  <span>Ouvrir le CV</span>
-                                </button>
-                              </>
+                              <button
+                                type="button"
+                                onClick={() => onOpenCv(msg.touched!.cvIds[0])}
+                                className={`h-8 px-3 rounded-lg bg-white hover:bg-[#F4F8FF] border border-[#E1EAF8] text-[#050A38] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
+                              >
+                                <FileEdit size={12} />
+                                <span>Ouvrir le CV</span>
+                              </button>
                             )}
                             {msg.touched.letterIds[0] && (
                               <button
@@ -1261,17 +1200,21 @@ export function StudioAgentPanel({
                                 <span>Éditeur CV en ligne</span>
                               </button>
                             )}
-                            {msg.touched.publicUrls[0] && (
-                              <a
-                                href={msg.touched.publicUrls[0]}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className={`h-8 px-3 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${FOCUS_RING}`}
-                              >
-                                <ExternalLink size={12} />
-                                <span>Lien public</span>
-                              </a>
-                            )}
+                            {(() => {
+                              const safeHref = safePublicHref(msg.touched.publicUrls[0]);
+                              if (!safeHref) return null;
+                              return (
+                                <a
+                                  href={safeHref}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className={`h-8 px-3 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${FOCUS_RING}`}
+                                >
+                                  <ExternalLink size={12} />
+                                  <span>Lien public</span>
+                                </a>
+                              );
+                            })()}
                             {exportStep && (
                               <button
                                 type="button"

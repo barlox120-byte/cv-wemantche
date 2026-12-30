@@ -87,6 +87,7 @@ export function CVImportAgentsModal() {
     spendCredits,
     getAiActionCost,
     notify,
+    sessionToken,
   } = useWemantche();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -376,6 +377,7 @@ export function CVImportAgentsModal() {
 
       const extractRes = await fetch(apiUrl('/api/ai/cv-import/extract'), {
         method: 'POST',
+        headers: sessionToken ? { Authorization: `Bearer ${sessionToken}` } : undefined,
         body: formData,
         signal: controller.signal,
       });
